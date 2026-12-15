@@ -276,7 +276,7 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | Method, path | Auth | Body / result |
 |---|---|---|
 | `POST /v1/observations` | `Authorization: Bearer <receiver token>` | JSON array of observations (4.3 shape, `source` `mac` or `tv`, each with a `dedupe_key`). Returns `{ "stored": n, "duplicates": m }`. Senders delete from their spool only after a 200 |
-| `GET /` | `?t=<token>` (answered with an HttpOnly, SameSite=Strict cookie and a 303 to `/`) or that cookie; otherwise a 401 page with no data | The report page (WP9) |
+| `GET /` | `?t=<token>` (answered with an HttpOnly, SameSite=Lax cookie and a 303 to `/`) or that cookie; otherwise a 401 page with no data | The report page (WP9) |
 | `POST /v1/resolve` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A user decision from the report (merge, split, reset, assign; body in `core/report/Resolve.kt`) → `alias`/`assign` observations, then a synchronous derive; answers `{"stored":n}` |
 | `GET /v1/export?since=<id>` | token | Observations after an id, as JSON lines (WP10 backup) |
 | `GET /v1/health` | none | `{ "ok": true }` only, no data |
@@ -873,12 +873,12 @@ migration runs in the writer process) and runs `DeriveRunner.runNow`, which skip
 0 fake runs/state; derive ran at once (270 games, was 271) and the three "alias ignored" log lines are gone.
 
 **Decisions**
-- **Auth.** `GET /?t=<token>`: if it matches, the answer is a 303 to `/` with `Set-Cookie: pt_session=<hex>; Path=/; HttpOnly; SameSite=Strict; Max-Age=30 days`, so the token is not in the address bar or history; a valid cookie serves
+- **Auth.** `GET /?t=<token>`: if it matches, the answer is a 303 to `/` with `Set-Cookie: pt_session=<hex>; Path=/; HttpOnly; SameSite=Lax; Max-Age=30 days`, so the token is not in the address bar or history; a valid cookie serves
   the page; anything else is a 401 page with a hint (open the link from the SHIELD or run `tools/open-report`) and no data. The cookie is **not the token**: it holds SHA-256 of a fixed prefix plus the token, so a leaked cookie
   does not open the Mac agent's bearer API, and it stops working if the token ever changes. Token and cookie are compared in constant time (hashed first). No `Secure` flag (plain HTTP on the LAN, 4.4). Pages carry a CSP
   (`default-src 'none'`, inline style/script, `connect-src 'self'`, no forms), `no-store`, no-referrer, nosniff, frame denial.
 - **CSRF.** `POST /v1/resolve` takes either the bearer token (scripts: no CSRF needed) or the cookie. With the cookie it must also be same-origin (`Origin`, else `Referer`, host:port equal to `Host`; neither present = rejected)
-  **and** carry `X-CSRF` equal to a per-token value embedded in the page's `<meta name="csrf">` (another SHA-256 derivation). SameSite=Strict is a third layer; a custom header also forces a CORS preflight that is never granted.
+  **and** carry `X-CSRF` equal to a per-token value embedded in the page's `<meta name="csrf">` (another SHA-256 derivation). SameSite=Lax is a third layer (Lax, not Strict: a QR scan opens the link from another app, and Strict cookies are not sent on the redirect of such a navigation, found 2026-12-15 on the first phone scan); a custom header also forces a CORS preflight that is never granted.
   Failures are 403, no credential 401, bad JSON 400 with a field-level message (never a value), body over 64 KB 413.
 - **Resolve then rebuild: synchronous.** `ReportWeb.resolve` stores the decisions, then calls `DeriveRunner.runNow` on the request thread and answers when it is done, so the reload that follows shows the change. The once-a-minute
   debounce stays for the Mac and TV streams. Cost on the real data: 130 to 180 ms of CPU per rebuild; requests are serialised by a lock (and by `DeriveRunner`'s own). Decisions get `observed_at` = now, or one second after the
@@ -915,7 +915,7 @@ migration runs in the writer process) and runs `DeriveRunner.runNow`, which skip
   HELLDIVERS rows (no tag, one "edited by you"); a forced job with `debug-force-derive` rebuilt (log `derive: 271 games`), and still two rows. Then `reset` (stored 1) restored one row with the "merged by name" tag and 270 games:
   the user's state is back as it was (two extra `alias` observations remain in the append-only table, with no effect on the result). Unit level: `ResolveTest` splits a Steam + PSN concept cluster through derive, rebuilds in
   another order and after new data, and checks reset and hand merge/undo.
-- Auth on the SHIELD: `GET /` without a token 401; with a wrong `?t=` 401; with the right one 303 to `/` and the cookie (HttpOnly, SameSite=Strict); with the cookie 200, 135 KB, 270 game rows, 3 name-tagged games (counts
+- Auth on the SHIELD: `GET /` without a token 401; with a wrong `?t=` 401; with the right one 303 to `/` and the cookie (HttpOnly, SameSite=Strict, changed to Lax after the phone test); with the cookie 200, 135 KB, 270 game rows, 3 name-tagged games (counts
   only), no "Fake game". Curl read the token from 0600 files (`-K` config, cookie jar), nothing on argv; scratch files deleted. CSRF and origin rejections are unit tests (`ReceiverWebTest`).
 - **Render time, a year of synthetic data on the SHIELD** (debug bench on a scratch db, queries + render): heavy year 88 ms cold, 59 to 60 ms warm (queries 45 to 57, render 14 to 31; 201 games, 205 KB); lighter 25 to 33 ms.
   Acceptance < 300 ms: met. End to end `curl` of the real page (270 games): 0.20 s first request after the process started, 0.07 s after (includes LAN and curl).

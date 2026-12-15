@@ -139,7 +139,7 @@ object ReceiverLogic {
             // The token leaves the URL: the browser keeps a derived, HttpOnly, same-site-only cookie and lands on a clean address.
             return Response(
                 303, "", "text/plain",
-                listOf("Location" to "/", "Set-Cookie" to "$COOKIE=${sessionValue(tok)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=$COOKIE_MAX_AGE") + HTML_HEADERS,
+                listOf("Location" to "/", "Set-Cookie" to "$COOKIE=${sessionValue(tok)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=$COOKIE_MAX_AGE") + HTML_HEADERS,
             )
         }
         if (tokenMatches(sessionValue(tok), cookie(head.headers["cookie"], COOKIE))) {

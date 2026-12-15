@@ -62,7 +62,7 @@ class ReceiverWebTest {
         assertEquals("/", header(r, "Location"))
         val c = header(r, "Set-Cookie")!!
         assertTrue(c.startsWith("${ReceiverLogic.COOKIE}=$session"))
-        assertTrue(c.contains("HttpOnly") && c.contains("SameSite=Strict") && c.contains("Path=/"))
+        assertTrue(c.contains("HttpOnly") && c.contains("SameSite=Lax") && c.contains("Path=/"))
         assertFalse("the cookie is not the token", c.contains(token))
         assertFalse(r.body.contains(token))
         assertNull("the page is not served on the token URL", pageCsrf)
