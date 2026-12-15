@@ -155,6 +155,7 @@ class CollectJob : JobService() {
                 Journal.log("${source.name}: ${if (ok) "ok, $count new" else "failed ($error)"}, cpu ${cpu} ms")
                 if (Thread.currentThread().isInterrupted) break
             }
+            if (!Thread.currentThread().isInterrupted) DeriveRunner.runNow(c)
         }
     }
 }

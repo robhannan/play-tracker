@@ -1,0 +1,167 @@
+package io.github.robhannan.playtracker.core.derive
+
+import io.github.robhannan.playtracker.core.Observation
+import org.json.JSONObject
+import java.text.Normalizer
+import java.util.Locale
+
+/** A source's id for a game (Steam appid, PSN titleId, Mac bundle id …). All platforms of one Steam appid share one key. */
+data class GameKey(val source: String, val sourceGameId: String)
+
+/**
+ * What derive knows about one [GameKey]. [exactGroup] links keys the source itself says are one game (PSN `concept.id`, as
+ * `psn:concept:<id>`); keys with the same value merge with how = `exact`.
+ */
+data class GameInfo(val key: GameKey, val name: String?, val firstSeen: String, val exactGroup: String?)
+
+data class GameRow(val id: Int, val name: String)
+data class AliasRow(val source: String, val sourceGameId: String, val gameId: Int, val how: String)
+
+class Resolution(val games: List<GameRow>, val aliases: List<AliasRow>, val gameOf: Map<GameKey, Int>)
+
+/**
+ * Canonical games (no `android.*`). Rules, in this order of authority:
+ *  1. user decisions (`alias` observations, see [parseDecision]) override everything;
+ *  2. exact links (same key, which covers Steam deck/mac/steam; `exactGroup`, which covers PS4/PS5 and regional PSN titleIds);
+ *  3. equal normalised names ([normalise]), merged automatically and tagged `name`. Nothing fuzzy.
+ *
+ * Game ids: groups are numbered 1.. in the order of their earliest-seen member (first observation time, then source, then
+ * id), so a rebuild over the same observations gives the same ids and new games append.
+ */
+object Games {
+    const val EXACT = "exact"
+    const val NAME = "name"
+    const val USER = "user"
+
+    // ---- name normalisation ----
+
+    /**
+     * The key two names must share to merge by name; null when nothing is left to compare. Steps: drop ™ ® ©, fold accents and
+     * width variants, lower-case, "&" becomes "and", apostrophes vanish, every other non-letter/digit is a space; then trailing
+     * platform and edition phrases ([SUFFIXES]) are stripped repeatedly. Anything else stays, so "X" and "X Remastered" (or
+     * "X 2", "X: Subtitle") never merge, while "X Remastered" and "X Remastered" (equal names anyway) do.
+     */
+    fun normalise(name: String?): String? {
+        if (name == null) return null
+        var s = MARKS.replace(name, "")
+        s = COMBINING.replace(Normalizer.normalize(s, Normalizer.Form.NFKD), "")
+        s = APOSTROPHES.replace(s.lowercase(Locale.ROOT).replace("&", " and "), "")
+        val tokens = s.split(SEPARATORS).filter { it.isNotEmpty() }.toMutableList()
+        var changed = true
+        while (changed) {
+            changed = false
+            for (suffix in SUFFIXES) {
+                if (tokens.size > suffix.size && tokens.subList(tokens.size - suffix.size, tokens.size) == suffix) {
+                    repeat(suffix.size) { tokens.removeAt(tokens.size - 1) }
+                    if (tokens.size > 1 && tokens.last() == "for") tokens.removeAt(tokens.size - 1)
+                    changed = true
+                    break
+                }
+            }
+        }
+        return tokens.joinToString(" ").ifEmpty { null }
+    }
+
+    private val MARKS = Regex("[\u2122\u00AE\u00A9\u2120]")
+    private val COMBINING = Regex("\\p{M}+")
+    private val APOSTROPHES = Regex("['\u2018\u2019\u02BC`]")
+    private val SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
+
+    private val SUFFIXES: List<List<String>> = listOf(
+        "ps4 and ps5 edition", "ps4 and ps5 version", "ps4 and ps5", "ps4 ps5 edition", "ps4 ps5",
+        "digital deluxe edition", "nintendo switch 2 edition", "nintendo switch edition", "switch 2 edition", "switch edition",
+        "deluxe edition", "standard edition", "digital edition", "premium edition", "ultimate edition",
+        "ps5 edition", "ps4 edition", "ps5 version", "ps4 version", "playstation 5", "playstation 4", "ps5", "ps4",
+    ).map { it.split(' ') }.sortedByDescending { it.size }
+
+    // ---- user decisions ----
+
+    /**
+     * An `alias` observation's payload: `{"action": "merge"|"split", "a": {"source", "source_game_id"}, "b": {...}}`.
+     * `merge` needs a and b (join their games; confirming a name merge is a merge of the two keys); `split` needs a only (detach
+     * a from every automatic and earlier user link; it becomes a game of its own). Null when it isn't one of these.
+     */
+    class Decision(val merge: Boolean, val a: GameKey, val b: GameKey?)
+
+    fun parseDecision(p: JSONObject): Decision? {
+        fun key(o: Any?): GameKey? {
+            val j = o as? JSONObject ?: return null
+            val s = j.opt("source") as? String
+            val id = j.opt("source_game_id") as? String
+            return if (s.isNullOrEmpty() || id.isNullOrEmpty()) null else GameKey(s, id)
+        }
+        val a = key(p.opt("a")) ?: return null
+        return when (p.opt("action")) {
+            "merge" -> key(p.opt("b"))?.takeIf { it != a }?.let { Decision(true, a, it) }
+            "split" -> Decision(false, a, null)
+            else -> null
+        }
+    }
+
+    // ---- grouping ----
+
+    private class UnionFind(n: Int) {
+        private val parent = IntArray(n) { it }
+        fun find(x: Int): Int { var r = x; while (parent[r] != r) r = parent[r]; var c = x; while (parent[c] != r) { val nx = parent[c]; parent[c] = r; c = nx }; return r }
+        fun union(a: Int, b: Int) { val ra = find(a); val rb = find(b); if (ra != rb) { if (ra < rb) parent[rb] = ra else parent[ra] = rb } }
+    }
+
+    /** [aliasObservations] are `alias` observations in any order; they are applied by observed_at, so the latest word wins. */
+    fun resolve(infos: List<GameInfo>, aliasObservations: List<Observation>, log: (String) -> Unit = {}): Resolution {
+        val sorted = infos.sortedWith(compareBy({ it.firstSeen }, { it.key.source }, { it.key.sourceGameId }))
+        val index = HashMap<GameKey, Int>(sorted.size * 2)
+        sorted.forEachIndexed { i, g -> index[g.key] = i }
+
+        // User decisions in time order (ties by payload text so the result never depends on input order).
+        val edges = LinkedHashSet<Pair<Int, Int>>()
+        val detached = HashSet<Int>()
+        val decisions = aliasObservations.sortedWith(compareBy({ it.observedAt }, { it.payload.toString() }))
+        for (o in decisions) {
+            val d = parseDecision(o.payload)
+            if (d == null) { log("alias ignored: unrecognised payload"); continue }
+            val a = index[d.a]
+            val b = d.b?.let { index[it] }
+            if (a == null || (d.merge && b == null)) { log("alias ignored: unknown game"); continue }
+            if (d.merge) edges.add(minOf(a, b!!) to maxOf(a, b))
+            else { edges.removeAll { it.first == a || it.second == a }; detached.add(a) }
+        }
+        val userKeys = HashSet<Int>().apply { edges.forEach { add(it.first); add(it.second) }; addAll(detached) }
+
+        val exact = UnionFind(sorted.size)
+        val all = UnionFind(sorted.size)
+        val byGroup = HashMap<String, Int>()
+        val byName = HashMap<String, Int>()
+        sorted.forEachIndexed { i, g ->
+            if (i in detached) return@forEachIndexed
+            g.exactGroup?.let { gr -> byGroup[gr]?.let { exact.union(it, i); all.union(it, i) } ?: run { byGroup[gr] = i } }
+            normalise(g.name)?.let { n -> byName[n]?.let { all.union(it, i) } ?: run { byName[n] = i } }
+        }
+        for ((a, b) in edges) all.union(a, b)
+
+        // Number the groups by their smallest member index (the earliest seen).
+        val gameIdOfRoot = HashMap<Int, Int>()
+        val firstOfGroup = ArrayList<Int>()
+        val gameIds = IntArray(sorted.size)
+        for (i in sorted.indices) {
+            val r = all.find(i)
+            val id = gameIdOfRoot.getOrPut(r) { firstOfGroup.add(i); firstOfGroup.size }
+            gameIds[i] = id
+        }
+        val names = arrayOfNulls<String>(firstOfGroup.size + 1)
+        for (i in sorted.indices) {
+            val n = sorted[i].name?.trim()
+            if (names[gameIds[i]] == null && !n.isNullOrEmpty()) names[gameIds[i]] = n
+        }
+        val games = firstOfGroup.mapIndexed { n, first -> GameRow(n + 1, names[n + 1] ?: sorted[first].key.sourceGameId) }
+        val aliases = sorted.mapIndexed { i, g ->
+            val first = firstOfGroup[gameIds[i] - 1]
+            val how = when {
+                i in userKeys -> USER
+                exact.find(i) == exact.find(first) -> EXACT
+                else -> NAME
+            }
+            AliasRow(g.key.source, g.key.sourceGameId, gameIds[i], how)
+        }.sortedWith(compareBy({ it.source }, { it.sourceGameId }))
+        return Resolution(games, aliases, sorted.indices.associate { sorted[it].key to gameIds[it] })
+    }
+}

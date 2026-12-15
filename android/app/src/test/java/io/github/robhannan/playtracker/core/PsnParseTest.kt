@@ -64,13 +64,25 @@ class PsnParseTest {
         assertEquals("Example Quest", m["PPSA00001_00"]!!.title)
         assertEquals("ps5_native_game", m["PPSA00001_00"]!!.payload.getString("category"))
         assertEquals(50, m["PPSA00001_00"]!!.payload.getInt("play_count"))
+        assertEquals(1000001L, m["PPSA00001_00"]!!.payload.getLong("concept_id")); assertTrue(m["CUSA00002_00"]!!.payload.isNull("concept_id"))
         assertEquals("2026-10-06T20:33:36Z", m["PPSA00001_00"]!!.payload.getString("first_played"))
         assertEquals("2026-12-08T17:00:17Z", m["PPSA00001_00"]!!.payload.getString("last_played"))
         assertEquals("ps4", m["CUSA00002_00"]!!.platform); assertEquals(3, mins(m["CUSA00002_00"]!!))
         obs.forEach { assertEquals("psn", it.source); assertEquals(Kind.TOTAL, it.kind); assertEquals(t0.iso(), it.observedAt); Observation.fromJson(JSONObject(it.toJson().toString())) }
         assertEquals(obs.size, obs.map { it.dedupeKey }.toSet().size)
-        assertEquals(setOf("psn:PPSA00001_00:4187:2026-12-08T17:00:17Z"), setOf(m["PPSA00001_00"]!!.dedupeKey))
+        assertEquals(setOf("psn:PPSA00001_00:4187:2026-12-08T17:00:17Z:c1000001"), setOf(m["PPSA00001_00"]!!.dedupeKey))
         assertEquals(5, state.getJSONObject("titles").length())  // PPSA00006 had no duration and no state: not stored
+    }
+
+    @Test fun conceptIdLinksAndAReEmitHappensOnceForStateWithoutIt() {
+        // State from before the concept id was kept (no "c"): same minutes, but the concept is new information, so one more total.
+        val old = JSONObject("""{"titles":{"PPSA00001_00":{"m":4187,"lp":"2026-12-08T17:00:17Z"},"CUSA00002_00":{"m":3,"lp":"2019-04-02T21:15:30Z"},"CUSA00004_00":{"m":300,"lp":"2020-01-05T00:00:00Z"}}}""")
+        val (obs, s1) = PsnParse.diff(page.titles, old, t0)
+        assertEquals(listOf("PPSA00001_00"), obs.map { it.sourceGameId }); assertEquals(1000001L, obs[0].payload.getLong("concept_id"))
+        assertEquals(1000001L, s1.getJSONObject("titles").getJSONObject("PPSA00001_00").getLong("c"))
+        assertTrue(PsnParse.diff(page.titles, s1, t0.plusSeconds(3600)).first.isEmpty())
+        val two = PsnParse.parsePage("""{"titles":[{"titleId":"A","category":"ps5_native_game","concept":{"id":9}},{"titleId":"B","category":"ps4_game","concept":{"id":"x"}},{"titleId":"C","category":"ps4_game","concept":"no"}]}""")
+        assertEquals(listOf<Long?>(9L, null, null), two.titles.map { it.conceptId })
     }
 
     @Test fun unchangedSecondRunEmitsNothing() {
@@ -117,7 +129,7 @@ class PsnParseTest {
         assertTrue(o3.isEmpty()); assertEquals(4187, s3.getJSONObject("titles").getJSONObject("PPSA00001_00").getInt("m"))
         // coming back to the old value uses the same key as the first sight: a db no-op
         val (back, _) = PsnParse.diff(page.titles.with("PPSA00001_00") { it.copy(lastPlayed = "2026-12-08T17:00:17Z") }, s2, t0.plusSeconds(7200))
-        assertEquals("psn:PPSA00001_00:4187:2026-12-08T17:00:17Z", back.single().dedupeKey)
+        assertEquals("psn:PPSA00001_00:4187:2026-12-08T17:00:17Z:c1000001", back.single().dedupeKey)
     }
 
     // ---- auth ----

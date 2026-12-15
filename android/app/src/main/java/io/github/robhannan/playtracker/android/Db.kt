@@ -2,10 +2,14 @@ package io.github.robhannan.playtracker.android
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import io.github.robhannan.playtracker.core.IngestResult
+import io.github.robhannan.playtracker.core.Kind
 import io.github.robhannan.playtracker.core.Observation
+import io.github.robhannan.playtracker.core.derive.Derive
+import io.github.robhannan.playtracker.core.derive.DeriveResult
 import org.json.JSONObject
 
 class RunRow(
@@ -106,10 +110,100 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
     }
 
+    fun deriveSignature(): String = signature(readableDatabase)
+
+    fun readDeriveInput(): List<Observation> = readDeriveInput(readableDatabase)
+
+    /** Drops and refills the derived tables from [result] in one transaction, and keeps [signature] (what it was derived from) with them. */
+    fun replaceDerived(result: DeriveResult, signature: String) = replaceDerived(writableDatabase, result, signature)
+
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
         const val VERSION = 1
+        private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
+
+        /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
+        fun signature(db: SQLiteDatabase): String =
+            db.rawQuery("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM observations WHERE kind IN ($DERIVE_KINDS)", null).use { it.moveToFirst(); "${it.getLong(0)}:${it.getLong(1)}" }
+
+        fun derivedSignature(db: SQLiteDatabase): String? =
+            db.rawQuery("SELECT state FROM source_state WHERE source = 'derive'", null).use {
+                if (it.moveToFirst()) runCatching { JSONObject(it.getString(0)).optString("sig") }.getOrNull() else null
+            }
+
+        /**
+         * The observations derive needs (totals, dailies, sessions, alias decisions), in id order. Each row comes back as one string
+         * (fields joined with the unit separator U+001F, which JSON text never contains raw): one JNI call a row instead of seven is
+         * what makes a year of data read in a second on the SHIELD. An empty id, title or platform reads as null; `dedupe_key` isn't read.
+         */
+        fun readDeriveInput(db: SQLiteDatabase): List<Observation> =
+            db.rawQuery(
+                "SELECT source||char(31)||kind||char(31)||observed_at||char(31)||ifnull(source_game_id,'')||char(31)||ifnull(title,'')||char(31)||ifnull(platform,'')||char(31)||payload " +
+                    "FROM observations WHERE kind IN ($DERIVE_KINDS) ORDER BY id",
+                null,
+            ).use { c ->
+                val out = ArrayList<Observation>(c.count)
+                val kinds = Kind.entries.associateBy { it.wire }
+                val same = HashMap<String, String>()  // sources, ids and platforms repeat on many rows: one String object each
+                fun share(s: String): String? = if (s.isEmpty()) null else same.getOrPut(s) { s }
+                while (c.moveToNext()) {
+                    val row = c.getString(0)
+                    val cut = IntArray(6)
+                    var from = 0
+                    var ok = true
+                    for (i in 0 until 6) { val at = row.indexOf('\u001F', from); if (at < 0) { ok = false; break }; cut[i] = at; from = at + 1 }
+                    if (!ok) continue
+                    val kind = kinds[row.substring(cut[0] + 1, cut[1])] ?: continue
+                    val payload = try { JSONObject(row.substring(cut[5] + 1)) } catch (e: org.json.JSONException) { continue }
+                    out.add(
+                        Observation(
+                            share(row.substring(0, cut[0]))!!, kind, row.substring(cut[1] + 1, cut[2]), share(row.substring(cut[2] + 1, cut[3])),
+                            row.substring(cut[3] + 1, cut[4]).ifEmpty { null }, share(row.substring(cut[4] + 1, cut[5])), payload, null,
+                        ),
+                    )
+                }
+                out
+            }
+
+        fun replaceDerived(db: SQLiteDatabase, r: DeriveResult, signature: String) {
+            db.beginTransaction()
+            try {
+                for (t in listOf("games", "game_aliases", "play_days", "lifetime_totals")) db.execSQL("DELETE FROM $t")
+                db.compileStatement("INSERT INTO games(id, name) VALUES(?, ?)").use { st ->
+                    for (g in r.games) { st.bindLong(1, g.id.toLong()); st.bindString(2, g.name); st.executeInsert() }
+                }
+                db.compileStatement("INSERT INTO game_aliases(source, source_game_id, game_id, how) VALUES(?, ?, ?, ?)").use { st ->
+                    for (a in r.aliases) { st.bindString(1, a.source); st.bindString(2, a.sourceGameId); st.bindLong(3, a.gameId.toLong()); st.bindString(4, a.how); st.executeInsert() }
+                }
+                // The big table goes in as multi-row literal statements: far fewer JNI calls than binding six values a row.
+                for (chunk in r.playDays.chunked(200)) {
+                    val sql = StringBuilder("INSERT INTO play_days(game_id, platform, date, minutes, minutes_known, basis) VALUES ")
+                    chunk.forEachIndexed { i, d ->
+                        if (i > 0) sql.append(',')
+                        sql.append('(').append(d.gameId).append(',').append(DatabaseUtils.sqlEscapeString(d.platform)).append(',').append(DatabaseUtils.sqlEscapeString(d.date))
+                            .append(',').append(d.minutes).append(',').append(if (d.minutesKnown) 1 else 0).append(',').append(DatabaseUtils.sqlEscapeString(d.basis)).append(')')
+                    }
+                    db.execSQL(sql.toString())
+                }
+                db.compileStatement("INSERT INTO lifetime_totals(game_id, platform, minutes, first_played, as_of) VALUES(?, ?, ?, ?, ?)").use { st ->
+                    for (l in r.lifetime) {
+                        st.bindLong(1, l.gameId.toLong()); st.bindString(2, l.platform)
+                        if (l.minutes == null) st.bindNull(3) else st.bindLong(3, l.minutes.toLong())
+                        if (l.firstPlayed == null) st.bindNull(4) else st.bindString(4, l.firstPlayed)
+                        st.bindString(5, l.asOf); st.executeInsert()
+                    }
+                }
+                db.execSQL(
+                    "INSERT INTO source_state(source, state) VALUES('derive', ?) ON CONFLICT(source) DO UPDATE SET state = excluded.state",
+                    arrayOf(JSONObject().put("sig", signature).toString()),
+                )
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+
         val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = emptyMap()
 
         val SCHEMA_V1 = listOf(

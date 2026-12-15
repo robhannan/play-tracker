@@ -20,6 +20,8 @@ data class PsnTitle(
     val minutes: Int?,
     val firstPlayed: String?,
     val lastPlayed: String?,
+    /** `concept.id`: the same for the PS4 and PS5 versions (and regional titleIds) of one game; derive links them exactly by it. */
+    val conceptId: Long? = null,
 )
 
 /** One page of titles. [nextOffset] is where the next page starts, or null on the last page. */
@@ -83,6 +85,7 @@ object PsnParse {
                     minutes = durationMinutes(t.opt("playDuration") as? String),
                     firstPlayed = instantOrNull(t.opt("firstPlayedDateTime") as? String),
                     lastPlayed = instantOrNull(t.opt("lastPlayedDateTime") as? String),
+                    conceptId = (t.opt("concept") as? JSONObject)?.optLong("id", 0L)?.takeIf { it > 0 },
                 ),
             )
         }
@@ -123,12 +126,14 @@ object PsnParse {
             val minutes = t.minutes
             if (minutes == null) {
                 // Nothing usable: keep what we had (and learn a last-played if there is one).
-                if (p != null && lp != null) next.put(t.titleId, JSONObject(p.toString()).put("lp", lp))
+                if (p != null) next.put(t.titleId, JSONObject(p.toString()).also { if (lp != null) it.put("lp", lp); if (t.conceptId != null) it.put("c", t.conceptId) })
                 continue
             }
             val prevMinutes = p?.optInt("m", 0)
             val prevLp = p?.optString("lp", "")?.ifEmpty { null }
-            val changed = if (p == null) true else minutes > prevMinutes!! || (minutes == prevMinutes && lp != prevLp)
+            // A concept id the state hasn't seen yet re-emits once (same minutes), so totals stored before WP7 gain the link.
+            val newConcept = t.conceptId != null && p?.optLong("c", 0L) != t.conceptId
+            val changed = if (p == null) true else minutes > prevMinutes!! || (minutes == prevMinutes && lp != prevLp) || newConcept
             if (changed && minutes > 0) {
                 out.add(
                     Observation(
@@ -138,13 +143,16 @@ object PsnParse {
                             .put("last_played", lp ?: JSONObject.NULL)
                             .put("first_played", t.firstPlayed ?: JSONObject.NULL)
                             .put("category", t.category)
-                            .put("play_count", t.playCount ?: JSONObject.NULL),
-                        dedupeKey = "psn:${t.titleId}:$minutes:${lp ?: "-"}",
+                            .put("play_count", t.playCount ?: JSONObject.NULL)
+                            .put("concept_id", t.conceptId ?: JSONObject.NULL),
+                        dedupeKey = "psn:${t.titleId}:$minutes:${lp ?: "-"}" + (t.conceptId?.let { ":c$it" } ?: ""),
                     ),
                 )
             }
             val s = JSONObject().put("m", minutes)
             if (lp != null) s.put("lp", lp)
+            val c = t.conceptId ?: p?.optLong("c", 0L)?.takeIf { it > 0 }
+            if (c != null) s.put("c", c)
             next.put(t.titleId, s)
         }
         return out to JSONObject().put("titles", next)

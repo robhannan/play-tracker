@@ -80,7 +80,12 @@ class ReceiverService : Service() {
                 val resp = ReceiverLogic.handle(
                     BufferedInputStream(it.getInputStream()),
                     { secrets.get(KeystoreSecrets.RECEIVER_TOKEN) },
-                    { list -> db.insertObservations(list).also { r -> Journal.log("receiver: stored ${r.stored}, duplicates ${r.duplicates}") } },
+                    { list ->
+                        db.insertObservations(list).also { r ->
+                            Journal.log("receiver: stored ${r.stored}, duplicates ${r.duplicates}")
+                            if (r.stored > 0) DeriveRunner.request(this)
+                        }
+                    },
                 )
                 if (resp.status == 401) Journal.log("receiver: 401 from ${it.inetAddress.hostAddress}")
                 it.getOutputStream().apply { write(resp.serialize()); flush() }

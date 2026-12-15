@@ -1,0 +1,78 @@
+package io.github.robhannan.playtracker.android
+
+import android.content.BroadcastReceiver
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
+import android.os.Process
+import android.os.SystemClock
+import io.github.robhannan.playtracker.BuildConfig
+import io.github.robhannan.playtracker.core.derive.Derive
+import io.github.robhannan.playtracker.core.derive.Synthetic
+import java.io.File
+
+/**
+ * Debug builds only (WP7 acceptance): `adb shell am broadcast -n io.github.robhannan.playtracker/.android.DeriveBenchReceiver -a io.github.robhannan.playtracker.DERIVE_BENCH`
+ * generates a year of synthetic observations in memory and logs (Journal, read with run-as) how long derive takes: the pure
+ * computation three times, then the whole rebuild (read, derive, write) against a scratch db file in the cache dir that is
+ * deleted afterwards. The real play.db is never touched. DUMP-guarded in the manifest so only adb can send it.
+ */
+class DeriveBenchReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (!BuildConfig.DEBUG) return
+        val pending = goAsync()
+        val app = context.applicationContext
+        Thread({
+            try {
+                Journal.init(app)
+                bench(app)
+            } catch (e: Throwable) {
+                Journal.log("derive bench failed: ${e.javaClass.simpleName}")
+            } finally {
+                pending.finish()
+            }
+        }, "derive-bench").start()
+    }
+
+    private fun bench(c: Context) {
+        benchOne(c, "heavy year (60 games on hourly totals, 40% of days each)", Synthetic.year())
+        benchOne(c, "lighter year (12 games on hourly totals)", Synthetic.year(played = 12))
+    }
+
+    private fun benchOne(c: Context, label: String, obs: List<io.github.robhannan.playtracker.core.Observation>) {
+        val times = (1..3).map {
+            val cpu0 = Process.getElapsedCpuTime(); val w0 = SystemClock.elapsedRealtime()
+            val r = Derive.run(obs)
+            "${SystemClock.elapsedRealtime() - w0} ms (cpu ${Process.getElapsedCpuTime() - cpu0}, ${r.games.size} games, ${r.playDays.size} days)"
+        }
+        Journal.log("derive bench [$label]: ${obs.size} synthetic observations; derive only, 3 runs: ${times.joinToString("; ")}")
+
+        val f = File(c.cacheDir, "derive-bench.db")
+        f.delete()
+        val db = SQLiteDatabase.openOrCreateDatabase(f, null)
+        try {
+            Db.SCHEMA_V1.forEach(db::execSQL)
+            db.beginTransaction()
+            try {
+                for (o in obs) {
+                    val cv = ContentValues().apply {
+                        put("source", o.source); put("kind", o.kind.wire); put("observed_at", o.observedAt); put("source_game_id", o.sourceGameId)
+                        put("title", o.title); put("platform", o.platform); put("payload", o.payload.toString()); put("dedupe_key", o.dedupeKey)
+                    }
+                    db.insert("observations", null, cv)
+                }
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+            val cpu0 = Process.getElapsedCpuTime(); val w0 = SystemClock.elapsedRealtime()
+            val s = DeriveRunner.rebuild(db, force = true)!!
+            val wall = SystemClock.elapsedRealtime() - w0
+            Journal.log("derive bench [$label]: full rebuild on a scratch db: $wall ms wall, cpu ${Process.getElapsedCpuTime() - cpu0} ms (read ${s.readMs}, derive ${s.deriveMs}, write ${s.writeMs}); ${s.games} games, ${s.playDays} play days, ${s.lifetime} lifetime")
+            val again = DeriveRunner.rebuild(db)
+            Journal.log("derive bench [$label]: second call with nothing changed: ${if (again == null) "skipped" else "RAN"}")
+        } finally {
+            db.close()
+            File(c.cacheDir, "derive-bench.db").delete(); File(c.cacheDir, "derive-bench.db-journal").delete(); File(c.cacheDir, "derive-bench.db-wal").delete(); File(c.cacheDir, "derive-bench.db-shm").delete()
+        }
+    }
+}

@@ -1,0 +1,347 @@
+package io.github.robhannan.playtracker.core
+
+import io.github.robhannan.playtracker.core.derive.AliasRow
+import io.github.robhannan.playtracker.core.derive.Derive
+import io.github.robhannan.playtracker.core.derive.DeriveResult
+import io.github.robhannan.playtracker.core.derive.LifetimeRow
+import io.github.robhannan.playtracker.core.derive.PlayDayRow
+import io.github.robhannan.playtracker.core.derive.Synthetic
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DeriveTest {
+    private var seq = 0
+    private val logs = ArrayList<String>()
+
+    private fun total(src: String, id: String, title: String?, plat: String, at: String, minutes: Int?, lp: String?, fp: String? = null, concept: Long? = null) =
+        Observation(
+            src, Kind.TOTAL, at, id, title, plat,
+            JSONObject().put("minutes", minutes ?: JSONObject.NULL).put("last_played", lp ?: JSONObject.NULL).put("first_played", fp ?: JSONObject.NULL)
+                .also { if (concept != null) it.put("concept_id", concept) },
+            "t${seq++}",
+        )
+
+    private fun daily(src: String, id: String, plat: String, at: String, date: String, minutes: Int) =
+        Observation(src, Kind.DAILY, at, id, "Daily Game", plat, JSONObject().put("date", date).put("minutes", minutes), "d${seq++}")
+
+    private fun session(src: String, id: String, title: String?, plat: String, at: String, start: String, end: String?, via: String? = null) =
+        Observation(src, Kind.SESSION, at, id, title, plat, JSONObject().put("start", start).put("end", end ?: JSONObject.NULL).also { if (via != null) it.put("via", via) }, "s${seq++}")
+
+    private fun alias(at: String, action: String, a: Pair<String, String>, b: Pair<String, String>? = null): Observation {
+        fun k(p: Pair<String, String>) = JSONObject().put("source", p.first).put("source_game_id", p.second)
+        val p = JSONObject().put("action", action).put("a", k(a)).also { if (b != null) it.put("b", k(b)) }
+        return Observation("manual", Kind.ALIAS, at, null, null, null, p, "a${seq++}")
+    }
+
+    private fun run(vararg o: Observation, list: List<Observation> = o.toList()): DeriveResult = Derive.run(list, { logs.add(it) })
+    private fun days(r: DeriveResult) = r.playDays.map { Triple(it.platform, it.date, it.minutes) }
+
+    // ---- totals -> days ----
+
+    @Test fun firstSightingIsLifetimeNotPlay() {
+        val r = run(total("steam", "10", "Game A", "steam", "2026-12-10T18:00:00Z", 600, "2026-12-09T20:00:00Z", fp = "2025-01-01T00:00:00Z"))
+        assertTrue(r.playDays.isEmpty())
+        assertEquals(listOf(LifetimeRow(1, "steam", 600, "2025-01-01T00:00:00Z", "2026-12-10T18:00:00Z")), r.lifetime)
+        assertEquals(listOf(AliasRow("steam", "10", 1, "exact")), r.aliases)
+    }
+
+    @Test fun normalHourPutsTheDeltaOnTheLastPlayedDate() {
+        val r = run(
+            total("steam", "10", "Game A", "steam", "2026-12-10T18:00:00Z", 600, "2026-12-10T17:00:00Z"),
+            total("steam", "10", "Game A", "steam", "2026-12-10T19:00:00Z", 630, "2026-12-10T18:40:00Z"),
+            total("steam", "10", "Game A", "steam", "2026-12-10T20:00:00Z", 630, "2026-12-10T18:40:00Z"),  // unchanged: nothing
+        )
+        assertEquals(listOf(PlayDayRow(1, "steam", "2026-12-10", 30, true, "delta")), r.playDays)
+        assertEquals(600, r.lifetime.single().minutes)
+    }
+
+    @Test fun twoDaysWithoutRunsSpreadEvenlyAndTheSumMatches() {
+        val base = total("psn", "A", "G", "ps5", "2026-12-10T20:00:00Z", 100, "2026-12-10T19:00:00Z")
+        val even = run(base, total("psn", "A", "G", "ps5", "2026-12-12T20:00:00Z", 190, "2026-12-12T19:30:00Z"))
+        assertEquals(listOf(Triple("ps5", "2026-12-10", 30), Triple("ps5", "2026-12-11", 30), Triple("ps5", "2026-12-12", 30)), days(even))
+        val odd = run(base, total("psn", "A", "G", "ps5", "2026-12-12T20:00:00Z", 200, "2026-12-12T19:30:00Z"))
+        assertEquals(listOf(33, 33, 34), odd.playDays.map { it.minutes })  // remainder to the latest dates
+        assertEquals(100, odd.playDays.sumOf { it.minutes })
+        val few = run(base, total("psn", "A", "G", "ps5", "2026-12-12T20:00:00Z", 102, "2026-12-12T19:30:00Z"))
+        assertEquals(listOf("2026-12-11" to 1, "2026-12-12" to 1), few.playDays.map { it.date to it.minutes })  // no zero rows
+    }
+
+    @Test fun windowStartsAtThePreviousObservationNotAnOldLastPlayed() {
+        // First sighting says last played in 2019. The play after it is dated from the sighting on, not spread over years.
+        val r = run(
+            total("psn", "A", "G", "ps4", "2026-12-10T12:00:00Z", 100, "2019-04-02T21:00:00Z"),
+            total("psn", "A", "G", "ps4", "2026-12-11T22:00:00Z", 160, "2026-12-11T21:00:00Z"),
+        )
+        assertEquals(listOf("2026-12-10" to 30, "2026-12-11" to 30), r.playDays.map { it.date to it.minutes })
+        // A last-played earlier than the previous observation by days (lag) is clamped the same way.
+        val r2 = run(
+            total("steam", "1", "G", "steam", "2026-12-10T12:00:00Z", 100, "2026-12-05T21:00:00Z"),
+            total("steam", "1", "G", "steam", "2026-12-10T13:00:00Z", 110, "2026-12-10T12:30:00Z"),
+        )
+        assertEquals(listOf("2026-12-10" to 10), r2.playDays.map { it.date to it.minutes })
+    }
+
+    @Test fun totalCorrectedDownwardIsIgnoredAndLoggedThenGrowthCountsFromTheLowerValue() {
+        val r = run(
+            total("steam", "1", "G", "steam", "2026-12-10T10:00:00Z", 100, "2026-12-10T09:00:00Z"),
+            total("steam", "1", "G", "steam", "2026-12-10T11:00:00Z", 90, "2026-12-10T10:30:00Z"),
+            total("steam", "1", "G", "steam", "2026-12-10T12:00:00Z", 95, "2026-12-10T11:30:00Z"),
+        )
+        assertEquals(listOf(PlayDayRow(1, "steam", "2026-12-10", 5, true, "delta")), r.playDays)
+        assertEquals(1, logs.size); assertTrue(logs[0], logs[0].startsWith("negative delta ignored"))
+    }
+
+    @Test fun datesAreEuropeLondonLocal() {
+        // 23:30Z on 1 July is 00:30 BST on 2 July.
+        val r = run(
+            total("steam", "1", "G", "steam", "2026-07-01T23:10:00Z", 10, "2026-07-01T23:00:00Z"),
+            total("steam", "1", "G", "steam", "2026-07-01T23:45:00Z", 40, "2026-07-01T23:30:00Z"),
+        )
+        assertEquals(listOf("2026-07-02" to 30), r.playDays.map { it.date to it.minutes })
+    }
+
+    @Test fun steamZeroMinuteTotalAndLaterMinutes() {
+        val r = run(
+            total("steam", "1", "G", "steam", "2026-12-10T10:00:00Z", 0, "2026-12-09T09:00:00Z"),
+            total("steam", "1", "G", "steam", "2026-12-11T10:00:00Z", 25, "2026-12-11T09:00:00Z"),
+        )
+        assertEquals(0, r.lifetime.single().minutes)
+        // 25 minutes between the sighting (10th) and the last play (11th): spread over both dates
+        assertEquals(listOf("2026-12-10" to 12, "2026-12-11" to 13), r.playDays.map { it.date to it.minutes })
+    }
+
+    @Test fun unknownMinutesGiveMarkerDaysNotKnown() {
+        val r = run(
+            total("xbox", "X", "Halo", "xbox", "2026-12-10T10:00:00Z", null, "2026-12-09T09:00:00Z"),
+            total("xbox", "X", "Halo", "xbox", "2026-12-11T10:00:00Z", null, "2026-12-09T09:00:00Z"),   // same last played: nothing new
+            total("xbox", "X", "Halo", "xbox", "2026-12-12T10:00:00Z", null, "2026-12-12T08:00:00Z"),
+        )
+        assertEquals(listOf(PlayDayRow(1, "xbox", "2026-12-12", 0, false, "delta")), r.playDays)
+        assertEquals(null, r.lifetime.single().minutes)
+    }
+
+    @Test fun dailyObservationsMapStraightAndTheLatestForADateWins() {
+        val r = run(
+            daily("xbox", "X", "xbox", "2026-12-10T20:00:00Z", "2026-12-10", 40),
+            daily("xbox", "X", "xbox", "2026-12-10T23:00:00Z", "2026-12-10", 55),
+            daily("xbox", "X", "xbox", "2026-12-11T23:00:00Z", "2026-12-11", 20),
+        )
+        assertEquals(listOf(PlayDayRow(1, "xbox", "2026-12-10", 55, true, "daily"), PlayDayRow(1, "xbox", "2026-12-11", 20, true, "daily")), r.playDays)
+    }
+
+    @Test fun sessionsSumByStartDateAndOpenOnesWait() {
+        val r = run(
+            session("mac", "com.x", "Mac Game", "mac", "2026-12-10T19:00:00Z", "2026-12-10T18:00:00Z", "2026-12-10T18:30:00Z"),
+            session("mac", "com.x", "Mac Game", "mac", "2026-12-10T22:00:00Z", "2026-12-10T21:00:00Z", "2026-12-10T21:20:30Z"),
+            session("mac", "com.x", "Mac Game", "mac", "2026-12-10T23:00:00Z", "2026-12-10T23:30:00Z", "2026-12-11T00:30:00Z"),  // starts on the 10th
+            session("mac", "com.x", "Mac Game", "mac", "2026-12-12T10:00:00Z", "2026-12-12T09:00:00Z", null),                  // still open
+        )
+        assertEquals(listOf(PlayDayRow(1, "mac", "2026-12-10", 30 + 21 + 60, true, "sessions")), r.playDays)  // 20:30 rounds to 21
+        // an open session that later arrives closed counts once
+        val s = session("mac", "com.x", "Mac Game", "mac", "2026-12-12T09:00:00Z", "2026-12-12T09:00:00Z", null)
+        val c = session("mac", "com.x", "Mac Game", "mac", "2026-12-12T10:00:00Z", "2026-12-12T09:00:00Z", "2026-12-12T09:45:00Z")
+        assertEquals(45, run(c, s).playDays.single().minutes); assertEquals(45, run(s, c).playDays.single().minutes)
+    }
+
+    @Test fun steamMacDeltaIsSupersededByMacSessionsOnTheirDaysOnly() {
+        val r = run(
+            total("steam", "730", "Counter Game", "mac", "2026-12-10T10:00:00Z", 100, "2026-12-09T09:00:00Z"),
+            total("steam", "730", "Counter Game", "mac", "2026-12-12T22:00:00Z", 190, "2026-12-12T21:00:00Z"),  // 90 over the 10th, 11th, 12th
+            session("mac", "com.counter", "Counter Game", "mac", "2026-12-11T20:00:00Z", "2026-12-11T19:00:00Z", "2026-12-11T19:50:00Z", via = "steam"),
+        )
+        assertEquals(1, r.games.size); assertEquals(setOf("exact", "name"), r.aliases.map { it.how }.toSet())  // joined by name
+        assertEquals(
+            listOf(PlayDayRow(1, "mac", "2026-12-10", 30, true, "delta"), PlayDayRow(1, "mac", "2026-12-11", 50, true, "sessions"), PlayDayRow(1, "mac", "2026-12-12", 30, true, "delta")),
+            r.playDays,
+        )
+    }
+
+    @Test fun dailyBeatsDeltaAndSessionsBeatDaily() {
+        val r = run(
+            total("x", "1", "G", "xbox", "2026-12-10T10:00:00Z", 100, "2026-12-09T09:00:00Z"),
+            total("x", "1", "G", "xbox", "2026-12-10T12:00:00Z", 130, "2026-12-10T11:00:00Z"),
+            daily("x", "1", "xbox", "2026-12-10T23:00:00Z", "2026-12-10", 33),
+        )
+        assertEquals(listOf(PlayDayRow(1, "xbox", "2026-12-10", 33, true, "daily")), r.playDays)
+        val s = run(
+            daily("x", "1", "xbox", "2026-12-10T23:00:00Z", "2026-12-10", 33),
+            session("x", "1", "G", "xbox", "2026-12-10T23:00:00Z", "2026-12-10T20:00:00Z", "2026-12-10T20:40:00Z"),
+        )
+        assertEquals(listOf(PlayDayRow(1, "xbox", "2026-12-10", 40, true, "sessions")), s.playDays)
+    }
+
+    // ---- one game across platforms ----
+
+    @Test fun oneSteamGameOnThreePlatformsIsOneGameByExactId() {
+        val r = run(
+            total("steam", "620", "Portal 2", "steam", "2026-12-10T10:00:00Z", 500, "2026-12-09T09:00:00Z"),
+            total("steam", "620", "Portal 2", "deck", "2026-12-10T10:00:00Z", 120, "2026-12-09T09:00:00Z"),
+            total("steam", "620", "Portal 2", "deck", "2026-12-10T12:00:00Z", 150, "2026-12-10T11:00:00Z"),
+            total("steam", "620", "Portal 2", "mac", "2026-12-10T10:00:00Z", 30, "2026-12-01T09:00:00Z"),
+        )
+        assertEquals(1, r.games.size); assertEquals("Portal 2", r.games[0].name)
+        assertEquals(listOf(AliasRow("steam", "620", 1, "exact")), r.aliases)
+        assertEquals(listOf("deck", "mac", "steam"), r.lifetime.map { it.platform }); assertEquals(listOf(120, 30, 500), r.lifetime.map { it.minutes })
+        assertEquals(listOf(Triple("deck", "2026-12-10", 30)), days(r))
+    }
+
+    @Test fun ps4AndPs5LinkedByConceptAreExactEvenWithDifferentNames() {
+        val r = run(
+            total("psn", "CUSA1", "Space Thing", "ps4", "2026-12-10T10:00:00Z", 600, "2026-12-01T09:00:00Z", concept = 77),
+            total("psn", "PPSA1", "Space Thing: Enhanced Edition", "ps5", "2026-12-10T10:00:00Z", 60, "2026-12-09T09:00:00Z", concept = 77),
+            total("psn", "CUSA9", "Space Thing", "ps4", "2026-12-10T10:00:00Z", 10, "2026-12-09T09:00:00Z", concept = 77),  // another regional id
+        )
+        assertEquals(1, r.games.size)
+        assertEquals(setOf("exact"), r.aliases.map { it.how }.toSet()); assertEquals(3, r.aliases.size)
+        assertEquals(mapOf("ps4" to 610, "ps5" to 60), r.lifetime.associate { it.platform to it.minutes })  // the two ps4 ids add up
+    }
+
+    @Test fun twoPsnIdsOfOneGameOnTheSamePlatformAddUpOnADay() {
+        val r = run(
+            total("psn", "CUSA1", "G", "ps4", "2026-12-10T10:00:00Z", 100, "2026-12-09T09:00:00Z", concept = 5),
+            total("psn", "CUSA9", "G", "ps4", "2026-12-10T10:00:00Z", 10, "2026-12-09T09:00:00Z", concept = 5),
+            total("psn", "CUSA1", "G", "ps4", "2026-12-10T12:00:00Z", 120, "2026-12-10T11:00:00Z", concept = 5),
+            total("psn", "CUSA9", "G", "ps4", "2026-12-10T12:00:00Z", 15, "2026-12-10T11:00:00Z", concept = 5),
+        )
+        assertEquals(listOf(Triple("ps4", "2026-12-10", 25)), days(r))
+    }
+
+    @Test fun sameNameOnPs5AndSwitch2MergesAndIsTaggedName() {
+        val r = run(
+            total("psn", "PPSA2", "Cool Game™", "ps5", "2026-12-10T10:00:00Z", 60, "2026-12-09T09:00:00Z"),
+            total("nintendo", "0100AB", "Cool Game", "switch2", "2026-12-10T11:00:00Z", 30, "2026-12-09T09:00:00Z"),
+            total("psn", "PPSA3", "Cool Game Remastered", "ps5", "2026-12-10T10:00:00Z", 5, "2026-12-09T09:00:00Z"),
+        )
+        assertEquals(2, r.games.size)
+        val how = r.aliases.associate { it.source + "/" + it.sourceGameId to (it.gameId to it.how) }
+        assertEquals(1 to "exact", how["psn/PPSA2"]); assertEquals(1 to "name", how["nintendo/0100AB"]); assertEquals(2 to "exact", how["psn/PPSA3"])
+        assertEquals("Cool Game™", r.games[0].name)  // as the earliest source gave it
+    }
+
+    // ---- user decisions ----
+
+    private fun nameMerged() = listOf(
+        total("psn", "PPSA2", "Cool Game", "ps5", "2026-12-10T10:00:00Z", 60, "2026-12-09T09:00:00Z"),
+        total("nintendo", "0100AB", "Cool Game", "switch2", "2026-12-10T11:00:00Z", 30, "2026-12-09T09:00:00Z"),
+    )
+
+    @Test fun aUserSplitOverridesTheNameMergeAndSurvivesRebuildsAndNewData() {
+        val split = alias("2026-12-11T09:00:00Z", "split", "nintendo" to "0100AB")
+        val base = nameMerged() + split
+        val r1 = Derive.run(base)
+        assertEquals(2, r1.games.size)
+        assertEquals(mapOf("psn/PPSA2" to "exact", "nintendo/0100AB" to "user"), r1.aliases.associate { it.source + "/" + it.sourceGameId to it.how })
+        assertTrue(r1.aliases[0].gameId != r1.aliases[1].gameId)
+        assertEquals(r1, Derive.run(base))                   // rebuild twice
+        assertEquals(r1, Derive.run(base.reversed()))
+        val more = base + total("nintendo", "0100AB", "Cool Game", "switch2", "2026-12-12T11:00:00Z", 50, "2026-12-12T10:00:00Z") +
+            total("psn", "PPSA2", "Cool Game", "ps5", "2026-12-12T11:00:00Z", 70, "2026-12-12T10:00:00Z")
+        val r2 = Derive.run(more)
+        assertEquals(2, r2.games.size)                        // still split after new observations
+        assertEquals(setOf(1, 2), r2.playDays.map { it.gameId }.toSet())
+    }
+
+    @Test fun aUserMergeJoinsDifferentNamesAndALaterSplitUndoesIt() {
+        val obs = listOf(
+            total("steam", "1", "Foo", "steam", "2026-12-10T10:00:00Z", 60, "2026-12-09T09:00:00Z"),
+            total("psn", "A", "Foo: The Game", "ps5", "2026-12-10T10:00:00Z", 60, "2026-12-09T09:00:00Z"),
+        )
+        assertEquals(2, Derive.run(obs).games.size)
+        val merged = Derive.run(obs + alias("2026-12-11T09:00:00Z", "merge", "steam" to "1", "psn" to "A"))
+        assertEquals(1, merged.games.size); assertEquals(setOf("user"), merged.aliases.map { it.how }.toSet())
+        val undone = Derive.run(obs + alias("2026-12-11T09:00:00Z", "merge", "steam" to "1", "psn" to "A") + alias("2026-12-12T09:00:00Z", "split", "psn" to "A"))
+        assertEquals(2, undone.games.size)
+        // the latest word wins whatever the order they are given in
+        assertEquals(undone, Derive.run((obs + alias("2026-12-12T09:00:00Z", "split", "psn" to "A") + alias("2026-12-11T09:00:00Z", "merge", "steam" to "1", "psn" to "A"))))
+        // re-merging after the split joins them again
+        assertEquals(1, Derive.run(obs + alias("2026-12-11T09:00:00Z", "split", "psn" to "A") + alias("2026-12-12T09:00:00Z", "merge", "steam" to "1", "psn" to "A")).games.size)
+    }
+
+    @Test fun aSplitDetachesFromAnExactGroupToo() {
+        val obs = listOf(
+            total("psn", "CUSA1", "Space Thing", "ps4", "2026-12-10T10:00:00Z", 600, "2026-12-01T09:00:00Z", concept = 77),
+            total("psn", "PPSA1", "Space Thing", "ps5", "2026-12-10T10:00:00Z", 60, "2026-12-09T09:00:00Z", concept = 77),
+        )
+        assertEquals(2, Derive.run(obs + alias("2026-12-11T09:00:00Z", "split", "psn" to "PPSA1")).games.size)
+    }
+
+    @Test fun aliasesForUnknownGamesAndBadPayloadsAreIgnoredAndLogged() {
+        val r = run(list = nameMerged() + alias("2026-12-11T09:00:00Z", "split", "psn" to "NOPE") +
+            Observation("manual", Kind.ALIAS, "2026-12-11T09:00:00Z", null, null, null, JSONObject().put("action", "?"), "bad"))
+        assertEquals(1, r.games.size); assertEquals(2, logs.size)
+    }
+
+    // ---- determinism ----
+
+    @Test fun rebuildingTwiceAndInAnyOrderGivesIdenticalTables() {
+        val obs = Synthetic.year(games = 40, played = 15, days = 60)
+        val a = Derive.run(obs)
+        assertEquals(a, Derive.run(obs))
+        assertEquals(a, Derive.run(obs.shuffled(java.util.Random(3))))
+        assertTrue(a.games.size in 40..50); assertTrue(a.playDays.isNotEmpty()); assertTrue(a.aliases.any { it.how == "name" })
+        assertEquals(a.games.indices.map { it + 1 }, a.games.map { it.id })
+    }
+
+    @Test fun observationsWithoutAGameIdAreSkipped() {
+        val r = Derive.run(listOf(Observation("tv", Kind.CONSOLE_ON, "2026-12-10T10:00:00Z", null, null, null, JSONObject().put("device", "PS5"), "c1")))
+        assertTrue(r.games.isEmpty() && r.playDays.isEmpty())
+    }
+}
+
+class DebounceTest {
+    @Test fun firstRequestRunsAtOnceThenOnePerMinute() {
+        val d = io.github.robhannan.playtracker.core.derive.Debounce(60_000)
+        assertEquals(0L, d.request(1_000))           // nothing has run: now
+        d.woke(); d.started(1_000)
+        assertEquals(51_000L, d.request(10_000))     // 9 s later: wait out the rest of the minute
+        assertEquals(null, d.request(20_000))        // joins the waiting run
+        assertEquals(null, d.request(30_000))
+        d.woke(); d.started(61_000)
+        assertEquals(60_000L, d.request(61_000))     // the next one is a minute after that start
+        d.woke(); d.started(125_000)
+        assertEquals(0L, d.request(190_000))         // over a minute since the last start: now
+    }
+
+    @Test fun aRunStartedByTheJobDelaysTheNextReceiverRequest() {
+        val d = io.github.robhannan.playtracker.core.derive.Debounce(60_000)
+        d.started(5_000)
+        assertEquals(35_000L, d.request(30_000))
+    }
+}
+
+class ClockTest {
+    private val none = Long.MIN_VALUE
+
+    @Test fun fastParserMatchesJavaTimeAndFallsBack() {
+        listOf("2026-12-15T10:00:00Z", "1970-01-01T00:00:00Z", "2019-04-02T21:15:30.500000Z", "2000-02-29T23:59:59Z", "2026-07-01T23:30:00.1Z", "1969-12-31T23:59:59Z", "2100-03-01T00:00:00Z")
+            .forEach { assertEquals(it, java.time.Instant.parse(it).epochSecond, io.github.robhannan.playtracker.core.derive.Clock.parse(it)) }
+        listOf(null, "", "x", "2026-12-15", "2026-13-15T10:00:00Z", "2026-12-15T25:00:00Z", "2026-12-15T10:00:00", "2026-12-15T10:00:0aZ")
+            .forEach { assertEquals(it, none, io.github.robhannan.playtracker.core.derive.Clock.parse(it)) }
+    }
+
+    @Test fun dayStringRoundTripsEveryDayFor150Years() {
+        var d = java.time.LocalDate.of(1950, 1, 1)
+        val end = java.time.LocalDate.of(2100, 12, 31)
+        while (d <= end) {
+            assertEquals(d.toString(), io.github.robhannan.playtracker.core.derive.Clock.dayString(d.toEpochDay()))
+            assertEquals(d.toEpochDay(), io.github.robhannan.playtracker.core.derive.Clock.daysFromCivil(d.year, d.monthValue, d.dayOfMonth))
+            d = d.plusDays(1)
+        }
+    }
+
+    @Test fun londonDatesAcrossDaylightSavingChanges() {
+        val c = io.github.robhannan.playtracker.core.derive.Clock(io.github.robhannan.playtracker.core.derive.Totals.LONDON)
+        fun d(s: String) = c.date(java.time.Instant.parse(s).epochSecond)
+        // 2026 clocks go forward on 29 March (01:00Z) and back on 25 October (01:00Z); look up out of order to exercise the segment cache
+        assertEquals("2026-03-29", d("2026-03-29T00:59:59Z")); assertEquals("2026-03-29", d("2026-03-29T22:59:59Z")); assertEquals("2026-03-30", d("2026-03-29T23:00:00Z"))
+        assertEquals("2026-07-02", d("2026-07-01T23:00:00Z")); assertEquals("2026-07-01", d("2026-07-01T22:59:59Z"))
+        assertEquals("2026-10-25", d("2026-10-24T23:00:00Z")); assertEquals("2026-10-25", d("2026-10-25T23:59:59Z")); assertEquals("2026-10-26", d("2026-10-26T00:00:00Z"))
+        assertEquals("2026-12-15", d("2026-12-15T23:59:59Z")); assertEquals("2026-01-01", d("2026-01-01T00:00:00Z"))
+        for (s in listOf("2026-07-01T23:30:00Z", "2026-01-01T12:00:00Z", "2026-10-25T00:30:00Z", "2026-10-25T01:30:00Z", "2026-03-29T00:30:00Z", "2026-03-29T01:30:00Z")) {
+            val i = java.time.Instant.parse(s)
+            assertEquals(s, i.atZone(io.github.robhannan.playtracker.core.derive.Totals.LONDON).toLocalDate().toString(), d(s))
+        }
+    }
+}

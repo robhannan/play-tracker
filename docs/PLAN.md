@@ -198,10 +198,19 @@ CREATE TABLE observations (
 );
 -- payload by kind:
 --   total:      { "minutes": 1234 | null, "last_played": "…Z", "first_played": "…Z" | null }
+--               (psn adds "category", "play_count", and "concept_id": the PSN concept id | null — the same for the PS4 and PS5
+--                versions and the regional titleIds of one game; derive links keys sharing it as how='exact'. Added in WP7.)
 --   daily:      { "date": "2026-12-14", "minutes": 95 }
 --   session:    { "start": "…Z", "end": "…Z" | null }
 --   console_on: { "device": "PS5", "input": "hdmi2", "start": "…Z", "end": "…Z" | null }
---   alias / assign: user decisions from the report (WP9)
+--   alias:      a user decision on game grouping, from the report (WP9, via POST /v1/resolve); source 'manual', no source_game_id,
+--               dedupe_key set by the sender. Defined in WP7:
+--                 { "action": "merge", "a": {"source": "psn", "source_game_id": "PPSA…"}, "b": {"source": "steam", "source_game_id": "123"} }
+--                    join the games of keys a and b (confirming a "merged by name" tag is a merge of the two keys it joined)
+--                 { "action": "split", "a": {"source": "…", "source_game_id": "…"} }
+--                    detach key a from every automatic link and every earlier merge: it becomes a game of its own
+--               Applied in observed_at order, the latest word wins; keys named in either action get how='user'.
+--   assign:     user decisions on unknown-game intervals from the report (WP8/WP9)
 
 -- derived: dropped and rebuilt from observations by derive
 CREATE TABLE games (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
@@ -766,3 +775,83 @@ hourly, it should never come near expiry; NPSSO is needed again only if the job 
 by minutes and may only update after the game or the console session ends. Also unverified: NPSSO expiry behaviour (what Sony returns when it has expired is assumed to be a
 redirect without a `code` or a 4xx, both handled as "needs a new NPSSO", not seen live), the behaviour with more than 200 titles (pagination is covered by unit tests only), and the
 network cost over time (0.5 MB per run is high-ish: if the budget gets tight, fetch the list less often than hourly or check for a cheaper endpoint).
+
+### WP7 · Derive (2026-12-15)
+
+Built `core/derive/` (no `android.*`): `Totals.kt` (totals/daily/sessions to dated minutes, plus `Clock`, the fast ISO and Europe/London date arithmetic), `Games.kt`
+(normaliser, user decisions, grouping, ids), `Derive.kt` (assembles the four derived tables), `Debounce.kt` (the once-a-minute policy), `Synthetic.kt` (a made-up year, for the timing
+tests and the device benchmark). Android side: `DeriveRunner.kt` (read, derive, rebuild in one transaction; entry points `runNow` and `request`), `Db.kt` (reader, writer, signature),
+`CollectJob` (calls `runNow` after the sources), `Receiver.kt` (calls `request` when a POST stored at least one observation), and the debug-only `DeriveBenchReceiver`.
+`./gradlew testDebugUnitTest assembleDebug`: pass, 80 tests (new: `DeriveTest` 22, `DebounceTest` 2, `ClockTest` 3, `GamesTest` 5, `DerivePerfTest` 1, and one more in `PsnParseTest`).
+
+**Decisions**
+- **Concept linking (PSN).** `PsnParse` did not keep `concept`; it now adds `concept_id` (number or null) to the psn `total` payload and `"c"` to the title's state. Real data: all 161 titles
+  have a `concept` object; 9 concepts have more than one titleId (PS4 and PS5 versions, but also several PS4 regional ids of one game, e.g. Destiny 2 with 1 PS5 + 2 PS4 ids), so derive
+  links by concept id across any PSN titleIds, not just ps4/ps5. The dedupe key gained `:c<concept>` when known, and a concept the state hasn't seen counts as a change, so every stored title
+  re-emits **once** with the same minutes (153 extra observations on the SHIELD, in the first job after install). Derive reads the concept from the latest observation of a key that has one
+  (so old observations without it still link). Steam needs no rule: deck/mac/steam are the same `(source, source_game_id)` key.
+- **Alias payload** (also in 4.2): `{"action":"merge","a":{source,source_game_id},"b":{…}}` and `{"action":"split","a":{…}}`; `observed_at` order, latest word wins; split detaches `a` from every automatic
+  (exact and name) link and from earlier merges; a later merge can re-join it. A confirm of a name merge is a merge of the two keys. Unknown keys or bad payloads are ignored and logged.
+  Keys in a user action get `how = 'user'`. Splitting one key leaves others that were merged with it untouched (the report may need a split per key in a cluster).
+- **`how` tags.** Per merged group the anchor is the earliest-seen key. A key in the same *exact* component as the anchor is `exact`, any other key (reached only by a name match) is `name`, a key in a
+  user action is `user`. Consequence seen on real data: Destiny 2 on Steam is seen first, so its three PSN ids (linked to each other by concept) are all tagged `name` against it.
+- **Name normaliser** (`Games.normalise`, table-driven tests in `GamesTest`, 34 pairs that merge and 20 that must not): remove ™ ® © ℠; NFKD and drop accents; lower case; `&` to `and`; apostrophes vanish;
+  anything else that isn't a letter or digit is a space; then repeatedly strip trailing: `PS4`, `PS5`, `PS4 & PS5` (also `PS4/PS5`, with `edition`/`version`), `PlayStation 4/5`, `PS4/PS5 Edition|Version`,
+  `Nintendo Switch 2 Edition`, `Switch 2 Edition`, `Nintendo Switch Edition`, `Deluxe|Digital Deluxe|Standard|Digital|Premium|Ultimate Edition`, and a `for` left before a platform. Never stripped to nothing.
+  "Remastered" is never stripped at all, which gives "only when both sides have it" for free: `X` and `X Remastered` differ, `X Remastered` and `X Remastered PS5` are equal. Subtitles, numbers (`2` vs `II`), `The`, other
+  editions (Definitive, Game of the Year, Complete) stay, so those never merge. Roman-numeral characters (Ⅱ) fold to `II`. Equal keys merge; there is no distance measure anywhere.
+- **Game ids** are 1..n in the order of each group's earliest-seen member (first observation time, then source, then id); the same observations in any order give identical tables (tested with a shuffled year).
+  New games append; a backfilled observation with an old `observed_at` can shift ids of later games (report links by game name or key, not by id, if that matters in WP9). Game name = the latest non-blank title of the earliest-seen member.
+- **Delta dating.** First snapshot per `(source, game, platform)` goes to `lifetime_totals` (series of one game on one platform, such as two PSN ids, add up; `as_of` is the earliest). Later increase: local (Europe/London)
+  date of the later `last_played` (observation time if absent). If the window spans dates they are spread evenly, remainder minutes one each to the **latest** dates, zero rows skipped, sums exact. **One refinement of the spec:**
+  the window starts at the earlier `last_played` but no earlier than the previous snapshot's observation time (play before that was already counted), so a first sighting with `last_played` in 2019 can't spread a later
+  delta over years. When the two agree (normal runs) it is the spec's rule. Falls are ignored and logged through the callback; the lower value becomes the baseline (as in the sources' state). Null-minutes totals give a marker day
+  (0 minutes, `minutes_known = 0`) when `last_played` moves later, none for a first sighting (it is lifetime, undated), and no delta across a null.
+- **Rule 2 (days):** `daily` rows map straight (latest observation for a date wins); `session` rows sum by local start date (seconds summed, rounded to minutes; an open session isn't counted until it closes; an
+  open and a closed copy of one session count once). Per `(game, platform, date)` the highest basis wins, sessions over daily over delta, and entries of the same basis add up. So a Steam `mac` delta is
+  dropped on days the Mac agent has sessions (via name merge or user merge of the Mac bundle id with the appid; `payload.via` isn't needed and isn't read).
+- **Skipping work.** `runNow` compares `COUNT/MAX(id)` of the kinds derive reads with the signature stored in `source_state['derive']` (written in the same transaction as the tables) and does nothing when equal;
+  a `runs` row `derive` (cpu_ms, count = play_days) is written only when it rebuilt.
+- **Debounce.** `Debounce(60 s)` is a plain class with the caller's clock: the first request runs at once on a daemon thread; a request within a minute of the last run's *start* makes one thread sleep out the rest, run, and
+  exit; requests meanwhile join it. No executor, timer, alarm or loop; nothing exists when idle. The job's own run counts as a start. Runs are serialised by a lock (the only writer is the main process). WP9's
+  `/v1/resolve` should call `DeriveRunner.request(context)` after storing an alias.
+- **Read path.** `Db.readDeriveInput` returns each row as one `||`-joined string with U+001F (one JNI call per row instead of seven; `dedupe_key` isn't read) and `play_days` is written as 200-row literal INSERTs
+  (halved the write time). `Totals` uses epoch seconds and a hand ISO parser (java.time parsing was 17 µs a call on the SHIELD), and a segment-cached offset lookup for local dates.
+
+**Tests vs acceptance** (all in `core/`, run on the Mac): a normal hour `normalHourPutsTheDeltaOnTheLastPlayedDate`; two days without runs `twoDaysWithoutRunsSpreadEvenlyAndTheSumMatches` (+ `windowStartsAtThePreviousObservation…`);
+a total corrected downward `totalCorrectedDownwardIsIgnoredAndLogged…`; a first sighting `firstSightingIsLifetimeNotPlay`; one game on two platforms (exact id) `oneSteamGameOnThreePlatformsIsOneGameByExactId` and
+`ps4AndPs5LinkedByConceptAreExactEvenWithDifferentNames`; same name on PS5 and Switch 2 merged and tagged `name` `sameNameOnPs5AndSwitch2MergesAndIsTaggedName`; a user split that survives a rebuild
+`aUserSplitOverridesTheNameMergeAndSurvivesRebuildsAndNewData` (also merge, undo, order independence, split of an exact group); a Steam `mac` delta superseded by Mac sessions
+`steamMacDeltaIsSupersededByMacSessionsOnTheirDaysOnly`; rebuilding twice identical `rebuildingTwiceAndInAnyOrderGivesIdenticalTables`; plus daily, sessions, unknown minutes, BST/GMT dates, DST segment cache, the fast
+ISO parser, the debounce policy, and PSN `concept_id`. A year of synthetic data on the Mac: 60 ms for 37 312 observations (`DerivePerfTest`).
+
+**On the SHIELD** (debug APK, `files/debug-ignore-audio` set for the session and removed afterwards, a forced job, a temp db copy deleted afterwards):
+- Real data: 463 observations (Steam 140, PSN 153 + 153 concept re-emits, fake, and 3 test rows, below) gave `games` 271, `game_aliases` 285, `lifetime_totals` 284, `play_days` 1 (the debug fake source's own
+  row; no real play yet because only first sightings exist). `how`: exact 280, name 5 keys. Linked by PSN concept: 10 groups of several ids (Destiny 2, Destiny, FINAL FANTASY VII REMAKE and REBIRTH, Rocket League,
+  Horizon Zero Dawn, Monster Hunter: World, STAR WARS Battlefront, FFXIV, ...). **Merged by name (PSN with Steam, all three exact-equal names, none needed normalisation):** Destiny 2, HELLDIVERS™, Injustice: Gods
+  Among Us Ultimate Edition. I checked the near misses by script over the two data files: nothing was wrongly joined; "FINAL FANTASY VII" vs "FINAL FANTASY VII (2013)", "FINAL FANTASY VII REMAKE/REBIRTH", "Destiny" vs "Destiny 2",
+  "The Stanley Parable" vs "…: Ultra Deluxe", "Trine" vs "Trine 2: Complete Story" stay separate, as the rules require.
+- Debounce live: three POSTs of an ignored `alias` row to the receiver at 18:41:54, :56 and :42:00: derive ran at 18:41:54 (immediately) and once more at 18:42:53 (60 s after the first start), covering the other two.
+  Those three rows (`dedupe_key` `wp7-debounce-test:1..3`, source `mac`, kind `alias`, payload `{"action":"noop"}`) are now in the real db (append-only); derive ignores them and logs "alias ignored" on each rebuild; they
+  can be dropped from a backup when restoring.
+- Timing, synthetic year (200 game entries on 5 platforms, a quarter on two platforms by name, `DeriveBenchReceiver`, DUMP-guarded debug broadcast, scratch db in the cache dir, real db untouched;
+  `adb shell am broadcast -n io.github.robhannan.playtracker/.android.DeriveBenchReceiver -a io.github.robhannan.playtracker.DERIVE_BENCH`, results in `files/log.txt`):
+
+  | Dataset | Observations | Derive only (cold, then warm) | Full rebuild on scratch db (read + derive + write) |
+  |---|---|---|---|
+  | Heavy: 60 games with 4 hourly totals on 40% of days each | 37 312 | 830 ms, 345 ms | 2.1 s (read 1.3, derive 0.35, write 0.45; 19 480 play days) |
+  | Lighter: 12 games | 7 723 | 84 ms | 0.42 s (read 0.22, derive 0.09, write 0.11; 4 020 play days) |
+
+  Before optimising it was 2.1 s derive-only and 5.5 s for the whole rebuild. **Acceptance "under 2 s": met for derive and for a realistic year (0.4 s); the heavy dataset's whole read/derive/write is 2.1 s, just over.**
+  The heavy case is far above real volume (PSN and Steam emit only on change, so a busy real year is a few thousand observations); no further tuning was done (the remaining read cost is JSON parsing and cursor reads).
+- Job CPU with derive included (`runs.cpu_ms`, real data, 460 observations): derive 90 to 150 ms steady, 430 to 730 ms on the first run after install (cold code); a forced run with steam 35 to 200, psn 320 to 680, fake 4 and
+  derive 150 to 430 ms is a total under 1.5 s (limit 5 s). `tools/perf-check`: derive runs 5, failed 0, max cpu 729 ms. Wall: job START to STOP 2 to 5 s (dominated by the 1.1 s PSN spacing).
+- Receiver PSS (`tools/perf-check`): 23.5 MB idle right after the app was started, 41.8 MB immediately after a forced job (PSN's 672 KB response and the job's allocations, not derive: the bench-sized year never ran
+  in that process), 29.9 MB a minute later (Java heap 10.6, native 4.5, code 7.0). **The 40 MB idle limit holds; the in-job peak briefly exceeds it.** After the 37k-observation bench the same process sat at 33.8 MB for a while
+  (heap that ART hasn't returned yet), so a heavy rebuild raises PSS transiently; a real year would be a fraction of that.
+
+**Not done / pending**
+- No report yet (WP9) and no console sessions (WP8): `sessions` table is untouched; `assign` observations are ignored.
+- Live acceptance of dated play needs the user to play (Steam and PSN totals change); then check that `play_days` gets the delta on the right London date.
+- Mac session `via` is informational: the link between a Mac bundle id and a Steam appid is by name (or user merge), not by id.
+- Incremental derive is not implemented (a full rebuild is skipped only when nothing changed).
