@@ -78,6 +78,8 @@ class GameDetail(
     val sessions: List<ReportSession>,
     val sessionCount: Int,
     val facts: List<ReportFact>,
+    /** This game's cached artwork (poster, backdrop, logo), or null. */
+    val art: GameArt? = null,
 ) {
     companion object { const val MAX_SESSIONS = 200 }
 }
@@ -90,6 +92,8 @@ class ReportData(
     val totals: List<ReportTotal>,
     val sources: List<ReportSource>,
     val items: List<ReportItem>,
+    /** Cached artwork by game id (empty when none has been downloaded); the pages fall back to the monogram tile without it. */
+    val art: Map<Int, GameArt> = emptyMap(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */
@@ -157,7 +161,7 @@ object Fmt {
 
     fun source(s: String): String = when (s) {
         "psn" -> "PlayStation"; "steam" -> "Steam"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"
-        "derive" -> "Derive (rebuild)"; "manual" -> "Manual"
+        "derive" -> "Derive (rebuild)"; "art" -> "Artwork"; "manual" -> "Manual"
         "import:switch-play-activity" -> "Switch Play Activity"
         else -> if (s.startsWith("import:")) "Import " + s.removePrefix("import:") else s
     }

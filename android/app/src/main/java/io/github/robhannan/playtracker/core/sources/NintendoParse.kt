@@ -1,6 +1,10 @@
 package io.github.robhannan.playtracker.core.sources
 
 import io.github.robhannan.playtracker.core.Kind
+import io.github.robhannan.playtracker.core.art.ArtCand
+import io.github.robhannan.playtracker.core.art.ArtHint
+import io.github.robhannan.playtracker.core.art.ArtSet
+import io.github.robhannan.playtracker.core.art.ArtShape
 import io.github.robhannan.playtracker.core.Observation
 import io.github.robhannan.playtracker.core.iso
 import org.json.JSONArray
@@ -11,7 +15,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
 /** One game's play on one date, summed over the console's players. [seconds] is in the API's unit (see [NintendoParse.UNIT_SECONDS]). */
-data class NintendoPlay(val applicationId: String, val title: String?, val date: String, val seconds: Long)
+data class NintendoPlay(val applicationId: String, val title: String?, val date: String, val seconds: Long, val imageUri: String? = null)
 
 /** One console's parsed daily summaries, with the platform it maps to ('switch2' or 'switch'). */
 data class NintendoDevicePlays(val platform: String, val plays: List<NintendoPlay>)
@@ -64,6 +68,7 @@ object NintendoParse {
         val days = root.optJSONArray("dailySummaries") ?: root.optJSONArray("items") ?: throw IllegalArgumentException("no dailySummaries array")
         val sums = LinkedHashMap<Pair<String, String>, Long>()   // (date, app) -> seconds
         val titles = HashMap<String, String>()
+        val images = HashMap<String, String>()
         for (i in 0 until days.length()) {
             val day = days.optJSONObject(i) ?: continue
             val date = day.optString("date", "")
@@ -82,10 +87,11 @@ object NintendoParse {
                     sums.merge(date to id, t, Long::plus)
                     val title = (meta?.optString("title", "") ?: "").ifEmpty { game.optString("title", "") }
                     if (title.isNotEmpty()) titles[id] = title
+                    (meta?.optString("imageUri", "") ?: "").ifEmpty { null }?.let { images[id] = it }
                 }
             }
         }
-        return sums.map { (k, v) -> NintendoPlay(k.second, titles[k.second], k.first, v) }
+        return sums.map { (k, v) -> NintendoPlay(k.second, titles[k.second], k.first, v, images[k.second]) }
     }
 
     /**
@@ -127,6 +133,10 @@ object NintendoParse {
         }
         return out to JSONObject().put("days", next)
     }
+
+    /** One poster-slot hint per game seen playing: `meta.imageUri` (not yet seen on a real game; assumed a public CDN square icon; the downloaded size corrects the shape). */
+    fun artHints(devices: List<NintendoDevicePlays>): List<ArtHint> =
+        devices.flatMap { d -> d.plays.mapNotNull { p -> p.imageUri?.let { ArtSet(poster = ArtCand(it, ArtShape.SQUARE)).hints(SOURCE, p.applicationId) } } }.flatten()
 
     /** Error classes from a failed moon response body: `update_required` when Nintendo wants a newer app version/build. */
     fun isUpdateRequired(body: String?): Boolean = body != null && body.contains("update_required")

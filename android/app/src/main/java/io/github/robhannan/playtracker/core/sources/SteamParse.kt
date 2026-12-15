@@ -1,6 +1,10 @@
 package io.github.robhannan.playtracker.core.sources
 
 import io.github.robhannan.playtracker.core.Kind
+import io.github.robhannan.playtracker.core.art.ArtCand
+import io.github.robhannan.playtracker.core.art.ArtHint
+import io.github.robhannan.playtracker.core.art.ArtSet
+import io.github.robhannan.playtracker.core.art.ArtShape
 import io.github.robhannan.playtracker.core.Observation
 import io.github.robhannan.playtracker.core.iso
 import org.json.JSONException
@@ -33,6 +37,20 @@ object SteamParse {
 
     /** Steam reports 86400 (1970-01-02) for some old games that were never played with tracking; treat anything this early as unknown. */
     private const val MIN_VALID_LAST_PLAYED = 100_000L
+
+    /**
+     * Artwork from Steam's public CDN (static images, not store pages), by appid: `library_600x900.jpg` (poster, 300x450 in practice, about 43 KB),
+     * `header.jpg` (460x215, about 40 KB; the backdrop: `library_hero.jpg` is 370 KB, too big for the budget) and `logo.png` (transparent title logo,
+     * about 24 KB). Not every app has every file (older ones lack the library art and logo); a 404 is recorded as "none". No tokens in the URLs.
+     */
+    fun artOf(appid: Long): ArtSet {
+        val base = "https://cdn.cloudflare.steamstatic.com/steam/apps/$appid/"
+        return ArtSet(ArtCand(base + "library_600x900.jpg", ArtShape.PORTRAIT), ArtCand(base + "header.jpg", ArtShape.LANDSCAPE), base + "logo.png")
+    }
+
+    /** Hints for games with play or a last-played time (the ones the app tracks; never-played library entries get no art). */
+    fun artHints(games: List<SteamGame>): List<ArtHint> =
+        games.filter { it.forever > 0 || (it.lastPlayed ?: 0L) >= MIN_VALID_LAST_PLAYED }.flatMap { artOf(it.appid).hints(SOURCE, it.appid.toString()) }
 
     /** `response.games` of either endpoint. Missing `games` gives an empty list (nothing played in 2 weeks, or a private profile). */
     fun parseGames(body: String): List<SteamGame> {

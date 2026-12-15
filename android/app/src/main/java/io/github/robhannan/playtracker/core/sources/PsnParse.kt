@@ -1,6 +1,10 @@
 package io.github.robhannan.playtracker.core.sources
 
 import io.github.robhannan.playtracker.core.Kind
+import io.github.robhannan.playtracker.core.art.ArtCand
+import io.github.robhannan.playtracker.core.art.ArtHint
+import io.github.robhannan.playtracker.core.art.ArtSet
+import io.github.robhannan.playtracker.core.art.ArtShape
 import io.github.robhannan.playtracker.core.Observation
 import io.github.robhannan.playtracker.core.iso
 import org.json.JSONException
@@ -23,6 +27,8 @@ data class PsnTitle(
     val lastPlayed: String?,
     /** `concept.id`: the same for the PS4 and PS5 versions (and regional titleIds) of one game; derive links them exactly by it. */
     val conceptId: Long? = null,
+    /** Artwork URLs from `media.images` (see [PsnParse.artOf]). */
+    val art: ArtSet = ArtSet(),
 )
 
 /** One page of titles. [nextOffset] is where the next page starts, or null on the last page. */
@@ -87,6 +93,7 @@ object PsnParse {
                     firstPlayed = instantOrNull(t.opt("firstPlayedDateTime") as? String),
                     lastPlayed = instantOrNull(t.opt("lastPlayedDateTime") as? String),
                     conceptId = (t.opt("concept") as? JSONObject)?.optLong("id", 0L)?.takeIf { it > 0 },
+                    art = artOf(t),
                 ),
             )
         }
@@ -94,6 +101,35 @@ object PsnParse {
         val next = if (root.has("nextOffset")) root.optInt("nextOffset") else null
         return PsnPage(out, next, total)
     }
+
+    /**
+     * Artwork from a title's `media.images` (else `concept.media.images`): `{url, type}` with types seen on the real account: PORTRAIT_BANNER (2:3,
+     * 69 of 161), MASTER (the square store icon, 161; also `imageUrl`), GAMEHUB_COVER_ART (16:9, 161), BACKGROUND_LAYER_ART (56), SIXTEEN_BY_NINE_BANNER
+     * (16), FOUR_BY_THREE_BANNER (69), LOGO (a transparent title logo, 126). Poster: portrait banner, else the square MASTER (or `imageUrl`), else
+     * the cover. Backdrop: background layer, else 16:9 banner, else the 16:9 cover, else 4:3 banner. URLs are plain CDN paths without tokens.
+     */
+    fun artOf(t: JSONObject): ArtSet {
+        val byType = HashMap<String, String>()
+        for (holder in listOf(t.optJSONObject("media"), t.optJSONObject("concept")?.optJSONObject("media"))) {
+            val imgs = holder?.optJSONArray("images") ?: continue
+            for (i in 0 until imgs.length()) {
+                val o = imgs.optJSONObject(i) ?: continue
+                val type = o.optString("type", "")
+                val url = o.optString("url", "")
+                if (type.isNotEmpty() && url.isNotEmpty() && type !in byType) byType[type] = url
+            }
+        }
+        fun pick(vararg types: String): Pair<String, String>? = types.firstNotNullOfOrNull { ty -> byType[ty]?.let { ty to it } }
+        val poster = pick("PORTRAIT_BANNER")?.let { ArtCand(it.second, ArtShape.PORTRAIT) }
+            ?: (byType["MASTER"] ?: (t.opt("imageUrl") as? String)?.ifEmpty { null })?.let { ArtCand(it, ArtShape.SQUARE) }
+            ?: byType["GAMEHUB_COVER_ART"]?.let { ArtCand(it, ArtShape.LANDSCAPE) }
+        val backdrop = pick("BACKGROUND_LAYER_ART", "SIXTEEN_BY_NINE_BANNER", "GAMEHUB_COVER_ART", "FOUR_BY_THREE_BANNER")
+            ?.let { ArtCand(it.second, ArtShape.LANDSCAPE) }
+        return ArtSet(poster, backdrop, byType["LOGO"])
+    }
+
+    /** The art hints of [titles], one set per titleId. */
+    fun artHints(titles: List<PsnTitle>): List<ArtHint> = titles.flatMap { it.art.hints(SOURCE, it.titleId) }
 
     /** The offset for the next request, or null to stop: the page's own nextOffset when it advances, else offset + count while under the total. */
     fun nextOffset(page: PsnPage, offset: Int): Int? {

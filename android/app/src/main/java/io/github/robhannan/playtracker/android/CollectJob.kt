@@ -120,6 +120,7 @@ class CollectJob : JobService() {
             val sctx = SourceContext(UrlHttp(), secrets, { Journal.log(it) }, { Instant.now() })
             val uid = Process.myUid()
             val wallStart = SystemClock.elapsedRealtime()
+            val rxJob0 = TrafficStats.getUidRxBytes(uid)
             for (source in Sources.enabled(c)) {
                 val left = WALL_CAP_MS - (SystemClock.elapsedRealtime() - wallStart)
                 if (left <= 0) { Journal.log("60 s cap reached; ${source.name} skipped"); continue }
@@ -155,6 +156,9 @@ class CollectJob : JobService() {
                 } finally {
                     pool.shutdownNow()
                 }
+                // Artwork URLs the source saw: kept only when the source's own commit worked (a failed run's hints are dropped).
+                val hints = sctx.art.drain()
+                if (ok && hints.isNotEmpty()) runCatching { db.upsertArtHints(hints) }.onFailure { Journal.log("art hints not stored: ${it.javaClass.simpleName}") }
                 val cpu = Process.getElapsedCpuTime() - cpu0
                 val rx = byteDelta(rx0, TrafficStats.getUidRxBytes(uid))
                 val tx = byteDelta(tx0, TrafficStats.getUidTxBytes(uid))
@@ -165,6 +169,12 @@ class CollectJob : JobService() {
             // Debug builds only: files/debug-force-derive (made with run-as) makes this run rebuild the derived tables even if nothing changed.
             val force = BuildConfig.DEBUG && java.io.File(c.filesDir, "debug-force-derive").let { f -> f.exists().also { if (it) f.delete() } }
             if (!Thread.currentThread().isInterrupted) DeriveRunner.runNow(c, force)
+            // Then a few images (at most 8 or about 400 KB, and never past 0.9 MB for the whole run), most recently played games first.
+            if (!Thread.currentThread().isInterrupted) {
+                val left = WALL_CAP_MS - (SystemClock.elapsedRealtime() - wallStart)
+                if (left > 6_000) runCatching { ArtFetcher.run(c, byteDelta(rxJob0, TrafficStats.getUidRxBytes(uid)) ?: 0L, left) }
+                    .onFailure { Journal.log("art failed: ${it.javaClass.simpleName}") }
+            }
         }
     }
 }

@@ -39,6 +39,7 @@ class NintendoSource : RemoteSource {
             plays.add(NintendoDevicePlays(platform, parseOrFail("daily summaries") { NintendoParse.parseDaily(body) }))
         }
         ctx.log("nintendo: ${devices.size} device(s), ${plays.sumOf { it.plays.size }} game-days")
+        NintendoParse.artHints(plays).forEach(ctx.art::add)
         val (obs, ns) = NintendoParse.diff(plays, state, ctx.now())
         state?.optString("app_version", "")?.ifEmpty { null }?.let { ns.put("app_version", it) }
         state?.optString("app_build", "")?.ifEmpty { null }?.let { ns.put("app_build", it) }

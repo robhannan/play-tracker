@@ -33,6 +33,7 @@ class XboxSource : RemoteSource {
             else -> fail(hist)
         }
         val titles = try { XboxParse.parseTitles(body) } catch (e: IllegalArgumentException) { throw SourceException("xbox title history response not understood") }
+        XboxParse.artHints(titles).forEach(ctx.art::add)
         var remaining = remaining(hist)
         val picks = XboxParse.plan(titles, state, MAX_STATS)
         val fetched = LinkedHashMap<String, Int?>()

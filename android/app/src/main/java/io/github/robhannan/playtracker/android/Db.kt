@@ -8,6 +8,11 @@ import android.database.sqlite.SQLiteOpenHelper
 import io.github.robhannan.playtracker.core.IngestResult
 import io.github.robhannan.playtracker.core.Kind
 import io.github.robhannan.playtracker.core.Observation
+import io.github.robhannan.playtracker.core.art.ArtHint
+import io.github.robhannan.playtracker.core.art.ArtJobRow
+import io.github.robhannan.playtracker.core.art.ArtRole
+import io.github.robhannan.playtracker.core.art.ArtShape
+import io.github.robhannan.playtracker.core.art.ArtStatus
 import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.derive.DeriveResult
 import org.json.JSONObject
@@ -17,7 +22,7 @@ class RunRow(
     val error: String?, val count: Int?, val cpuMs: Long?, val rxBytes: Long? = null, val txBytes: Long? = null,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least). */
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table). */
 class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -113,6 +118,87 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
     }
 
+    // ---- artwork (the `art` table; see core/art/Art.kt) ----
+
+    /** Records the URLs sources reported. A row whose URL is unchanged is not written at all; a changed URL goes back to pending. */
+    fun upsertArtHints(hints: List<ArtHint>) {
+        if (hints.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.compileStatement(
+                "INSERT INTO art(source, source_game_id, role, url, shape) VALUES(?, ?, ?, ?, ?) " +
+                    "ON CONFLICT(source, source_game_id, role) DO UPDATE SET url = excluded.url, shape = excluded.shape, status = 'pending', tries = 0, next_try = NULL " +
+                    "WHERE art.url <> excluded.url",
+            ).use { st ->
+                for (h in hints) {
+                    st.bindString(1, h.source); st.bindString(2, h.sourceGameId); st.bindString(3, h.role.wire); st.bindString(4, h.url); st.bindString(5, h.shape.wire)
+                    st.executeInsert()
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private val LAST_PLAYED = "(SELECT MAX(p.date) FROM play_days p WHERE p.game_id = g.game_id)"
+
+    /** Art rows that are not downloaded, for games the app knows (a hint for a key with no game yet waits), with each game's last played date. */
+    fun artToDo(): List<ArtJobRow> = readableDatabase.rawQuery(
+        "SELECT a.source, a.source_game_id, a.role, a.url, a.status, a.tries, a.next_try, $LAST_PLAYED FROM art a " +
+            "JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id WHERE a.status <> 'ok'",
+        null,
+    ).use { c ->
+        buildList {
+            while (c.moveToNext()) {
+                val role = ArtRole.parse(c.getString(2)) ?: continue
+                add(ArtJobRow(c.getString(0), c.getString(1), role, c.getString(3), ArtStatus.parse(c.getString(4)), c.getInt(5), c.getString(6), c.getString(7)))
+            }
+        }
+    }
+
+    /** Stored files with their game's last played date: (file, bytes, lastPlayed). */
+    fun artFiles(): List<Triple<String, Long, String?>> = readableDatabase.rawQuery(
+        "SELECT a.file, a.bytes, $LAST_PLAYED FROM art a LEFT JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id " +
+            "WHERE a.status = 'ok' AND a.file IS NOT NULL",
+        null,
+    ).use { c -> buildList { while (c.moveToNext()) add(Triple(c.getString(0), c.getLong(1), c.getString(2))) } }
+
+    fun artStored(r: ArtJobRow, file: String, bytes: Int, w: Int, h: Int, shape: ArtShape, at: String) {
+        writableDatabase.execSQL(
+            "UPDATE art SET status = 'ok', file = ?, bytes = ?, w = ?, h = ?, shape = ?, fetched_at = ?, tries = 0, next_try = NULL " +
+                "WHERE source = ? AND source_game_id = ? AND role = ?",
+            arrayOf<Any?>(file, bytes, w, h, shape.wire, at, r.source, r.sourceGameId, r.role.wire),
+        )
+    }
+
+    fun artFailed(r: ArtJobRow, status: ArtStatus, tries: Int, nextTry: String) {
+        writableDatabase.execSQL(
+            "UPDATE art SET status = ?, tries = ?, next_try = ? WHERE source = ? AND source_game_id = ? AND role = ?",
+            arrayOf<Any?>(status.wire, tries, nextTry, r.source, r.sourceGameId, r.role.wire),
+        )
+    }
+
+    /** Files deleted to keep the cache under its cap: their rows go back to pending, due again after [nextTry]. */
+    fun artEvicted(files: List<String>, nextTry: String) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (f in files) db.execSQL("UPDATE art SET status = 'pending', file = NULL, bytes = NULL, next_try = ? WHERE file = ?", arrayOf(nextTry, f))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** The stored file name and content type of one downloaded image, or null. */
+    fun artFile(source: String, sourceGameId: String, role: ArtRole): String? =
+        readableDatabase.rawQuery(
+            "SELECT file FROM art WHERE source = ? AND source_game_id = ? AND role = ? AND status = 'ok' AND file IS NOT NULL",
+            arrayOf(source, sourceGameId, role.wire),
+        ).use { if (it.moveToFirst()) it.getString(0) else null }
+
     fun deriveSignature(): String = signature(readableDatabase)
 
     fun readDeriveInput(): List<Observation> = readDeriveInput(readableDatabase)
@@ -123,7 +209,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 5
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -231,10 +317,23 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             "DELETE FROM source_state WHERE source = 'derive'",
         )
 
+        /** Version 5: artwork (4.2 `art`): one row per source key and role (poster, backdrop, logo); not observations, not exported. Additive. */
+        val MIGRATION_V5_SQL = listOf(
+            """CREATE TABLE IF NOT EXISTS art (
+              source TEXT NOT NULL, source_game_id TEXT NOT NULL, role TEXT NOT NULL,
+              url TEXT NOT NULL, shape TEXT NOT NULL,
+              status TEXT NOT NULL DEFAULT 'pending',
+              file TEXT, bytes INTEGER, w INTEGER, h INTEGER, fetched_at TEXT,
+              tries INTEGER NOT NULL DEFAULT 0, next_try TEXT,
+              PRIMARY KEY (source, source_game_id, role)
+            )""",
+        )
+
         val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = mapOf(
             2 to { db -> MIGRATION_V2_SQL.forEach(db::execSQL) },
             3 to { db -> MIGRATION_V3_SQL.forEach(db::execSQL) },
             4 to { db -> MIGRATION_V4_SQL.forEach(db::execSQL) },
+            5 to { db -> MIGRATION_V5_SQL.forEach(db::execSQL) },
         )
 
         val SCHEMA_V1 = listOf(

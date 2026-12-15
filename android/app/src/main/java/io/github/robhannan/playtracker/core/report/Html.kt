@@ -100,8 +100,8 @@ object Html {
         }
 
         sb.append("<div class=\"cols\"><div class=\"col\">")
-        week(sb, "This week", thisMonday, today, true, daysByDate, gamesById, sessionsByDay, both)
-        week(sb, "Last week", lastMonday, today, false, daysByDate, gamesById, sessionsByDay, both)
+        week(sb, "This week", thisMonday, today, true, daysByDate, gamesById, sessionsByDay, both, data.art)
+        week(sb, "Last week", lastMonday, today, false, daysByDate, gamesById, sessionsByDay, both, data.art)
         sb.append("</div><div class=\"col\">")
         resolveSection(sb, data, zone)
         sourcesSection(sb, data, zone)
@@ -177,7 +177,23 @@ object Html {
         return if (out.isEmpty()) "?" else out.toString()
     }
 
-    internal fun tile(sb: StringBuilder, name: String, platform: String, big: Boolean = false) {
+    /**
+     * The game's tile: its cached poster when there is one (lazy-loaded, with its size set so nothing shifts, alt text the game's name; the
+     * platform colour shows behind it while it loads), else the coloured monogram. [big] is the detail page's larger poster.
+     */
+    internal fun tile(sb: StringBuilder, name: String, platform: String, big: Boolean = false, art: ArtRef? = null) {
+        if (art != null) {
+            var w = 42; var h = 62
+            if (big) {
+                if (art.height * 5 >= art.width * 6) { w = 120; h = 180 }                  // a portrait poster
+                else { w = 150; h = maxOf(60, Math.round(150.0 * art.height / maxOf(art.width, 1)).toInt()) }   // a square or wide image at its own shape
+            }
+            sb.append("<img class=\"tile art ").append(if (big) "big " else "").append(pcls(platform)).append("\" src=\"").append(esc(art.src))
+                .append("\" width=\"").append(w).append("\" height=\"").append(h).append("\" loading=\"lazy\" decoding=\"async\" alt=\"").append(esc(name)).append("\"")
+            if (big) sb.append(" style=\"--w:").append(w).append("px;--h:").append(h).append("px\"")
+            sb.append(">")
+            return
+        }
         sb.append("<span class=\"tile ").append(if (big) "big " else "").append(pcls(platform)).append("\" aria-hidden=\"true\">").append(esc(monogram(name))).append("</span>")
     }
 
@@ -186,6 +202,7 @@ object Html {
     private fun week(
         sb: StringBuilder, title: String, monday: LocalDate, today: LocalDate, current: Boolean,
         byDate: Map<String, List<ReportDay>>, games: Map<Int, ReportGame>, sessions: Map<Triple<Int, String, String>, List<String>>, both: Set<Int>,
+        art: Map<Int, GameArt>,
     ) {
         val id = if (current) "this-week" else "last-week"
         val total = weekTotal(byDate, monday)
@@ -221,7 +238,7 @@ object Html {
                     val g = games[r.gameId]
                     val name = g?.name ?: "Unknown game"
                     sb.append("<li class=\"row\">")
-                    tile(sb, name, r.platform)
+                    tile(sb, name, r.platform, art = art[r.gameId]?.tile)
                     sb.append("<div class=\"rb\"><div class=\"rn\">"); nameLink(sb, g, name)
                     if (g != null && g.keys.any { it.how == "name" }) sb.append(" <span class=\"pill name\">merged by name</span>")
                     sb.append("</div><div class=\"rm\">")
@@ -296,7 +313,7 @@ object Html {
             val perPlat = r.totals.map { it to ((it.lifetimeMinutes ?: 0) + it.trackedMinutes) }
             val grand = perPlat.sumOf { it.second }
             sb.append("<article class=\"gc").append(if (r !in shown) " more" else "").append("\" data-n=\"").append(esc(g.name.lowercase())).append("\">")
-            tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "")
+            tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile)
             sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append("</span>")
             val nameKeys = g.keys.filter { it.how == "name" }
             val userKeys = g.keys.filter { it.how == "user" }
@@ -467,6 +484,8 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .rm{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:.82rem;margin-top:2px}
 .rt{font-variant-numeric:tabular-nums;font-weight:600;text-align:right;max-width:40%}
 .rt .muted{font-weight:400;font-size:.8rem}
+img.tile{display:block;object-fit:cover;width:42px;height:62px}
+img.tile.art.big{width:var(--w);height:var(--h)}
 .tile{flex:none;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:1rem;letter-spacing:.02em;color:#fff;background:#586069}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
 .steam{--pf:#2a475e;--pt:#fff}.deck{--pf:#66c0f4;--pt:#0f1115}.mac{--pf:#86868b;--pt:#0f1115}.ps5{--pf:#0070d1;--pt:#fff}.ps4{--pf:#003791;--pt:#fff}

@@ -61,6 +61,7 @@ class PsnSource : RemoteSource {
             val titles = fetchTitles(ctx, tokens.access)
             if (titles == null) { ctx.log("psn: titles rejected after ${label(step)}"); continue }
             ctx.log("psn: auth via ${label(step)}${if (tokens.refresh != null) ", refresh token stored" else ""}; ${titles.size} titles")
+            PsnParse.artHints(titles).forEach(ctx.art::add)
             val (obs, ns) = PsnParse.diff(titles, state, now)
             PsnSchedule.stamped(ns, now)
             (newRefreshExp ?: state?.optString("refresh_exp", "")?.ifEmpty { null })?.let { ns.put("refresh_exp", it) }

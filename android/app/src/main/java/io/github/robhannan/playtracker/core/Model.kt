@@ -132,7 +132,11 @@ interface Secrets {
     fun put(key: String, value: String)
 }
 
-class SourceContext(val http: Http, val secrets: Secrets, val log: (String) -> Unit, val now: () -> Instant)
+/** [art] collects the artwork URLs the source saw this run; the job stores them (in the `art` table, never as observations) once the source's own commit succeeds. */
+class SourceContext(
+    val http: Http, val secrets: Secrets, val log: (String) -> Unit, val now: () -> Instant,
+    val art: io.github.robhannan.playtracker.core.art.ArtSink = io.github.robhannan.playtracker.core.art.ArtSink(),
+)
 
 interface RemoteSource {
     val name: String

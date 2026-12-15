@@ -1,6 +1,10 @@
 package io.github.robhannan.playtracker.core.sources
 
 import io.github.robhannan.playtracker.core.Kind
+import io.github.robhannan.playtracker.core.art.ArtCand
+import io.github.robhannan.playtracker.core.art.ArtHint
+import io.github.robhannan.playtracker.core.art.ArtSet
+import io.github.robhannan.playtracker.core.art.ArtShape
 import io.github.robhannan.playtracker.core.Observation
 import io.github.robhannan.playtracker.core.iso
 import org.json.JSONException
@@ -9,7 +13,7 @@ import java.time.Instant
 import java.time.format.DateTimeParseException
 
 /** One title of the account's Xbox title history. [lastPlayed] is epoch seconds. */
-data class XboxTitle(val id: String, val name: String?, val lastPlayed: Long, val platform: String = XboxParse.PLATFORM)
+data class XboxTitle(val id: String, val name: String?, val lastPlayed: Long, val platform: String = XboxParse.PLATFORM, val art: ArtSet = ArtSet())
 
 /**
  * Xbox via OpenXBL (no Android imports). Shapes, from a live spike (WP3):
@@ -52,10 +56,36 @@ object XboxParse {
             val pcOnly = devices != null && devices.length() > 0 && (0 until devices.length()).none { devices.optString(it, "").startsWith("Xbox") }
             val lp = parseInstant(t.optJSONObject("titleHistory")?.optString("lastTimePlayed", "")) ?: continue
             if (lp < MIN_VALID_LAST_PLAYED) continue
-            out.add(XboxTitle(id, t.optString("name", "").ifEmpty { null }, lp, if (pcOnly) "pc" else PLATFORM))
+            out.add(XboxTitle(id, t.optString("name", "").ifEmpty { null }, lp, if (pcOnly) "pc" else PLATFORM, artOf(t)))
         }
         return out
     }
+
+    /**
+     * Artwork: `displayImage` (a store tile, square; present on 77 of 78 real titles) and, when OpenXBL fills it, `images[]` of `{url, type}` (null on
+     * every title of the real account). Poster: Poster, else BoxArt, else BrandedKeyArt, else displayImage, else Tile. Backdrop: SuperHeroArt, else
+     * TitledHeroArt. No logo (Xbox's "Logo" is a small tile, not a transparent title logo).
+     */
+    fun artOf(t: JSONObject): ArtSet {
+        val byType = HashMap<String, String>()
+        val imgs = t.optJSONArray("images")
+        if (imgs != null) for (i in 0 until imgs.length()) {
+            val o = imgs.optJSONObject(i) ?: continue
+            val type = o.optString("type", "")
+            val url = o.optString("url", "")
+            if (type.isNotEmpty() && url.isNotEmpty() && type !in byType) byType[type] = url
+        }
+        val display = (t.opt("displayImage") as? String)?.ifEmpty { null }
+        val poster = byType["Poster"]?.let { ArtCand(it, ArtShape.PORTRAIT) }
+            ?: byType["BoxArt"]?.let { ArtCand(it, ArtShape.SQUARE) }
+            ?: byType["BrandedKeyArt"]?.let { ArtCand(it, ArtShape.PORTRAIT) }
+            ?: display?.let { ArtCand(it, ArtShape.SQUARE) }
+            ?: byType["Tile"]?.let { ArtCand(it, ArtShape.SQUARE) }
+        val backdrop = (byType["SuperHeroArt"] ?: byType["TitledHeroArt"])?.let { ArtCand(it, ArtShape.LANDSCAPE) }
+        return ArtSet(poster, backdrop, null)
+    }
+
+    fun artHints(titles: List<XboxTitle>): List<ArtHint> = titles.flatMap { it.art.hints(SOURCE, it.id) }
 
     /** MinutesPlayed (the largest, if several) or null when the title has none. Throws on a body that is not a stats response. */
     fun parseMinutes(body: String): Int? {

@@ -59,9 +59,28 @@ object GamePage {
         sb.append("<nav class=\"crumbs\" aria-label=\"Back\"><a class=\"back\" href=\"/\">&larr; Back to report</a></nav>")
 
         // Header band.
-        sb.append("<section class=\"band ").append(Html.pcls(mainPlatform)).append("\">")
-        Html.tile(sb, g.name, mainPlatform, big = true)
-        sb.append("<div class=\"bt\"><h1>").append(esc(g.name)).append("</h1><div class=\"chips\">")
+        // With artwork: the backdrop (wide, blurred and dimmed) behind the band, the poster at the side, and the logo in place of the written title.
+        // The heading stays a heading with the game's name as the logo's alt text, so it reads the same without the image.
+        val art = d.art
+        val bd = art?.backdrop
+        val logo = art?.logo
+        sb.append("<section class=\"band ").append(Html.pcls(mainPlatform)).append(if (bd != null || logo != null) " hasbd" else "").append("\">")
+        if (bd != null) {
+            sb.append("<img class=\"bdimg\" src=\"").append(esc(bd.src)).append("\" width=\"").append(bd.width).append("\" height=\"").append(bd.height)
+                .append("\" alt=\"\" aria-hidden=\"true\" loading=\"lazy\" decoding=\"async\">")
+        }
+        Html.tile(sb, g.name, mainPlatform, big = true, art = art?.poster ?: art?.tile)
+        sb.append("<div class=\"bt\">")
+        if (logo != null) {
+            // Logos are wide and transparent: shown at most 280 px wide and 90 px high, at their own shape.
+            val w = minOf(280, logo.width, maxOf(1, logo.width * 90 / maxOf(logo.height, 1)))
+            val h = maxOf(1, Math.round(w.toDouble() * logo.height / maxOf(logo.width, 1)).toInt())
+            sb.append("<h1 class=\"logoh\"><img class=\"logo\" src=\"").append(esc(logo.src)).append("\" width=\"").append(w).append("\" height=\"").append(h)
+                .append("\" loading=\"lazy\" decoding=\"async\" alt=\"").append(esc(g.name)).append("\"></h1>")
+        } else {
+            sb.append("<h1>").append(esc(g.name)).append("</h1>")
+        }
+        sb.append("<div class=\"chips\">")
         for (p in orderedPlatforms) Html.chip(sb, p, both)
         if (g.keys.any { it.how == "name" }) sb.append("<span class=\"pill name\">merged by name</span>")
         if (g.keys.any { it.how == "user" }) sb.append("<span class=\"pill\">edited by you</span>")
@@ -326,6 +345,11 @@ object GamePage {
 .band h1{font-size:1.7rem;line-height:1.2;margin:0 0 6px}
 .band .bt{min-width:0;flex:1}.band p{margin:8px 0 0}
 .chips{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+.band.hasbd{position:relative;overflow:hidden;isolation:isolate;border-top-color:transparent;color:#fff;--text:#fff;--muted:#d4d1dc;--border:rgba(255,255,255,.35);background:#1b1a1f}
+.bdimg{position:absolute;inset:-12px;width:calc(100% + 24px);height:calc(100% + 24px);max-width:none;object-fit:cover;filter:blur(10px) brightness(.45) saturate(1.1);z-index:-1}
+.band.hasbd::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(0,0,0,.5),rgba(0,0,0,.1))}
+.band .logoh{margin:0 0 8px;line-height:0}
+.logo{display:block;max-width:100%;height:auto;object-fit:contain;filter:drop-shadow(0 1px 4px rgba(0,0,0,.5))}
 .tile.big{width:96px;height:120px;border-radius:14px;font-size:2rem;box-shadow:0 2px 8px rgba(0,0,0,.25)}
 .stats{grid-template-columns:repeat(5,1fr)}
 .wk{display:flex;gap:3px;align-items:flex-end;height:96px;margin:4px 0 22px}
@@ -351,6 +375,8 @@ details.mon ul.rows{padding:0 8px 8px}
  .stats{grid-template-columns:1fr 1fr}.stats .stat:last-child{grid-column:1/-1}
  .band{gap:12px;align-items:flex-start}.band h1{font-size:1.35rem}
  .tile.big{width:64px;height:84px;font-size:1.4rem;border-radius:12px}
+ img.tile.art.big{width:calc(var(--w)*.65);height:calc(var(--h)*.65)}
+ .logo{max-width:200px}
  .wk{gap:2px}
 }
 """

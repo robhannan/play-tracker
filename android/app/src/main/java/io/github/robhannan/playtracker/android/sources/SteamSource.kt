@@ -40,6 +40,7 @@ class SteamSource(private val steamId: String) : RemoteSource {
         val games = try { SteamParse.parseGames(body) } catch (e: IllegalArgumentException) { throw SourceException("steam response not understood") }
         if (fullDue && games.isEmpty()) throw SourceException("steam returned no games (profile game details private?)")
         ctx.log("steam: $endpoint, ${games.size} games")
+        SteamParse.artHints(games).forEach(ctx.art::add)
         return SteamParse.diff(games, state, now, if (fullDue) now.iso() else null)
     }
 
