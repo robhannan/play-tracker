@@ -987,3 +987,47 @@ run 19:34 (0 new)". (A first install failed the job with `NoSuchMethodError` fro
 **Pending.** (1) The first real daily summary with a named game after the user plays on the Switch 2: confirm the `players[].playedGames[]` field names and
 the time unit (minutes, per the user's decision) against the Parental Controls app; set `UNIT_SECONDS` to 60 only if it proves to be seconds. (2) The acceptance check: that day's minutes match
 the app. (3) How many past days the API returns once more than a day exists.
+
+### WP3 · Xbox (2026-12-15)
+
+Verified on the SHIELD (debug APK, forced `cmd jobscheduler run -f` runs; the key `xbox.openxbl` was already in the inbox and was ingested into
+`secrets/xbox.openxbl.enc` by the first job; the OpenXBL key, xuid and gamertag are never logged or in an error).
+
+- **Endpoints (OpenXBL, `https://xbl.io/api/v2`, header `X-Authorization: <key>`, `Accept: application/json`).**
+  `GET /player/titleHistory` (77 KB, 78 titles on the real account) and `GET /achievements/stats/{titleId}` (about 0.4 KB: `content.statlistscollection[].stats[]`,
+  entry `name: "MinutesPlayed"`, `value` a string). No other endpoint (no achievements or social use). Title fields used: `titleId` (decimal string), `name`,
+  `type`, `devices`, `titleHistory.lastTimePlayed` (ISO with 7 fractional digits; `Instant.parse` handles it; year 0001 means never).
+- **Which titles.** Every title in the account has `type` "Game" (`mediaItemType` varies: Application, Xbox360Game, XboxArcadeGame), so `type != "Game"` is the filter
+  for non-games. `devices` lists what the title *supports* (PC, Win32, XboxOne, XboxSeries, Xbox360), not where it was played. Titles that list devices but no Xbox
+  console (12 of 78: Win32/PC-only such as old PC games) are skipped, since they cannot be Series S play; 66 remain.
+- **Platform caveat.** Platform is always `xbox`. PC play of a title that also runs on Xbox (Game Pass PC, Xbox app) under the same account cannot be told apart from
+  Series S play in title history or in `MinutesPlayed`; both add up under `xbox`.
+- **Rate limits.** Free tier: `x-ratelimit-limit: 150` per hour with `x-ratelimit-spent` / `x-ratelimit-remaining` headers on every response (no reset header seen).
+  Observed remaining dropped by one per request (about 150 at the start of the hour). The source stops its stats calls when remaining < 20 or on a 429
+  (`Retry-After` is recorded in the log line, the run still succeeds with what it has), and a titleHistory 429 fails the run ("xbox rate limited (429)").
+- **Schedule and backfill (`XboxParse.plan`).** Each run: 1 titleHistory request, then stats for at most 5 titles: first titles whose `lastTimePlayed` moved since
+  state (or are due one re-check), then titles never fetched (backfill), each group newest first. Backfill of the 66 titles takes 14 runs of 5, i.e. about 14 hours
+  (when forced back to back, some runs lost calls to timeouts, see below); in steady state a run is one request (about 1 s, 0 stats calls) and about 80 KB. State is
+  `{"t":{"<titleId>":{"l":lastPlayedEpochSeconds,"m":minutes?,"r":1?}}}`, about 40 bytes a title; an entry exists once stats were fetched. A title not fetched
+  (rate budget, timeout, 5xx) keeps its old state so it stays in the queue; a 4xx on one title's stats counts as "no minutes" for it.
+- **Emission.** `total` source `xbox`, platform `xbox`, `source_game_id` = titleId, payload `minutes` (null when the title has no `MinutesPlayed`), `last_played`,
+  `first_played` null. Emitted on first fetch; when minutes rose (or first became known); when `lastTimePlayed` moved and minutes are unknown (so derive marks the
+  day, `minutes_known=0`). Never on a decrease (state keeps the higher value). If the history moved but minutes did not, the title is re-fetched once next run
+  (the stats endpoint can lag), then dropped. Dedupe key `xbox:<titleId>:<minutes|na>:<last_played>`.
+- **Real data shape.** Of 66 titles, 45 had no `MinutesPlayed` (minutes null) and 21 had minutes (mostly Xbox One/Series-era titles); the 360-era and older titles
+  mostly lack it. The newest `lastTimePlayed` in the account is 2026-06-06, so no real play lands in a day yet: derive put all 66 first snapshots in
+  `lifetime_totals` (65 games after merge; 0 `play_days` for xbox).
+- **Performance on the SHIELD.** The OpenXBL stats calls took 1.5 to 2.5 s each at the 1.1 s spacing and sometimes hung; 8 stats calls ran 14 to 16 s and 6 sometimes hit
+  the 20 s source timeout. Hence 5 per run, a 12 s budget (no new call after it), a per-request timeout of 6 s (stats) and 10 s (history; `HttpRequest.timeoutMs`
+  added, default unchanged), at the cost of a longer backfill. xbox runs: cpu 65 to 229 ms; wall 5 to 16 s while backfilling (max 20 s = a timed-out run, which
+  writes nothing and is retried), 1 s in steady state; network about 80 KB in steady state, about 82 KB with 5 stats calls. 4 of the 19 xbox runs in the test failed
+  (timeouts while I hammered the job; each wrote nothing). Whole-app numbers from `tools/perf-check` stayed within budget (db 0.3 MB).
+- **Name merges (derive).** Two Xbox games merged by name with Steam games: "Dark Souls: Prepare to Die Edition" and "Fallout: New Vegas" (steam exact + xbox name).
+  The Xbox ones are the Xbox 360 releases (`devices` Xbox360 / XboxOne / XboxSeries), so this is probably play of the console copy joined to a separate Steam
+  copy: if so, split them in the report. Same-name Xbox titles (e.g. the two "Fallout 3" and two "Dark Souls" entries, one per device generation) merge with each
+  other, which is right (66 titles, 65 games after merging).
+- **Tests.** `XboxParseTest`: first sight (known and null), unchanged nothing, minutes rose, moved with null minutes (once), decrease and vanished stats ignored,
+  one re-check, backfill respects N and progresses over runs, moved beats backfill, unfetched titles keep state, 7-digit timestamps, filters, source with scripted
+  Http (key header, stops on low `x-ratelimit-remaining` and on 429, safe errors, "xbox.openxbl not set", 401 -> "OpenXBL key rejected: …"), Fixes texts.
+- **Pending (needs the user):** a known Series S session appears with sensible minutes (play something on the Series S, wait for the next run, check its
+  `lastTimePlayed`, and the minutes or the minutes-unknown mark in the report); and whether the two name-merged Steam/Xbox pairs are really the same play.

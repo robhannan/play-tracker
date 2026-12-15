@@ -1,0 +1,138 @@
+package io.github.robhannan.playtracker.core.sources
+
+import io.github.robhannan.playtracker.core.Kind
+import io.github.robhannan.playtracker.core.Observation
+import io.github.robhannan.playtracker.core.iso
+import org.json.JSONException
+import org.json.JSONObject
+import java.time.Instant
+import java.time.format.DateTimeParseException
+
+/** One title of the account's Xbox title history. [lastPlayed] is epoch seconds. */
+data class XboxTitle(val id: String, val name: String?, val lastPlayed: Long)
+
+/**
+ * Xbox via OpenXBL (no Android imports). Shapes, from a live spike (WP3):
+ * `GET /api/v2/player/titleHistory` -> `{"code":200,"content":{"xuid":…,"titles":[{"titleId":"1711563707","name":…,"type":"Game",
+ * "devices":["PC","XboxOne","XboxSeries"],"titleHistory":{"lastTimePlayed":"2026-06-06T20:21:41.5620969Z",…},…}]}}`
+ * (7 fractional digits; `Instant.parse` takes them) and
+ * `GET /api/v2/achievements/stats/{titleId}` -> `{"content":{"statlistscollection":[{"stats":[{"name":"MinutesPlayed","value":"2945"}]}]}}`.
+ *
+ * Titles kept: `type` "Game" (every title in the real account has it; others are skipped), with a usable titleId and a lastTimePlayed
+ * after 2000, and (when `devices` is listed) at least one Xbox console among them: a title that only supports PC cannot have been
+ * played on the Series S. `devices` lists what a title supports, not where it was played, so PC play of a title that also runs on
+ * Xbox cannot be told apart; the platform is always 'xbox'.
+ *
+ * Stats are one request per title, so a run fetches only [plan]'s picks: titles whose lastTimePlayed moved (or that wait for a
+ * re-check, see below), then titles never fetched (the backfill queue), newest first, at most `max` in all.
+ *
+ * State: `{"t": {"<titleId>": {"l": lastPlayedEpochSeconds, "m": minutes?, "r": 1?}}}`. An entry exists once stats were fetched; "m" is
+ * absent when the title has no MinutesPlayed; "r" asks for one re-fetch next run (lastTimePlayed moved but minutes did not, and stats can
+ * lag the history).
+ *
+ * Emits a `total` (platform 'xbox') on first fetch, when minutes rose (or first became known), and when lastTimePlayed moved while minutes
+ * are unknown (minutes null, so derive can still mark the day). Never on a fall (the higher value is kept).
+ */
+object XboxParse {
+    const val SOURCE = "xbox"
+    const val PLATFORM = "xbox"
+    private const val MIN_VALID_LAST_PLAYED = 946_684_800L  // 2000-01-01; Xbox uses year 0001 for "never"
+
+    fun parseTitles(body: String): List<XboxTitle> {
+        val content = try { JSONObject(body).optJSONObject("content") } catch (e: JSONException) { null }
+            ?: throw IllegalArgumentException("not an OpenXBL response")
+        val arr = content.optJSONArray("titles") ?: throw IllegalArgumentException("no titles array")
+        val out = ArrayList<XboxTitle>(arr.length())
+        for (i in 0 until arr.length()) {
+            val t = arr.optJSONObject(i) ?: continue
+            if (t.optString("type", "") != "Game") continue
+            val id = t.optString("titleId", "")
+            if (id.isEmpty() || !id.all { it.isDigit() }) continue
+            val devices = t.optJSONArray("devices")
+            if (devices != null && devices.length() > 0 && (0 until devices.length()).none { devices.optString(it, "").startsWith("Xbox") }) continue
+            val lp = parseInstant(t.optJSONObject("titleHistory")?.optString("lastTimePlayed", "")) ?: continue
+            if (lp < MIN_VALID_LAST_PLAYED) continue
+            out.add(XboxTitle(id, t.optString("name", "").ifEmpty { null }, lp))
+        }
+        return out
+    }
+
+    /** MinutesPlayed (the largest, if several) or null when the title has none. Throws on a body that is not a stats response. */
+    fun parseMinutes(body: String): Int? {
+        val content = try { JSONObject(body).optJSONObject("content") } catch (e: JSONException) { null }
+            ?: throw IllegalArgumentException("not an OpenXBL response")
+        val lists = content.optJSONArray("statlistscollection") ?: return null
+        var best: Int? = null
+        for (i in 0 until lists.length()) {
+            val stats = lists.optJSONObject(i)?.optJSONArray("stats") ?: continue
+            for (j in 0 until stats.length()) {
+                val s = stats.optJSONObject(j) ?: continue
+                if (!s.optString("name", "").equals("MinutesPlayed", ignoreCase = true)) continue
+                val v = s.opt("value")?.toString()?.trim()?.toDoubleOrNull()?.takeIf { it >= 0 && it <= Int.MAX_VALUE } ?: continue
+                val m = v.toInt()
+                if (best == null || m > best) best = m
+            }
+        }
+        return best
+    }
+
+    /** Which titles to fetch stats for this run: moved or re-check first, then never fetched; each group newest first; at most [max]. */
+    fun plan(titles: List<XboxTitle>, state: JSONObject?, max: Int): List<XboxTitle> {
+        val prev = state?.optJSONObject("t")
+        val moved = ArrayList<XboxTitle>()
+        val fresh = ArrayList<XboxTitle>()
+        for (t in titles) {
+            val p = prev?.optJSONObject(t.id)
+            when {
+                p == null -> fresh.add(t)
+                t.lastPlayed != p.optLong("l", 0) || p.optInt("r", 0) == 1 -> moved.add(t)
+            }
+        }
+        val order = compareByDescending<XboxTitle> { it.lastPlayed }.thenBy { it.id }
+        return (moved.sortedWith(order) + fresh.sortedWith(order)).take(max)
+    }
+
+    /**
+     * [fetched] holds the titles whose stats were fetched this run (value null = no MinutesPlayed). Titles not in it keep their state
+     * untouched, so they stay in the queue. Returns the observations and the new state.
+     */
+    fun diff(titles: List<XboxTitle>, fetched: Map<String, Int?>, state: JSONObject?, observedAt: Instant): Pair<List<Observation>, JSONObject> {
+        val prev = state?.optJSONObject("t")
+        val next = JSONObject()
+        prev?.keys()?.forEach { next.put(it, prev.getJSONObject(it)) }
+        val out = ArrayList<Observation>()
+        val at = observedAt.iso()
+        for (t in titles) {
+            if (!fetched.containsKey(t.id)) continue
+            val m = fetched[t.id]
+            val p = prev?.optJSONObject(t.id)
+            val prevM = if (p != null && p.has("m")) p.getInt("m") else null
+            val moved = p != null && p.optLong("l", 0) != t.lastPlayed
+            val emit = when {
+                p == null -> true
+                m != null && (prevM == null || m > prevM) -> true
+                m == null && prevM == null -> moved
+                else -> false
+            }
+            val keep = if (m != null && (prevM == null || m >= prevM)) m else prevM   // never lower the known minutes
+            val e = JSONObject().put("l", t.lastPlayed)
+            if (keep != null) e.put("m", keep)
+            // History moved but minutes did not: stats may lag, look once more next run.
+            if (!emit && moved && m != null && p?.optInt("r", 0) != 1) e.put("r", 1)
+            next.put(t.id, e)
+            if (!emit) continue
+            val lpIso = Instant.ofEpochSecond(t.lastPlayed).iso()
+            out.add(
+                Observation(
+                    source = SOURCE, kind = Kind.TOTAL, observedAt = at, sourceGameId = t.id, title = t.name, platform = PLATFORM,
+                    payload = JSONObject().put("minutes", m ?: JSONObject.NULL).put("last_played", lpIso).put("first_played", JSONObject.NULL),
+                    dedupeKey = "xbox:${t.id}:${m ?: "na"}:$lpIso",
+                ),
+            )
+        }
+        return out to JSONObject().put("t", next)
+    }
+
+    private fun parseInstant(s: String?): Long? =
+        if (s.isNullOrEmpty()) null else try { Instant.parse(s).epochSecond } catch (e: DateTimeParseException) { null }
+}

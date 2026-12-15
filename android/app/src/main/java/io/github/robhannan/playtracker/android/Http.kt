@@ -25,8 +25,8 @@ class UrlHttp(
         var conn: HttpURLConnection? = null
         return try {
             conn = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = connectTimeoutMs
-                readTimeout = readTimeoutMs
+                connectTimeout = req.timeoutMs ?: connectTimeoutMs
+                readTimeout = req.timeoutMs ?: readTimeoutMs
                 requestMethod = req.method
                 instanceFollowRedirects = req.followRedirects
                 setRequestProperty("Accept-Encoding", "gzip")

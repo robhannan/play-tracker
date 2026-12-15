@@ -14,6 +14,8 @@ class HttpRequest(
     val minSpacingMs: Long = 0,
     /** False to get a 3xx back as a [HttpResult.Failure] with its `location` header (PSN's authorize redirect to an app scheme). */
     val followRedirects: Boolean = true,
+    /** Connect and read timeout for this request in ms; null for the client's default (10 s connect, 15 s read). */
+    val timeoutMs: Int? = null,
 )
 
 sealed class HttpResult {

@@ -1,0 +1,8 @@
+{"code":200,"content":{"xuid":"0000000000000001","titles":[
+{"titleId":"1000000001","name":"Synthetic Racer","type":"Game","mediaItemType":"Application","devices":["PC","XboxOne","XboxSeries"],"titleHistory":{"lastTimePlayed":"2026-06-06T20:21:41.5620969Z","visible":true,"canHide":true}},
+{"titleId":"1000000002","name":"Synthetic Arcade 360","type":"Game","mediaItemType":"Xbox360Game","devices":["Xbox360"],"titleHistory":{"lastTimePlayed":"2026-05-29T20:37:16.4720397Z","visible":true,"canHide":true}},
+{"titleId":"1000000003","name":"Synthetic PC Only","type":"Game","mediaItemType":"Application","devices":["Win32"],"titleHistory":{"lastTimePlayed":"2026-04-01T10:00:00.0000000Z"}},
+{"titleId":"1000000004","name":"Synthetic App","type":"App","devices":["XboxSeries"],"titleHistory":{"lastTimePlayed":"2026-04-01T10:00:00.0000000Z"}},
+{"titleId":"1000000005","name":"Synthetic Never Played","type":"Game","devices":["XboxSeries"],"titleHistory":{"lastTimePlayed":"0001-01-01T00:00:00.0000000Z"}},
+{"titleId":"1000000006","name":"Synthetic No Devices","type":"Game","titleHistory":{"lastTimePlayed":"2025-10-01T19:37:52.0647794Z"}}
+],"achievementSummary":{}}}

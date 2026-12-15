@@ -5,6 +5,7 @@ import io.github.robhannan.playtracker.BuildConfig
 import io.github.robhannan.playtracker.android.sources.NintendoSource
 import io.github.robhannan.playtracker.android.sources.PsnSource
 import io.github.robhannan.playtracker.android.sources.SteamSource
+import io.github.robhannan.playtracker.android.sources.XboxSource
 import io.github.robhannan.playtracker.core.RemoteSource
 import io.github.robhannan.playtracker.core.sources.FakeSource
 import java.io.File
@@ -20,6 +21,7 @@ object Sources {
         add(SteamSource(BuildConfig.STEAM_ID))
         add(PsnSource())
         add(NintendoSource())
+        add(XboxSource())
         if (BuildConfig.DEBUG && File(c.filesDir, FAKE_FLAG).exists()) add(FakeSource())
     }
 }

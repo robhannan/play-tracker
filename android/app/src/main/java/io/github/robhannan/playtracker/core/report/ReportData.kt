@@ -132,6 +132,8 @@ object Fixes {
                 "Run tools/auth-nintendo.ts start, sign in, then finish (it pushes the new session to the SHIELD)."
             e.startsWith("Nintendo needs a newer Parental Controls app version") ->
                 "Nintendo changed the required app version. In NintendoSource.kt set APP_VERSION and APP_BUILD to the values in pynintendoparental's const.py (github.com/pantherale0/pynintendoparental), rebuild and install."
+            e.startsWith("OpenXBL key rejected") || (source == "xbox" && Regex("""HTTP 40[13]""").containsMatchIn(e)) ->
+                "Sign in at xbl.io, create a new API key, then run tools/push-secret xbox.openxbl."
             notSet != null -> "Run tools/push-secret ${notSet.groupValues[1]} and paste the value when asked."
             e.startsWith("steam id not set") -> "Set playtracker.steamId in android/local.properties and rebuild the app."
             e.contains("game details private") -> "Set the Steam profile's Game details to Public, then wait for the next run."
