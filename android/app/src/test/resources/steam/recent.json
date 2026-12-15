@@ -1,0 +1,4 @@
+{"response":{"total_count":2,"games":[
+{"appid":39140,"name":"FINAL FANTASY VII (2013)","playtime_2weeks":90,"playtime_forever":6055,"img_icon_url":"x","playtime_windows_forever":1688,"playtime_mac_forever":0,"playtime_linux_forever":4366,"playtime_deck_forever":4365,"rtime_last_played":1791100000},
+{"appid":400,"name":"Portal","playtime_2weeks":20,"playtime_forever":777}
+]}}

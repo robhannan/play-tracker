@@ -655,3 +655,58 @@ baseline, not the WP12 acceptance: that needs the real sources and a week of use
 - **Pending (can't be done now):** a week of normal use (hourly runs, wake-up counts over days, database growth, PSS after many runs); a
   re-run after WP1 to WP4 and WP9 land, when runs make real HTTPS requests (CPU, wall and network will change); the manual 4K video and
   GeForce NOW check at a job's scheduled time (needs the user). The audio deferral was verified later the same day (forced run while the user watched YouTube; see the table); the cap of 8 is covered only by reading the code.
+
+### WP1 · Steam (2026-12-15)
+
+Built `core/sources/SteamParse.kt` (parse + diff, no `android.*`), `android/sources/SteamSource.kt`, registered in `Sources.kt` (all builds; fake stays
+debug-only). `SteamParseTest` has 8 tests from trimmed fixtures in `src/test/resources/steam/` (5 and 2 games, real public names and appids, altered
+numbers, no account data). `./gradlew testDebugUnitTest assembleDebug`: pass.
+
+**Fields confirmed on the real account** (spike by the coordinator, 201 owned games, `data/steam/owned.json`, not committed): `appid`, `name`,
+`playtime_forever`, `playtime_windows_forever`, `playtime_mac_forever`, `playtime_linux_forever`, `playtime_deck_forever`, `playtime_disconnected`,
+`rtime_last_played`, `img_icon_url`, `has_community_visible_stats`, `has_leaderboards`, `content_descriptorids`. `playtime_2weeks` only on recently
+played games (none now: `GetRecentlyPlayedGames` returned `{"response":{"total_count":0}}`, so its per-game field set is still unseen on real data;
+the parser tolerates missing OS fields and `rtime_last_played` there by keeping the previous values from state).
+
+**How the OS fields relate (checked on all 201 games):** `deck <= linux` for every game (Deck play is counted inside linux), and
+`windows + mac + linux <= forever` for every game, with `<` for 107 of them (old play from before Steam split by OS, and offline play, are in
+`forever` only). `forever - deck - mac >= 0` for every game. 130 games have playtime, 15 have deck > 0, 9 mac > 0, 19 windows > 0, 2 `disconnected`
+> 0. Decision: platforms are `deck` (`playtime_deck_forever`), `mac` (`playtime_mac_forever`) and `steam` = `forever - deck - mac`, floored at 0.
+Non-Deck linux, windows, disconnected and pre-split play all stay in the `steam` remainder; linux is not a platform of its own. `rtime_last_played`
+of 86400 (1970-01-02, seen on Team Fortress 2) is a placeholder: treated as unknown (null `last_played`).
+
+**Diff rules.** Per game and platform, emit a `total` only when minutes rose above the stored value; first sight emits for each platform with
+minutes > 0 (and one `steam` total of 0 for a game with a last-played but no minutes; a game with neither emits nothing and isn't stored). A
+last-played change with no minute change emits nothing (no minutes to report). A fall, or a game missing from a response, is recorded in the state
+(missing games keep their state) and never emitted; if the value returns, the deterministic key
+`steam:<appid>:<platform>:<minutes>:<last_played epoch>` makes a repeat of an earlier value a db no-op. State: `{"owned_at", "games":{appid:{steam,deck,mac,lp}}}`
+(7 KB for 140 entries).
+
+**Schedule and network.** Hourly job: `GetRecentlyPlayedGames` (tiny; its listed games update the totals). `GetOwnedGames` on the first run and
+again once 23 h have passed (a little under 24 h so job drift doesn't make it 25), and then recent is skipped that run (owned already covers
+it). The API key is in the URL, so the URL is never logged and errors carry only `steam HTTP <status>` / the exception class name. Missing
+`steam.apikey` gives run error `steam.apikey not set` before any request; an empty SteamID gives `steam id not set (build property playtracker.steamId)`.
+SteamID64 comes from `playtracker.steamId` in `android/local.properties` (gitignored; used) or `~/.gradle/gradle.properties`, into
+`BuildConfig.STEAM_ID` (digits only). An empty owned list on a full fetch is a run error ("profile game details private?"), nothing written.
+
+**Debug-only addition:** if `files/debug-ignore-audio` exists in a debug build, `CollectJob` skips the audio check (made with
+`run-as ... touch`, removed afterwards). Release behaviour is unchanged. Needed because the user was watching video (deferral 3/8 logged).
+
+**On the SHIELD (debug APK, forced `cmd jobscheduler run -f ... 1`):**
+- Run 1: log `steam: GetOwnedGames, 201 games`, `steam: ok, 140 new, cpu 354 ms`. runs row `steam|ok=1|count=140|cpu_ms=354`. Observations by
+  platform: steam 116, deck 15, mac 9 = 140, equal to the count computed independently from `owned.json` (116 games with remainder > 0, 15 deck, 9
+  mac). Sum of minutes per platform: steam 151788, deck 13910, mac 14198 (= 179896, the sum of `playtime_forever`).
+- Run 2 (about 20 s later): `steam: GetRecentlyPlayedGames, 0 games`, `ok, 0 new, cpu 48 ms`. Second forced run adds 0, as required.
+- The daily owned-again path (second `GetOwnedGames` adding 0 for unchanged totals) is covered by the unit test, not forced on the device.
+- `tools/perf-check` afterwards: steam runs 2, failed 0, max cpu 354 ms, avg 201 ms, max wall 1 s (jobscheduler START to STOP for the owned run
+  1.2 s); main process PSS 18.5 MB; our uid's netstats total 21.2 KB rx / 4.8 KB tx for both Steam runs plus unrelated LAN tests (so a full
+  `GetOwnedGames` is about 20 KB compressed, far under 1 MB; the hourly recent request is under 1 KB); database 0.10 MB, 147 observations.
+  All within budget. A whole day is one owned fetch and 23 small ones.
+
+**Not visible here:** non-Steam games on the Deck (emulators, non-Steam shortcuts) aren't in the Steam API at all; they need another source.
+Steam also doesn't say when within a day the play happened; derive (WP7) turns the total deltas into days.
+
+**Pending (needs the user):** live acceptance part 2: after playing a Steam game on the Deck (and on the Mac), check after the next job run
+that the `deck` / `mac` observation for that game rises by about the session length and matches the Deck's own playtime. Also unseen: real
+`GetRecentlyPlayedGames` output with games in it (nothing played in 2 weeks at the time), so that response's exact fields are confirmed only by
+documentation and the tolerant parser. Steam can lag minutes after a session, and playtime on the Deck syncs when the session ends and the Deck is online.

@@ -1,0 +1,7 @@
+{"response":{"game_count":5,"games":[
+{"appid":400,"name":"Portal","playtime_forever":757,"has_community_visible_stats":true,"playtime_windows_forever":0,"playtime_mac_forever":0,"playtime_linux_forever":0,"playtime_deck_forever":0,"rtime_last_played":1370287073,"playtime_disconnected":0},
+{"appid":550,"name":"Left 4 Dead 2","playtime_forever":0,"playtime_windows_forever":0,"playtime_mac_forever":0,"playtime_linux_forever":0,"playtime_deck_forever":0,"rtime_last_played":0,"playtime_disconnected":0},
+{"appid":32360,"name":"The Secret of Monkey Island: Special Edition","playtime_forever":80,"playtime_windows_forever":0,"playtime_mac_forever":0,"playtime_linux_forever":80,"playtime_deck_forever":80,"rtime_last_played":1739292160,"playtime_disconnected":0},
+{"appid":39140,"name":"FINAL FANTASY VII (2013)","playtime_forever":5965,"has_community_visible_stats":true,"playtime_windows_forever":1688,"playtime_mac_forever":0,"playtime_linux_forever":4276,"playtime_deck_forever":4275,"rtime_last_played":1791071454,"playtime_disconnected":0},
+{"appid":8930,"name":"Sid Meier's Civilization V","playtime_forever":300,"playtime_windows_forever":100,"playtime_mac_forever":120,"playtime_linux_forever":0,"playtime_deck_forever":0,"rtime_last_played":1600000000,"playtime_disconnected":0}
+]}}

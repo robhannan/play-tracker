@@ -9,6 +9,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.os.Process
 import android.os.SystemClock
+import io.github.robhannan.playtracker.BuildConfig
 import io.github.robhannan.playtracker.core.SourceContext
 import io.github.robhannan.playtracker.core.SourceException
 import io.github.robhannan.playtracker.core.iso
@@ -95,7 +96,9 @@ class CollectJob : JobService() {
             secrets.purgeStaleOutbox()
 
             val st = state(c)
-            val playing = c.getSystemService(AudioManager::class.java).isMusicActive
+            // Debug builds only: the file files/debug-ignore-audio (made with run-as) lets a forced run go ahead during playback.
+            val ignoreAudio = BuildConfig.DEBUG && java.io.File(c.filesDir, "debug-ignore-audio").exists()
+            val playing = !ignoreAudio && c.getSystemService(AudioManager::class.java).isMusicActive
             val n = st.optInt("deferrals", 0)
             if (playing && n < MAX_DEFERRALS) {
                 save(c, n + 1, st.optLong("last_start", 0))

@@ -1,5 +1,14 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
+}
+
+// SteamID64 is not a secret but is personal: it comes from android/local.properties (gitignored) or
+// ~/.gradle/gradle.properties as playtracker.steamId, never from the repo. Empty disables the Steam source.
+val steamId: String = run {
+    val lp = Properties().apply { rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) } }
+    (lp.getProperty("playtracker.steamId") ?: providers.gradleProperty("playtracker.steamId").orNull ?: "").trim()
 }
 
 android {
@@ -12,6 +21,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "STEAM_ID", "\"${steamId.filter { it.isDigit() }}\"")
     }
 
     buildFeatures {
