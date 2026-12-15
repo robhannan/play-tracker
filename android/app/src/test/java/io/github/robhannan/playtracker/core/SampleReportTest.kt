@@ -47,6 +47,7 @@ class SampleReportTest {
         val forza = g("Forza Horizon 5", listOf(k("xbox", "1879711")), Triple("xbox", null, 0), last = "2026-12-11")
         val ck3 = g("Crusader Kings III", listOf(k("steam", "1158310"), k("xbox", "1234567", "name")), Triple("steam", 9000, 150), Triple("pc", 1200, 60), last = "2026-12-14")
         val stardew = g("Stardew Valley", listOf(k("steam", "413150")), Triple("steam", 7100, 0))
+        val zelda = g("Breath of the Wild", listOf(k("nintendo", "01007EF00011E000")), Triple("switch", null, 300), last = "2026-12-10")
         val celeste = g("Celeste", listOf(k("steam", "504230")), Triple("steam", 1200, 0))
         val extras = (1..60).map { n -> g("Sample game ${"%02d".format(n)}", listOf(k("steam", "9${"%05d".format(n)}")), Triple("steam", 30 + n * 17, 0)) }
 
@@ -58,6 +59,7 @@ class SampleReportTest {
         // this week Mon 14 to Tue 15 Dec
         d(helldivers, "steam", "2026-12-14", 130); d(helldivers, "ps5", "2026-12-14", 60); d(hades, "steam", "2026-12-14", 85)
         d(ck3, "steam", "2026-12-14", 150); d(ck3, "pc", "2026-12-14", 60)
+        d(destiny, "ps4", "2026-12-14", 70); d(zelda, "switch", "2026-12-15", 55)
         d(astro, "ps5", "2026-12-15", 265); d(hades, "deck", "2026-12-15", 200)
         val sessions = listOf(
             ReportSession(hades, "deck", "2026-12-15T19:05:00Z", "2026-12-15T20:25:00Z", "exact"),

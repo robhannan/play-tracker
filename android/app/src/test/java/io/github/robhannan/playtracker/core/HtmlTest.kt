@@ -89,6 +89,7 @@ class HtmlTest {
         assertEquals("PC", Fmt.platform("steam")); assertEquals("PC", Fmt.platform("pc"))
         assertEquals("PC (Steam)", Fmt.platform("steam", true)); assertEquals("PC (Xbox)", Fmt.platform("pc", true))
         assertEquals("Steam Deck", Fmt.platform("deck", true)); assertEquals("Mac", Fmt.platform("mac", true))
+        assertEquals("Switch", Fmt.platform("switch")); assertEquals("Switch 2", Fmt.platform("switch2"))
         assertTrue(Fmt.pcBoth(listOf("steam", "pc", "deck"))); assertFalse(Fmt.pcBoth(listOf("steam", "deck"))); assertFalse(Fmt.pcBoth(listOf("pc")))
         val both = game(1, "Both", key("steam", "1"), key("xbox", "X", "name"))
         val steamOnly = game(2, "SteamOnly", key("steam", "2"))
@@ -107,7 +108,21 @@ class HtmlTest {
         assertTrue(html.contains("<i class=\"d pc\"></i>PC (Xbox) "))
         assertFalse(html.contains("<span class=\"chip pc\">PC (Xbox)</span>"))  // no pc day for the game that has both
         assertFalse(html.contains(">Steam</span>")); assertFalse(html.contains("</i>Steam "))
-        assertTrue(html.contains(".steam{background:") && html.contains(".pc{background:"))
+        assertTrue(html.contains(".steam{--pf:#1a9fff") && html.contains(".xbox{--pf:#107c10"))
+    }
+
+    @Test fun platformFillsKeepReadableTextAndDistinctHues() {
+        val html = Html.render(data(), "c")
+        fun lum(h: String): Double { val c = (0..2).map { h.substring(1 + it * 2, 3 + it * 2).toInt(16) / 255.0 }.map { if (it <= .03928) it / 12.92 else Math.pow((it + .055) / 1.055, 2.4) }; return .2126 * c[0] + .7152 * c[1] + .0722 * c[2] }
+        val fills = HashMap<String, String>()
+        for (m in Regex("\\.(\\w+)\\{--pf:(#[0-9a-f]{6});--pt:(#[0-9a-f]{3,6})\\}").findAll(html)) {
+            var fg = m.groupValues[3]; if (fg.length == 4) fg = "#" + fg[1] + fg[1] + fg[2] + fg[2] + fg[3] + fg[3]
+            val (a, b) = listOf(lum(m.groupValues[2]), lum(fg)).sortedDescending()
+            assertTrue(m.groupValues[1], (a + .05) / (b + .05) >= 4.5)
+            fills[m.groupValues[1]] = m.groupValues[2]
+        }
+        assertEquals(10, fills.size)
+        assertEquals(fills.size, fills.values.toSet().size)
     }
 
     @Test fun platformsGetTheirOwnColourClassAndOnlyKnownOnesBecomeClasses() {

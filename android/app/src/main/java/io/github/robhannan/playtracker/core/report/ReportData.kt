@@ -77,7 +77,7 @@ object Fmt {
      * source, "PC (Steam)" and "PC (Xbox)", so the two stay distinguishable.
      */
     fun platform(p: String, pcBoth: Boolean = false): String = when (p) {
-        "ps5" -> "PS5"; "ps4" -> "PS4"; "switch2" -> "Switch 2"; "xbox" -> "Xbox"; "mac" -> "Mac"; "deck" -> "Steam Deck"
+        "ps5" -> "PS5"; "ps4" -> "PS4"; "switch2" -> "Switch 2"; "switch" -> "Switch"; "xbox" -> "Xbox"; "mac" -> "Mac"; "deck" -> "Steam Deck"
         "pc" -> if (pcBoth) "PC (Xbox)" else "PC"
         "steam" -> if (pcBoth) "PC (Steam)" else "PC"
         else -> p

@@ -397,8 +397,11 @@ object Html {
     // ---- assets ----
 
     // Palette: tones of the Trakt web client's dark and light themes (near-black cards on a slightly lighter page, grey-violet text,
-    // purple emphasis, red for problems), converted to sRGB by hand. Platform fills are the page's own and all carry white text
-    // (4.5:1 or better); a platform is always also named in text, so colour is never the only cue.
+    // purple emphasis, red for problems), converted to sRGB by hand. Platform fills are the brands' own hues (each class sets --pf fill and
+    // --pt text; all 4.5:1 or better): steam #1A9FFF and deck #66C0F4 are Steam's blue and light blue (store/client palette);
+    // mac #86868B is Apple's neutral grey; ps5 #0070D1 and ps4 #003791 are PlayStation's UI and logo blues; switch2 #E60012 is
+    // Nintendo red and switch #FF3C28 is the Switch's neon red Joy-Con; xbox #107C10 is Xbox green and pc #52B043 the lighter
+    // Xbox-brand green (the Xbox PC app); px is neutral for unknown ids. a platform is always also named in text, so colour is never the only cue.
     private const val CSS = """
 :root{--bg:#f1eff4;--surface:#fcfbfe;--raised:#f6f4f9;--text:#201e23;--muted:#5c5961;--border:#dddbe2;--accent:#5135a4;--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:#fff;--ok:#0d6f4a;--ok-bg:#e3faed;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
 @media (prefers-color-scheme:dark){:root{--bg:#151418;--surface:#0f0e11;--raised:#1b1a1f;--text:#fcfbfe;--muted:#a3a1a9;--border:#2f2d33;--accent:#a08efe;--accent-bg:#241a4a;--btn:#a08efe;--btnfg:#0f0e11;--ok:#64c094;--ok-bg:#0f2a1e;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
@@ -446,8 +449,9 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .rt .muted{font-weight:400;font-size:.8rem}
 .tile{flex:none;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:1rem;letter-spacing:.02em;color:#fff;background:#586069}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
-.steam{background:#0e7490}.pc{background:#1f6f5c}.deck{background:#6d3fc9}.mac{background:#586069}.ps5{background:#2557c7}.ps4{background:#8a5a14}
-.switch2{background:#c8393a}.switch{background:#a8277a}.xbox{background:#107c10}.px{background:#586069}
+.steam{--pf:#1a9fff;--pt:#0f1115}.deck{--pf:#66c0f4;--pt:#0f1115}.mac{--pf:#86868b;--pt:#0f1115}.ps5{--pf:#0070d1;--pt:#fff}.ps4{--pf:#003791;--pt:#fff}
+.switch2{--pf:#e60012;--pt:#fff}.switch{--pf:#ff3c28;--pt:#0f1115}.xbox{--pf:#107c10;--pt:#fff}.pc{--pf:#52b043;--pt:#0f1115}.px{--pf:#586069;--pt:#fff}
+.tile,.chip,.bar i,i.d{color:var(--pt,#fff);background:var(--pf,#586069)}
 .pill{display:inline-block;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);vertical-align:middle;white-space:nowrap;font-weight:500}
 .pill.name{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
 .pill.today{border-color:var(--accent);background:var(--accent);color:var(--btnfg)}
