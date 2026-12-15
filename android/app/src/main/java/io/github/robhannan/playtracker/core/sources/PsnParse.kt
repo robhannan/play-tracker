@@ -7,6 +7,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.Duration
 import java.time.Instant
 import java.time.format.DateTimeParseException
 
@@ -206,4 +207,45 @@ object PsnAuth {
     } catch (e: JSONException) {
         null
     }
+}
+
+/** The outcome of [PsnSchedule.decide]: fetch now, or skip until [nextAfter]. */
+data class PsnFetchDecision(val fetch: Boolean, val reason: String, val nextAfter: Instant?)
+
+/**
+ * When to fetch the PSN titles list (about 692 KB per fetch, and Sony does not compress it): at most every [FETCH_EVERY], not every
+ * hourly run. Kept in `source_state` next to the titles: `titles_at` (iso time of the last successful titles fetch; a failed run
+ * writes no state, so it doesn't advance and the next run retries) and the optional override `force_next: true`.
+ *
+ * Override hook: anything that wants an immediate fetch (the TV watcher seeing the PS5 input go off, a receiver endpoint, a debug
+ * flag) sets `force_next` to true in the psn `source_state` row ([withForceNext]); the next run fetches regardless of the interval
+ * and its new state drops the flag (it is only kept if that run fails, so the request isn't lost). No trigger is built yet.
+ */
+object PsnSchedule {
+    val FETCH_EVERY: Duration = Duration.ofHours(3)
+
+    /** The hourly job fires inside a flex window and may come a few minutes early; without this a 2 h 50 min gap would wait another hour. */
+    val TOLERANCE: Duration = Duration.ofMinutes(20)
+
+    const val KEY_TITLES_AT = "titles_at"
+    const val KEY_FORCE = "force_next"
+
+    fun titlesAt(state: JSONObject?): Instant? =
+        state?.optString(KEY_TITLES_AT, "")?.ifEmpty { null }?.let { try { Instant.parse(it) } catch (e: DateTimeParseException) { null } }
+
+    fun decide(state: JSONObject?, now: Instant): PsnFetchDecision {
+        if (state?.optBoolean(KEY_FORCE, false) == true) return PsnFetchDecision(true, "forced", null)
+        val last = titlesAt(state) ?: return PsnFetchDecision(true, "no earlier fetch", null)
+        // A last fetch in the future (clock set back) must not block fetching for hours.
+        if (last.isAfter(now.plus(TOLERANCE))) return PsnFetchDecision(true, "clock went back", null)
+        val due = last.plus(FETCH_EVERY).minus(TOLERANCE)
+        return if (!now.isBefore(due)) PsnFetchDecision(true, "interval elapsed", null)
+        else PsnFetchDecision(false, "interval not elapsed", last.plus(FETCH_EVERY))
+    }
+
+    /** [state] after a successful fetch: stamped with [now]; the `force_next` flag is not carried over. */
+    fun stamped(state: JSONObject, now: Instant): JSONObject = state.apply { remove(KEY_FORCE); put(KEY_TITLES_AT, now.iso()) }
+
+    /** A copy of [state] (or a fresh object) with the override set. */
+    fun withForceNext(state: JSONObject?): JSONObject = JSONObject(state?.toString() ?: "{}").put(KEY_FORCE, true)
 }

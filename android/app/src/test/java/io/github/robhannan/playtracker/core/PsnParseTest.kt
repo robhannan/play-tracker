@@ -3,9 +3,11 @@ package io.github.robhannan.playtracker.core
 import io.github.robhannan.playtracker.core.sources.PsnAuth
 import io.github.robhannan.playtracker.core.sources.PsnAuthStep
 import io.github.robhannan.playtracker.core.sources.PsnParse
+import io.github.robhannan.playtracker.core.sources.PsnSchedule
 import io.github.robhannan.playtracker.core.sources.PsnTitle
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -156,6 +158,47 @@ class PsnParseTest {
         assertEquals("A", t.access); assertEquals("R", t.refresh); assertEquals(3599L, t.expiresInSeconds); assertEquals(863999L, t.refreshExpiresInSeconds)
         assertNull(PsnAuth.parseTokens("""{"error":"invalid_grant"}""")); assertNull(PsnAuth.parseTokens("nope"))
         assertNull(PsnAuth.parseTokens("""{"access_token":"A","expires_in":1}""")!!.refresh)
+    }
+
+    private fun st(at: String?, force: Boolean? = null) = JSONObject().also { if (at != null) it.put("titles_at", at); if (force != null) it.put("force_next", force) }
+    private val last = "2026-12-15T10:00:00Z"
+    private fun at(h: Int, m: Int) = Instant.parse(last).plusSeconds(h * 3600L + m * 60L)
+
+    @Test fun scheduleFetchesWithoutHistory() {
+        assertTrue(PsnSchedule.decide(null, t0).fetch)
+        assertTrue(PsnSchedule.decide(JSONObject().put("titles", JSONObject()), t0).fetch)
+        assertTrue(PsnSchedule.decide(st("junk"), t0).fetch)
+    }
+
+    @Test fun scheduleSkipsThenFetchesAtThreeHoursLessTolerance() {
+        assertFalse(PsnSchedule.decide(st(last), at(0, 0)).fetch)
+        assertFalse(PsnSchedule.decide(st(last), at(1, 0)).fetch)
+        val d = PsnSchedule.decide(st(last), at(2, 39))
+        assertFalse(d.fetch); assertEquals(at(3, 0), d.nextAfter)
+        assertTrue(PsnSchedule.decide(st(last), at(2, 40)).fetch)   // 3 h - 20 min
+        assertTrue(PsnSchedule.decide(st(last), at(2, 50)).fetch)   // an early job in the flex window
+        assertTrue(PsnSchedule.decide(st(last), at(5, 0)).fetch)
+    }
+
+    @Test fun scheduleClockWentBack() {
+        assertTrue(PsnSchedule.decide(st(last), at(0, 0).minusSeconds(3600)).fetch)
+        assertFalse(PsnSchedule.decide(st(last), at(0, 0).minusSeconds(60)).fetch)
+    }
+
+    @Test fun scheduleForceOverride() {
+        assertTrue(PsnSchedule.decide(st(last, true), at(0, 1)).fetch)
+        assertFalse(PsnSchedule.decide(st(last, false), at(0, 1)).fetch)
+        val forced = PsnSchedule.withForceNext(st(last))
+        assertTrue(PsnSchedule.decide(forced, at(0, 1)).fetch)
+        assertEquals("forced", PsnSchedule.decide(forced, at(0, 1)).reason)
+        assertTrue(PsnSchedule.decide(PsnSchedule.withForceNext(null), t0).fetch)
+        // A successful fetch stamps the time and drops the flag, so the next hourly run skips again.
+        val after = PsnSchedule.stamped(JSONObject(forced.toString()), at(0, 1))
+        assertFalse(after.has("force_next"))
+        assertEquals(at(0, 1), PsnSchedule.titlesAt(after))
+        assertFalse(PsnSchedule.decide(after, at(1, 1)).fetch)
+        // withForceNext doesn't mutate its input.
+        val orig = st(last); PsnSchedule.withForceNext(orig); assertFalse(orig.has("force_next"))
     }
 }
 

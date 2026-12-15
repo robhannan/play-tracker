@@ -10,6 +10,7 @@ import io.github.robhannan.playtracker.core.iso
 import io.github.robhannan.playtracker.core.sources.PsnAuth
 import io.github.robhannan.playtracker.core.sources.PsnAuthStep
 import io.github.robhannan.playtracker.core.sources.PsnParse
+import io.github.robhannan.playtracker.core.sources.PsnSchedule
 import io.github.robhannan.playtracker.core.sources.PsnTitle
 import io.github.robhannan.playtracker.core.sources.PsnTokens
 import org.json.JSONObject
@@ -22,7 +23,7 @@ import java.time.Instant
  * Auth, in order: a refresh token in `psn.refresh` (rotated when Sony issues a new one), then the NPSSO in `psn.npsso` (authorize
  * request with the cookie, a 302 whose Location carries a code, exchanged at the token endpoint). The access token lives only in this
  * function's locals. When both are rejected the run fails with "PSN needs a new NPSSO" and nothing is written. Read-only: the titles list
- * only. At least [GAP_MS] between any two Sony requests. Tokens, codes, the cookie and URLs are never logged or put in an error.
+ * only, at most every 3 h ([PsnSchedule]; a skipped run makes no request). At least [GAP_MS] between any two Sony requests. Tokens, codes, the cookie and URLs are never logged or put in an error.
  */
 class PsnSource : RemoteSource {
     override val name = "psn"
@@ -31,6 +32,14 @@ class PsnSource : RemoteSource {
 
     override fun collect(ctx: SourceContext, state: JSONObject?): Pair<List<Observation>, JSONObject> {
         val now = ctx.now()
+        val decision = PsnSchedule.decide(state, now)
+        if (!decision.fetch && state != null) {
+            // No Sony request at all (not even a token refresh): the run is ok with nothing new and the state unchanged.
+            val next = decision.nextAfter!!.atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+            ctx.log("psn: skipped, next titles fetch after %02d:%02d".format(next.hour, next.minute))
+            return emptyList<Observation>() to state
+        }
+        if (decision.reason == "forced") ctx.log("psn: fetch forced (force_next)")
         val refresh = ctx.secrets.get(REFRESH_KEY)?.trim().orEmpty()
         val npsso = ctx.secrets.get(NPSSO_KEY)?.trim().orEmpty()
         val refreshExp = state?.optString("refresh_exp", "")?.ifEmpty { null }?.let { runCatching { Instant.parse(it) }.getOrNull() }
@@ -53,6 +62,7 @@ class PsnSource : RemoteSource {
             if (titles == null) { ctx.log("psn: titles rejected after ${label(step)}"); continue }
             ctx.log("psn: auth via ${label(step)}${if (tokens.refresh != null) ", refresh token stored" else ""}; ${titles.size} titles")
             val (obs, ns) = PsnParse.diff(titles, state, now)
+            PsnSchedule.stamped(ns, now)
             (newRefreshExp ?: state?.optString("refresh_exp", "")?.ifEmpty { null })?.let { ns.put("refresh_exp", it) }
             return obs to ns
         }

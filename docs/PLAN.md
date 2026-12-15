@@ -364,6 +364,8 @@ Each: **Needs** · **Do** · **Produces** · **Accept when** · **Don't** · **F
      rejected; when both fail, record the run error `PSN needs a new NPSSO` and write nothing.
   3. `PsnParse`: one `total` per title whose `playDuration` or `lastPlayedDateTime` changed. Platform from `category`
      (`ps5_native_game` → `ps5`, `ps4_game` → `ps4`, keeping the category in the payload).
+  4. Schedule (decision 2026-12-15): the titles list (about 692 KB) is fetched at most every 3 h, not every hourly run
+     (`PsnSchedule`, details in section 8). Skipped runs make no Sony request.
 - **Accept when:** after the user plays a PS5 game for a known time, the next run's delta is within a few minutes; a
   deliberately broken refresh token recovers through NPSSO.
 - **Don't:** call trophy, friends or presence endpoints. Don't log tokens or `accountId`.
@@ -444,6 +446,10 @@ The riskiest source: unofficial, and Switch 2 support is unverified. Do the spik
      (and at start-up for anything left); remove only after a 200.
   4. Ask the coordinator whether to add this to input-home or run separately with its own subscriptions. Either way
      don't change input-home's behaviour.
+  5. Idea (not built): when the watcher sees the PS5 input go off, request an immediate PSN fetch (later also Xbox and
+     Nintendo), so console play shows up soon after it ends instead of up to 3 h later. The hook exists: set
+     `force_next: true` in the psn `source_state` (`PsnSchedule.withForceNext`); the trigger (receiver endpoint or job
+     reschedule) is for this WP to design.
 - **Accept when:** 10 minutes on the PS5, then back to TV, gives one ~10-minute PS5 interval on the SHIELD; turning
   the console off ends the interval when the picture went.
 - **Don't:** poll `eim/getHDMISignalInfo`, grab input devices, or touch the scrobbler's or input-home's files.
@@ -689,6 +695,8 @@ Stopped early at the user's request (the SHIELD was needed); only 3 forced runs 
 
 **Not changed:** nothing is over the steady-state budgets, so no fix was made. Candidates if wanted: fetch PSN titles every 3 hours unless a cheap check shows change (saves about 0.6 MB per hourly average), since Sony will not gzip and the 41 MB in-run peak is the PSN body plus its parse.
 
+**Update (user decision 2026-12-15):** PSN now fetches its titles list at most every 3 h (`PsnSchedule`), so the expected average network per run is about 0.27 MB (0.69 MB / 3 for PSN plus about 0.04 MB for the others). To be re-measured when the SHIELD is free; the 41 MB transient PSS peak should then occur only on every third run.
+
 **Pending:** the remaining measurements above, a week of normal use, and the manual check (4K video / GeForce NOW at a job's time; user). Device state left behind: `files/debug-ignore-audio` in the app's files dir (remove it), debug APK with schema v3 installed.
 
 ### WP1 · Steam (2026-12-15)
@@ -801,6 +809,18 @@ hourly, it should never come near expiry; NPSSO is needed again only if the job 
 by minutes and may only update after the game or the console session ends. Also unverified: NPSSO expiry behaviour (what Sony returns when it has expired is assumed to be a
 redirect without a `code` or a 4xx, both handled as "needs a new NPSSO", not seen live), the behaviour with more than 200 titles (pagination is covered by unit tests only), and the
 network cost over time (0.5 MB per run is high-ish: if the budget gets tight, fetch the list less often than hourly or check for a cheaper endpoint).
+
+**Schedule (2026-12-15, user decision): titles list at most every 3 h.** Pure logic in `core/sources/PsnParse.kt` `PsnSchedule.decide(state, now)`, unit-tested in `PsnParseTest`.
+State gains `titles_at` (iso time of the last successful titles fetch, written by `PsnSource` after a successful parse via `PsnSchedule.stamped`). Fetch when there is no `titles_at`
+(or it is unparseable, or more than 20 min in the future, i.e. the clock went back), or when `now >= titles_at + 3 h - 20 min` (`FETCH_EVERY`, `TOLERANCE`; the tolerance keeps an
+hourly job that fires a few minutes early in its flex window from slipping to 4 h). A skipped run makes no Sony request at all (no token refresh), returns no observations and the
+same state, counts as ok and logs `psn: skipped, next titles fetch after HH:MM` (local time). A failed run throws, so no state is written, `titles_at` doesn't advance and the next run
+retries. Auth is unchanged on fetch runs: the refresh token (about 10 days, rotated on each use) is used at least every 3 h, so it can't expire between fetches; a rejected refresh
+token falls back to NPSSO and "PSN needs a new NPSSO" still fails the run with nothing written. Existing state without `titles_at` fetches on the first run. Effect: about 0.69 MB
+per 3 h instead of per hour for PSN.
+**Override ("fetch now"):** `force_next: true` in the psn `source_state` JSON (helper `PsnSchedule.withForceNext(state)`). The next run fetches regardless of the interval (logs
+`psn: fetch forced (force_next)`); a successful fetch writes a new state without the flag, a failed one leaves it set so the request isn't lost. Nothing sets it yet: a later trigger
+(TV watcher in WP6 seeing the PS5 input go off, or a receiver endpoint) writes the flag into the row; it has to read-modify-write the state (the diff state is under `titles`).
 
 ### WP7 · Derive (2026-12-15)
 
