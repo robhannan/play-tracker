@@ -20,6 +20,24 @@ object AchView {
     fun markRow(rows: List<AchRow>?): AchRow? =
         rows.orEmpty().filter { it.completed || it.earned > 0 }.let { l -> l.firstOrNull { it.completed } ?: l.maxByOrNull { it.percent } }
 
+    /**
+     * A rough "when played" for a game whose play time is unknown: the earliest first and latest last unlock over its rows that have unlock dates
+     * (Xbox, `ach_dates`), as London dates, and the unlock days added up. Null when no row has dates. Never a play day (see `XboxDates`).
+     */
+    data class Span(val first: LocalDate, val last: LocalDate, val days: Int) {
+        /** "2010–2012", or "2011" when both are in one year. */
+        val years: String get() = if (first.year == last.year) "${first.year}" else "${first.year}\u2013${last.year}"
+    }
+
+    fun span(rows: List<AchRow>?, zone: ZoneId = io.github.robhannan.playtracker.core.derive.Totals.LONDON): Span? {
+        fun day(iso: String?) = iso?.let { Html.parseInstant(it) }?.atZone(zone)?.toLocalDate()
+        val with = rows.orEmpty().filter { it.firstUnlock != null && it.lastUnlock != null }
+        val firsts = with.mapNotNull { day(it.firstUnlock) }
+        val lasts = with.mapNotNull { day(it.lastUnlock) }
+        if (firsts.isEmpty() || lasts.isEmpty()) return null
+        return Span(firsts.min(), lasts.max(), with.sumOf { it.unlockDays ?: 0 })
+    }
+
     /** `<span class="ach">` for a game card, or nothing. */
     fun mark(sb: StringBuilder, rows: List<AchRow>?) {
         val r = markRow(rows) ?: return
@@ -50,8 +68,14 @@ object AchView {
         if (r.pointsTotal != null && r.pointsTotal > 0) sb.append(" · Gamerscore ").append(r.pointsEarned ?: 0).append(" of ").append(r.pointsTotal).append(" G")
         else if (r.pointsEarned != null && r.pointsEarned > 0) sb.append(" · Gamerscore ").append(r.pointsEarned).append(" G")
         val last = r.lastUnlock?.let { Html.parseInstant(it) }?.atZone(zone)?.toLocalDate()
-        if (last != null) sb.append(" · Last unlock ").append(Html.lastPlayed(last.toString(), today))
+        if (last != null && r.firstUnlock == null) sb.append(" · Last unlock ").append(Html.lastPlayed(last.toString(), today))
         sb.append("</p>")
+        val sp = span(listOf(r), zone)
+        if (sp != null) {
+            sb.append("<p class=\"muted small\">First achievement ").append(esc(Fmt.dateLabel(sp.first))).append(" · last ").append(esc(Fmt.dateLabel(sp.last)))
+                .append(" · unlocks on ").append(sp.days).append(if (sp.days == 1) " day" else " days")
+                .append(" <span title=\"Dates come from the unlock times of the earned achievements; Xbox does not report play time for this game\">(rough guide to when it was played)</span></p>")
+        }
         if (r.source == "psn" && d != null && d.has("db")) {
             sb.append("<ul class=\"trophies\">")
             for ((cls, nm, e, t) in listOf(

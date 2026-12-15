@@ -164,6 +164,7 @@ class CollectJob : JobService() {
                 val achRows = sctx.ach.drainRows()
                 if (ok && achRows.isNotEmpty()) runCatching { db.commitAch(achRows) }.onFailure { Journal.log("achievements not stored: ${it.javaClass.simpleName}") }
                 if (!ok && source.name == "psn") sctx.ach.psn = null
+                if (!ok && source.name == "xbox") sctx.ach.xbox = null
                 val hints = sctx.art.drain()
                 if (ok && hints.isNotEmpty()) runCatching { db.upsertArtHints(hints) }.onFailure { Journal.log("art hints not stored: ${it.javaClass.simpleName}") }
                 val cpu = Process.getElapsedCpuTime() - cpu0
@@ -176,9 +177,11 @@ class CollectJob : JobService() {
             // Achievements and trophies next: their requests count in this run's network total, so they come before artwork, which only gets what is left.
             val psn = sctx.ach.psn
             sctx.ach.psn = null
+            val xbox = sctx.ach.xbox
+            sctx.ach.xbox = null
             if (!Thread.currentThread().isInterrupted) {
                 val left = WALL_CAP_MS - (SystemClock.elapsedRealtime() - wallStart)
-                if (left > 12_000) runCatching { AchPhase.run(c, sctx.http, secrets, psn, byteDelta(rxJob0, TrafficStats.getUidRxBytes(uid)) ?: 0L, left) }
+                if (left > 12_000) runCatching { AchPhase.run(c, sctx.http, secrets, psn, xbox, byteDelta(rxJob0, TrafficStats.getUidRxBytes(uid)) ?: 0L, left) }
                     .onFailure { Journal.log("achievements failed: ${it.javaClass.simpleName}") }
             }
             // Debug builds only: files/debug-force-derive (made with run-as) makes this run rebuild the derived tables even if nothing changed.

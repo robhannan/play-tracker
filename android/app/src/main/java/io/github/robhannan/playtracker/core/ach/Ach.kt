@@ -23,6 +23,8 @@ object AchStatus {
 data class AchRow(
     val source: String, val sourceGameId: String, val earned: Int, val total: Int?, val pointsEarned: Int? = null, val pointsTotal: Int? = null,
     val completed: Boolean = false, val lastUnlock: String? = null, val detail: JSONObject? = null, val fetchedAt: String = "", val status: String = AchStatus.OK,
+    /** Xbox titles of unknown play time only (`ach_dates`, see [XboxDates]): the first unlock (ISO UTC) and the number of distinct unlock days; [lastUnlock] is then filled too. Read-side only. */
+    val firstUnlock: String? = null, val unlockDays: Int? = null,
 ) {
     /** Whole-number progress, 0 to 100: the source's own figure when it gives one (`detail.pct`), else gamerscore, else the counts; 100 only when [completed]. */
     val percent: Int
@@ -58,6 +60,9 @@ class AchSink {
      * trophy phase needs no second token request. Null on a run that skipped the Sony fetch.
      */
     @Volatile var psn: PsnHandoff? = null
+
+    /** The Xbox hand-over (titles, xuid, requests left this hour) for the unlock-dates fetch; null when the Xbox run failed or had no xuid. */
+    @Volatile var xbox: XboxHandoff? = null
 }
 
 class PsnHandoff(val access: String, val titles: List<io.github.robhannan.playtracker.core.sources.PsnTitle>, val now: Instant) {

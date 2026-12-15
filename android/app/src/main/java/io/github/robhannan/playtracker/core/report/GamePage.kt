@@ -41,6 +41,9 @@ object GamePage {
         val tracked = d.days.sumOf { it.minutes }
         val anyMinutes = d.totals.any { it.lifetimeMinutes != null || it.lifetimeAtLeast } || d.days.any { it.known }
         val anyAtLeast = d.totals.any { it.lifetimeAtLeast }
+        val allUnk = Fmt.allUnknown(d.totals)
+        val someUnk = Fmt.someUnknown(d.totals)
+        val span = AchView.span(d.ach)
         val mainPlatform = perPlat.maxByOrNull { it.second }?.takeIf { it.second > 0 }?.first?.platform
             ?: d.days.groupingBy { it.platform }.eachCount().maxByOrNull { it.value }?.key ?: d.facts.firstOrNull()?.platform ?: ""
         val orderedPlatforms = platforms.sortedWith(compareByDescending<String> { p -> perPlat.firstOrNull { it.first.platform == p }?.second ?: 0 }.thenBy { it })
@@ -83,7 +86,9 @@ object GamePage {
         sb.append("<div class=\"chips\">")
         for (p in orderedPlatforms) Html.chip(sb, p, both)
         sb.append("</div><p class=\"muted\">")
-        if (firstPlayed == null && lastPlayed == null) {
+        if (firstPlayed == null && lastPlayed == null && span != null) {
+            sb.append("Played ").append(esc(span.years)).append(" <span title=\"From the dates of earned achievements\">(approx.)</span>")
+        } else if (firstPlayed == null && lastPlayed == null) {
             sb.append("Not played since tracking began.")
         } else {
             if (firstPlayed != null) sb.append("First played ").append(esc(Fmt.dateLabel(firstPlayed)))
@@ -95,9 +100,12 @@ object GamePage {
         // Stats.
         sb.append("<div class=\"hero stats\">")
         val knownTrackedSince = dayDates.minOrNull()?.let { Fmt.parseDate(it) }
-        Html.stat(sb, "Total", if (anyMinutes) Fmt.total(lifetime, tracked, anyAtLeast) else "–", if (anyMinutes) (if (anyAtLeast) "at least; imported figures are lower bounds" else "") else "time not reported", true)
-        Html.stat(sb, "Before tracking", if (d.totals.any { it.lifetimeMinutes != null || it.lifetimeAtLeast }) Fmt.lifetime(d.totals) else "–", "undated", false)
-        Html.stat(sb, "Tracked", Fmt.minutes(tracked), if (knownTrackedSince != null) "since " + Fmt.dateLabel(knownTrackedSince) else "no tracked play yet", false)
+        if (allUnk) Html.stat(sb, "Total", Fmt.UNKNOWN, Fmt.unknownWhy(d.totals.first().platform), true)
+        else if (someUnk) Html.stat(sb, "Total", Fmt.total(lifetime, tracked, anyAtLeast) + " + ?",
+            "at least; " + d.totals.filter { it.unknown }.joinToString(" and ") { Fmt.platform(it.platform, both) } + " time is unknown", true)
+        else Html.stat(sb, "Total", if (anyMinutes) Fmt.total(lifetime, tracked, anyAtLeast) else "–", if (anyMinutes) (if (anyAtLeast) "at least; imported figures are lower bounds" else "") else "time not reported", true)
+        Html.stat(sb, "Before tracking", if (allUnk) Fmt.UNKNOWN else if (d.totals.any { it.lifetimeMinutes != null || it.lifetimeAtLeast }) Fmt.lifetime(d.totals) else "–", if (allUnk) "" else "undated", false)
+        Html.stat(sb, "Tracked", if (allUnk && dayDates.isNotEmpty()) Fmt.UNKNOWN else Fmt.minutes(tracked), if (knownTrackedSince != null) "since " + Fmt.dateLabel(knownTrackedSince) else "no tracked play yet", false)
         Html.stat(sb, if (daysPlayed == 1) "Day played" else "Days played", daysPlayed.toString(),
             if (d.sessionCount > 0) (if (d.sessionCount == 1) "1 session" else "${d.sessionCount} sessions") else "", false)
         val ago = lastPlayed?.let { today.toEpochDay() - it.toEpochDay() }
@@ -176,13 +184,20 @@ object GamePage {
         if (grand > 0) {
             sb.append("<div class=\"bar\" aria-hidden=\"true\">")
             for ((t, m) in perPlat) if (m > 0) sb.append("<i class=\"").append(Html.pcls(t.platform)).append("\" style=\"flex:").append(m).append("\"></i>")
+            for ((t, _) in perPlat) if (t.unknown) sb.append("<i class=\"unk\" style=\"flex:").append(maxOf(1, grand / 8)).append("\"></i>")   // hatched grey: unknown, not zero
             sb.append("</div>")
         }
         sb.append("<div class=\"cards\">")
         for ((t, m) in perPlat.sortedByDescending { it.second }) {
             val ds = d.days.filter { it.platform == t.platform }
             sb.append("<div class=\"card pl\"><h3>"); Html.chip(sb, t.platform, both)
-            sb.append("<span class=\"total\">").append(esc(if (t.lifetimeMinutes == null && !t.lifetimeAtLeast && ds.none { it.known }) "–" else Fmt.total(t, m))).append("</span></h3><p class=\"muted\">")
+            if (t.unknown) {
+                sb.append("<span class=\"total unkt\">").append(Fmt.UNKNOWN).append("</span></h3><p class=\"muted\">").append(esc(Fmt.unknownWhy(t.platform))).append("</p>")
+                if (ds.isNotEmpty()) sb.append("<p class=\"muted small\">").append(ds.map { it.date }.toSet().size.let { "$it ${if (it == 1) "day" else "days"} marked as played" }).append("</p>")
+                sb.append("</div>")
+                continue
+            }
+            sb.append("<span class=\"total\">").append(esc(Fmt.total(t, m))).append("</span></h3><p class=\"muted\">")
             val parts = ArrayList<String>()
             if (t.lifetimeMinutes != null) parts.add("Before tracking " + esc(Fmt.minutes(t.lifetimeMinutes, t.lifetimeAtLeast)))
             else if (t.lifetimeAtLeast) parts.add("Before tracking: " + Fmt.LITTLE_WHILE.removePrefix("played "))

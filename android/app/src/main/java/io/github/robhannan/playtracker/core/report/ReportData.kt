@@ -30,7 +30,15 @@ data class ReportTotal(
     val firstPlayed: String?, val lastPlayed: String?, val trackedSince: String?, val lifetimeAtLeast: Boolean = false,
     /** How many play days (dates with tracked play) this platform has; only the games list's "Days played" sort uses it. */
     val trackedDays: Int = 0,
-)
+    /** True when at least one of this platform's play days has known minutes (`minutes_known`); a day that only says "played" does not count. */
+    val trackedKnown: Boolean = false,
+) {
+    /**
+     * Play time on this platform is **unknown**, which is not zero: no lifetime figure (a null minutes, such as most Xbox 360 era titles that have no
+     * MinutesPlayed), not even a lower bound, and no tracked play day with known minutes. A lifetime of 0 is a known zero and is not unknown.
+     */
+    val unknown: Boolean get() = lifetimeMinutes == null && !lifetimeAtLeast && trackedMinutes == 0 && !trackedKnown
+}
 
 /** A source's most recent run, and when it last succeeded. Times are UTC ISO strings. */
 data class ReportSource(
@@ -149,6 +157,19 @@ object Fmt {
         val done = rows.count { it.completed }
         return if (rows.size == 1) (if (done == 1) "completed" else "${rows[0].percent}%") else "$done of ${rows.size} completed"
     }
+
+    /** Shown for a game or platform whose play time is unknown (never "0 m"). */
+    const val UNKNOWN = "Unknown"
+
+    /** Every platform of the game has unknown time (and there is at least one). */
+    fun allUnknown(totals: List<ReportTotal>): Boolean = totals.isNotEmpty() && totals.all { it.unknown }
+
+    /** Some but not all platforms have unknown time: the known sum is then a lower bound, marked "+ ?". */
+    fun someUnknown(totals: List<ReportTotal>): Boolean = totals.any { it.unknown } && !allUnknown(totals)
+
+    /** Why a platform has no time, for the detail page. */
+    fun unknownWhy(platform: String): String =
+        if (platform == "xbox" || platform == "pc") "Xbox doesn't report play time for this game" else "${platform(platform)} doesn't report play time for this game"
 
     /** "31 h+" when [atLeast] (a lower bound), else as [minutes]. */
     fun minutes(m: Int, atLeast: Boolean): String = minutes(m) + if (atLeast) "+" else ""

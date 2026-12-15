@@ -81,8 +81,10 @@ object ReportQueries {
         val where = if (gameId == null) "" else " AND g.game_id = $gameId"   // an Int, never user text
         val out = HashMap<Int, MutableList<AchRow>>()
         db.rawQuery(
-            "SELECT g.game_id, a.source, a.source_game_id, a.earned, a.total, a.points_earned, a.points_total, a.completed, a.last_unlock, a.detail_json, a.fetched_at " +
-                "FROM achievements a JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id WHERE a.status = 'ok'$where ORDER BY a.source, a.source_game_id",
+            "SELECT g.game_id, a.source, a.source_game_id, a.earned, a.total, a.points_earned, a.points_total, a.completed, a.last_unlock, a.detail_json, a.fetched_at, " +
+                "d.first_unlock, d.last_unlock, d.unlock_days " +
+                "FROM achievements a JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id " +
+                "LEFT JOIN ach_dates d ON d.source = a.source AND d.source_game_id = a.source_game_id AND d.status = 'ok' WHERE a.status = 'ok'$where ORDER BY a.source, a.source_game_id",
             null,
         ).use { c ->
             while (c.moveToNext()) {
@@ -90,7 +92,8 @@ object ReportQueries {
                 out.getOrPut(c.getInt(0)) { ArrayList() }.add(
                     AchRow(
                         c.getString(1), c.getString(2), c.getInt(3), if (c.isNull(4)) null else c.getInt(4), if (c.isNull(5)) null else c.getInt(5), if (c.isNull(6)) null else c.getInt(6),
-                        c.getInt(7) == 1, c.getString(8), detail, c.getString(10),
+                        c.getInt(7) == 1, c.getString(8) ?: (if (c.isNull(12)) null else c.getString(12)), detail, c.getString(10),
+                        firstUnlock = if (c.isNull(11)) null else c.getString(11), unlockDays = if (c.isNull(13)) null else c.getInt(13),
                     ),
                 )
             }
@@ -128,15 +131,15 @@ object ReportQueries {
 
     private fun loadTotals(db: SQLiteDatabase, gameId: Int? = null): List<ReportTotal> {
         val where = if (gameId == null) "" else " WHERE game_id = $gameId"   // an Int, never user text
-        class Acc(var life: Int? = null, var atLeast: Boolean = false, var first: String? = null, var tracked: Int = 0, var since: String? = null, var last: String? = null, var days: Int = 0)
+        class Acc(var life: Int? = null, var atLeast: Boolean = false, var first: String? = null, var tracked: Int = 0, var since: String? = null, var last: String? = null, var days: Int = 0, var known: Boolean = false)
         val m = LinkedHashMap<Pair<Int, String>, Acc>()
         db.rawQuery("SELECT game_id, platform, minutes, first_played, at_least FROM lifetime_totals$where", null).use { c ->
             while (c.moveToNext()) m.getOrPut(c.getInt(0) to c.getString(1)) { Acc() }.apply { life = if (c.isNull(2)) null else c.getInt(2); first = c.getString(3); atLeast = c.getInt(4) == 1 }
         }
-        db.rawQuery("SELECT game_id, platform, SUM(minutes), MIN(date), MAX(date), COUNT(*) FROM play_days$where GROUP BY game_id, platform", null).use { c ->
-            while (c.moveToNext()) m.getOrPut(c.getInt(0) to c.getString(1)) { Acc() }.apply { tracked = c.getInt(2); since = c.getString(3); last = c.getString(4); days = c.getInt(5) }
+        db.rawQuery("SELECT game_id, platform, SUM(minutes), MIN(date), MAX(date), COUNT(*), MAX(minutes_known) FROM play_days$where GROUP BY game_id, platform", null).use { c ->
+            while (c.moveToNext()) m.getOrPut(c.getInt(0) to c.getString(1)) { Acc() }.apply { tracked = c.getInt(2); since = c.getString(3); last = c.getString(4); days = c.getInt(5); known = c.getInt(6) == 1 }
         }
-        return m.map { (k, a) -> ReportTotal(k.first, k.second, a.life, a.tracked, a.first, a.last, a.since, a.atLeast, a.days) }
+        return m.map { (k, a) -> ReportTotal(k.first, k.second, a.life, a.tracked, a.first, a.last, a.since, a.atLeast, a.days, a.known) }
     }
 
     private fun loadSources(db: SQLiteDatabase, expected: List<String>): List<ReportSource> {

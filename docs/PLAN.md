@@ -267,6 +267,15 @@ CREATE TABLE sgdb_game (          -- the SteamGridDB game of a merged game (sche
   tries INTEGER NOT NULL DEFAULT 0, next_try TEXT, checked_at TEXT,
   PRIMARY KEY (source, source_game_id)
 );
+CREATE TABLE ach_dates (          -- rough "when played" for Xbox titles of unknown play time (schema v8, "Xbox: unknown time and 360 dates" in section 8): not observations, not exported, not derived, never play days
+  source TEXT NOT NULL, source_game_id TEXT NOT NULL,   -- 'xbox' | titleId
+  earned INTEGER NOT NULL,                              -- earned achievements at the fetch: a refetch happens only when titleHistory's currentAchievements rises
+  status TEXT NOT NULL,                                 -- 'ok' | 'none' (answered, no dated unlock) | 'failed' (retried after 3 days or when earned rises)
+  first_unlock TEXT, last_unlock TEXT,                  -- ISO UTC
+  unlock_days INTEGER NOT NULL DEFAULT 0,               -- distinct unlock days, Europe/London
+  fetched_at TEXT NOT NULL,
+  PRIMARY KEY (source, source_game_id)
+);
 CREATE TABLE achievements (       -- achievements / trophies (schema v6, "Achievements" in section 8): not observations, not exported (a restore refetches), not derived, never play days
   source TEXT NOT NULL, source_game_id TEXT NOT NULL,   -- one row per source key: 'steam' appid | 'psn' titleId | 'xbox' titleId
   earned INTEGER NOT NULL, total INTEGER,               -- achievements / trophies; total NULL when the source does not say (Xbox quirk)
@@ -626,6 +635,10 @@ watcher joins input-home (WP6).
 4. Games with the same normalised name are merged automatically, tagged "merged by name", and can be split.
 5. A "last played" card on the TV's Home: potentially, later (WP13, only on request).
 6. Artwork (2026-12-15, later): the SHIELD does not download images; the stored URLs are loaded by the browser straight from the image hosts. That lifts "pages make no external requests" for images only (CSP `img-src` allow-list, no scripts, styles or fonts from outside, `no-referrer`). SteamGridDB is the primary source for all games (imports, Nintendo, PSN, Xbox included) and the platforms' own images the fallback. The key is the Keystore secret `steamgriddb.apikey`.
+7. Unknown play time (2026-12-15, later): unknown is not zero. A game or platform with no known minutes (many Xbox titles, esp. Xbox 360 era, have no `MinutesPlayed`) shows "Time unknown" / "Unknown" /
+   "–", never "0 m"; a partly known game shows the known sum with "+ ?". Week and hero stats (play days) and streaks are unaffected.
+8. Xbox 360 era "when played" (2026-12-15, later): for Xbox titles with unknown minutes and at least one earned achievement, fetch the earned achievements once via OpenXBL and keep only first unlock,
+   last unlock and the number of distinct unlock days (Europe/London). Shown as "Played 2010–2012" on cards and a line on the detail page. Never observations, play days, streaks, weeks or totals.
 
 ## 8. Findings
 
@@ -1283,3 +1296,34 @@ The report's `<header>` (title, "Updated", section nav) sits on a full-width rou
 - **Icons.** Simple Icons 16.41.0 (npm `simple-icons`, data CC0-1.0, paths unchanged): `playstation` for ps5 and ps4 (the PS4/PS5 wordmark icons are unreadable small), `steam` for steam, `steamdeck` for deck, `apple` for mac. Simple Icons 16.41.0 has no `xbox`, `microsoft` or `nintendoswitch` (removed at the owners' request), so three small original glyphs were drawn (nothing traced): gamepad for xbox, a handheld console with two side grips for switch and switch2, a monitor for pc (Xbox/Game Pass PC). Brand trademarks stay with their owners. Used only in the banner (chips unchanged).
 - **"Updated".** The header line is now relative: "just now" (under 1 min), "N minute(s) ago", "N hour(s) ago", "yesterday" (24 to 47 h), "N days ago", as `<time id="upd" datetime="ISO" title="Wed 16 Dec 11:55 (Europe/London)">`. The time is the data's age, not the render time (`ReportData.now` is the request time, so it would always read "just now"): the latest `lastOk` among the sources (the newest successful run of any source, derive/artwork/achievement rows included). No successful run yet: "No data collected yet". The inline script re-computes the text from `datetime` every 60 s (same rules) so an open page does not go stale.
 - **Tests** (`HeroTest`): selection (tracked beats older, ties, totals only, none), banner art order, markup (alt, eager/fetchpriority/referrerpolicy/onerror, link, aria-label, escaping, logo fallback, plain header without art), icons for every platform id, hosts unchanged, one script, `Fmt.ago` boundaries, Updated from last successful run. `HeroSampleTest` writes samples when `REPORT_HERO_SAMPLE_DIR` is set.
+
+### Xbox: unknown time and 360 dates (2026-12-15)
+
+**Unknown is not zero (how it flows).** Derive already kept the difference: a `total` with `minutes: null` gives a `lifetime_totals` row with `minutes` NULL (never 0), a later move of `last_played` with null minutes
+gives a marker `play_days` row (0 minutes, `minutes_known = 0`), and nothing sums a null into a known zero. The report now makes it explicit: `ReportTotal.unknown` = no lifetime figure (null, not even an
+`at_least` lower bound) and no tracked minutes and no play day with known minutes (`loadTotals` reads `MAX(minutes_known)`); a lifetime of 0 is a known zero. Game level: *all unknown* / *some unknown* (`Fmt.allUnknown`, `someUnknown`).
+- Card: all unknown: "Time unknown" in place of the total, no "Before tracking"/"Tracked 0 m", no platform bar, the platform legend says "Xbox unknown"; partly unknown: known sum + "+ ?" (tooltip names the platform), the bar gets a small hatched grey
+  segment per unknown platform (flex = a eighth of the known time) and its legend says "unknown". Detail page: Total tile "Unknown" with "Xbox doesn't report play time for this game", Before tracking "Unknown", Tracked "Unknown" when
+  only marker days exist, the By platform card "Unknown" plus the same explanation (and "N days marked as played"); partly known: "5 h + ?" with "at least; Xbox time is unknown".
+- Sort/filter: card attribute `data-u="1"` (all unknown). Sort by Total puts them last in both directions (the existing missing-value rule); every playtime range excludes them; the Playtime filter has a new option "Unknown" (`t=unk` in the hash) that matches only them.
+  Tracked sort and Days played are unchanged (tracked 0 is a real fact).
+
+**360 / achievement dates.** Endpoints, verified from OpenXBL's public OpenAPI (`https://api.xbl.io/docs/json`, `servers: https://api.xbl.io`, paths `/v2/...`; the app keeps using the `https://xbl.io/api/v2` base it already uses): 
+`GET /v2/achievements/x360/{xuid}/title/{titleId}` ("Get Xbox 360 player achievements for a title"; the spec also lists `/v2/achievements/player/{xuid}/title/{titleId}`, "Get Xbox 360 title achievements", described as the title's list, so not used) and
+`GET /v2/achievements/player/{xuid}/{titleId}` ("Get player achievements for a specific game", the One/Series/PC one). The spec gives **no response schema** for these (only a `timeUnlocked` example on `/v2/achievements`), and there is no
+documented paging parameter on them (`continuationToken` is documented for `/v2/achievements/title/{titleId}` and v3). So `XboxDates.parsePage` is lenient and based on the underlying Xbox Live shapes: One `achievements[]` with `progressState: "Achieved"` and
+`progression.timeUnlocked`; 360 `achievements[]` with `unlocked`/`unlockedOnline` and `timeUnlocked` (possibly without a `Z`, read as UTC); array under `content`, `content.achievements` or the top; token from `pagingInfo.continuationToken` or `continuationToken`,
+requested as `?continuationToken=` (a guess, capped at 3 pages). Year 0001 and anything before 2001 means "not unlocked". The xuid is `content.xuid` of the title history already fetched. The mixed `devices` titles (31 of 78 list Xbox360, XboxOne and XboxSeries) use the One endpoint
+first and the 360 one when that gives nothing; 360-only titles (14 of 78) use the 360 endpoint. No request was made to OpenXBL or Microsoft from the Mac.
+- **Storage:** new table `ach_dates` (4.2, schema v8; migration is one additive `CREATE TABLE`), not extra columns of `achievements`, because the hourly Xbox rows upsert `achievements` and would overwrite or fight with fetched dates. `loadAch` left-joins it (status ok) onto the Xbox
+  `AchRow` (`firstUnlock`, `lastUnlock`, `unlockDays`). Not observations, not exported, never derived: totals, play days, weeks, hero and streaks cannot see it (the card's last-played comes from `ReportTotal`, which has no dates from this).
+- **Budget:** a step of `AchPhase` (after Steam/PSN, same run row `achievements`, count includes date rows). The Xbox source hands over titles, xuid and the last `x-ratelimit-remaining` (`XboxHandoff`, in memory only). Planner `XboxDates.plan`: titles whose stats were fetched and had no `MinutesPlayed`,
+  with `currentAchievements` > 0, never asked or earned count above the stored one (or `failed` and 3 days old), most recently played first; at most 5 requests per run (pages and the 360 fallback count), none when fewer than 20 requests remain (or the count is unknown), 1.1 s apart,
+  100 KB, 15 s. A 429 ends the part without a row for that title. Nothing changes the Xbox source's own 1 + 5 requests, so a run is at most 11 of the 150 an hour. Titles never stats-fetched (still in the backfill queue) wait. The log line: `xbox achievement dates: N request(s), M title(s), ... requests left this hour`.
+- **UI:** card: when nothing was tracked, "Played 2010–2012" (or "Played 2011") replaces "Last played –" (with "(approx.)"); detail: header "Played 2010–2012 (approx.)" and, in the Xbox achievements card, "First achievement 3 Mar 2010 · last 14 Aug 2012 · unlocks on 23 days". Sorting by Last played / First played falls back to these dates when a game has no tracked ones (`data-l`/`data-f` with `data-x="1"`;
+  the server's default order does the same; the footnote says they are a rough guide). The "Played" filter (This year, Last 30 days) also uses them; "Never tracked" does not (it is about tracked minutes). The hero banner does not (it uses tracked play only). Games with no dates keep "Last played –".
+- **Tests** (`XboxUnknownTest`): derive null vs 0, unknown/zero/partial cards, bar, attributes, filter/sort script, detail page, both parse shapes, London day counting around both DST changes, planner (unknown-minutes only, earned > 0, cap 5, >= 20 remaining, recent first, refetch on increase, once otherwise, failed retry), fetch (endpoints, key header, fallback, paging, failures, 429, low budget),
+  xuid and device flags, migration v8, no touching of observations/play days. Samples: `REPORT_XBOXUNK_SAMPLE_DIR=<dir> ./gradlew testDebugUnitTest --rerun --tests '*XboxUnknownTest*'`.
+- **To check on the SHIELD (ask the user first; nothing done):** (1) schema v8 at app start; (2) a forced run: do the two endpoints answer for this account and key (a 404 or `response not understood` shows as a `failed` row and a note in the log), is the real body the shape assumed above (field names `timeUnlocked`, `progressState`, `unlocked`, wrapper `content`), does OpenXBL really serve 360 achievements for 360-only titles
+  (and do 360-only titles' unlock times carry a `Z`), is a `continuationToken` ever returned and does `?continuationToken=` work; (3) remaining requests after a run (should drop by at most 11); (4) the cards for the 360-era games ("Played ...", "Time unknown") and that "Halo: Reach" no longer shows "0 m"; (5) a one-off `sqlite` look at `ach_dates` (status counts).
+

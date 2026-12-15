@@ -44,7 +44,7 @@ class GameFilterTest {
         assertTrue(both, both.contains("data-l=\"2026-12-14\"") && both.contains("data-f=\"2026-01-02\"") && both.contains("data-d=\"3\""))
         assertTrue("completed when any source is complete, as the badge: one of two is", both.contains("data-a=\"100\" data-c=\"1\""))
         val bare = card(html, "bare")
-        assertEquals("a game with nothing to say has just its platform", " data-p=\"switch\"", bare.substringAfter("data-n=\"bare\"").removeSuffix(">"))
+        assertEquals("a game with nothing to say has just its platform and the unknown-time mark (null minutes, none tracked)", " data-p=\"switch\" data-u=\"1\"", bare.substringAfter("data-n=\"bare\"").removeSuffix(">"))
         val evil = card(html, "&lt;b&gt;&quot;evil&quot; &amp; co")
         assertTrue(evil, evil.contains("data-c=\"1\"") && evil.contains("data-a=\"100\""))
         assertFalse(html.contains("data-n=\"<b>"))

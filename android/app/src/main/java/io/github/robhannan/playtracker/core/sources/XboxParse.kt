@@ -16,6 +16,8 @@ import java.time.format.DateTimeParseException
 data class XboxTitle(val id: String, val name: String?, val lastPlayed: Long, val platform: String = XboxParse.PLATFORM, val art: ArtSet = ArtSet(),
     /** The title history's `achievement` block (see [io.github.robhannan.playtracker.core.ach.XboxAch]); null when absent. */
     val ach: io.github.robhannan.playtracker.core.ach.XboxAchievement? = null,
+    /** `devices` lists Xbox360 / lists XboxOne or XboxSeries: picks the achievements endpoint of the unlock-dates fetch (see `ach/XboxDates.kt`). */
+    val legacy360: Boolean = false, val modernDevices: Boolean = false,
 )
 
 /**
@@ -59,7 +61,8 @@ object XboxParse {
             val pcOnly = devices != null && devices.length() > 0 && (0 until devices.length()).none { devices.optString(it, "").startsWith("Xbox") }
             val lp = parseInstant(t.optJSONObject("titleHistory")?.optString("lastTimePlayed", "")) ?: continue
             if (lp < MIN_VALID_LAST_PLAYED) continue
-            out.add(XboxTitle(id, t.optString("name", "").ifEmpty { null }, lp, if (pcOnly) "pc" else PLATFORM, artOf(t), achOf(t)))
+            fun has(d: String) = devices != null && (0 until devices.length()).any { devices.optString(it, "") == d }
+            out.add(XboxTitle(id, t.optString("name", "").ifEmpty { null }, lp, if (pcOnly) "pc" else PLATFORM, artOf(t), achOf(t), has("Xbox360"), has("XboxOne") || has("XboxSeries")))
         }
         return out
     }
@@ -86,6 +89,12 @@ object XboxParse {
             ?: byType["Tile"]?.let { ArtCand(it, ArtShape.SQUARE) }
         val backdrop = (byType["SuperHeroArt"] ?: byType["TitledHeroArt"])?.let { ArtCand(it, ArtShape.LANDSCAPE) }
         return ArtSet(poster, backdrop, null)
+    }
+
+    /** The account's xuid (`content.xuid` of the title history), or null when absent or not digits. Never logged. */
+    fun parseXuid(body: String): String? {
+        val x = try { JSONObject(body).optJSONObject("content")?.opt("xuid") } catch (e: JSONException) { null }
+        return x?.toString()?.trim()?.takeIf { it.isNotEmpty() && it.all { c -> c.isDigit() } }
     }
 
     /** The title's `achievement` block, or null when it is missing or not an object. Negative numbers read as 0. */

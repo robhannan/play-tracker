@@ -9,6 +9,7 @@ import io.github.robhannan.playtracker.core.IngestResult
 import io.github.robhannan.playtracker.core.Kind
 import io.github.robhannan.playtracker.core.Observation
 import io.github.robhannan.playtracker.core.ach.AchRow
+import io.github.robhannan.playtracker.core.ach.XboxDates
 import io.github.robhannan.playtracker.core.art.ArtHint
 import io.github.robhannan.playtracker.core.art.ArtOrigin
 import io.github.robhannan.playtracker.core.art.ArtRole
@@ -25,13 +26,14 @@ import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.derive.DeriveResult
 import org.json.JSONObject
 import java.io.File
+import java.time.Instant
 
 class RunRow(
     val source: String, val startedAt: String, val finishedAt: String?, val ok: Boolean,
     val error: String?, val count: Int?, val cpuMs: Long?, val rxBytes: Long? = null, val txBytes: Long? = null,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`). */
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`). */
 class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION) {
     private val appContext = context.applicationContext
 
@@ -305,6 +307,38 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
     }
 
+    /** What `ach_dates` holds per Xbox title id, for the planner. */
+    fun achDatesStored(): Map<String, XboxDates.Stored> =
+        readableDatabase.rawQuery("SELECT source_game_id, earned, status, fetched_at FROM ach_dates WHERE source = 'xbox'", null).use { c ->
+            val out = HashMap<String, XboxDates.Stored>()
+            while (c.moveToNext()) out[c.getString(0)] = XboxDates.Stored(c.getInt(1), c.getString(2), runCatching { Instant.parse(c.getString(3)).epochSecond }.getOrDefault(0L))
+            out
+        }
+
+    /** Stores the rows (replacing a title's earlier one) in one transaction. */
+    fun commitAchDates(rows: List<XboxDates.DateRow>) {
+        if (rows.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.compileStatement(
+                "INSERT OR REPLACE INTO ach_dates(source, source_game_id, earned, status, first_unlock, last_unlock, unlock_days, fetched_at) VALUES('xbox', ?, ?, ?, ?, ?, ?, ?)",
+            ).use { st ->
+                for (r in rows) {
+                    st.clearBindings()
+                    st.bindString(1, r.titleId); st.bindLong(2, r.earned.toLong()); st.bindString(3, r.status)
+                    if (r.first == null) st.bindNull(4) else st.bindString(4, r.first)
+                    if (r.last == null) st.bindNull(5) else st.bindString(5, r.last)
+                    st.bindLong(6, r.days.toLong()); st.bindString(7, r.fetchedAt)
+                    st.executeInsert()
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun deriveSignature(): String = signature(readableDatabase)
 
     fun readDeriveInput(): List<Observation> = readDeriveInput(readableDatabase)
@@ -315,7 +349,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 7
+        const val VERSION = 8
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -507,6 +541,22 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             return rows to matches
         }
 
+        /**
+         * Version 8: `ach_dates`, rough "when played" dates for Xbox titles of unknown play time, from the unlock times of their earned achievements (one fetch
+         * per title, see core/ach/XboxDates.kt): first and last unlock (ISO UTC), the number of distinct unlock days (Europe/London), the earned count at the
+         * fetch (a refetch happens only when it rises), and `status` ok | none (answered, no dated unlock) | failed. Not observations, not exported, not derived,
+         * never play days. Additive.
+         */
+        val MIGRATION_V8_SQL = listOf(
+            """CREATE TABLE IF NOT EXISTS ach_dates (
+              source TEXT NOT NULL, source_game_id TEXT NOT NULL,
+              earned INTEGER NOT NULL, status TEXT NOT NULL,
+              first_unlock TEXT, last_unlock TEXT, unlock_days INTEGER NOT NULL DEFAULT 0,
+              fetched_at TEXT NOT NULL,
+              PRIMARY KEY (source, source_game_id)
+            )""",
+        )
+
         val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = mapOf(
             2 to { db -> MIGRATION_V2_SQL.forEach(db::execSQL) },
             3 to { db -> MIGRATION_V3_SQL.forEach(db::execSQL) },
@@ -514,6 +564,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             5 to { db -> MIGRATION_V5_SQL.forEach(db::execSQL) },
             6 to { db -> MIGRATION_V6_SQL.forEach(db::execSQL) },
             7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) },
+            8 to { db -> MIGRATION_V8_SQL.forEach(db::execSQL) },
         )
 
         val SCHEMA_V1 = listOf(

@@ -297,16 +297,18 @@ object Html {
 
     // ---- games ----
 
-    private class Row(val game: ReportGame, val totals: List<ReportTotal>) {
+    private class Row(val game: ReportGame, val totals: List<ReportTotal>, val span: AchView.Span? = null) {
         val lifetime: Int get() = totals.sumOf { it.lifetimeMinutes ?: 0 }
         val tracked: Int get() = totals.sumOf { it.trackedMinutes }
         val last: String? get() = totals.mapNotNull { it.lastPlayed }.maxOrNull()
+        /** Only for ordering: tracked last play, else the last achievement unlock (rough; games of unknown time). */
+        val sortLast: String? get() = last ?: span?.last?.toString()
     }
 
     private fun gamesSection(sb: StringBuilder, data: ReportData, byId: Map<Int, ReportGame>, today: LocalDate, both: Set<Int>) {
         val totalsByGame = data.totals.groupBy { it.gameId }
-        val rows = data.games.map { Row(it, (totalsByGame[it.id] ?: emptyList()).sortedBy { t -> t.platform }) }
-            .sortedWith(compareByDescending<Row> { it.last ?: "" }.thenByDescending { it.lifetime + it.tracked }.thenBy { it.game.name.lowercase() })
+        val rows = data.games.map { Row(it, (totalsByGame[it.id] ?: emptyList()).sortedBy { t -> t.platform }, AchView.span(data.ach[it.id])) }
+            .sortedWith(compareByDescending<Row> { it.sortLast ?: "" }.thenByDescending { it.lifetime + it.tracked }.thenBy { it.game.name.lowercase() })
         // Shown by default: tracked play, played in the last 90 days, and the top 20 by total; "Show all" reveals the rest.
         val cutoff = today.minusDays(90).toString()
         val top = rows.sortedByDescending { it.lifetime + it.tracked }.take(20).toSet()
@@ -333,25 +335,42 @@ object Html {
             tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile)
             sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append("</span>")
             sb.append(' '); AchView.mark(sb, data.ach[g.id])
-            sb.append("<span class=\"gt\">").append(esc(Fmt.total(r.totals))).append("</span></div>")
+            val allUnk = Fmt.allUnknown(r.totals)
+            val someUnk = Fmt.someUnknown(r.totals)
+            if (allUnk) sb.append("<span class=\"gt unk\" title=\"").append(esc(Fmt.unknownWhy(r.totals.first().platform))).append("\">Time unknown</span></div>")
+            else {
+                sb.append("<span class=\"gt\">").append(esc(Fmt.total(r.totals)))
+                if (someUnk) sb.append("<span class=\"unkm\" title=\"Play time on ").append(esc(r.totals.filter { it.unknown }.joinToString(" and ") { Fmt.platform(it.platform, g.id in both) })).append(" is unknown, so this is at least that much\"> + ?</span>")
+                sb.append("</span></div>")
+            }
             sb.append("<div class=\"gm muted\">")
-            sb.append("Last played ").append(lastPlayed(r.last, today))
-            if (r.totals.any { it.lifetimeMinutes != null || it.lifetimeAtLeast }) sb.append(" · Before tracking ").append(esc(Fmt.lifetime(r.totals)))
-            sb.append(" · Tracked ").append(esc(Fmt.minutes(r.tracked))).append("</div>")
+            if (r.last == null && r.span != null) sb.append("Played ").append(esc(r.span.years)).append(" <span title=\"From the dates of earned achievements\">(approx.)</span>")
+            else sb.append("Last played ").append(lastPlayed(r.last, today))
+            if (!allUnk) {
+                if (r.totals.any { it.lifetimeMinutes != null || it.lifetimeAtLeast }) sb.append(" · Before tracking ").append(esc(Fmt.lifetime(r.totals)))
+                sb.append(" · Tracked ").append(esc(Fmt.minutes(r.tracked)))
+            }
+            sb.append("</div>")
             if (grand > 0) {
                 sb.append("<div class=\"bar\" aria-hidden=\"true\">")
                 for ((t, m) in perPlat) if (m > 0) sb.append("<i class=\"").append(pcls(t.platform)).append("\" style=\"flex:").append(m).append("\"></i>")
+                // A platform whose time is unknown gets a small hatched grey segment (never a coloured one), so the bar does not pretend it is zero.
+                for ((t, _) in perPlat) if (t.unknown) sb.append("<i class=\"unk\" style=\"flex:").append(maxOf(1, grand / 8)).append("\"></i>")
                 sb.append("</div>")
             }
             if (perPlat.isNotEmpty()) {
                 sb.append("<div class=\"plats\">")
-                for ((t, m) in perPlat) sb.append("<span class=\"lg\"><i class=\"d ").append(pcls(t.platform)).append("\"></i>").append(esc(Fmt.platform(t.platform, g.id in both))).append(' ').append(esc(Fmt.total(t, m))).append("</span>")
+                for ((t, m) in perPlat) {
+                    sb.append("<span class=\"lg\"><i class=\"d ").append(if (t.unknown) "unk" else pcls(t.platform)).append("\"></i>").append(esc(Fmt.platform(t.platform, g.id in both))).append(' ')
+                    if (t.unknown) sb.append("<span class=\"unkt\" title=\"").append(esc(Fmt.unknownWhy(t.platform))).append("\">unknown</span>") else sb.append(esc(Fmt.total(t, m)))
+                    sb.append("</span>")
+                }
                 sb.append("</div>")
             }
             sb.append("</div></article>")
         }
         sb.append("</div>").append(GameFilter.EMPTY)
-        sb.append("<p class=\"muted small\">Total is time before tracking began plus time tracked since. \"Last played\" is the latest tracked day; games not played since tracking began show a dash. A \"+\" means at least that much (the Switch's Play Activity only gives \"N hours or more\").</p>")
+        sb.append("<p class=\"muted small\">Total is time before tracking began plus time tracked since. \"Last played\" is the latest tracked day; games not played since tracking began show a dash. A \"+\" means at least that much (the Switch's Play Activity only gives \"N hours or more\"). \"Time unknown\" means the platform does not report it (many Xbox 360 era titles), which is not zero; for those, \"Played 2010–2012\" and the sort by first or last played use the dates of earned achievements, which are only a rough guide.</p>")
 
         // Merge two games by hand.
         sb.append("<details class=\"merge\"><summary>Merge two games by hand</summary><div class=\"ctl\">")
@@ -530,6 +549,8 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .gm{font-size:.8rem;margin-top:2px}
 .bar{display:flex;gap:2px;height:6px;border-radius:3px;overflow:hidden;margin:8px 0 6px}
 .bar i{display:block;min-width:3px}
+.bar i.unk,i.d.unk{background:repeating-linear-gradient(135deg,var(--border) 0 3px,transparent 3px 6px);color:var(--muted)}
+.unkm,.unkt,.gt.unk{color:var(--muted);font-weight:500}.gt.unk{font-size:.8rem}
 .plats{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:.78rem;color:var(--muted)}
 .lg{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .d{display:inline-block;width:8px;height:8px;border-radius:50%}

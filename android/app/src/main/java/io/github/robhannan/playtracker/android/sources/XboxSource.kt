@@ -54,6 +54,7 @@ class XboxSource : RemoteSource {
                 else -> { stopped = "stats call failed"; break }
             }
         }
+        XboxParse.parseXuid(body)?.let { ctx.ach.xbox = io.github.robhannan.playtracker.core.ach.XboxHandoff(titles, it, remaining, ctx.now()) }
         ctx.log("xbox: ${titles.size} titles, ${fetched.size}/${picks.size} stats fetched${stopped?.let { ", stopped: $it" } ?: ""}, ${remaining ?: "?"} requests left this hour")
         return XboxParse.diff(titles, fetched, state, ctx.now())
     }
