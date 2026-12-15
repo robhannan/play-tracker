@@ -1,0 +1,142 @@
+package io.github.robhannan.playtracker.core.report
+
+import io.github.robhannan.playtracker.core.InvalidObservation
+import io.github.robhannan.playtracker.core.Kind
+import io.github.robhannan.playtracker.core.Observation
+import io.github.robhannan.playtracker.core.iso
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.time.Instant
+import java.time.format.DateTimeParseException
+import java.util.UUID
+
+/** A game's id in a source (Steam appid, PSN titleId, Mac bundle id), as the page and the alias payloads name it. */
+data class KeyRef(val source: String, val sourceGameId: String) {
+    fun toJson(): JSONObject = JSONObject().put("source", source).put("source_game_id", sourceGameId)
+}
+
+/** What the user asked for on the page (the body of `POST /v1/resolve`). */
+sealed class ResolveAction {
+    /** Join the games of keys [a] and [b]. */
+    data class Merge(val a: KeyRef, val b: KeyRef) : ResolveAction()
+
+    /**
+     * Detach [keys] from their games. With [together] (the default) the detached keys are joined to each other, so a PSN concept
+     * cluster that was merged by name with a Steam game leaves as one game instead of shattering into one game per titleId.
+     */
+    data class Split(val keys: List<KeyRef>, val together: Boolean) : ResolveAction()
+
+    /** Forget the user's earlier merges and splits of [keys]; the automatic rules apply again (this is the undo). */
+    data class Reset(val keys: List<KeyRef>) : ResolveAction()
+
+    /** Name the game of an unknown-game interval (WP8): the console [device] interval that began at [start]. */
+    data class Assign(val device: String, val start: String, val game: KeyRef) : ResolveAction()
+}
+
+/**
+ * `POST /v1/resolve`: parsing and validating the body, and turning it into `alias` / `assign` observations (4.2). No `android.*`.
+ *
+ * Body: one JSON object, or an array of up to [MAX_ACTIONS], each with an `action`:
+ *  - `{"action":"merge","a":KEY,"b":KEY}`
+ *  - `{"action":"split","keys":[KEY,...],"together":true}` (or `"a":KEY` for one key)
+ *  - `{"action":"reset","keys":[KEY,...]}`
+ *  - `{"action":"assign","interval":{"device":"PS5","start":"...Z"},"game":KEY}`
+ * where KEY is `{"source":"psn","source_game_id":"PPSA…"}`.
+ */
+object Resolve {
+    const val MAX_ACTIONS = 32
+    const val MAX_KEYS = 64
+    const val MAX_PART = 200
+
+    fun parse(text: String): List<ResolveAction> {
+        val t = text.trim()
+        val items: List<Any?> = try {
+            if (t.startsWith("[")) JSONArray(t).let { a -> List(a.length()) { a.opt(it) } } else listOf(JSONObject(t))
+        } catch (e: JSONException) {
+            throw InvalidObservation("body is not JSON")
+        }
+        if (items.isEmpty() || items.size > MAX_ACTIONS) throw InvalidObservation("between 1 and $MAX_ACTIONS actions")
+        return items.mapIndexed { i, it ->
+            try {
+                one(it as? JSONObject ?: throw InvalidObservation("not an object"))
+            } catch (e: InvalidObservation) {
+                throw InvalidObservation("action $i: ${e.message}")
+            }
+        }
+    }
+
+    private fun one(o: JSONObject): ResolveAction = when (o.opt("action")) {
+        "merge" -> {
+            val a = key(o.opt("a"), "a"); val b = key(o.opt("b"), "b")
+            if (a == b) throw InvalidObservation("a and b are the same game key")
+            ResolveAction.Merge(a, b)
+        }
+        "split" -> ResolveAction.Split(keys(o), o.opt("together") != false)
+        "reset" -> ResolveAction.Reset(keys(o))
+        "assign" -> {
+            val iv = o.opt("interval") as? JSONObject ?: throw InvalidObservation("interval must be an object")
+            val device = (iv.opt("device") as? String)?.trim()
+            if (device.isNullOrEmpty() || device.length > 32) throw InvalidObservation("interval.device is required")
+            val start = iv.opt("start") as? String ?: throw InvalidObservation("interval.start is required")
+            try { Instant.parse(start) } catch (e: DateTimeParseException) { throw InvalidObservation("interval.start must be an ISO-8601 UTC time") }
+            ResolveAction.Assign(device, start, key(o.opt("game"), "game"))
+        }
+        else -> throw InvalidObservation("action must be merge, split, reset or assign")
+    }
+
+    private fun keys(o: JSONObject): List<KeyRef> {
+        val arr = o.opt("keys")
+        val list = when {
+            arr is JSONArray -> List(arr.length()) { key(arr.opt(it), "keys[$it]") }
+            o.has("a") -> listOf(key(o.opt("a"), "a"))
+            else -> throw InvalidObservation("keys is required")
+        }
+        if (list.isEmpty() || list.size > MAX_KEYS) throw InvalidObservation("between 1 and $MAX_KEYS keys")
+        return list.distinct()
+    }
+
+    private fun key(v: Any?, what: String): KeyRef {
+        val j = v as? JSONObject ?: throw InvalidObservation("$what must be a game key object")
+        val s = j.opt("source") as? String
+        val id = j.opt("source_game_id") as? String
+        if (s.isNullOrEmpty() || id.isNullOrEmpty() || s.length > MAX_PART || id.length > MAX_PART) throw InvalidObservation("$what needs source and source_game_id")
+        return KeyRef(s, id)
+    }
+
+    /**
+     * The observations to store. Each gets a time one second after the one before, starting at [startAt], and the caller passes a
+     * [startAt] later than every decision already stored: derive applies decisions in `observed_at` order, so the order of the
+     * list (a split before the merges that re-join its keys) and the order of requests are kept. Unknown keys are rejected
+     * (derive would ignore them silently, so the page would look as if nothing happened).
+     */
+    fun toObservations(
+        actions: List<ResolveAction>, startAt: Instant, isKnown: (KeyRef) -> Boolean, newId: () -> String = { UUID.randomUUID().toString() },
+    ): List<Observation> {
+        val out = ArrayList<Observation>()
+        fun add(kind: Kind, payload: JSONObject) {
+            out.add(Observation("manual", kind, startAt.plusSeconds(out.size.toLong()).iso(), null, null, null, payload, "resolve:${newId()}"))
+        }
+        fun known(k: KeyRef) { if (!isKnown(k)) throw InvalidObservation("unknown game key") }
+        for (a in actions) when (a) {
+            is ResolveAction.Merge -> {
+                known(a.a); known(a.b)
+                add(Kind.ALIAS, JSONObject().put("action", "merge").put("a", a.a.toJson()).put("b", a.b.toJson()))
+            }
+            is ResolveAction.Split -> {
+                a.keys.forEach(::known)
+                a.keys.forEach { add(Kind.ALIAS, JSONObject().put("action", "split").put("a", it.toJson())) }
+                if (a.together) a.keys.drop(1).forEach { add(Kind.ALIAS, JSONObject().put("action", "merge").put("a", a.keys[0].toJson()).put("b", it.toJson())) }
+            }
+            is ResolveAction.Reset -> {
+                a.keys.forEach(::known)
+                a.keys.forEach { add(Kind.ALIAS, JSONObject().put("action", "reset").put("a", it.toJson())) }
+            }
+            is ResolveAction.Assign -> {
+                known(a.game)
+                add(Kind.ASSIGN, JSONObject().put("interval", JSONObject().put("device", a.device).put("start", a.start)).put("game", a.game.toJson()))
+            }
+        }
+        return out
+    }
+}

@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import io.github.robhannan.playtracker.core.ReceiverLogic
+import io.github.robhannan.playtracker.core.WebHooks
 import java.io.BufferedInputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -35,7 +36,9 @@ class ReceiverService : Service() {
         CollectJob.ensureScheduled(this)
         startServer()
         // Also whenever the UI (re)starts the service: this process is the only one that ingests the inbox.
-        Thread { secrets.ingestInbox() }.start()
+        // The same thread opens the db (so a schema migration runs here, in the writer process) and brings the derived tables up to
+        // date if anything changed since they were built (a no-op, one cheap query, otherwise).
+        Thread { secrets.ingestInbox(); runCatching { Db.get(this).writableDatabase; DeriveRunner.runNow(this) } }.start()
         return START_STICKY
     }
 
@@ -64,16 +67,17 @@ class ReceiverService : Service() {
         Journal.log("receiver listening on $PORT")
         val secrets = KeystoreSecrets.get(this)
         val db = Db.get(this)
+        val web = ReportWeb.hooks(this)
         Thread({
             while (!ss.isClosed) {
                 val s = try { ss.accept() } catch (e: Exception) { break }
                 if (active.incrementAndGet() > MAX_CONCURRENT) { active.decrementAndGet(); runCatching { s.close() }; continue }
-                Thread({ try { handle(s, secrets, db) } finally { active.decrementAndGet() } }, "receiver-req").start()
+                Thread({ try { handle(s, secrets, db, web) } finally { active.decrementAndGet() } }, "receiver-req").start()
             }
         }, "receiver-accept").start()
     }
 
-    private fun handle(s: Socket, secrets: KeystoreSecrets, db: Db) {
+    private fun handle(s: Socket, secrets: KeystoreSecrets, db: Db, web: WebHooks) {
         s.use {
             try {
                 it.soTimeout = 10_000
@@ -86,6 +90,7 @@ class ReceiverService : Service() {
                             if (r.stored > 0) DeriveRunner.request(this)
                         }
                     },
+                    web,
                 )
                 if (resp.status == 401) Journal.log("receiver: 401 from ${it.inetAddress.hostAddress}")
                 it.getOutputStream().apply { write(resp.serialize()); flush() }

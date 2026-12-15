@@ -209,8 +209,12 @@ CREATE TABLE observations (
 --                    join the games of keys a and b (confirming a "merged by name" tag is a merge of the two keys it joined)
 --                 { "action": "split", "a": {"source": "…", "source_game_id": "…"} }
 --                    detach key a from every automatic link and every earlier merge: it becomes a game of its own
+--                 { "action": "reset", "a": {"source": "…", "source_game_id": "…"} }     (added in WP9)
+--                    forget every earlier user decision about key a: the automatic rules apply to it again (the undo)
 --               Applied in observed_at order, the latest word wins; keys named in either action get how='user'.
---   assign:     user decisions on unknown-game intervals from the report (WP8/WP9)
+--   assign:     user decisions on unknown-game intervals from the report (WP8/WP9); source 'manual', dedupe_key set by the receiver. Shape fixed in WP9:
+--                 { "interval": { "device": "PS5", "start": "…Z" }, "game": {"source": "…", "source_game_id": "…"} }
+--               derive ignores it until WP8
 
 -- derived: dropped and rebuilt from observations by derive
 CREATE TABLE games (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
@@ -272,8 +276,8 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | Method, path | Auth | Body / result |
 |---|---|---|
 | `POST /v1/observations` | `Authorization: Bearer <receiver token>` | JSON array of observations (4.3 shape, `source` `mac` or `tv`, each with a `dedupe_key`). Returns `{ "stored": n, "duplicates": m }`. Senders delete from their spool only after a 200 |
-| `GET /` | token as `?t=` or a cookie set from it | The report page (WP9) |
-| `POST /v1/resolve` | token | A user decision from the report (confirm a merge, name a game) → an `alias`/`assign` observation |
+| `GET /` | `?t=<token>` (answered with an HttpOnly, SameSite=Strict cookie and a 303 to `/`) or that cookie; otherwise a 401 page with no data | The report page (WP9) |
+| `POST /v1/resolve` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A user decision from the report (merge, split, reset, assign; body in `core/report/Resolve.kt`) → `alias`/`assign` observations, then a synchronous derive; answers `{"stored":n}` |
 | `GET /v1/export?since=<id>` | token | Observations after an id, as JSON lines (WP10 backup) |
 | `GET /v1/health` | none | `{ "ok": true }` only, no data |
 
@@ -855,3 +859,72 @@ ISO parser, the debounce policy, and PSN `concept_id`. A year of synthetic data 
 - Live acceptance of dated play needs the user to play (Steam and PSN totals change); then check that `play_days` gets the delta on the right London date.
 - Mac session `via` is informational: the link between a Mac bundle id and a Steam appid is by name (or user merge), not by id.
 - Incremental derive is not implemented (a full rebuild is skipped only when nothing changed).
+
+### WP9 · Report (2026-12-15)
+
+Built `core/report/` (`Html.kt`, `ReportData.kt` with `Weeks`/`Fmt`/`Summary`/`Fixes`, `Resolve.kt`, `Qr.kt`), extended `core/ReceiverHttp.kt` (page, auth, `/v1/resolve`), and on the Android side
+`ReportQueries.kt` (thin SQL to data classes, plus the receiver hooks `ReportWeb`), `Receiver.kt`, `MainActivity.kt`, `Db.kt` (migration 2), `Sources.kt`, `DeriveBenchReceiver.kt`, and `tools/open-report`.
+`./gradlew testDebugUnitTest assembleDebug`: pass, 119 tests (new: `HtmlTest` 18, `ResolveTest` 9, `ReceiverWebTest` 14, `QrTest` 9, `SampleReportTest` which only writes a file when `REPORT_SAMPLE_OUT` is set).
+
+**Part A: cleanup.** The debug-only fake source is now opt-in: debug build **and** `files/debug-fake-source` exists (`Sources.enabled(context)`); its unit tests are kept. DB **migration 2** (`Db.MIGRATION_V2_SQL`) deletes
+`observations` with `source = 'fake'`, the alias rows with `dedupe_key LIKE 'wp7-debounce-test:%'`, the `runs` rows of `fake`, and the `source_state` rows of `fake` and `derive` (so the derived tables are rebuilt).
+**This is the one deliberate exception to "observations are append-only"**, limited to test data that was never real play; nothing else may be deleted this way. `ReceiverService` opens the db on start (so the
+migration runs in the writer process) and runs `DeriveRunner.runNow`, which skips itself when nothing changed. On the SHIELD: after install `user_version` is 2, 0 fake observations, 0 debounce-test rows,
+0 fake runs/state; derive ran at once (270 games, was 271) and the three "alias ignored" log lines are gone.
+
+**Decisions**
+- **Auth.** `GET /?t=<token>`: if it matches, the answer is a 303 to `/` with `Set-Cookie: pt_session=<hex>; Path=/; HttpOnly; SameSite=Strict; Max-Age=30 days`, so the token is not in the address bar or history; a valid cookie serves
+  the page; anything else is a 401 page with a hint (open the link from the SHIELD or run `tools/open-report`) and no data. The cookie is **not the token**: it holds SHA-256 of a fixed prefix plus the token, so a leaked cookie
+  does not open the Mac agent's bearer API, and it stops working if the token ever changes. Token and cookie are compared in constant time (hashed first). No `Secure` flag (plain HTTP on the LAN, 4.4). Pages carry a CSP
+  (`default-src 'none'`, inline style/script, `connect-src 'self'`, no forms), `no-store`, no-referrer, nosniff, frame denial.
+- **CSRF.** `POST /v1/resolve` takes either the bearer token (scripts: no CSRF needed) or the cookie. With the cookie it must also be same-origin (`Origin`, else `Referer`, host:port equal to `Host`; neither present = rejected)
+  **and** carry `X-CSRF` equal to a per-token value embedded in the page's `<meta name="csrf">` (another SHA-256 derivation). SameSite=Strict is a third layer; a custom header also forces a CORS preflight that is never granted.
+  Failures are 403, no credential 401, bad JSON 400 with a field-level message (never a value), body over 64 KB 413.
+- **Resolve then rebuild: synchronous.** `ReportWeb.resolve` stores the decisions, then calls `DeriveRunner.runNow` on the request thread and answers when it is done, so the reload that follows shows the change. The once-a-minute
+  debounce stays for the Mac and TV streams. Cost on the real data: 130 to 180 ms of CPU per rebuild; requests are serialised by a lock (and by `DeriveRunner`'s own). Decisions get `observed_at` = now, or one second after the
+  latest stored decision if that is later, +1 s each within a request, so decision order is the order they were made in, whatever the clock does. The unique `dedupe_key` is `resolve:<uuid>`. Unknown keys are refused (400),
+  because derive would silently ignore them and the page would look unchanged.
+- **Split of a cluster.** Derive's `split` detaches one key from every automatic link, so splitting the three PSN titleIds of a concept cluster one by one would shatter it into three games. The page's **Split** therefore sends
+  `{"action":"split","keys":[all name-tagged keys of the game]}`; `Resolve` expands that into one `split` per key followed by `merge`s that join the detached keys to each other (default `together: true`). Result: the
+  anchor (the earliest-seen key, e.g. Steam) is alone, the cluster that was name-merged to it leaves as one game (`how = 'user'`), and both survive rebuilds and new data. "choose keys" offers per-key checkboxes
+  (shown when a game has more than one name-tagged key) for a partial split; `together: false` splits to singletons (API only). Limitation: the re-joined group is a star around its first key, so splitting that first key
+  out of it later leaves the others as separate games; the page's Reset puts all of them back to automatic.
+- **New derive action `reset`** (4.2): forgets the user's earlier merges and splits of a key, so the automatic rules (and the "merged by name" tag) return. Without it a split could only be undone by a user merge, which
+  would turn the tag into `user` and lose the tag. The page shows "edited by you" and a Reset button on any game with `how = 'user'` keys. Added to `Games.parseDecision`/`resolve` (3 lines) with tests; the WP7 tests are unchanged.
+- **Hand merge.** Two selects (all games, sorted by name) and Merge: sends `merge` of one key from each game (the game's first key; ids can shift on a backfill, keys don't). Same game twice is refused on the page and by the server.
+- **Assign** (ready, nothing to assign until WP8): `assign` observation `{interval:{device,start}, game:key}`, stored with kind `assign`; derive ignores it. The "items to resolve" section reads `sessions` rows with `basis = 'unknown_game'`
+  and offers as candidates the games with play on that platform that day; empty state is rendered (and tested).
+- **Page.** One document, system font stack, CSS custom properties with a `prefers-color-scheme: dark` set, no external request (tested: no src/href/url()/@import/link/img), ~3 KB of inline JS (split/merge/reset/assign
+  buttons use `fetch` then reload; a filter box and "Show all" for the games table). Tables collapse to stacked rows under 640 px. Sections: summary tiles; this week and last week by day (game, platform, time, session
+  times where known, "played, time unknown" for unknown minutes); items to resolve; games (combined total, before tracking, tracked, last played, per-platform chips, merged-by-name tag, split/reset); sources
+  (last good run, current error, fix text). Weeks run Monday to Sunday in Europe/London (tested across BST: 23:30 UTC on a summer Sunday is already Monday). Minutes read "1 h 25 m", "2 h", "40 m". Every external string goes
+  through `Html.esc` (tested with script injection in a name, an id, an error and a device). Games not played since tracking began show "Last played: -" (derive keeps no last-played date for lifetime-only games).
+- **QR.** `Qr.kt`: byte mode, level M, versions 1 to 10 (up to 213 bytes), all 8 masks scored with the standard's four penalty rules, lowest wins. The phone link (28 + 64 = 92 chars) is version 6. Tests: the textbook
+  Reed-Solomon vector (HELLO WORLD, 1-M), the standard's 8 format-information strings for M, version-information strings for 7 to 10, capacities of all 10 versions, finder/timing/dark-module/format placement in both
+  copies, and a decode round trip through an independent reader in the test (unmask, zigzag, deinterleave, per-block syndromes, byte-mode parse) over 11 texts including UTF-8 and the capacity limits; flipping one
+  module makes the syndrome check fail. No reference encoder was available to compare module matrices with, so the byte-for-byte match with other encoders is argued from these checks, not compared. **Needs a real phone scan** (pending).
+  `MainActivity` has a **Show phone link** button: QR of `http://<lan-ip>:8473/?t=<token>` for 60 s (bitmap in an `ImageView`, window `FLAG_SECURE` while it shows, hidden on pause), and a line with the report address and
+  this week's total and top game. The token is never shown as text, logged or put in a command line.
+- **`tools/open-report`** (sh): `tools/get-receiver-token --out` into a 0600 file in a 0700 temp dir, then writes a 0600 `go.html` whose script does `location.replace("http://<shield>:8473/?t=<token>")` and runs `open` on
+  **that file**, so the URL with the token is never in `open`'s argv (only the temp path is); the receiver's 303 leaves only `/` in the browser history. The files are deleted after 6 s (trap on exit); the token is on disk for
+  those seconds, readable by the user only. Host from `ANDROID_SERIAL` or `PLAY_TRACKER_HOST`. Not run end to end here (it would open a browser on the user's Mac).
+- **Debug aids added:** `files/debug-force-derive` (debug builds, consumed by the next job: rebuild even if nothing changed) for the "survives a rebuild" check; the benchmark now also times the page.
+
+**Acceptance**
+- Name-merged game shows its tag, splitting survives a rebuild: on the SHIELD, HELLDIVERS (Steam + one PSN id, `how = 'name'`) showed the tag; `POST /v1/resolve` split gave `{"stored":1}`, the page then had two
+  HELLDIVERS rows (no tag, one "edited by you"); a forced job with `debug-force-derive` rebuilt (log `derive: 271 games`), and still two rows. Then `reset` (stored 1) restored one row with the "merged by name" tag and 270 games:
+  the user's state is back as it was (two extra `alias` observations remain in the append-only table, with no effect on the result). Unit level: `ResolveTest` splits a Steam + PSN concept cluster through derive, rebuilds in
+  another order and after new data, and checks reset and hand merge/undo.
+- Auth on the SHIELD: `GET /` without a token 401; with a wrong `?t=` 401; with the right one 303 to `/` and the cookie (HttpOnly, SameSite=Strict); with the cookie 200, 135 KB, 270 game rows, 3 name-tagged games (counts
+  only), no "Fake game". Curl read the token from 0600 files (`-K` config, cookie jar), nothing on argv; scratch files deleted. CSRF and origin rejections are unit tests (`ReceiverWebTest`).
+- **Render time, a year of synthetic data on the SHIELD** (debug bench on a scratch db, queries + render): heavy year 88 ms cold, 59 to 60 ms warm (queries 45 to 57, render 14 to 31; 201 games, 205 KB); lighter 25 to 33 ms.
+  Acceptance < 300 ms: met. End to end `curl` of the real page (270 games): 0.20 s first request after the process started, 0.07 s after (includes LAN and curl).
+- **PSS** (`tools/perf-check`): receiver process 23.0 MB right after start, 25.8 MB after 6 page loads, 26.1 MB a minute later (budget 40). One reading of 82.9 MB was taken minutes after the 37k-observation benchmark
+  in the same process (transient heap, as in WP7), not a result. The UI process is separate and gone after Home.
+- Cleanup migration on the SHIELD: see Part A. Visual check: checked by the coordinator 2026-12-15 on the synthetic sample at 390 px light and 1200 px dark; column alignment and empty-field fixes applied (day tables use one fixed column layout with the time right-aligned; empty Session, Before tracking and Last played fields are hidden on phones; the games list shows tracked or last-90-days games plus the top 20 by total, with Show all N for the rest and the filter searching everything).
+
+**Pending / unsure**
+- Phone scan of the QR code from the TV, and the Mac `tools/open-report` end to end: not exercised.
+- The Split/Reset/Merge buttons were exercised through the API, not clicked in a browser.
+- Page rendering cost grows with game count (all games are in the HTML; rows past 40 are hidden by CSS); fine at 270, revisit if a library reaches thousands.
+- Cookie lifetime is 30 days and does not slide; the token has no rotation yet (WP10).

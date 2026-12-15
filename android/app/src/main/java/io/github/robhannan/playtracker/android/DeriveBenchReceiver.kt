@@ -10,6 +10,7 @@ import android.os.SystemClock
 import io.github.robhannan.playtracker.BuildConfig
 import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.derive.Synthetic
+import io.github.robhannan.playtracker.core.report.Html
 import java.io.File
 
 /**
@@ -68,6 +69,17 @@ class DeriveBenchReceiver : BroadcastReceiver() {
             val s = DeriveRunner.rebuild(db, force = true)!!
             val wall = SystemClock.elapsedRealtime() - w0
             Journal.log("derive bench [$label]: full rebuild on a scratch db: $wall ms wall, cpu ${Process.getElapsedCpuTime() - cpu0} ms (read ${s.readMs}, derive ${s.deriveMs}, write ${s.writeMs}); ${s.games} games, ${s.playDays} play days, ${s.lifetime} lifetime")
+            // WP9: the report page over the rebuilt year (queries, then rendering), cold then warm; "now" is the middle of December.
+            val now = java.time.Instant.parse("2026-12-15T12:00:00Z")
+            val renders = (1..3).map {
+                val c0 = Process.getElapsedCpuTime(); val q0 = SystemClock.elapsedRealtime()
+                val data = ReportQueries.load(db, now, listOf("steam", "psn"))
+                val q1 = SystemClock.elapsedRealtime()
+                val html = Html.render(data, "bench")
+                val q2 = SystemClock.elapsedRealtime()
+                "${q2 - q0} ms (queries ${q1 - q0}, render ${q2 - q1}, cpu ${Process.getElapsedCpuTime() - c0}; ${data.games.size} games, ${data.days.size} recent days, ${html.length / 1024} KB)"
+            }
+            Journal.log("report bench [$label]: page for a year of data, 3 runs: ${renders.joinToString("; ")}")
             val again = DeriveRunner.rebuild(db)
             Journal.log("derive bench [$label]: second call with nothing changed: ${if (again == null) "skipped" else "RAN"}")
         } finally {

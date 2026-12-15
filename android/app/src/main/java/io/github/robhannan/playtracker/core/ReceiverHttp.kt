@@ -1,28 +1,46 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.Html
+import io.github.robhannan.playtracker.core.report.Resolve
+import io.github.robhannan.playtracker.core.report.ResolveAction
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.URLDecoder
 import java.security.MessageDigest
 
 class RequestHead(val method: String, val target: String, val headers: Map<String, String>) {
     val path: String get() = target.substringBefore('?')
 }
 
-class Response(val status: Int, val body: String) {
+class Response(
+    val status: Int,
+    val body: String,
+    val contentType: String = "application/json",
+    val headers: List<Pair<String, String>> = emptyList(),
+) {
     fun serialize(): ByteArray {
         val bytes = body.toByteArray(Charsets.UTF_8)
-        val head = "HTTP/1.1 $status ${reason(status)}\r\nContent-Type: application/json\r\n" +
-            "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
-        return head.toByteArray(Charsets.US_ASCII) + bytes
+        val head = StringBuilder("HTTP/1.1 $status ${reason(status)}\r\nContent-Type: $contentType\r\n")
+        head.append("Content-Length: ${bytes.size}\r\nCache-Control: no-store\r\nConnection: close\r\n")
+        for ((k, v) in headers) head.append(k).append(": ").append(v).append("\r\n")
+        head.append("\r\n")
+        return head.toString().toByteArray(Charsets.US_ASCII) + bytes
     }
 
     private fun reason(s: Int) = when (s) {
-        200 -> "OK"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 404 -> "Not Found"; 408 -> "Request Timeout"
+        200 -> "OK"; 303 -> "See Other"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"; 404 -> "Not Found"; 408 -> "Request Timeout"
         411 -> "Length Required"; 413 -> "Payload Too Large"; 500 -> "Internal Server Error"
         else -> "Error"
     }
 }
+
+/**
+ * The report page and its actions (WP9), supplied by the Android side. [page] renders the page for a CSRF value; [resolve]
+ * stores the decisions, rebuilds the derived tables, and returns how many observations it stored (it may throw
+ * [InvalidObservation] for a bad request, whose message is shown to the caller).
+ */
+class WebHooks(val page: (csrf: String) -> String, val resolve: (List<ResolveAction>) -> Int)
 
 /** The receiver's request handling (4.4), on plain streams so it is tested on the Mac. */
 object ReceiverLogic {
@@ -69,11 +87,115 @@ object ReceiverLogic {
         return RequestHead(parts[0], parts[1], headers)
     }
 
+    const val MAX_RESOLVE_BODY = 64 * 1024
+    const val COOKIE = "pt_session"
+    const val COOKIE_MAX_AGE = 30 * 24 * 3600
+
+    private fun sha256Hex(s: String): String =
+        MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+    /** What the browser cookie holds: derived from the token, so the cookie is not the token (which also opens the Mac agent's API). */
+    fun sessionValue(token: String): String = sha256Hex("play-tracker session\n$token")
+
+    /** The per-token value the page embeds and a cookie-authenticated POST must send back in `X-CSRF`. */
+    fun csrfValue(token: String): String = sha256Hex("play-tracker csrf\n$token")
+
+    /** The decoded value of query parameter [name] in a request target, or null. */
+    fun queryParam(target: String, name: String): String? {
+        val q = target.substringAfter('?', "")
+        if (q.isEmpty()) return null
+        for (pair in q.split('&')) {
+            val k = pair.substringBefore('=')
+            if (k == name && pair.contains('=')) return try { URLDecoder.decode(pair.substringAfter('='), "UTF-8") } catch (e: IllegalArgumentException) { null }
+        }
+        return null
+    }
+
+    fun cookie(header: String?, name: String): String? {
+        for (part in (header ?: return null).split(';')) {
+            val t = part.trim()
+            if (t.startsWith("$name=")) return t.substring(name.length + 1)
+        }
+        return null
+    }
+
+    /** The Origin (or, failing that, Referer) of a browser request names this same host:port. Absent both: not same-origin. */
+    fun sameOrigin(h: Map<String, String>): Boolean {
+        val host = h["host"] ?: return false
+        val from = h["origin"] ?: h["referer"] ?: return false
+        if (!from.contains("://")) return false
+        return from.substringAfter("://").substringBefore('/').equals(host, ignoreCase = true)
+    }
+
+    private val HTML_HEADERS = listOf(
+        "Content-Security-Policy" to "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "X-Content-Type-Options" to "nosniff", "Referrer-Policy" to "no-referrer", "X-Frame-Options" to "DENY",
+    )
+
+    private fun page(head: RequestHead, tok: String?, web: WebHooks): Response {
+        if (tok.isNullOrEmpty()) return Response(401, Html.unauthorized(), "text/html; charset=utf-8", HTML_HEADERS)
+        val t = queryParam(head.target, "t")
+        if (t != null && tokenMatches(tok, t)) {
+            // The token leaves the URL: the browser keeps a derived, HttpOnly, same-site-only cookie and lands on a clean address.
+            return Response(
+                303, "", "text/plain",
+                listOf("Location" to "/", "Set-Cookie" to "$COOKIE=${sessionValue(tok)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=$COOKIE_MAX_AGE") + HTML_HEADERS,
+            )
+        }
+        if (tokenMatches(sessionValue(tok), cookie(head.headers["cookie"], COOKIE))) {
+            return Response(200, web.page(csrfValue(tok)), "text/html; charset=utf-8", HTML_HEADERS)
+        }
+        return Response(401, Html.unauthorized(), "text/html; charset=utf-8", HTML_HEADERS)
+    }
+
+    /** Reads a body of [length] bytes (already checked against the limit); null on a short or failed read, with [fail] set. */
+    private fun readBody(input: InputStream, length: Int): Pair<ByteArray?, Response?> {
+        val body = ByteArray(length)
+        var off = 0
+        try {
+            while (off < body.size) {
+                val n = input.read(body, off, body.size - off)
+                if (n < 0) return null to Response(400, """{"error":"truncated body"}""")
+                off += n
+            }
+        } catch (e: IOException) {
+            return null to Response(408, """{"error":"read failed"}""")
+        }
+        return body to null
+    }
+
+    private fun resolve(head: RequestHead, input: InputStream, tok: String?, web: WebHooks): Response {
+        val bearer = tokenMatches(tok, bearer(head.headers["authorization"]))
+        if (!bearer) {
+            val cookieOk = !tok.isNullOrEmpty() && tokenMatches(sessionValue(tok), cookie(head.headers["cookie"], COOKIE))
+            if (!cookieOk) return Response(401, """{"error":"unauthorized"}""")
+            // A browser session: the request must come from this page (same origin) and carry the page's CSRF value.
+            if (!sameOrigin(head.headers) || !tokenMatches(csrfValue(tok!!), head.headers["x-csrf"])) {
+                return Response(403, """{"error":"forbidden"}""")
+            }
+        }
+        if (head.headers.containsKey("transfer-encoding")) return Response(411, """{"error":"content-length required"}""")
+        val length = head.headers["content-length"]?.toLongOrNull()
+        if (length == null || length < 0) return Response(411, """{"error":"content-length required"}""")
+        if (length > MAX_RESOLVE_BODY) return Response(413, """{"error":"body too large"}""")
+        val (body, err) = readBody(input, length.toInt())
+        if (body == null) return err!!
+        return try {
+            val stored = web.resolve(Resolve.parse(String(body, Charsets.UTF_8)))
+            Response(200, """{"stored":$stored}""")
+        } catch (e: InvalidObservation) {
+            Response(400, org.json.JSONObject().put("error", e.message).toString())
+        } catch (e: Exception) {
+            Response(500, """{"error":"storage failed"}""")
+        }
+    }
+
     /**
-     * Handles one request. [token] supplies the current receiver token (null if none yet); [sink] stores observations.
-     * Anything unknown is 404; auth is checked before the body is read.
+     * Handles one request. [token] supplies the current receiver token (null if none yet); [sink] stores observations; [web]
+     * (the report page and `POST /v1/resolve`) is null where the report isn't wired in. Anything unknown is 404; auth is
+     * checked before the body is read.
      */
-    fun handle(input: InputStream, token: () -> String?, sink: (List<Observation>) -> IngestResult): Response {
+    fun handle(input: InputStream, token: () -> String?, sink: (List<Observation>) -> IngestResult, web: WebHooks? = null): Response {
         val head = try {
             readHead(input)
         } catch (e: IOException) {
@@ -81,6 +203,8 @@ object ReceiverLogic {
         } ?: return Response(400, """{"error":"bad request"}""")
 
         if (head.method == "GET" && head.path == "/v1/health") return Response(200, """{"ok":true}""")
+        if (web != null && head.method == "GET" && head.path == "/") return page(head, token(), web)
+        if (web != null && head.method == "POST" && head.path == "/v1/resolve") return resolve(head, input, token(), web)
         if (!(head.method == "POST" && head.path == "/v1/observations")) return Response(404, """{"error":"not found"}""")
 
         if (!tokenMatches(token(), bearer(head.headers["authorization"]))) {
@@ -91,17 +215,8 @@ object ReceiverLogic {
         if (length == null || length < 0) return Response(411, """{"error":"content-length required"}""")
         if (length > MAX_BODY) return Response(413, """{"error":"body too large"}""")
 
-        val body = ByteArray(length.toInt())
-        var off = 0
-        try {
-            while (off < body.size) {
-                val n = input.read(body, off, body.size - off)
-                if (n < 0) return Response(400, """{"error":"truncated body"}""")
-                off += n
-            }
-        } catch (e: IOException) {
-            return Response(408, """{"error":"read failed"}""")
-        }
+        val (body, err) = readBody(input, length.toInt())
+        if (body == null) return err!!
         val list = try {
             Observation.parseArray(String(body, Charsets.UTF_8), forReceiver = true)
         } catch (e: InvalidObservation) {

@@ -1,0 +1,264 @@
+package io.github.robhannan.playtracker.core
+
+import io.github.robhannan.playtracker.core.report.Fixes
+import io.github.robhannan.playtracker.core.report.Fmt
+import io.github.robhannan.playtracker.core.report.Html
+import io.github.robhannan.playtracker.core.report.KeyRef
+import io.github.robhannan.playtracker.core.report.ReportCandidate
+import io.github.robhannan.playtracker.core.report.ReportData
+import io.github.robhannan.playtracker.core.report.ReportDay
+import io.github.robhannan.playtracker.core.report.ReportGame
+import io.github.robhannan.playtracker.core.report.ReportItem
+import io.github.robhannan.playtracker.core.report.ReportKey
+import io.github.robhannan.playtracker.core.report.ReportSession
+import io.github.robhannan.playtracker.core.report.ReportSource
+import io.github.robhannan.playtracker.core.report.ReportTotal
+import io.github.robhannan.playtracker.core.report.Summary
+import io.github.robhannan.playtracker.core.report.Weeks
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
+
+class HtmlTest {
+    private val now = Instant.parse("2026-12-16T12:00:00Z")  // a Wednesday
+
+    private fun game(id: Int, name: String, vararg keys: ReportKey) = ReportGame(id, name, keys.toList())
+    private fun key(src: String, id: String, how: String = "exact") = ReportKey(src, id, how)
+    private fun data(
+        games: List<ReportGame> = emptyList(), days: List<ReportDay> = emptyList(), sessions: List<ReportSession> = emptyList(),
+        totals: List<ReportTotal> = emptyList(), sources: List<ReportSource> = emptyList(), items: List<ReportItem> = emptyList(), at: Instant = now,
+    ) = ReportData(at, games, days, sessions, totals, sources, items)
+
+    @Test fun minutesAreWrittenAsHoursAndMinutes() {
+        assertEquals("1 h 25 m", Fmt.minutes(85)); assertEquals("2 h", Fmt.minutes(120)); assertEquals("40 m", Fmt.minutes(40))
+        assertEquals("0 m", Fmt.minutes(0)); assertEquals("0 m", Fmt.minutes(-5)); assertEquals("30 h 1 m", Fmt.minutes(1801))
+    }
+
+    @Test fun textFromOutsideIsEscapedEverywhere() {
+        val evil = "<script>alert(1)</script> & \"q\" 'x'"
+        val g = game(1, evil, key("steam", "<i>1", "name"), key("psn", "\"><b>", "name"))
+        val html = Html.render(
+            data(
+                games = listOf(g),
+                days = listOf(ReportDay(1, "steam", "2026-12-16", 30, true)),
+                totals = listOf(ReportTotal(1, "steam", 10, 30, null, "2026-12-16", "2026-12-16")),
+                sources = listOf(ReportSource("steam", null, "2026-12-16T11:00:00Z", false, "<b>boom</b>", null)),
+                items = listOf(ReportItem("PS<5", "2026-12-15T19:00:00Z", null, listOf(ReportCandidate("<c>", KeyRef("a\"b", "<id>"))))),
+            ),
+            "csrf<",
+        )
+        assertFalse(html.contains("<script>alert"))
+        assertFalse(html.contains("<b>boom"))
+        assertFalse(html.contains("<i>1"))
+        assertFalse(html.contains("\"><b>"))
+        assertTrue(html.contains("&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;q&quot; &#39;x&#39;"))
+        assertTrue(html.contains("&lt;b&gt;boom&lt;/b&gt;"))
+        // exactly our own script element (the page's inline JS) is present
+        assertEquals(1, Regex("<script").findAll(html).count())
+    }
+
+    @Test fun theEmptyPageHasEveryEmptyState() {
+        val html = Html.render(data(), "c")
+        assertTrue(html.contains("Nothing to resolve."))
+        assertTrue(html.contains("No games yet."))
+        assertTrue(html.contains("No source has run yet."))
+        assertTrue(html.contains("This week"))
+        assertTrue(html.contains("Last week"))
+        assertTrue(html.contains("No play recorded."))
+        assertTrue(html.contains("<meta name=\"viewport\""))
+    }
+
+    @Test fun thePageIsSelfContained() {
+        val html = Html.render(
+            data(games = listOf(game(1, "A", key("steam", "1"))), days = listOf(ReportDay(1, "steam", "2026-12-16", 5, true))), "c",
+        )
+        assertFalse(Regex("(src|href|action)=\"(https?:)?//", RegexOption.IGNORE_CASE).containsMatchIn(html))
+        assertFalse(html.contains("url("))
+        assertFalse(html.contains("@import"))
+        assertFalse(html.contains("<link"))
+        assertFalse(html.contains("<img"))
+        assertTrue(html.contains("prefers-color-scheme:dark"))
+        assertTrue(html.contains("max-width:640px"))
+    }
+
+    @Test fun aNameMergedGameShowsTheTagAndASplitButtonPerKey() {
+        val g = game(1, "HELLDIVERS", key("steam", "553850"), key("psn", "PPSA1", "name"), key("psn", "CUSA1", "name"))
+        val other = game(2, "Plain", key("steam", "7"))
+        val html = Html.render(
+            data(
+                games = listOf(g, other),
+                days = listOf(ReportDay(1, "ps5", "2026-12-16", 85, true), ReportDay(2, "steam", "2026-12-16", 10, true)),
+            ),
+            "c",
+        )
+        assertEquals("tag in the week list and in the games table", 2, Regex("merged by name").findAll(html).count())
+        assertTrue(html.contains("data-act=\"split\""))
+        assertTrue(html.contains("psn|PPSA1") && html.contains("psn|CUSA1"))           // the keys a split sends
+        assertFalse(html.contains("steam|553850&quot;"))                              // the anchor is not offered for splitting
+        assertTrue(html.contains("choose keys"))
+        // a game with no name-tagged key has neither the tag nor a split button on its row
+        val plain = Html.render(data(games = listOf(other)), "c")
+        assertFalse(plain.contains("merged by name</span>"))
+        assertFalse(plain.contains("data-act=\"split\""))
+    }
+
+    @Test fun aGameTheUserEditedOffersAReset() {
+        val g = game(1, "Edited", key("steam", "1", "user"), key("psn", "A", "user"))
+        val html = Html.render(data(games = listOf(g)), "c")
+        assertTrue(html.contains("edited by you"))
+        assertTrue(html.contains("data-act=\"reset\""))
+    }
+
+    @Test fun weekBoundariesAreMondayToSundayInLondonTime() {
+        assertEquals(LocalDate.parse("2026-12-14"), Weeks.monday(LocalDate.parse("2026-12-20")))   // Sunday belongs to the week before
+        assertEquals(LocalDate.parse("2026-12-21"), Weeks.monday(LocalDate.parse("2026-12-21")))
+        assertEquals(LocalDate.parse("2026-12-14"), Weeks.monday(LocalDate.parse("2026-12-14")))
+        // 23:30 UTC on Sunday 14 June 2026 is already Monday 15 June in London (BST)
+        val bst = Instant.parse("2026-06-14T23:30:00Z")
+        assertEquals(LocalDate.parse("2026-06-15"), Weeks.today(bst))
+        // and 00:30 UTC on a winter Monday is still Monday
+        assertEquals(LocalDate.parse("2026-12-14"), Weeks.today(Instant.parse("2026-12-14T00:30:00Z")))
+        // 23:30 UTC on winter Sunday is Sunday
+        assertEquals(LocalDate.parse("2026-12-13"), Weeks.today(Instant.parse("2026-12-13T23:30:00Z")))
+    }
+
+    @Test fun playGoesIntoTheRightWeekAndDay() {
+        val g = game(1, "Alpha", key("steam", "1"))
+        val days = listOf(
+            ReportDay(1, "steam", "2026-12-13", 11, true),   // Sunday: last week
+            ReportDay(1, "steam", "2026-12-14", 22, true),   // Monday: this week
+            ReportDay(1, "steam", "2026-12-16", 33, true),   // Wednesday (today)
+            ReportDay(1, "steam", "2026-12-06", 44, true),   // the Sunday before last week: neither
+        )
+        val html = Html.render(data(games = listOf(g), days = days), "c")
+        val thisWeek = html.substringAfter("<section id=\"this-week\">").substringBefore("</section>")
+        val lastWeek = html.substringAfter("<section id=\"last-week\">").substringBefore("</section>")
+        assertTrue(thisWeek.contains("Mon 14 Dec to Sun 20 Dec"))
+        assertTrue(thisWeek.contains("55 m"))   // 22 + 33 in the heading total
+        assertTrue(thisWeek.contains("Wed 16 Dec") && thisWeek.contains("today"))
+        assertFalse("days after today are not listed", thisWeek.contains("Thu 17 Dec"))
+        assertTrue(lastWeek.contains("Mon 7 Dec to Sun 13 Dec") && lastWeek.contains("Sun 13 Dec") && lastWeek.contains("11 m"))
+        assertFalse(lastWeek.contains("44 m") || thisWeek.contains("44 m"))
+        assertTrue(lastWeek.contains("Sat 12 Dec"))   // a whole last week is listed, empty days included
+    }
+
+    @Test fun sessionTimesAreShownInLocalTimeWhereKnown() {
+        val g = game(1, "Alpha", key("mac", "com.x"))
+        val html = Html.render(
+            data(
+                games = listOf(g),
+                days = listOf(ReportDay(1, "mac", "2026-06-15", 130, true)),
+                sessions = listOf(ReportSession(1, "mac", "2026-06-15T18:40:00Z", "2026-06-15T20:50:00Z", "exact")),
+                at = Instant.parse("2026-06-15T22:00:00Z"),
+            ),
+            "c",
+        )
+        assertTrue(html.contains("19:40–21:50"))   // BST
+        assertTrue(html.contains("2 h 10 m"))
+    }
+
+    @Test fun unknownMinutesSaySo() {
+        val html = Html.render(data(games = listOf(game(1, "X", key("xbox", "1"))), days = listOf(ReportDay(1, "xbox", "2026-12-16", 0, false))), "c")
+        assertTrue(html.contains("played, time unknown"))
+    }
+
+    @Test fun totalsShowLifetimeTrackedAndCombined() {
+        val g = game(1, "Dual", key("psn", "A"), key("steam", "1"))
+        val html = Html.render(
+            data(
+                games = listOf(g),
+                totals = listOf(
+                    ReportTotal(1, "ps5", 600, 90, "2020-01-01T00:00:00Z", "2026-12-15", "2026-12-10"),
+                    ReportTotal(1, "steam", 60, 0, null, null, null),
+                ),
+            ),
+            "c",
+        )
+        val row = html.substringAfter("<table class=\"games rows\"").substringBefore("</table>")
+        assertTrue(row.contains("12 h 30 m"))    // 600+90+60 = 750 combined
+        assertTrue(row.contains("11 h"))         // 660 before tracking
+        assertTrue(row.contains("1 h 30 m"))     // tracked
+        assertTrue(row.contains("PS5 11 h 30 m") && row.contains("Steam 1 h"))
+        assertTrue(row.contains("15 Dec 2026") && row.contains("yesterday"))
+    }
+
+    @Test fun sourcesShowLastGoodRunTheErrorAndTheFix() {
+        val html = Html.render(
+            data(
+                sources = listOf(
+                    ReportSource("psn", "2026-12-14T10:00:00Z", "2026-12-16T11:00:00Z", false, "PSN needs a new NPSSO", null),
+                    ReportSource("steam", "2026-12-16T11:00:00Z", "2026-12-16T11:00:00Z", true, null, 3),
+                    ReportSource("xbox", null, null, null, null, null),
+                ),
+            ),
+            "c",
+        )
+        assertTrue(html.contains("1 source needs attention"))
+        assertTrue(html.contains("PSN needs a new NPSSO"))
+        assertTrue(html.contains("tools/push-secret psn.npsso"))
+        assertTrue(html.contains("Last good run: Mon 14 Dec 10:00"))
+        assertTrue(html.contains("not run yet"))
+        assertTrue(html.contains("Last good run: <span class=\"muted\">never</span>"))
+    }
+
+    @Test fun fixesForKnownErrors() {
+        assertTrue(Fixes.forError("steam", "steam.apikey not set")!!.contains("tools/push-secret steam.apikey"))
+        assertTrue(Fixes.forError("xbox", "xbox.openxbl not set")!!.contains("tools/push-secret xbox.openxbl"))
+        assertTrue(Fixes.forError("psn", "PSN needs a new NPSSO")!!.contains("playstation.com"))
+        assertTrue(Fixes.forError("psn", "psn rate limited (429)")!!.contains("temporary"))
+        assertNull(Fixes.forError("steam", "SomethingOdd"))
+        assertNull(Fixes.forError("steam", null))
+    }
+
+    @Test fun itemsToResolveRenderWithTheAssignAction() {
+        val html = Html.render(
+            data(
+                games = listOf(game(1, "Alpha", key("psn", "A"))),
+                items = listOf(ReportItem("ps5", "2026-12-15T19:00:00Z", "2026-12-15T21:00:00Z", listOf(ReportCandidate("Alpha", KeyRef("psn", "A"))))),
+            ),
+            "c",
+        )
+        assertTrue(html.contains("1 item to resolve"))
+        assertTrue(html.contains("data-act=\"assign\""))
+        assertTrue(html.contains("data-start=\"2026-12-15T19:00:00Z\""))
+        assertFalse(html.contains("Nothing to resolve."))
+    }
+
+    @Test fun theMergeFormListsEveryGameOnce() {
+        val html = Html.render(data(games = listOf(game(1, "B", key("steam", "1")), game(2, "A", key("steam", "2")))), "c")
+        val select = html.substringAfter("id=\"ma\"").substringBefore("</select>")
+        assertTrue(select.indexOf(">A<") < select.indexOf(">B<"))
+        assertTrue(html.contains("data-act=\"merge\""))
+    }
+
+    @Test fun theCsrfValueIsEmbedded() {
+        assertTrue(Html.render(data(), "abc123").contains("<meta name=\"csrf\" content=\"abc123\">"))
+    }
+
+    @Test fun thePhoneSummaryIsOneLine() {
+        val g = listOf(game(1, "Alpha", key("steam", "1")), game(2, "Beta", key("steam", "2")))
+        val d = data(
+            games = g,
+            days = listOf(
+                ReportDay(1, "steam", "2026-12-14", 60, true), ReportDay(2, "steam", "2026-12-15", 25, true), ReportDay(1, "steam", "2026-12-13", 500, true),
+            ),
+        )
+        assertEquals("This week: 1 h 25 m, top: Alpha (1 h)", Summary.thisWeek(d))
+        assertEquals("This week: no play yet", Summary.thisWeek(data()))
+    }
+
+    @Test fun aYearOfGamesRendersQuicklyAndNotHuge() {
+        val games = (1..300).map { game(it, "Game $it", key("steam", "$it")) }
+        val totals = games.map { ReportTotal(it.id, "steam", 100, 20, null, "2026-12-0${1 + it.id % 9}", "2026-12-01") }
+        val days = games.take(60).flatMap { g -> (14..16).map { ReportDay(g.id, "steam", "2026-12-$it", 30, true) } }
+        val t0 = System.nanoTime()
+        val html = Html.render(data(games = games, totals = totals, days = days), "c")
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertTrue("took $ms ms", ms < 1000)
+        assertTrue(html.length < 600 * 1024)
+    }
+}

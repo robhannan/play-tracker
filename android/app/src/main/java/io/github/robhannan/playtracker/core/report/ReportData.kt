@@ -1,0 +1,142 @@
+package io.github.robhannan.playtracker.core.report
+
+import io.github.robhannan.playtracker.core.derive.Totals
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
+
+/** One source key of a game, with how it got there (`exact`, `name`, `user`; see 4.2). */
+data class ReportKey(val source: String, val sourceGameId: String, val how: String) {
+    val ref: KeyRef get() = KeyRef(source, sourceGameId)
+}
+
+data class ReportGame(val id: Int, val name: String, val keys: List<ReportKey>)
+
+/** A `play_days` row. Only the last two weeks are needed by the page. */
+data class ReportDay(val gameId: Int, val platform: String, val date: String, val minutes: Int, val known: Boolean)
+
+data class ReportSession(val gameId: Int?, val platform: String, val start: String, val end: String?, val basis: String)
+
+/**
+ * A game's time on one platform: [lifetimeMinutes] is the first total seen (play from before tracking began; null if none or
+ * unknown), [trackedMinutes] the sum of its play days since tracking began. [lastPlayed] is the latest play day, a local date.
+ */
+data class ReportTotal(
+    val gameId: Int, val platform: String, val lifetimeMinutes: Int?, val trackedMinutes: Int,
+    val firstPlayed: String?, val lastPlayed: String?, val trackedSince: String?,
+)
+
+/** A source's most recent run, and when it last succeeded. Times are UTC ISO strings. */
+data class ReportSource(
+    val name: String, val lastOk: String?, val lastRunAt: String?, val lastRunOk: Boolean?, val error: String?, val lastCount: Int?,
+)
+
+data class ReportCandidate(val gameName: String, val key: KeyRef)
+
+/** An interval of console time whose game isn't known (WP8); the user names it with an `assign`. */
+data class ReportItem(val device: String, val start: String, val end: String?, val candidates: List<ReportCandidate>)
+
+class ReportData(
+    val now: Instant,
+    val games: List<ReportGame>,
+    val days: List<ReportDay>,
+    val sessions: List<ReportSession>,
+    val totals: List<ReportTotal>,
+    val sources: List<ReportSource>,
+    val items: List<ReportItem>,
+)
+
+/** Weeks run Monday to Sunday on the local calendar (Europe/London). */
+object Weeks {
+    fun today(now: Instant, zone: ZoneId = Totals.LONDON): LocalDate = now.atZone(zone).toLocalDate()
+    fun monday(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
+    /** The date strings of the week beginning [monday], Monday first. */
+    fun dates(monday: LocalDate): List<String> = (0L..6L).map { monday.plusDays(it).toString() }
+}
+
+/** Formatting shared by the page and the TV screen. */
+object Fmt {
+    /** "1 h 25 m", "2 h", "40 m", "0 m". */
+    fun minutes(m: Int): String {
+        val v = if (m < 0) 0 else m
+        val h = v / 60
+        val r = v % 60
+        return when {
+            h == 0 -> "$r m"
+            r == 0 -> "$h h"
+            else -> "$h h $r m"
+        }
+    }
+
+    fun platform(p: String): String = when (p) {
+        "ps5" -> "PS5"; "ps4" -> "PS4"; "switch2" -> "Switch 2"; "xbox" -> "Xbox"; "steam" -> "Steam"; "mac" -> "Mac"; "deck" -> "Steam Deck"
+        else -> p
+    }
+
+    fun source(s: String): String = when (s) {
+        "psn" -> "PlayStation"; "steam" -> "Steam"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"
+        "derive" -> "Derive (rebuild)"; "manual" -> "Manual"
+        else -> s
+    }
+
+    private val DOW = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    private val MON = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+    /** "Mon 14 Dec". */
+    fun dayLabel(d: LocalDate): String = "${DOW[d.dayOfWeek.value - 1]} ${d.dayOfMonth} ${MON[d.monthValue - 1]}"
+
+    /** "14 Dec 2026". */
+    fun dateLabel(d: LocalDate): String = "${d.dayOfMonth} ${MON[d.monthValue - 1]} ${d.year}"
+
+    /** "Tue 15 Dec 18:41" in [zone]. */
+    fun dateTime(i: Instant, zone: ZoneId): String {
+        val z = i.atZone(zone)
+        return "${dayLabel(z.toLocalDate())} ${two(z.hour)}:${two(z.minute)}"
+    }
+
+    fun clock(i: Instant, zone: ZoneId): String { val z = i.atZone(zone); return "${two(z.hour)}:${two(z.minute)}" }
+
+    private fun two(n: Int) = if (n < 10) "0$n" else "$n"
+
+    fun parseDate(s: String): LocalDate? = try { LocalDate.parse(s) } catch (e: java.time.format.DateTimeParseException) { null }
+}
+
+/** Plain-text facts about the current week, for the TV screen. */
+object Summary {
+    /** "This week: 4 h 10 m, top: HELLDIVERS (2 h 5 m)" or "This week: no play yet". */
+    fun thisWeek(data: ReportData, zone: ZoneId = Totals.LONDON): String {
+        val monday = Weeks.monday(Weeks.today(data.now, zone)).toString()
+        val sunday = Weeks.monday(Weeks.today(data.now, zone)).plusDays(6).toString()
+        val inWeek = data.days.filter { it.date >= monday && it.date <= sunday }
+        val total = inWeek.sumOf { it.minutes }
+        if (total == 0) return "This week: no play yet"
+        val byGame = inWeek.groupBy { it.gameId }.mapValues { e -> e.value.sumOf { it.minutes } }
+        val top = byGame.maxByOrNull { it.value }
+        val name = top?.let { t -> data.games.firstOrNull { it.id == t.key }?.name } ?: "?"
+        return "This week: ${Fmt.minutes(total)}, top: $name (${Fmt.minutes(top?.value ?: 0)})"
+    }
+}
+
+/** What to do about a failed run, shown next to the error. Null when there's nothing specific to say. */
+object Fixes {
+    fun forError(source: String, error: String?): String? {
+        val e = error ?: return null
+        val notSet = Regex("""^([a-z]+\.[a-z0-9]+) not set""").find(e)
+        return when {
+            e == "PSN needs a new NPSSO" ->
+                "Sign in at playstation.com, get a new NPSSO, then run tools/push-secret psn.npsso."
+            notSet != null -> "Run tools/push-secret ${notSet.groupValues[1]} and paste the value when asked."
+            e.startsWith("steam id not set") -> "Set playtracker.steamId in android/local.properties and rebuild the app."
+            e.contains("game details private") -> "Set the Steam profile's Game details to Public, then wait for the next run."
+            source == "steam" && Regex("""steam HTTP 40[13]""").containsMatchIn(e) ->
+                "Steam rejected the key. Check it is current (steamcommunity.com/dev/apikey), then run tools/push-secret steam.apikey."
+            e.contains("rate limited") || e.contains("network error") || e == "timed out" || Regex("""HTTP 5\d\d""").containsMatchIn(e) ->
+                "Probably temporary; it retries on the next hourly run."
+            source == "nintendo" && e.contains("session") -> "Sign in again with tools/auth-nintendo, then push the new session."
+            else -> null
+        }
+    }
+}

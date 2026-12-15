@@ -1,16 +1,23 @@
 package io.github.robhannan.playtracker.android
 
+import android.content.Context
 import io.github.robhannan.playtracker.BuildConfig
 import io.github.robhannan.playtracker.android.sources.PsnSource
 import io.github.robhannan.playtracker.android.sources.SteamSource
 import io.github.robhannan.playtracker.core.RemoteSource
 import io.github.robhannan.playtracker.core.sources.FakeSource
+import java.io.File
 
-/** The sources the collect job runs. Real ones are added by later work packages; "fake" is debug builds only. */
+/**
+ * The sources the collect job runs. "fake" is opt-in: a debug build AND the file files/debug-fake-source (made with run-as).
+ * The SHIELD runs the debug build, so without the opt-in the fake source wrote a dummy row every hour into the real db.
+ */
 object Sources {
-    fun enabled(): List<RemoteSource> = buildList {
+    const val FAKE_FLAG = "debug-fake-source"
+
+    fun enabled(c: Context): List<RemoteSource> = buildList {
         add(SteamSource(BuildConfig.STEAM_ID))
         add(PsnSource())
-        if (BuildConfig.DEBUG) add(FakeSource())
+        if (BuildConfig.DEBUG && File(c.filesDir, FAKE_FLAG).exists()) add(FakeSource())
     }
 }

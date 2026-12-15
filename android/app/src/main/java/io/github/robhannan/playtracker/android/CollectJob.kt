@@ -117,7 +117,7 @@ class CollectJob : JobService() {
             val db = Db.get(c)
             val sctx = SourceContext(UrlHttp(), secrets, { Journal.log(it) }, { Instant.now() })
             val wallStart = SystemClock.elapsedRealtime()
-            for (source in Sources.enabled()) {
+            for (source in Sources.enabled(c)) {
                 val left = WALL_CAP_MS - (SystemClock.elapsedRealtime() - wallStart)
                 if (left <= 0) { Journal.log("60 s cap reached; ${source.name} skipped"); continue }
                 val started = Instant.now()
@@ -155,7 +155,9 @@ class CollectJob : JobService() {
                 Journal.log("${source.name}: ${if (ok) "ok, $count new" else "failed ($error)"}, cpu ${cpu} ms")
                 if (Thread.currentThread().isInterrupted) break
             }
-            if (!Thread.currentThread().isInterrupted) DeriveRunner.runNow(c)
+            // Debug builds only: files/debug-force-derive (made with run-as) makes this run rebuild the derived tables even if nothing changed.
+            val force = BuildConfig.DEBUG && java.io.File(c.filesDir, "debug-force-derive").let { f -> f.exists().also { if (it) f.delete() } }
+            if (!Thread.currentThread().isInterrupted) DeriveRunner.runNow(c, force)
         }
     }
 }

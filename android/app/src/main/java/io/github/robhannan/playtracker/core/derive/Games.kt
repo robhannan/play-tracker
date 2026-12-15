@@ -79,9 +79,10 @@ object Games {
     /**
      * An `alias` observation's payload: `{"action": "merge"|"split", "a": {"source", "source_game_id"}, "b": {...}}`.
      * `merge` needs a and b (join their games; confirming a name merge is a merge of the two keys); `split` needs a only (detach
-     * a from every automatic and earlier user link; it becomes a game of its own). Null when it isn't one of these.
+     * a from every automatic and earlier user link; it becomes a game of its own). `reset` (added in WP9) needs a only: forget every
+     * earlier user decision about a (merges and splits), so the automatic rules apply to it again. Null when it isn't one of these.
      */
-    class Decision(val merge: Boolean, val a: GameKey, val b: GameKey?)
+    class Decision(val merge: Boolean, val a: GameKey, val b: GameKey?, val reset: Boolean = false)
 
     fun parseDecision(p: JSONObject): Decision? {
         fun key(o: Any?): GameKey? {
@@ -94,6 +95,7 @@ object Games {
         return when (p.opt("action")) {
             "merge" -> key(p.opt("b"))?.takeIf { it != a }?.let { Decision(true, a, it) }
             "split" -> Decision(false, a, null)
+            "reset" -> Decision(false, a, null, reset = true)
             else -> null
         }
     }
@@ -123,6 +125,7 @@ object Games {
             val b = d.b?.let { index[it] }
             if (a == null || (d.merge && b == null)) { log("alias ignored: unknown game"); continue }
             if (d.merge) edges.add(minOf(a, b!!) to maxOf(a, b))
+            else if (d.reset) { edges.removeAll { it.first == a || it.second == a }; detached.remove(a) }
             else { edges.removeAll { it.first == a || it.second == a }; detached.add(a) }
         }
         val userKeys = HashSet<Int>().apply { edges.forEach { add(it.first); add(it.second) }; addAll(detached) }

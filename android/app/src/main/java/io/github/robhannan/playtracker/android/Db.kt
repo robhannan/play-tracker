@@ -17,7 +17,7 @@ class RunRow(
     val error: String?, val count: Int?, val cpuMs: Long?,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS]. */
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup). */
 class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -120,7 +120,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -204,7 +204,19 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             }
         }
 
-        val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = emptyMap()
+        /**
+         * Version 2: a one-off exception to "observations are append-only", removing test data that was never real play:
+         * everything from the debug-only fake source (a dummy row an hour, plus its runs and state) and the three
+         * `wp7-debounce-test:` alias rows posted by hand in WP7. Also forgets the derive signature so the derived tables are rebuilt.
+         */
+        val MIGRATION_V2_SQL = listOf(
+            "DELETE FROM observations WHERE source = 'fake'",
+            "DELETE FROM observations WHERE kind = 'alias' AND dedupe_key LIKE 'wp7-debounce-test:%'",
+            "DELETE FROM runs WHERE source = 'fake'",
+            "DELETE FROM source_state WHERE source IN ('fake', 'derive')",
+        )
+
+        val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = mapOf(2 to { db -> MIGRATION_V2_SQL.forEach(db::execSQL) })
 
         val SCHEMA_V1 = listOf(
             """CREATE TABLE observations (

@@ -1,0 +1,37 @@
+#!/bin/sh
+# Opens the report page in the Mac's browser, signed in, without the token ever being typed, printed or put on a command line.
+#   tools/open-report            host from ANDROID_SERIAL (host part), or set PLAY_TRACKER_HOST
+#
+# How: tools/get-receiver-token writes the token to a 0600 file in a 0700 temp directory; this script writes a second 0600 file there,
+# a tiny HTML page whose only job is to send the browser to http://<shield>:8473/?t=<token>, and opens THAT file. So the URL with the
+# token is never in `open`'s argv (only the path of the temp file is). The receiver answers ?t= with a cookie and a 303 to /, so the
+# token is not in the browser's history either (only the redirect's target is). Both files are deleted a few seconds later. The token
+# is on disk for those seconds, readable only by you. Needs the debug build (get-receiver-token) and the Mac's `open`.
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+host=${PLAY_TRACKER_HOST:-}
+if [ -z "$host" ]; then
+  [ -n "${ANDROID_SERIAL:-}" ] || { echo "open-report: set ANDROID_SERIAL (host:port of the SHIELD) or PLAY_TRACKER_HOST" >&2; exit 2; }
+  host=${ANDROID_SERIAL%%:*}
+fi
+case $host in *[!A-Za-z0-9.-]*|"") echo "open-report: odd host name" >&2; exit 2 ;; esac
+
+umask 077
+dir=$(mktemp -d "${TMPDIR:-/tmp}/open-report.XXXXXX")
+trap 'rm -rf "$dir"' EXIT INT TERM
+
+"$here/get-receiver-token" --out "$dir/token" >/dev/null
+[ -s "$dir/token" ] || { echo "open-report: no token" >&2; exit 1; }
+tok=$(tr -d '\n\r' < "$dir/token")
+case $tok in *[!0-9a-f]*|"") echo "open-report: unexpected token format" >&2; exit 1 ;; esac
+
+{
+  printf '<!DOCTYPE html><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Opening report</title>'
+  printf '<p>Opening the report...</p><script>location.replace("http://%s:8473/?t=%s");</script>\n' "$host" "$tok"
+} > "$dir/go.html"
+tok=
+
+open "$dir/go.html"
+sleep 6   # give the browser time to read the file; the trap then deletes it
+echo "open-report: opened http://$host:8473/ (the token file is deleted)" >&2

@@ -1,26 +1,42 @@
 package io.github.robhannan.playtracker.android
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import io.github.robhannan.playtracker.BuildConfig
+import io.github.robhannan.playtracker.core.report.Qr
+import io.github.robhannan.playtracker.core.report.Summary
+import java.time.Instant
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Status for the TV: receiver address, each source's last run, the job's next time, recent log. No layout XML. */
+/**
+ * Status for the TV: the report's address and this week in one line, a "Show phone link" button (a QR code of the report link with
+ * the access token, shown for 60 s: the token is never written as text anywhere), each source's last run, the job's next time,
+ * recent log. No layout XML.
+ */
 class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var body: TextView
+    private lateinit var qrView: ImageView
+    private lateinit var qrNote: TextView
+    private lateinit var qrButton: Button
+    private val hideQr = Runnable { hideQrNow() }
     private val refresh = object : Runnable {
         override fun run() { show(); main.postDelayed(this, 5000) }
     }
@@ -29,9 +45,15 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Journal.init(this)
         body = TextView(this).apply { textSize = 20f; setTextColor(Color.WHITE); typeface = Typeface.MONOSPACE }
+        qrButton = Button(this).apply { text = "Show phone link"; setOnClickListener { showQr() } }
+        qrNote = TextView(this).apply { textSize = 18f; setTextColor(Color.WHITE); visibility = View.GONE }
+        qrView = ImageView(this).apply { visibility = View.GONE; setBackgroundColor(Color.WHITE); setPadding(0, 0, 0, 0) }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(96, 48, 96, 48)
+            addView(qrButton, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(qrNote, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(qrView, LinearLayout.LayoutParams(QR_PX, QR_PX))
             addView(body, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         setContentView(ScrollView(this).apply { setBackgroundColor(BG); addView(col) })
@@ -44,7 +66,42 @@ class MainActivity : Activity() {
         main.post(refresh)
     }
 
-    override fun onPause() { super.onPause(); main.removeCallbacks(refresh) }
+    override fun onPause() { super.onPause(); main.removeCallbacks(refresh); hideQrNow() }
+
+    /** The link for a phone as a QR code for [QR_SECONDS] s. The window is marked secure while it shows (no screenshots or screen capture). */
+    private fun showQr() {
+        val ip = lanIp()
+        val token = KeystoreSecrets.get(this).get(KeystoreSecrets.RECEIVER_TOKEN)
+        if (ip == null || token == null) {
+            qrNote.text = if (ip == null) "No network address yet." else "The receiver has no token yet; open this screen again in a moment."
+            qrNote.visibility = View.VISIBLE
+            return
+        }
+        val code = try { Qr.encode("http://$ip:${ReceiverService.PORT}/?t=$token") } catch (e: IllegalArgumentException) { null } ?: return
+        val quiet = 4
+        val n = code.size + 2 * quiet
+        val scale = QR_PX / n
+        val px = IntArray(n * scale * n * scale) { Color.WHITE }
+        val w = n * scale
+        for (y in 0 until code.size) for (x in 0 until code.size) if (code.dark(x, y)) {
+            for (dy in 0 until scale) for (dx in 0 until scale) px[((y + quiet) * scale + dy) * w + (x + quiet) * scale + dx] = Color.BLACK
+        }
+        qrView.setImageBitmap(Bitmap.createBitmap(px, w, w, Bitmap.Config.ARGB_8888))
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        qrNote.text = "Scan with the phone's camera. Hides in $QR_SECONDS seconds."
+        qrNote.visibility = View.VISIBLE
+        qrView.visibility = View.VISIBLE
+        main.removeCallbacks(hideQr)
+        main.postDelayed(hideQr, QR_SECONDS * 1000L)
+    }
+
+    private fun hideQrNow() {
+        main.removeCallbacks(hideQr)
+        qrView.setImageDrawable(null)
+        qrView.visibility = View.GONE
+        qrNote.visibility = View.GONE
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
 
     // Leaving the screen ends it and its :ui process, so the UI's ~100 MB is returned instead of sitting cached.
     override fun onStop() { super.onStop(); if (!isChangingConfigurations) finish() }
@@ -54,7 +111,8 @@ class MainActivity : Activity() {
         val db = Db.get(this)
         val sb = StringBuilder()
         sb.append("Play Tracker\n\n")
-        sb.append("Receiver: http://${lanIp() ?: "no network"}:${ReceiverService.PORT}\n")
+        sb.append("Report: http://${lanIp() ?: "no network"}:${ReceiverService.PORT}/  (open with the phone link)\n")
+        sb.append(runCatching { Summary.thisWeek(ReportQueries.loadWeek(db.readableDatabase, Instant.now())) }.getOrDefault("This week: unavailable")).append("\n")
         sb.append("Observations stored: ${db.observationCount()}\n\n")
         sb.append("Sources, last run\n")
         val runs = db.lastRuns()
@@ -92,5 +150,9 @@ class MainActivity : Activity() {
             .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress
     } catch (e: Exception) { null }
 
-    private companion object { val BG = Color.parseColor("#1F2A44") }
+    private companion object {
+        val BG = Color.parseColor("#1F2A44")
+        const val QR_PX = 440
+        const val QR_SECONDS = 60
+    }
 }
