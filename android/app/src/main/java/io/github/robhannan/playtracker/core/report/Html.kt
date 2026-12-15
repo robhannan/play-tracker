@@ -7,6 +7,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
+ * Visual design: the layout and feel (dark-first surfaces, near-black cards on a slightly lighter page, purple emphasis, red for
+ * problems, 8/12/16 px radii, 4-8-12-16-24 px spacing, Roboto-like type at weight 600 for titles, poster-style tiles, history as day
+ * groups) follow the open-source Trakt web client (github.com/trakt/trakt-web, `projects/client/src/style/`: `palette/` (one file per hue),
+ * `theme/modes.scss`, `theme/global.css`, `sizing/index.css`, `typography/index.css`). That project is GPL-3.0-or-later, so no CSS or
+ * code was copied: only colour tones were read from its palette and converted to sRGB, the CSS is written fresh, and the name, logo and
+ * icons are not used. Light mode is derived from the same palette (Trakt ships one too). See docs/PLAN.md, WP9 Findings.
+ *
  * The report page (WP9): one self-contained HTML document from query results. Inline CSS and a little inline JS, nothing
  * fetched from anywhere else. Every piece of text that came from outside (game names, errors, ids) goes through [esc].
  * No `android.*`, no I/O: the receiver supplies [ReportData] and a CSRF value.
@@ -26,6 +33,7 @@ object Html {
         return out?.toString() ?: s
     }
 
+
     fun render(data: ReportData, csrf: String, zone: ZoneId = Totals.LONDON): String {
         val gamesById = data.games.associateBy { it.id }
         val today = Weeks.today(data.now, zone)
@@ -43,7 +51,8 @@ object Html {
 
         val thisTotal = weekTotal(daysByDate, thisMonday)
         val lastTotal = weekTotal(daysByDate, lastMonday)
-        val thisGames = Weeks.dates(thisMonday).flatMap { daysByDate[it] ?: emptyList() }.map { it.gameId }.toSet().size
+        val thisGames = weekGames(daysByDate, thisMonday)
+        val lastGames = weekGames(daysByDate, lastMonday)
         val attention = data.sources.count { it.lastRunOk == false }
 
         val sb = StringBuilder(64 * 1024)
@@ -53,12 +62,24 @@ object Html {
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
         sb.append("<title>Play Tracker</title><style>").append(CSS).append("</style></head><body><main>")
 
-        sb.append("<header><h1>Play Tracker</h1><p class=\"muted\">Updated ").append(esc(Fmt.dateTime(data.now, zone)))
-            .append(" (").append(esc(zone.id)).append(")</p></header>")
-        sb.append("<div class=\"stats\">")
-        stat(sb, "This week", Fmt.minutes(thisTotal), if (thisGames == 1) "1 game" else "$thisGames games")
-        stat(sb, "Last week", Fmt.minutes(lastTotal), "")
-        stat(sb, "Games tracked", data.games.size.toString(), "")
+        sb.append("<header><div><h1>Play Tracker</h1><p class=\"muted\">Updated ").append(esc(Fmt.dateTime(data.now, zone)))
+            .append(" (").append(esc(zone.id)).append(")</p></div>")
+            .append("<nav aria-label=\"Sections\"><a href=\"#this-week\">This week</a><a href=\"#last-week\">Last week</a><a href=\"#games\">Games</a><a href=\"#sources\">Sources</a></nav></header>")
+
+        // Hero strip.
+        sb.append("<div class=\"hero\">")
+        val delta = thisTotal - lastTotal
+        val deltaText = when {
+            thisTotal == 0 && lastTotal == 0 -> ""
+            delta > 0 -> "+" + Fmt.minutes(delta) + " vs last week"
+            delta < 0 -> "−" + Fmt.minutes(-delta) + " vs last week"
+            else -> "same as last week"
+        }
+        stat(sb, "This week", Fmt.minutes(thisTotal), listOf(if (thisGames == 1) "1 game" else "$thisGames games", deltaText).filter { it.isNotEmpty() }.joinToString(" · "), true)
+        stat(sb, "Last week", Fmt.minutes(lastTotal), if (lastGames == 1) "1 game" else "$lastGames games", false)
+        stat(sb, "Games tracked", data.games.size.toString(), "", false)
+        val streak = streak(daysByDate, today, lastMonday)
+        stat(sb, "Streak", if (streak.first == 1) "1 day" else streak.first.toString() + (if (streak.second) "+" else "") + " days", if (streak.first == 0) "no play today or yesterday" else "days in a row", false)
         sb.append("</div>")
         if (attention > 0) {
             sb.append("<p class=\"banner bad\" role=\"alert\">").append(if (attention == 1) "1 source needs attention" else "$attention sources need attention")
@@ -69,11 +90,14 @@ object Html {
                 .append(" to resolve</a></p>")
         }
 
+        sb.append("<div class=\"cols\"><div class=\"col\">")
         week(sb, "This week", thisMonday, today, true, daysByDate, gamesById, sessionsByDay)
         week(sb, "Last week", lastMonday, today, false, daysByDate, gamesById, sessionsByDay)
+        sb.append("</div><div class=\"col\">")
         resolveSection(sb, data, zone)
-        gamesSection(sb, data, gamesById, today)
         sourcesSection(sb, data, zone)
+        sb.append("</div></div>")
+        gamesSection(sb, data, gamesById, today)
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Nothing on this page leaves your network.</footer>")
         sb.append("</main><script>").append(JS).append("</script></body></html>")
@@ -84,12 +108,12 @@ object Html {
     fun unauthorized(): String =
         "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
             "<meta name=\"color-scheme\" content=\"light dark\"><title>Play Tracker</title><style>$CSS</style></head><body><main>" +
-            "<header><h1>Play Tracker</h1></header><p class=\"banner bad\" role=\"alert\">This page needs an access link.</p>" +
+            "<header><div><h1>Play Tracker</h1></div></header><p class=\"banner bad\" role=\"alert\">This page needs an access link.</p>" +
             "<p>Open the link from the SHIELD: Play Tracker, then <strong>Show phone link</strong>, and scan the code. " +
             "On the Mac, run <code>tools/open-report</code>.</p></main></body></html>"
 
-    private fun stat(sb: StringBuilder, label: String, value: String, sub: String) {
-        sb.append("<div class=\"stat\"><span class=\"muted\">").append(esc(label)).append("</span><strong>").append(esc(value)).append("</strong>")
+    private fun stat(sb: StringBuilder, label: String, value: String, sub: String, lead: Boolean) {
+        sb.append("<div class=\"stat").append(if (lead) " lead" else "").append("\"><span class=\"muted\">").append(esc(label)).append("</span><strong>").append(esc(value)).append("</strong>")
         if (sub.isNotEmpty()) sb.append("<span class=\"muted\">").append(esc(sub)).append("</span>")
         sb.append("</div>")
     }
@@ -97,7 +121,49 @@ object Html {
     private fun weekTotal(byDate: Map<String, List<ReportDay>>, monday: LocalDate): Int =
         Weeks.dates(monday).sumOf { d -> byDate[d]?.sumOf { it.minutes } ?: 0 }
 
+    private fun weekGames(byDate: Map<String, List<ReportDay>>, monday: LocalDate): Int =
+        Weeks.dates(monday).flatMap { byDate[it] ?: emptyList() }.map { it.gameId }.toSet().size
+
+    /**
+     * Days in a row with play (a day with unknown minutes still counts as played), counted back from today, or from yesterday when
+     * today has none yet. The page only holds two weeks of days, so a run reaching the start of that window is flagged (second value).
+     */
+    private fun streak(byDate: Map<String, List<ReportDay>>, today: LocalDate, windowStart: LocalDate): Pair<Int, Boolean> {
+        var d = if (byDate[today.toString()].isNullOrEmpty()) today.minusDays(1) else today
+        var n = 0
+        while (!d.isBefore(windowStart) && !byDate[d.toString()].isNullOrEmpty()) { n++; d = d.minusDays(1) }
+        return n to (n > 0 && d.isBefore(windowStart))
+    }
+
     private fun parseInstant(s: String): Instant? = try { Instant.parse(s) } catch (e: java.time.format.DateTimeParseException) { null }
+
+    // ---- platforms and tiles ----
+
+    private val PLATFORMS = setOf("steam", "deck", "mac", "ps5", "ps4", "switch2", "switch", "xbox", "pc")
+
+    /** A CSS class for a platform id: only known ids, anything else gets the neutral colour (never raw text into a class). */
+    private fun pcls(p: String): String = if (p in PLATFORMS) p else "px"
+
+    private fun chip(sb: StringBuilder, p: String) {
+        sb.append("<span class=\"chip ").append(pcls(p)).append("\">").append(esc(Fmt.platform(p))).append("</span>")
+    }
+
+    /** Up to two initials, a stand-in for a poster. */
+    private fun monogram(name: String): String {
+        val out = StringBuilder()
+        var atStart = true
+        var i = 0
+        while (i < name.length && out.codePointCount(0, out.length) < 2) {
+            val cp = name.codePointAt(i)
+            i += Character.charCount(cp)
+            if (Character.isLetterOrDigit(cp)) { if (atStart) out.appendCodePoint(Character.toUpperCase(cp)); atStart = false } else atStart = true
+        }
+        return if (out.isEmpty()) "?" else out.toString()
+    }
+
+    private fun tile(sb: StringBuilder, name: String, platform: String) {
+        sb.append("<span class=\"tile ").append(pcls(platform)).append("\" aria-hidden=\"true\">").append(esc(monogram(name))).append("</span>")
+    }
 
     // ---- weeks ----
 
@@ -110,32 +176,47 @@ object Html {
         sb.append("<section id=\"").append(id).append("\"><h2>").append(esc(title)).append(" <span class=\"sub\">")
             .append(esc(Fmt.dayLabel(monday))).append(" to ").append(esc(Fmt.dayLabel(monday.plusDays(6)))).append("</span>")
             .append("<span class=\"total\">").append(esc(Fmt.minutes(total))).append("</span></h2>")
+        // Seven bars, Monday first: minutes per day.
+        val perDay = (0L..6L).map { i -> byDate[monday.plusDays(i).toString()]?.sumOf { it.minutes } ?: 0 }
+        val max = perDay.maxOrNull() ?: 0
+        if (max > 0) {
+            sb.append("<div class=\"spark\" role=\"img\" aria-label=\"Minutes per day, Monday to Sunday\">")
+            val letters = "MTWTFSS"
+            perDay.forEachIndexed { i, m ->
+                val pct = if (m == 0) 3 else maxOf(8, m * 100 / max)
+                sb.append("<span><i style=\"height:").append(pct).append("%\"").append(if (monday.plusDays(i.toLong()) == today) " class=\"now\"" else "").append("></i><b>").append(letters[i]).append("</b></span>")
+            }
+            sb.append("</div>")
+        }
         var shown = 0
         for (i in 0L..6L) {
             val d = monday.plusDays(i)
             if (d.isAfter(today)) break
             val rows = (byDate[d.toString()] ?: emptyList()).sortedWith(compareByDescending<ReportDay> { it.minutes }.thenBy { games[it.gameId]?.name ?: "" })
             shown++
-            sb.append("<div class=\"day\"><h3>").append(esc(Fmt.dayLabel(d)))
-            if (d == today) sb.append(" <span class=\"pill\">today</span>")
+            sb.append("<div class=\"day").append(if (rows.isEmpty()) " idle" else "").append("\"><h3>").append(esc(Fmt.dayLabel(d)))
+            if (d == today) sb.append(" <span class=\"pill today\">today</span>")
             sb.append("<span class=\"total\">").append(if (rows.isEmpty()) "" else esc(Fmt.minutes(rows.sumOf { it.minutes }))).append("</span></h3>")
             if (rows.isEmpty()) {
                 sb.append("<p class=\"muted none\">No play recorded.</p>")
             } else {
-                sb.append("<table class=\"rows wk\"><colgroup><col class=\"cg\"><col class=\"cp\"><col class=\"ct\"><col class=\"cs\"></colgroup><thead><tr><th>Game</th><th>Platform</th><th class=\"num\">Time</th><th>Session</th></tr></thead><tbody>")
+                sb.append("<ul class=\"rows\">")
                 for (r in rows) {
                     val g = games[r.gameId]
-                    sb.append("<tr><td data-l=\"Game\">").append(esc(g?.name ?: "Unknown game"))
+                    val name = g?.name ?: "Unknown game"
+                    sb.append("<li class=\"row\">")
+                    tile(sb, name, r.platform)
+                    sb.append("<div class=\"rb\"><div class=\"rn\">").append(esc(name))
                     if (g != null && g.keys.any { it.how == "name" }) sb.append(" <span class=\"pill name\">merged by name</span>")
-                    sb.append("</td><td data-l=\"Platform\">").append(esc(Fmt.platform(r.platform))).append("</td><td class=\"num\" data-l=\"Time\">")
-                    if (r.known) sb.append(esc(Fmt.minutes(r.minutes))) else sb.append("<span class=\"muted\">played, time unknown</span>")
-                    sb.append("</td>")
+                    sb.append("</div><div class=\"rm\">")
+                    chip(sb, r.platform)
                     val ss = sessions[Triple(r.gameId, r.platform, r.date)]
-                    if (ss.isNullOrEmpty()) sb.append("<td class=\"empty\"><span class=\"muted\">–</span></td>")
-                    else sb.append("<td data-l=\"Session\">").append(esc(ss.joinToString(", "))).append("</td>")
-                    sb.append("</tr>")
+                    if (!ss.isNullOrEmpty()) sb.append(" <span class=\"muted\">").append(esc(ss.joinToString(", "))).append("</span>")
+                    sb.append("</div></div><div class=\"rt\">")
+                    if (r.known) sb.append(esc(Fmt.minutes(r.minutes))) else sb.append("<span class=\"muted\">played, time unknown</span>")
+                    sb.append("</div></li>")
                 }
-                sb.append("</tbody></table>")
+                sb.append("</ul>")
             }
             sb.append("</div>")
         }
@@ -193,32 +274,37 @@ object Html {
         sb.append("<div class=\"ctl\"><input id=\"q\" type=\"search\" placeholder=\"Filter games\" aria-label=\"Filter games\" autocomplete=\"off\">")
         if (shown.size < rows.size) sb.append("<button type=\"button\" id=\"all\" data-act=\"showall\">Show all ").append(rows.size).append("</button>")
         sb.append("</div>")
-        sb.append("<table class=\"games rows\" id=\"totals\"><thead><tr><th>Game</th><th class=\"num\">Total</th><th class=\"num\">Before tracking</th><th class=\"num\">Tracked</th><th>Last played</th></tr></thead><tbody>")
+        sb.append("<div class=\"glist\" id=\"totals\">")
         rows.forEach { r ->
             val g = r.game
-            sb.append("<tr data-n=\"").append(esc(g.name.lowercase())).append('"').append(if (r !in shown) " class=\"more\"" else "").append("><td data-l=\"Game\" class=\"g\"><span class=\"gname\">")
-                .append(esc(g.name)).append("</span>")
+            val perPlat = r.totals.map { it to ((it.lifetimeMinutes ?: 0) + it.trackedMinutes) }
+            val grand = perPlat.sumOf { it.second }
+            sb.append("<article class=\"gc").append(if (r !in shown) " more" else "").append("\" data-n=\"").append(esc(g.name.lowercase())).append("\">")
+            tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "")
+            sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">").append(esc(g.name)).append("</span>")
             val nameKeys = g.keys.filter { it.how == "name" }
             val userKeys = g.keys.filter { it.how == "user" }
             if (nameKeys.isNotEmpty()) sb.append(" <span class=\"pill name\">merged by name</span>")
             if (userKeys.isNotEmpty()) sb.append(" <span class=\"pill\">edited by you</span>")
-            if (r.totals.isNotEmpty()) {
-                sb.append("<span class=\"plats\">")
-                for (t in r.totals) {
-                    val all = (t.lifetimeMinutes ?: 0) + t.trackedMinutes
-                    sb.append("<span>").append(esc(Fmt.platform(t.platform))).append(' ').append(esc(Fmt.minutes(all))).append("</span>")
-                }
-                sb.append("</span>")
+            sb.append("<span class=\"gt\">").append(esc(Fmt.minutes(r.lifetime + r.tracked))).append("</span></div>")
+            sb.append("<div class=\"gm muted\">")
+            sb.append("Last played ").append(lastPlayed(r.last, today))
+            if (r.totals.any { it.lifetimeMinutes != null }) sb.append(" · Before tracking ").append(esc(Fmt.minutes(r.lifetime)))
+            sb.append(" · Tracked ").append(esc(Fmt.minutes(r.tracked))).append("</div>")
+            if (grand > 0) {
+                sb.append("<div class=\"bar\" aria-hidden=\"true\">")
+                for ((t, m) in perPlat) if (m > 0) sb.append("<i class=\"").append(pcls(t.platform)).append("\" style=\"flex:").append(m).append("\"></i>")
+                sb.append("</div>")
+            }
+            if (perPlat.isNotEmpty()) {
+                sb.append("<div class=\"plats\">")
+                for ((t, m) in perPlat) sb.append("<span class=\"lg\"><i class=\"d ").append(pcls(t.platform)).append("\"></i>").append(esc(Fmt.platform(t.platform))).append(' ').append(esc(Fmt.minutes(m))).append("</span>")
+                sb.append("</div>")
             }
             if (nameKeys.isNotEmpty() || userKeys.isNotEmpty()) edit(sb, g, nameKeys, userKeys)
-            sb.append("</td><td class=\"num\" data-l=\"Total\">").append(esc(Fmt.minutes(r.lifetime + r.tracked))).append("</td>")
-            if (r.totals.any { it.lifetimeMinutes != null }) sb.append("<td class=\"num\" data-l=\"Before tracking\">").append(esc(Fmt.minutes(r.lifetime))).append("</td>")
-            else sb.append("<td class=\"num empty\"><span class=\"muted\">–</span></td>")
-            sb.append("<td class=\"num\" data-l=\"Tracked\">").append(esc(Fmt.minutes(r.tracked))).append("</td>")
-            if (r.last != null) sb.append("<td data-l=\"Last played\">").append(lastPlayed(r.last, today)).append("</td></tr>")
-            else sb.append("<td class=\"empty\"><span class=\"muted\">–</span></td></tr>")
+            sb.append("</div></article>")
         }
-        sb.append("</tbody></table>")
+        sb.append("</div>")
         sb.append("<p class=\"muted small\">Total is time before tracking began plus time tracked since. \"Last played\" is the latest tracked day; games not played since tracking began show a dash.</p>")
 
         // Merge two games by hand.
@@ -259,7 +345,11 @@ object Html {
         val d = last?.let { Fmt.parseDate(it) } ?: return "<span class=\"muted\">–</span>"
         val ago = today.toEpochDay() - d.toEpochDay()
         val rel = when {
-            ago == 0L -> "today"; ago == 1L -> "yesterday"; ago in 2..13 -> "$ago days ago"; else -> null
+            ago < 0L -> null
+            ago == 0L -> "today"; ago == 1L -> "yesterday"; ago < 14L -> "$ago days ago"
+            ago < 60L -> "${ago / 7} weeks ago"
+            ago < 730L -> "${ago / 30} months ago"
+            else -> "${ago / 365} years ago"
         }
         return esc(Fmt.dateLabel(d)) + if (rel != null) " <span class=\"muted\">($rel)</span>" else ""
     }
@@ -297,77 +387,110 @@ object Html {
 
     // ---- assets ----
 
+    // Palette: tones of the Trakt web client's dark and light themes (near-black cards on a slightly lighter page, grey-violet text,
+    // purple emphasis, red for problems), converted to sRGB by hand. Platform fills are the page's own and all carry white text
+    // (4.5:1 or better); a platform is always also named in text, so colour is never the only cue.
     private const val CSS = """
-:root{--bg:#f4f5f7;--surface:#fff;--text:#1a1d21;--muted:#576170;--border:#d9dde3;--accent:#1f4fc4;--accent-bg:#e8eefc;--ok:#17692e;--ok-bg:#e3f4e8;--bad:#a8200f;--bad-bg:#fdeae7;--shadow:0 1px 2px rgba(0,0,0,.06)}
-@media (prefers-color-scheme:dark){:root{--bg:#0e1115;--surface:#171b21;--text:#e6e9ee;--muted:#9ba5b2;--border:#2a313a;--accent:#8fb0ff;--accent-bg:#1c2740;--ok:#6fd58a;--ok-bg:#16301f;--bad:#ff9a8c;--bad-bg:#3a1b17;--shadow:none}}
+:root{--bg:#f1eff4;--surface:#fcfbfe;--raised:#f6f4f9;--text:#201e23;--muted:#5c5961;--border:#dddbe2;--accent:#5135a4;--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:#fff;--ok:#0d6f4a;--ok-bg:#e3faed;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
+@media (prefers-color-scheme:dark){:root{--bg:#151418;--surface:#0f0e11;--raised:#1b1a1f;--text:#fcfbfe;--muted:#a3a1a9;--border:#2f2d33;--accent:#a08efe;--accent-bg:#241a4a;--btn:#a08efe;--btnfg:#0f0e11;--ok:#64c094;--ok-bg:#0f2a1e;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-wrap:anywhere}
-main{max-width:960px;margin:0 auto;padding:16px 14px 48px}
-h1{font-size:1.6rem;margin:.2em 0 0}
-h2{font-size:1.2rem;margin:0 0 .6em;display:flex;align-items:baseline;gap:.5em;flex-wrap:wrap}
-h3{font-size:1rem;margin:0 0 .4em;display:flex;align-items:baseline;gap:.5em}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Roboto,system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;overflow-wrap:anywhere}
+main{max-width:1080px;margin:0 auto;padding:16px 12px 48px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px;margin-bottom:12px}
+h1{font-size:1.6rem;font-weight:600;margin:0}
+header p{margin:2px 0 0;font-size:.85rem}
+nav{display:flex;flex-wrap:wrap;gap:6px}
+nav a{text-decoration:none;font-size:.85rem;font-weight:500;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+nav a:hover{border-color:var(--accent);color:var(--accent)}
+h2{font-size:1.15rem;font-weight:600;margin:0 0 12px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+h3{font-size:.95rem;font-weight:600;margin:0 0 8px;display:flex;align-items:baseline;gap:8px}
 .sub{font-weight:400;font-size:.85rem;color:var(--muted)}
 .total{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
 .muted{color:var(--muted)}.small{font-size:.85rem}
-section{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;margin:16px 0;box-shadow:var(--shadow)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
-.stat{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;min-width:0}
-.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
-.banner{border:1px solid var(--border);background:var(--accent-bg);border-radius:10px;padding:8px 12px;margin:10px 0}
+section{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px;margin:16px 0;box-shadow:var(--shadow)}
+.hero{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.stat.lead{border-color:var(--accent);background:linear-gradient(160deg,var(--accent-bg),var(--surface) 70%)}
+.stat span{font-size:.8rem}
+.stat strong{font-size:1.5rem;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.banner{border:1px solid var(--border);background:var(--accent-bg);border-radius:var(--r);padding:8px 12px;margin:8px 0}
 .banner.bad{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
 a{color:var(--accent)}
-.day{border-top:1px solid var(--border);padding:10px 0 2px}.day:first-of-type{border-top:0}
-.none{margin:.2em 0 .6em}
-table{width:100%;border-collapse:collapse}
-table.wk{table-layout:fixed}.wk .cp{width:8.5rem}.wk .ct{width:7rem}.wk .cs{width:11rem}.wk td.num{white-space:normal}
-th{text-align:left;font-size:.78rem;font-weight:600;color:var(--muted);padding:4px 8px;border-bottom:1px solid var(--border)}
-td{padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top}
-tr:last-child td{border-bottom:0}
-.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-th.num{text-align:right}
-.pill{display:inline-block;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);vertical-align:middle;white-space:nowrap}
+.cols{display:block}
+.day{position:relative;margin:0 0 12px 12px;padding:0 0 0 16px;border-left:2px solid var(--border)}
+.day::before{content:"";position:absolute;left:-6px;top:4px;width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.day.idle::before{background:var(--border)}
+.day:last-child{margin-bottom:0}
+.none{margin:0 0 4px}
+.spark{display:flex;gap:6px;align-items:flex-end;height:64px;margin:0 0 14px;padding:0 0 0 12px}
+.spark span{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:3px}
+.spark i{display:block;width:100%;max-width:34px;background:var(--border);border-radius:4px 4px 2px 2px;min-height:2px}
+.spark i.now{background:var(--accent)}
+.spark b{font-size:.68rem;font-weight:500;color:var(--muted)}
+ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.row{display:flex;align-items:center;gap:12px;background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:8px 12px 8px 8px}
+.rb{flex:1;min-width:0}
+.rn{font-weight:600}
+.rm{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:.82rem;margin-top:2px}
+.rt{font-variant-numeric:tabular-nums;font-weight:600;text-align:right;max-width:40%}
+.rt .muted{font-weight:400;font-size:.8rem}
+.tile{flex:none;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:1rem;letter-spacing:.02em;color:#fff;background:#586069}
+.chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
+.steam{background:#0e7490}.deck{background:#6d3fc9}.mac{background:#586069}.ps5{background:#2557c7}.ps4{background:#8a5a14}
+.switch2{background:#c8393a}.switch{background:#a8277a}.xbox{background:#107c10}.pc{background:#6b5d00}.px{background:#586069}
+.pill{display:inline-block;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);vertical-align:middle;white-space:nowrap;font-weight:500}
 .pill.name{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+.pill.today{border-color:var(--accent);background:var(--accent);color:var(--btnfg)}
 .pill.ok{border-color:var(--ok);color:var(--ok);background:var(--ok-bg)}
 .pill.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)}
-.plats{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:.82rem;color:var(--muted);margin-top:2px}
+.glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
+.gc{display:flex;gap:12px;background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px;min-width:0}
+.gb{flex:1;min-width:0}
+.gh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+.gname{font-weight:600}
+.gt{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
+.gm{font-size:.8rem;margin-top:2px}
+.bar{display:flex;gap:2px;height:6px;border-radius:3px;overflow:hidden;margin:8px 0 6px}
+.bar i{display:block;min-width:3px}
+.plats{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:.78rem;color:var(--muted)}
+.lg{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.d{display:inline-block;width:8px;height:8px;border-radius:50%}
 .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
-select,input[type=search]{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px 10px;min-width:0;max-width:100%;flex:1 1 200px}
-button{font:inherit;font-size:.9rem;color:#fff;background:var(--accent);border:1px solid var(--accent);border-radius:8px;padding:6px 14px;cursor:pointer}
-@media (prefers-color-scheme:dark){button{color:#0e1115}}
-button.quiet{background:transparent;color:var(--accent)}
+select,input[type=search]{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-width:0;max-width:100%;flex:1 1 200px}
+button{font:inherit;font-size:.88rem;font-weight:600;color:var(--btnfg);background:var(--btn);border:1px solid var(--btn);border-radius:10px;padding:6px 14px;cursor:pointer}
+button.quiet{background:transparent;color:var(--accent);border-color:var(--border)}
 button:disabled{opacity:.6;cursor:default}
-button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.edit{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:6px}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.edit{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px}
 .edit details{flex-basis:100%}
 .edit label{display:block;font-size:.85rem;padding:2px 0}
 .keys ul{margin:4px 0;padding-left:20px;font-size:.82rem}
 summary{cursor:pointer;color:var(--accent);font-size:.85rem}
 details.merge{margin-top:14px}
 .msg{font-size:.85rem;margin:.2em 0;min-height:0}.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}
-tr.more{display:none}#totals.all tr.more{display:table-row}
+.gc.more{display:none}#totals.all .gc.more{display:flex}
 [hidden]{display:none!important}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
-.card{border:1px solid var(--border);border-radius:10px;padding:10px 12px}.card.bad{border-color:var(--bad)}
-.card p{margin:.3em 0}.err{color:var(--bad)}
-.item{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:8px 0}
+.cards{display:grid;gap:8px}
+.card{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px}.card.bad{border-color:var(--bad)}
+.card p{margin:4px 0 0;font-size:.88rem}.err{color:var(--bad)}
+.item{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin:8px 0}
 footer{font-size:.82rem;margin-top:20px}
 code{font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--accent-bg);padding:1px 5px;border-radius:5px}
-@media (max-width:640px){
- main{padding:10px 8px 40px}section{padding:12px 10px}.stats{gap:6px}.stat{padding:8px}.stat strong{font-size:1.1rem}
- table.rows thead{position:absolute;left:-9999px}
- table.rows,table.rows tbody{display:block}
- table.rows tr{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--border)}
- table.rows tr:last-child{border-bottom:0}
- table.rows td{display:block;border:0;padding:0;text-align:left}
- table.rows td:first-child{grid-column:1/-1;font-weight:600}
- table.rows td[data-l]:not(:first-child)::before{content:attr(data-l) ": ";color:var(--muted);font-size:.78rem}
- table.rows td.num{text-align:left}
- table.rows td.empty{display:none}
- table.wk col{display:none}
- table.rows tr.more{display:none}table.rows#totals.all tr.more{display:grid}
+@media (min-width:900px){
+ main{padding:24px 20px 56px}
+ .cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+ .cols section:first-child{margin-top:0}
+ .col+.col section:first-child{margin-top:0}
 }
-@media print{button,.ctl,.edit,details.merge{display:none}}
+@media (max-width:640px){
+ main{padding:10px 8px 40px}section{padding:12px 10px;border-radius:14px}
+ .hero{grid-template-columns:1fr 1fr}.stat strong{font-size:1.25rem}
+ .glist{grid-template-columns:1fr}
+ .day{margin-left:8px;padding-left:12px}
+ .rt{max-width:34%}
+}
+@media print{button,.ctl,.edit,details.merge,nav{display:none}}
 """
 
     private const val JS = """
@@ -387,7 +510,7 @@ else if(a==='showall'){var t=document.getElementById('totals');t.classList.toggl
 });
 var A=document.getElementById('ma'),B=document.getElementById('mb');if(A&&B){B.innerHTML=A.innerHTML;if(B.options.length>1)B.selectedIndex=1;}
 var q=document.getElementById('q'),t=document.getElementById('totals');
-if(q&&t){q.addEventListener('input',function(){var v=q.value.trim().toLowerCase();t.classList.toggle('all',v!==''||(document.getElementById('all')&&document.getElementById('all').textContent==='Show fewer'));[].forEach.call(t.tBodies[0].rows,function(r){r.hidden=v!==''&&r.dataset.n.indexOf(v)<0;});});}
+if(q&&t){q.addEventListener('input',function(){var v=q.value.trim().toLowerCase();t.classList.toggle('all',v!==''||(document.getElementById('all')&&document.getElementById('all').textContent==='Show fewer'));[].forEach.call(t.children,function(r){r.hidden=v!==''&&r.dataset.n.indexOf(v)<0;});});}
 })();
 """
 }

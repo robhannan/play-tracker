@@ -85,6 +85,40 @@ class HtmlTest {
         assertTrue(html.contains("max-width:640px"))
     }
 
+    @Test fun platformsGetTheirOwnColourClassAndOnlyKnownOnesBecomeClasses() {
+        val ps = listOf("steam", "deck", "mac", "ps5", "ps4", "switch2", "switch", "xbox", "pc")
+        val games = ps.mapIndexed { i, p -> game(i + 1, "Game $p", key(p, "$i")) }
+        val days = ps.mapIndexed { i, p -> ReportDay(i + 1, p, "2026-12-16", 10, true) }
+        val html = Html.render(data(games = games, days = days), "c")
+        for (p in ps) assertTrue(p, html.contains("<span class=\"chip $p\">"))
+        // an unknown platform id never reaches a class attribute
+        val odd = Html.render(data(games = listOf(game(1, "X", key("steam", "1"))), days = listOf(ReportDay(1, "\"><i x=", "2026-12-16", 10, true))), "c")
+        assertTrue(odd.contains("<span class=\"chip px\">"))
+        assertFalse(odd.contains("class=\"chip \"><i"))
+        assertFalse(odd.contains("<i x="))
+    }
+
+    @Test fun heroShowsWeekComparisonAndStreak() {
+        val g = game(1, "Alpha", key("steam", "1"))
+        val days = listOf(
+            ReportDay(1, "steam", "2026-12-14", 60, true), ReportDay(1, "steam", "2026-12-15", 30, true),   // Mon, Tue
+            ReportDay(1, "steam", "2026-12-12", 20, true),                                                   // last Sat
+        )
+        val html = Html.render(data(games = listOf(g), days = days), "c")   // Wednesday with no play yet: the streak runs from yesterday
+        assertTrue(html.contains("<strong>1 h 30 m</strong>"))
+        assertTrue(html.contains("+1 h 10 m vs last week"))
+        assertTrue(html.contains("<strong>2 days</strong>"))
+        assertTrue(Html.render(data(), "c").contains("no play today or yesterday"))
+    }
+
+    @Test fun gamesGetMonogramTilesAndAPerPlatformBar() {
+        val g = game(1, "the witcher 3", key("steam", "1"))
+        val html = Html.render(data(games = listOf(g), totals = listOf(ReportTotal(1, "steam", 100, 20, null, "2026-12-01", "2026-11-20"), ReportTotal(1, "ps5", 0, 30, null, null, null))), "c")
+        assertTrue(html.contains(">TW</span>"))
+        assertTrue(html.contains("<div class=\"bar\"") && html.contains("style=\"flex:120\"") && html.contains("style=\"flex:30\""))
+        assertTrue(html.contains("2 weeks ago"))
+    }
+
     @Test fun aNameMergedGameShowsTheTagAndASplitButtonPerKey() {
         val g = game(1, "HELLDIVERS", key("steam", "553850"), key("psn", "PPSA1", "name"), key("psn", "CUSA1", "name"))
         val other = game(2, "Plain", key("steam", "7"))
@@ -178,10 +212,10 @@ class HtmlTest {
             ),
             "c",
         )
-        val row = html.substringAfter("<table class=\"games rows\"").substringBefore("</table>")
+        val row = html.substringAfter("id=\"totals\"").substringBefore("</section>")
         assertTrue(row.contains("12 h 30 m"))    // 600+90+60 = 750 combined
-        assertTrue(row.contains("11 h"))         // 660 before tracking
-        assertTrue(row.contains("1 h 30 m"))     // tracked
+        assertTrue(row.contains("Before tracking 11 h"))   // 660 before tracking
+        assertTrue(row.contains("Tracked 1 h 30 m"))       // tracked
         assertTrue(row.contains("PS5 11 h 30 m") && row.contains("Steam 1 h"))
         assertTrue(row.contains("15 Dec 2026") && row.contains("yesterday"))
     }

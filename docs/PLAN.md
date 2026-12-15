@@ -966,6 +966,18 @@ migration runs in the writer process) and runs `DeriveRunner.runNow`, which skip
   in the same process (transient heap, as in WP7), not a result. The UI process is separate and gone after Home.
 - Cleanup migration on the SHIELD: see Part A. Visual check: checked by the coordinator 2026-12-15 on the synthetic sample at 390 px light and 1200 px dark; column alignment and empty-field fixes applied (day tables use one fixed column layout with the time right-aligned; empty Session, Before tracking and Last played fields are hidden on phones; the games list shows tracked or last-90-days games plus the top 20 by total, with Show all N for the rest and the filter searching everything).
 
+**Restyle (2026-12-15), after the open-source Trakt web client.** Source: github.com/trakt/trakt-web (SvelteKit), read from `projects/client/src/style/`: `palette/*.css` (shade, purple, red, green, blue, orange, yellow ramps),
+`theme/modes.scss` (dark and light token sets), `theme/global.css`, `sizing/index.css` (radii 4/8/12/16, gaps 4/8/12/16/24), `typography/index.css` (titles weight 600, Roboto in `app.html`). **Licence: GPL-3.0-or-later**
+(`LICENSE`, "Copyright (C) 2024 Trakt Inc."). Because this project is not GPL, **no CSS or code was copied**: only the design language was taken (near-black cards on a slightly lighter page in dark, a pale page with white cards in
+light, grey-violet text tones, purple for emphasis and primary buttons, red for problems, 12/16 px radii, poster tiles, history grouped by day, tag chips) and a few tone values were converted from OKLCH to hex by hand.
+The name, logo and icons are not used on the page (the credit is a comment in `Html.kt` and this note). Light mode follows Trakt's own light theme (shade-10 cards, shade-900 text, purple-700 emphasis).
+Changed on the page: nav pills; a hero strip (this week with the change on last week, last week, games tracked, streak: days in a row from today or yesterday, "N+" when it reaches the start of the two-week window the page holds);
+two-column layout from 900 px (history left; items to resolve and sources right; games full width below); each day is a timeline group with game rows as cards (monogram tile in the platform's colour, name, platform chip,
+session times, time) and a seven-bar chart per week; games are cards with total, last played ("3 weeks ago", "2 months ago"), before tracking and tracked, a stacked per-platform bar and legend; sources are compact cards.
+Platform colours (steam teal, deck violet, mac slate, ps5 blue, ps4 brown, switch2 red, switch magenta, xbox green, pc olive) all carry white text at 5.1:1 or better and every chip is also labelled in text. Roboto is only named in the
+font stack (system fallbacks follow); nothing is fetched. Markup changed (tables became lists and cards), so `HtmlTest` was updated and gained tests for platform classes (only known ids become classes), the hero and streak, and
+tiles and bars; escaping, CSP-related and self-contained tests are unchanged. Behaviour and actions (Split, Reset, choose keys, merge, Assign, filter, Show all, CSRF fetch) are unchanged. Not checked on a real phone yet.
+
 **Pending / unsure**
 - Phone scan of the QR code from the TV, and the Mac `tools/open-report` end to end: not exercised.
 - The Split/Reset/Merge buttons were exercised through the API, not clicked in a browser.
