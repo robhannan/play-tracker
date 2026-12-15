@@ -159,25 +159,16 @@ class HtmlTest {
         assertTrue(html.contains("2 weeks ago"))
     }
 
-    @Test fun aNameMergedGameShowsTheTagAndASplitButtonPerKey() {
-        val g = game(1, "HELLDIVERS", key("steam", "553850"), key("psn", "PPSA1", "name"), key("psn", "CUSA1", "name"))
-        val other = game(2, "Plain", key("steam", "7"))
+    @Test fun gameCardsCarryNoMergeOrKeyMachinery() {
+        val g = game(1, "HELLDIVERS", key("steam", "553850"), key("psn", "PPSA1", "name"), key("psn", "CUSA1", "name"), key("steam", "9", "user"))
         val html = Html.render(
-            data(
-                games = listOf(g, other),
-                days = listOf(ReportDay(1, "ps5", "2026-12-16", 85, true), ReportDay(2, "steam", "2026-12-16", 10, true)),
-            ),
+            data(games = listOf(g), days = listOf(ReportDay(1, "ps5", "2026-12-16", 85, true)),
+                totals = listOf(ReportTotal(1, "ps5", 60, 85, null, "2026-12-16", "2026-12-16"))),
             "c",
         )
-        assertEquals("tag in the week list and in the games table", 2, Regex("merged by name").findAll(html).count())
-        assertTrue(html.contains("data-act=\"split\""))
-        assertTrue(html.contains("psn|PPSA1") && html.contains("psn|CUSA1"))           // the keys a split sends
-        assertFalse(html.contains("steam|553850&quot;"))                              // the anchor is not offered for splitting
-        assertTrue(html.contains("choose keys"))
-        // a game with no name-tagged key has neither the tag nor a split button on its row
-        val plain = Html.render(data(games = listOf(other)), "c")
-        assertFalse(plain.contains("merged by name</span>"))
-        assertFalse(plain.contains("data-act=\"split\""))
+        for (s in listOf("merged by name", "edited by you", "data-act=\"split\"", "data-act=\"reset\"", "choose keys", "Split selected", "psn|PPSA1"))
+            assertFalse("report page must not contain: $s", html.contains(s))
+        assertTrue("the hand-merge tool stays, collapsed", html.contains("<details class=\"merge\">"))
     }
 
     @Test fun gameNamesInWeekRowsAndGameCardsLinkToTheirDetailPage() {
@@ -193,13 +184,6 @@ class HtmlTest {
         assertFalse(html.contains("<a class=\"gl\" href=\"/game/\""))
         assertTrue("a game with no keys stays plain text", html.contains(">Orphan<") && !html.contains(">Orphan</a>"))
         assertFalse(Regex("(src|href|action)=\"(https?:)?//").containsMatchIn(html))
-    }
-
-    @Test fun aGameTheUserEditedOffersAReset() {
-        val g = game(1, "Edited", key("steam", "1", "user"), key("psn", "A", "user"))
-        val html = Html.render(data(games = listOf(g)), "c")
-        assertTrue(html.contains("edited by you"))
-        assertTrue(html.contains("data-act=\"reset\""))
     }
 
     @Test fun weekBoundariesAreMondayToSundayInLondonTime() {

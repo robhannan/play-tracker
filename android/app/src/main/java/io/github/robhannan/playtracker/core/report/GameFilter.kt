@@ -1,0 +1,127 @@
+package io.github.robhannan.playtracker.core.report
+
+import io.github.robhannan.playtracker.core.ach.AchRow
+import io.github.robhannan.playtracker.core.report.Html.esc
+import java.time.LocalDate
+
+/**
+ * Sorting and filtering of the Games list, all in the browser (no request, no re-render). The server renders each card once with a few short
+ * data attributes ([attrs]); the controls ([controls]) and the script ([JS]) work on those. State lives in the URL hash
+ * (`#games?sort=total&dir=desc&p=ps5,switch2&c=done&t=10-50&s=30d&q=zelda`), never in storage, and the access token is not in the URL.
+ * Without JS the controls stay hidden and the list is in its default order.
+ *
+ * Card attributes (a missing one means none/zero): `p` platform ids, space separated; `t` total minutes (lifetime + tracked); `k` tracked minutes;
+ * `l` last played (date); `f` first played (date); `d` play days (summed over platforms); `a` best achievement percent; `c` completion: `1` = every
+ * source that has achievement data for the game is completed, `0` = has achievement data, not all completed; no `c` = no achievement data.
+ */
+internal object GameFilter {
+    private val ORDER = listOf("ps5", "ps4", "switch2", "switch", "xbox", "steam", "pc", "deck", "mac")
+
+    /** The ` data-p=".." data-t=".."` run for one game's card; [totals] are all its platform totals. */
+    fun attrs(sb: StringBuilder, totals: List<ReportTotal>, ach: List<AchRow>?) {
+        if (totals.isNotEmpty()) sb.append(" data-p=\"").append(esc(totals.joinToString(" ") { it.platform })).append('"')
+        val tracked = totals.sumOf { it.trackedMinutes }
+        val total = totals.sumOf { it.lifetimeMinutes ?: 0 } + tracked
+        if (total > 0) sb.append(" data-t=\"").append(total).append('"')
+        if (tracked > 0) sb.append(" data-k=\"").append(tracked).append('"')
+        totals.mapNotNull { it.lastPlayed?.take(10) }.maxOrNull()?.let { sb.append(" data-l=\"").append(esc(it)).append('"') }
+        totals.flatMap { listOfNotNull(it.firstPlayed, it.trackedSince) }.map { it.take(10) }.filter { it.length == 10 }.minOrNull()
+            ?.let { sb.append(" data-f=\"").append(esc(it)).append('"') }
+        val days = totals.sumOf { it.trackedDays }
+        if (days > 0) sb.append(" data-d=\"").append(days).append('"')
+        if (!ach.isNullOrEmpty()) {
+            sb.append(" data-a=\"").append(ach.maxOf { if (it.completed) 100 else it.percent }).append("\" data-c=\"").append(if (ach.all { it.completed }) 1 else 0).append('"')
+        }
+    }
+
+    /** Thresholds the script compares dates against, as attributes of the list. */
+    fun listAttrs(sb: StringBuilder, today: LocalDate) {
+        sb.append(" data-y=\"").append(today.year).append("-01-01\" data-m=\"").append(today.minusDays(30)).append('"')
+    }
+
+    /** One toggle per platform id present (a single "PC" unless both the Steam and Xbox PC platforms exist). */
+    private fun chips(sb: StringBuilder, present: Set<String>) {
+        val both = Fmt.pcBoth(present)
+        sb.append("<div class=\"pfs\" role=\"group\" aria-label=\"Platforms\">")
+        for (p in ORDER.filter { it in present } + present.filter { it !in ORDER }.sorted())
+            sb.append("<button type=\"button\" class=\"pf\" aria-pressed=\"false\" data-p=\"").append(esc(p)).append("\"><i class=\"d ").append(Html.pcls(p)).append("\"></i>")
+                .append(esc(Fmt.platform(p, both))).append("</button>")
+        sb.append("</div>")
+    }
+
+    private fun select(sb: StringBuilder, id: String, label: String, opts: List<Pair<String, String>>) {
+        sb.append("<label class=\"fl\"><span>").append(label).append("</span><select id=\"").append(id).append("\">")
+        for ((v, t) in opts) sb.append("<option value=\"").append(v).append("\">").append(t).append("</option>")
+        sb.append("</select></label>")
+    }
+
+    /** Controls for sorting and for the platform, completion, playtime and played filters, a count and a reset; hidden until the script runs. */
+    fun controls(sb: StringBuilder, platforms: Set<String>) {
+        sb.append("<div class=\"fx\" id=\"gfx\" hidden><div class=\"frow\">")
+        select(sb, "gs", "Sort", listOf("last" to "Last played", "total" to "Total playtime", "tracked" to "Tracked playtime", "name" to "Name A–Z",
+            "ach" to "Achievement progress", "first" to "First played", "days" to "Days played"))
+        sb.append("<button type=\"button\" id=\"gd\" class=\"quiet\"></button>")
+        select(sb, "gc", "Completion", listOf("" to "All", "done" to "Completed", "prog" to "In progress", "has" to "Has achievements", "none" to "No achievement data"))
+        select(sb, "gt", "Playtime", listOf("" to "Any", "0-1" to "&lt; 1 h", "1-10" to "1–10 h", "10-50" to "10–50 h", "50-100" to "50–100 h", "100-" to "100 h+"))
+        select(sb, "gp", "Played", listOf("" to "Any time", "year" to "This year", "30d" to "Last 30 days", "never" to "Never tracked"))
+        sb.append("</div>")
+        if (platforms.isNotEmpty()) chips(sb, platforms)
+        sb.append("<p class=\"fstat small muted\"><span id=\"gcount\" role=\"status\" aria-live=\"polite\"></span> <button type=\"button\" id=\"grs\" class=\"quiet link\" hidden>Reset</button></p></div>")
+    }
+
+    /** Shown by the script when nothing matches (outside the list so the cards stay its only children). */
+    const val EMPTY = "<p class=\"muted\" id=\"gempty\" hidden>No games match. <button type=\"button\" class=\"quiet link\" data-gr=\"1\">Reset filters</button></p>"
+
+    const val CSS = """
+.fx{margin:4px 0 8px}.frow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px;align-items:end}.frow .fl:first-child{grid-column:span 2}
+.fl{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:.72rem;color:var(--muted)}.fl select{flex:none;width:100%;padding:6px 8px;font-size:.9rem}
+#gd{padding:6px 10px;white-space:nowrap}
+.pfs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+button.pf{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;font-weight:500;padding:3px 10px;border-radius:999px;background:transparent;color:var(--text);border:1px solid var(--border)}
+button.pf[aria-pressed=true]{border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
+button.link{border:0;padding:0 2px;font-weight:500;text-decoration:underline}.fstat{margin:6px 0 0}
+@media (min-width:640px){.frow{display:flex;flex-wrap:wrap}.fl{flex:0 1 150px}}
+@media print{.fx{display:none}}
+"""
+
+    const val JS = """
+var gs=document.getElementById('gs'),gd=document.getElementById('gd'),gc=document.getElementById('gc'),gt=document.getElementById('gt'),gp=document.getElementById('gp'),fx=document.getElementById('gfx');
+if(q&&t&&fx){
+var DD={name:'asc'},cur='last:desc',sd='desc',pf=[].slice.call(fx.querySelectorAll('button.pf')),cnt=document.getElementById('gcount'),rs=document.getElementById('grs'),em=document.getElementById('gempty'),all=document.getElementById('all');
+var cards=[].map.call(t.children,function(e){var d=e.dataset;return {e:e,n:d.n,p:' '+(d.p||'')+' ',t:+d.t||0,k:+d.k||0,l:d.l||'',f:d.f||'',a:d.a===undefined?-1:+d.a,c:d.c===undefined?'':d.c,d:+d.d||0};});
+var FLD={last:'l',total:'t',tracked:'k',name:'n',ach:'a',first:'f',days:'d'};
+function miss(c,f){return f==='l'||f==='f'?c[f]==='':f==='a'?c.a<0:false;}
+function sortCards(key,dir){var f=FLD[key],m=dir==='asc'?1:-1;return cards.slice().sort(function(x,y){var mx=miss(x,f),my=miss(y,f);if(mx!==my)return mx?1:-1;var a=x[f],b=y[f];if(a!==b)return (a<b?-1:1)*m;if(key==='last'&&x.t!==y.t)return y.t-x.t;return x.n<y.n?-1:x.n>y.n?1:0;});}
+function setSel(s,v){s.value=v;if(s.selectedIndex<0)s.selectedIndex=0;}
+function setDir(d){sd=d;gd.textContent=d==='asc'?'↑ Asc':'↓ Desc';gd.setAttribute('aria-label','Sort direction: '+(d==='asc'?'ascending':'descending')+'. Press to reverse.');}
+function picked(){return pf.filter(function(b){return b.getAttribute('aria-pressed')==='true';}).map(function(b){return b.dataset.p;});}
+function fromHash(){var h=location.hash,o={};if(h.indexOf('#games?')===0)h.slice(7).split('&').forEach(function(kv){var i=kv.indexOf('=');if(i>0)o[kv.slice(0,i)]=kv.slice(i+1);});
+var qq='';try{qq=decodeURIComponent(o.q||'');}catch(e){}
+q.value=qq;setSel(gs,o.sort||'last');setDir(o.dir==='asc'||o.dir==='desc'?o.dir:(DD[gs.value]||'desc'));setSel(gc,o.c||'');setSel(gt,o.t||'');setSel(gp,o.s||'');
+var ps=(o.p||'').split(',');pf.forEach(function(b){b.setAttribute('aria-pressed',ps.indexOf(b.dataset.p)>=0?'true':'false');});}
+function toHash(){var a=[],ps=picked();
+if(q.value.trim())a.push('q='+encodeURIComponent(q.value.trim()));if(gs.value!=='last'||sd!=='desc'){a.push('sort='+gs.value);if(sd!==(DD[gs.value]||'desc'))a.push('dir='+sd);}
+if(ps.length)a.push('p='+ps.join(','));if(gc.value)a.push('c='+gc.value);if(gt.value)a.push('t='+gt.value);if(gp.value)a.push('s='+gp.value);return a.length?'#games?'+a.join('&'):'';}
+function keep(c,ps,lo,hi){if(ps.length&&!ps.some(function(p){return c.p.indexOf(' '+p+' ')>=0;}))return false;var v=gc.value;
+if(v==='done'&&c.c!=='1'||v==='prog'&&c.c!=='0'||v==='has'&&c.c===''||v==='none'&&c.c!=='')return false;
+if(c.t<lo||c.t>=hi)return false;v=gp.value;
+if(v==='year'&&c.l<t.dataset.y||v==='30d'&&c.l<t.dataset.m||v==='never'&&c.k>0)return false;return true;}
+function apply(write){var s=q.value.trim().toLowerCase(),ps=picked(),r=gt.value.split('-'),lo=r[0]?r[0]*60:0,hi=gt.value&&r[1]?r[1]*60:Infinity;
+var active=!!(s||ps.length||gc.value||gt.value||gp.value),n=0,want=gs.value+':'+sd;
+if(want!==cur){var fr=document.createDocumentFragment();sortCards(gs.value,sd).forEach(function(c){fr.appendChild(c.e);});t.appendChild(fr);cur=want;}
+cards.forEach(function(c){var ok=(!s||c.n.indexOf(s)>=0)&&keep(c,ps,lo,hi);if(ok)n++;if(c.e.hidden===ok)c.e.hidden=!ok;});
+t.classList.toggle('all',active||!!(all&&all.textContent==='Show fewer'));
+cnt.textContent=active?n+' of '+cards.length+' games':cards.length+' games';em.hidden=n>0;rs.hidden=!active&&want==='last:desc';
+if(write){var h=toHash();try{history.replaceState(null,'',h||location.pathname+location.search);}catch(e){location.hash=h;}}}
+gfx=function(){apply(false);};
+fx.hidden=false;fromHash();apply(false);
+q.addEventListener('input',function(){apply(true);});
+gs.addEventListener('change',function(){setDir(DD[gs.value]||'desc');apply(true);});
+[gc,gt,gp].forEach(function(s){s.addEventListener('change',function(){apply(true);});});
+gd.addEventListener('click',function(){setDir(sd==='asc'?'desc':'asc');apply(true);});
+fx.addEventListener('click',function(e){var b=e.target.closest('button.pf');if(!b)return;b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')==='true'?'false':'true');apply(true);});
+document.getElementById('games').addEventListener('click',function(e){if(!e.target.closest('#grs,[data-gr]'))return;q.value='';setSel(gs,'last');setDir('desc');setSel(gc,'');setSel(gt,'');setSel(gp,'');pf.forEach(function(b){b.setAttribute('aria-pressed','false');});apply(true);});
+window.addEventListener('hashchange',function(){fromHash();apply(false);});
+}
+"""
+}

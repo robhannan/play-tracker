@@ -69,7 +69,7 @@ object Html {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">")
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Play Tracker</title><style>").append(CSS).append(AchView.CSS).append("</style></head><body><main>")
+        sb.append("<title>Play Tracker</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append("</style></head><body><main>")
 
         sb.append("<header><div><h1>Play Tracker</h1><p class=\"muted\">Updated ").append(esc(Fmt.dateTime(data.now, zone)))
             .append(" (").append(esc(zone.id)).append(")</p></div>")
@@ -251,7 +251,6 @@ object Html {
                     sb.append("<li class=\"row\">")
                     tile(sb, name, r.platform, art = art[r.gameId]?.tile)
                     sb.append("<div class=\"rb\"><div class=\"rn\">"); nameLink(sb, g, name)
-                    if (g != null && g.keys.any { it.how == "name" }) sb.append(" <span class=\"pill name\">merged by name</span>")
                     sb.append("</div><div class=\"rm\">")
                     chip(sb, r.platform, r.gameId in both)
                     val ss = sessions[Triple(r.gameId, r.platform, r.date)]
@@ -318,18 +317,19 @@ object Html {
         sb.append("<div class=\"ctl\"><input id=\"q\" type=\"search\" placeholder=\"Filter games\" aria-label=\"Filter games\" autocomplete=\"off\">")
         if (shown.size < rows.size) sb.append("<button type=\"button\" id=\"all\" data-act=\"showall\">Show all ").append(rows.size).append("</button>")
         sb.append("</div>")
-        sb.append("<div class=\"glist\" id=\"totals\">")
+        GameFilter.controls(sb, data.totals.map { it.platform }.toSet())
+        sb.append("<div class=\"glist\" id=\"totals\"")
+        GameFilter.listAttrs(sb, today)
+        sb.append('>')
         rows.forEach { r ->
             val g = r.game
             val perPlat = r.totals.map { it to ((it.lifetimeMinutes ?: 0) + it.trackedMinutes) }
             val grand = perPlat.sumOf { it.second }
-            sb.append("<article class=\"gc").append(if (r !in shown) " more" else "").append("\" data-n=\"").append(esc(g.name.lowercase())).append("\">")
+            sb.append("<article class=\"gc").append(if (r !in shown) " more" else "").append("\" data-n=\"").append(esc(g.name.lowercase())).append('"')
+            GameFilter.attrs(sb, r.totals, data.ach[g.id])
+            sb.append('>')
             tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile)
             sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append("</span>")
-            val nameKeys = g.keys.filter { it.how == "name" }
-            val userKeys = g.keys.filter { it.how == "user" }
-            if (nameKeys.isNotEmpty()) sb.append(" <span class=\"pill name\">merged by name</span>")
-            if (userKeys.isNotEmpty()) sb.append(" <span class=\"pill\">edited by you</span>")
             sb.append(' '); AchView.mark(sb, data.ach[g.id])
             sb.append("<span class=\"gt\">").append(esc(Fmt.total(r.totals))).append("</span></div>")
             sb.append("<div class=\"gm muted\">")
@@ -346,10 +346,9 @@ object Html {
                 for ((t, m) in perPlat) sb.append("<span class=\"lg\"><i class=\"d ").append(pcls(t.platform)).append("\"></i>").append(esc(Fmt.platform(t.platform, g.id in both))).append(' ').append(esc(Fmt.total(t, m))).append("</span>")
                 sb.append("</div>")
             }
-            if (nameKeys.isNotEmpty() || userKeys.isNotEmpty()) edit(sb, g, nameKeys, userKeys)
             sb.append("</div></article>")
         }
-        sb.append("</div>")
+        sb.append("</div>").append(GameFilter.EMPTY)
         sb.append("<p class=\"muted small\">Total is time before tracking began plus time tracked since. \"Last played\" is the latest tracked day; games not played since tracking began show a dash. A \"+\" means at least that much (the Switch's Play Activity only gives \"N hours or more\").</p>")
 
         // Merge two games by hand.
@@ -368,14 +367,6 @@ object Html {
     private fun nameLink(sb: StringBuilder, g: ReportGame?, name: String) {
         val href = g?.let(GameKey::href)
         if (href == null) sb.append(esc(name)) else sb.append("<a class=\"gl\" href=\"").append(esc(href)).append("\">").append(esc(name)).append("</a>")
-    }
-
-    private fun edit(sb: StringBuilder, g: ReportGame, nameKeys: List<ReportKey>, userKeys: List<ReportKey>) {
-        sb.append("<div class=\"edit\">")
-        editButtons(sb, nameKeys, userKeys)
-        sb.append("<details class=\"keys\"><summary>keys</summary><ul>")
-        for (k in g.keys) sb.append("<li>").append(esc(Fmt.source(k.source))).append(' ').append(esc(k.sourceGameId)).append(" <span class=\"muted\">").append(esc(k.how)).append("</span></li>")
-        sb.append("</ul></details></div>")
     }
 
     /** Split, choose keys and Reset (and the status line): the page's edit actions for one game, inside an element of class `edit`. */
@@ -562,11 +553,12 @@ code{font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:v
 
     internal const val JS = """
 (function(){
+var gfx;
 var csrf=document.querySelector('meta[name=csrf]').content;
 function key(s){var i=s.indexOf('|');return {source:s.slice(0,i),source_game_id:s.slice(i+1)};}
 function say(el,t,cls){var m=el.closest('.edit,.item,details.merge,section').querySelector('.msg');if(m){m.textContent=t;m.className='msg '+cls;}}
 function post(body,url){return fetch(url||'/v1/resolve',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF':csrf},body:JSON.stringify(body)}).then(function(r){return r.json().catch(function(){return {};}).then(function(j){return {ok:r.ok,j:j};});});}
-function send(btn,body,url){btn.disabled=true;say(btn,'Saving…','');post(body,url).then(function(r){if(r.ok){say(btn,'Saved, reloading…','ok');location.reload();}else{btn.disabled=false;say(btn,'Failed: '+(r.j.error||'error'),'bad');}}).catch(function(){btn.disabled=false;say(btn,'Failed: network error','bad');});}
+function send(btn,body,url){btn.disabled=true;say(btn,'Saving…','');post(body,url).then(function(r){if(r.ok){say(btn,'Saved, reloading…','ok');if(body.action==='split'&&location.pathname.indexOf('/game/')===0)location.assign('/');else location.reload();}else{btn.disabled=false;say(btn,'Failed: '+(r.j.error||'error'),'bad');}}).catch(function(){btn.disabled=false;say(btn,'Failed: network error','bad');});}
 document.addEventListener('click',function(e){
 var b=e.target.closest('button[data-act]');if(!b)return;var a=b.dataset.act;
 if(a==='split'||a==='reset'){send(b,{action:a,keys:JSON.parse(b.dataset.keys).map(key)});}
@@ -574,11 +566,11 @@ else if(a==='splitsel'){var ks=[].map.call(b.parentNode.querySelectorAll('input[
 else if(a==='merge'){var A=document.getElementById('ma'),B=document.getElementById('mb');if(A.selectedOptions[0].dataset.g===B.selectedOptions[0].dataset.g){say(b,'Pick two different games','bad');return;}send(b,{action:'merge',a:key(A.value),b:key(B.value)});}
 else if(a==='assign'){var it=b.closest('.item');send(b,{action:'assign',interval:{device:it.dataset.device,start:it.dataset.start},game:key(it.querySelector('select').value)});}
 else if(a==='artplat'||a==='artsgdb'){send(b,{use:a==='artplat'?'platform':'sgdb',keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
-else if(a==='showall'){var t=document.getElementById('totals');t.classList.toggle('all');b.textContent=t.classList.contains('all')?'Show fewer':'Show all';}
+else if(a==='showall'){b.textContent=b.textContent==='Show all'?'Show fewer':'Show all';if(gfx)gfx();else document.getElementById('totals').classList.toggle('all');}
 });
 var A=document.getElementById('ma'),B=document.getElementById('mb');if(A&&B){B.innerHTML=A.innerHTML;if(B.options.length>1)B.selectedIndex=1;}
 var q=document.getElementById('q'),t=document.getElementById('totals');
-if(q&&t){q.addEventListener('input',function(){var v=q.value.trim().toLowerCase();t.classList.toggle('all',v!==''||(document.getElementById('all')&&document.getElementById('all').textContent==='Show fewer'));[].forEach.call(t.children,function(r){r.hidden=v!==''&&r.dataset.n.indexOf(v)<0;});});}
+${GameFilter.JS}
 })();
 """
 }

@@ -110,15 +110,15 @@ object ReportQueries {
 
     private fun loadTotals(db: SQLiteDatabase, gameId: Int? = null): List<ReportTotal> {
         val where = if (gameId == null) "" else " WHERE game_id = $gameId"   // an Int, never user text
-        class Acc(var life: Int? = null, var atLeast: Boolean = false, var first: String? = null, var tracked: Int = 0, var since: String? = null, var last: String? = null)
+        class Acc(var life: Int? = null, var atLeast: Boolean = false, var first: String? = null, var tracked: Int = 0, var since: String? = null, var last: String? = null, var days: Int = 0)
         val m = LinkedHashMap<Pair<Int, String>, Acc>()
         db.rawQuery("SELECT game_id, platform, minutes, first_played, at_least FROM lifetime_totals$where", null).use { c ->
             while (c.moveToNext()) m.getOrPut(c.getInt(0) to c.getString(1)) { Acc() }.apply { life = if (c.isNull(2)) null else c.getInt(2); first = c.getString(3); atLeast = c.getInt(4) == 1 }
         }
-        db.rawQuery("SELECT game_id, platform, SUM(minutes), MIN(date), MAX(date) FROM play_days$where GROUP BY game_id, platform", null).use { c ->
-            while (c.moveToNext()) m.getOrPut(c.getInt(0) to c.getString(1)) { Acc() }.apply { tracked = c.getInt(2); since = c.getString(3); last = c.getString(4) }
+        db.rawQuery("SELECT game_id, platform, SUM(minutes), MIN(date), MAX(date), COUNT(*) FROM play_days$where GROUP BY game_id, platform", null).use { c ->
+            while (c.moveToNext()) m.getOrPut(c.getInt(0) to c.getString(1)) { Acc() }.apply { tracked = c.getInt(2); since = c.getString(3); last = c.getString(4); days = c.getInt(5) }
         }
-        return m.map { (k, a) -> ReportTotal(k.first, k.second, a.life, a.tracked, a.first, a.last, a.since, a.atLeast) }
+        return m.map { (k, a) -> ReportTotal(k.first, k.second, a.life, a.tracked, a.first, a.last, a.since, a.atLeast, a.days) }
     }
 
     private fun loadSources(db: SQLiteDatabase, expected: List<String>): List<ReportSource> {

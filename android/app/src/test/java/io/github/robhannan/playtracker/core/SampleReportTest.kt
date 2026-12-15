@@ -14,6 +14,7 @@ import io.github.robhannan.playtracker.core.report.ReportKey
 import io.github.robhannan.playtracker.core.report.ReportSession
 import io.github.robhannan.playtracker.core.report.ReportSource
 import io.github.robhannan.playtracker.core.report.ReportTotal
+import io.github.robhannan.playtracker.core.ach.AchRow
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
@@ -58,7 +59,9 @@ class SampleReportTest {
         val sdv = g("Stardew Valley", listOf(k("steam", "413150"), k(imp, "title:stardew-valley", "name")), Triple("steam", 7100, 0), Triple("switch", 60, 0))
         val vb = g("Virtual Boy – Nintendo Classics", listOf(k(imp, "title:virtual-boy-nintendo-classics")), Triple("switch", null, 0))
         totals.replaceAll { t -> if ((t.gameId == mk8 || t.gameId == sdv && t.platform == "switch" || t.gameId == vb)) t.copy(lifetimeAtLeast = true) else t }
-        val extras = (1..60).map { n -> g("Sample game ${"%02d".format(n)}", listOf(k("steam", "9${"%05d".format(n)}")), Triple("steam", 30 + n * 17, 0)) }
+        val plats = listOf("steam", "ps5", "switch", "xbox", "ps4", "switch2", "mac")
+        val extras = (1..60).map { n -> g("Sample game ${"%02d".format(n)}", listOf(k("steam", "9${"%05d".format(n)}")),
+            Triple(plats[n % plats.size], 30 + n * n * 3, if (n % 4 == 0) 20 + n else 0), last = if (n % 4 == 0) "2026-${"%02d".format(1 + n % 12)}-${"%02d".format(1 + n % 27)}" else null) }
 
         fun d(gid: Int, p: String, date: String, m: Int, known: Boolean = true) = days.add(ReportDay(gid, p, date, m, known))
         // last week Mon 7 to Sun 13 Dec
@@ -87,7 +90,18 @@ class SampleReportTest {
                 ReportCandidate("Astro Bot", KeyRef("psn", "PPSA01325_00")), ReportCandidate("HELLDIVERS™", KeyRef("psn", "PPSA01230_00")),
             )),
         )
-        val html = Html.render(ReportData(now, games, days, sessions, totals, sources, items), "sample-csrf")
+        // First played and play-day counts for the Games list's sort, and achievements for its completion filter.
+        val withDays = totals.mapIndexed { i, t ->
+            t.copy(trackedDays = if (t.trackedMinutes > 0) t.trackedMinutes / 70 + 1 else 0, firstPlayed = if (t.lifetimeMinutes != null) "20${15 + i % 10}-0${1 + i % 9}-1${i % 9}T10:00:00Z" else null)
+        }
+        fun ar(src: String, n: Int, of: Int) = AchRow(src, "x$n", n, of, completed = n == of)
+        val ach = mutableMapOf(
+            helldivers to listOf(ar("steam", 40, 40), ar("psn", 20, 30)), destiny to listOf(ar("psn", 45, 100)), hades to listOf(ar("steam", 49, 49)),
+            astro to listOf(ar("psn", 30, 30)), balatro to listOf(ar("steam", 12, 40)), ck3 to listOf(ar("steam", 100, 100), ar("xbox", 10, 100)),
+            forza to listOf(ar("xbox", 0, 50)),
+        )
+        for (n in 1..20) ach[extras[n - 1]] = listOf(ar("steam", if (n % 3 == 0) 10 else n % 10, 10))
+        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, ach = ach), "sample-csrf")
         File(out).apply { parentFile?.mkdirs(); writeText(html) }
         writeGameSamples(File(out).parentFile ?: File("."), now)
     }

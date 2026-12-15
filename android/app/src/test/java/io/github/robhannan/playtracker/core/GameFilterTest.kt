@@ -1,0 +1,81 @@
+package io.github.robhannan.playtracker.core
+
+import io.github.robhannan.playtracker.core.ach.AchRow
+import io.github.robhannan.playtracker.core.report.Html
+import io.github.robhannan.playtracker.core.report.ReportData
+import io.github.robhannan.playtracker.core.report.ReportGame
+import io.github.robhannan.playtracker.core.report.ReportKey
+import io.github.robhannan.playtracker.core.report.ReportTotal
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+
+/** The Games list's sort and filter: what the server renders for the script (the logic itself runs in the browser; see PLAN.md, "Report: sort and filter"). */
+class GameFilterTest {
+    private val now = Instant.parse("2026-12-16T12:00:00Z")
+    private fun g(id: Int, name: String) = ReportGame(id, name, listOf(ReportKey("steam", "$id", "exact")))
+    private fun t(id: Int, p: String, life: Int?, tracked: Int, last: String?, first: String? = null, since: String? = null, days: Int = 0) =
+        ReportTotal(id, p, life, tracked, first, last, since, false, days)
+    private fun render(games: List<ReportGame>, totals: List<ReportTotal>, ach: Map<Int, List<AchRow>> = emptyMap()) =
+        Html.render(ReportData(now, games, emptyList(), emptyList(), totals, emptyList(), emptyList(), ach = ach), "c")
+    private fun card(html: String, name: String): String {
+        val i = html.indexOf("<article class=\"gc")
+        val all = Regex("<article class=\"gc[^>]*>").findAll(html).map { it.value }.toList()
+        assertTrue(i >= 0)
+        return all.first { it.contains("data-n=\"$name\"") }
+    }
+
+    @Test fun cardsCarryShortDataAttributes() {
+        val games = listOf(g(1, "Both"), g(2, "Bare"), g(3, "<b>\"Evil\" & co"))
+        val totals = listOf(
+            t(1, "ps5", 600, 120, "2026-12-14", "2026-01-02T10:00:00Z", "2026-11-20", 3), t(1, "steam", 60, 0, null),
+            t(2, "switch", null, 0, null),
+            t(3, "pc", 10, 5, "2026-12-01", null, "2026-12-01", 1),
+        )
+        val ach = mapOf(
+            1 to listOf(AchRow("steam", "1", 10, 10, completed = true), AchRow("psn", "x", 5, 10)),
+            3 to listOf(AchRow("steam", "3", 10, 10, completed = true)),
+        )
+        val html = render(games, totals, ach)
+        val both = card(html, "both")
+        assertTrue(both, both.contains("data-p=\"ps5 steam\"") && both.contains("data-t=\"780\"") && both.contains("data-k=\"120\""))
+        assertTrue(both, both.contains("data-l=\"2026-12-14\"") && both.contains("data-f=\"2026-01-02\"") && both.contains("data-d=\"3\""))
+        assertTrue("completed means every source with data is complete: one is not, so in progress", both.contains("data-a=\"100\" data-c=\"0\""))
+        val bare = card(html, "bare")
+        assertEquals("a game with nothing to say has just its platform", " data-p=\"switch\"", bare.substringAfter("data-n=\"bare\"").removeSuffix(">"))
+        val evil = card(html, "&lt;b&gt;&quot;evil&quot; &amp; co")
+        assertTrue(evil, evil.contains("data-c=\"1\"") && evil.contains("data-a=\"100\""))
+        assertFalse(html.contains("data-n=\"<b>"))
+    }
+
+    @Test fun attributeOverheadPerCardIsSmall() {
+        val games = (1..360).map { g(it, "Game $it") }
+        val totals = games.map { t(it.id, "ps5", 600, 120, "2026-12-14", "2026-01-02", "2026-11-20", 5) }
+        val html = render(games, totals)
+        val per = Regex("<article class=\"gc[^>]*>").findAll(html).map { it.value.length }.average()
+        val attrs = Regex(" data-[ptklfda]=\"[^\"]*\"").findAll(html).sumOf { it.value.length }.toDouble() / 360
+        assertTrue("per-card attribute bytes $attrs", attrs < 100)
+        assertTrue(per < 180)
+    }
+
+    @Test fun controlsOnlyOfferPlatformsPresent() {
+        val html = render(listOf(g(1, "A"), g(2, "B")), listOf(t(1, "ps5", 60, 0, null), t(2, "switch2", 60, 0, null)))
+        assertTrue(html.contains("<button type=\"button\" class=\"pf\" aria-pressed=\"false\" data-p=\"ps5\">") && html.contains("data-p=\"switch2\"><i class=\"d switch2\"></i>Switch 2</button>"))
+        assertFalse(html.contains("class=\"pf\" aria-pressed=\"false\" data-p=\"xbox\""))
+        assertTrue(html.contains("id=\"gs\"") && html.contains("id=\"gc\"") && html.contains("id=\"gt\"") && html.contains("id=\"gp\"") && html.contains("id=\"gempty\""))
+        assertTrue("hidden until the script runs, so without JS only the list shows", html.contains("id=\"gfx\" hidden"))
+        val both = render(listOf(g(1, "A")), listOf(t(1, "steam", 60, 0, null), t(1, "pc", 60, 0, null)))
+        assertTrue(both.contains("PC (Steam)</button>") && both.contains("PC (Xbox)</button>"))
+        assertTrue(render(listOf(g(1, "A")), listOf(t(1, "steam", 60, 0, null))).contains("</i>PC</button>"))
+    }
+
+    @Test fun scriptAndDateThresholdsArePresent() {
+        val html = render(listOf(g(1, "A")), listOf(t(1, "ps5", 60, 0, null)))
+        assertTrue(html.contains("data-y=\"2026-01-01\" data-m=\"2026-11-16\""))
+        assertTrue(html.contains("#games?") && html.contains("replaceState") && !html.contains("localStorage"))
+        assertEquals("one inline script, nothing external", 1, Regex("<script").findAll(html).count())
+        assertFalse(Regex("(src|href|action)=\"(https?:)?//").containsMatchIn(html))
+    }
+}

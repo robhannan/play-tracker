@@ -28,6 +28,8 @@ data class ReportSession(val gameId: Int?, val platform: String, val start: Stri
 data class ReportTotal(
     val gameId: Int, val platform: String, val lifetimeMinutes: Int?, val trackedMinutes: Int,
     val firstPlayed: String?, val lastPlayed: String?, val trackedSince: String?, val lifetimeAtLeast: Boolean = false,
+    /** How many play days (dates with tracked play) this platform has; only the games list's "Days played" sort uses it. */
+    val trackedDays: Int = 0,
 )
 
 /** A source's most recent run, and when it last succeeded. Times are UTC ISO strings. */

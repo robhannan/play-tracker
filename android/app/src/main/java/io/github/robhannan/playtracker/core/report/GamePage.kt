@@ -82,8 +82,6 @@ object GamePage {
         }
         sb.append("<div class=\"chips\">")
         for (p in orderedPlatforms) Html.chip(sb, p, both)
-        if (g.keys.any { it.how == "name" }) sb.append("<span class=\"pill name\">merged by name</span>")
-        if (g.keys.any { it.how == "user" }) sb.append("<span class=\"pill\">edited by you</span>")
         sb.append("</div><p class=\"muted\">")
         if (firstPlayed == null && lastPlayed == null) {
             sb.append("Not played since tracking began.")
@@ -115,9 +113,8 @@ object GamePage {
         sb.append("</div><div class=\"col\">")
         sessionsSection(sb, d, both, zone)
         factsSection(sb, d, both, zone, today)
-        artSection(sb, d)
-        keysSection(sb, d, platforms = d.facts.groupBy { it.source to it.sourceGameId }.mapValues { e -> e.value.map { it.platform }.toSet() })
         sb.append("</div></div>")
+        advanced(sb, d, platforms = d.facts.groupBy { it.source to it.sourceGameId }.mapValues { e -> e.value.map { it.platform }.toSet() })
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("). A day's minutes come from each platform's own totals, so they are exact only where a session is listed. Game artwork loads from SteamGridDB and the platforms' image servers; nothing else leaves your network.</footer>")
         sb.append("</main><script>").append(Html.JS).append("</script></body></html>")
@@ -344,6 +341,19 @@ object GamePage {
         sb.append("</section>")
     }
 
+    /** Everything about how this game was put together (keys, name merge, Split/Reset, art choice), collapsed at the bottom of the page. */
+    private fun advanced(sb: StringBuilder, d: GameDetail, platforms: Map<Pair<String, String>, Set<String>>) {
+        sb.append("<details class=\"adv\" id=\"advanced\"><summary>Advanced: keys and merging</summary>")
+        val how = listOfNotNull(
+            if (d.game.keys.any { it.how == "name" }) "<span class=\"pill name\">merged by name</span>" else null,
+            if (d.game.keys.any { it.how == "user" }) "<span class=\"pill\">edited by you</span>" else null,
+        )
+        if (how.isNotEmpty()) sb.append("<p>").append(how.joinToString(" ")).append("</p>")
+        keysSection(sb, d, platforms)
+        artSection(sb, d)
+        sb.append("</details>")
+    }
+
     private fun keysSection(sb: StringBuilder, d: GameDetail, platforms: Map<Pair<String, String>, Set<String>>) {
         val g = d.game
         sb.append("<section id=\"keys\"><h2>Keys <span class=\"sub\">").append(g.keys.size).append("</span></h2><ul class=\"kl\">")
@@ -366,6 +376,7 @@ object GamePage {
     }
 
     private const val CSS = """
+details.adv{margin:16px 0}details.adv>summary{padding:4px 0}details.adv section{margin:8px 0 0}
 .crumbs{margin:0 0 8px}.back{display:inline-block;text-decoration:none;font-size:.88rem;font-weight:500;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text)}.back:hover{border-color:var(--accent);color:var(--accent)}
 .band{display:flex;gap:16px;align-items:center;margin:0 0 12px;border-top:4px solid var(--pf,var(--border));background:linear-gradient(160deg,var(--accent-bg),var(--surface) 65%)}
 .band h1{font-size:1.7rem;line-height:1.2;margin:0 0 6px}

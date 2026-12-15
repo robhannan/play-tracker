@@ -235,4 +235,15 @@ class GamePageTest {
         assertFalse("the anchor key is not offered for splitting", html.contains("steam|1&quot;"))
         assertTrue(page(detail()).contains("not merged by name"))
     }
+
+    @Test fun keysAndMergingSitCollapsedAtTheBottomOfTheDetailPage() {
+        val html = page(detail(keys = listOf(key("steam", "1"), key("psn", "A", "name"), key("psn", "B", "user"))))
+        val adv = html.indexOf("<details class=\"adv\" id=\"advanced\"><summary>Advanced: keys and merging</summary>")
+        assertTrue(adv > 0)
+        assertFalse("collapsed by default", html.substring(adv, adv + 60).contains(" open"))
+        for (s in listOf("merged by name", "edited by you", "data-act=\"split\"", "data-act=\"reset\"", "id=\"keys\""))
+            assertTrue("$s is inside the advanced block", html.indexOf(s) > adv)
+        assertTrue("after the page's own sections", adv > html.indexOf("id=\"platforms\"").let { if (it < 0) 0 else it })
+        assertTrue("a split from the detail page goes back to the report", html.contains("location.assign('/')"))
+    }
 }
