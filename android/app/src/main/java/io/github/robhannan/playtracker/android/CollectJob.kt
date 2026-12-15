@@ -57,7 +57,6 @@ class CollectJob : JobService() {
         const val MAX_DEFERRALS = 8
         const val SOURCE_TIMEOUT_MS = 20_000L
         const val WALL_CAP_MS = 60_000L
-        private const val PREFS = "collect"
 
         private fun component(c: Context) = ComponentName(c, CollectJob::class.java)
 
@@ -77,8 +76,16 @@ class CollectJob : JobService() {
 
         fun pending(c: Context): JobInfo? = c.getSystemService(JobScheduler::class.java).getPendingJob(PERIODIC_ID)
 
-        fun deferrals(c: Context): Int = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("deferrals", 0)
-        fun lastStartMillis(c: Context): Long = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("last_start", 0)
+        /** Job bookkeeping (deferrals in a row, last start) in files/collect.json: a file, not SharedPreferences, so the UI process never reads a stale cache. */
+        fun state(c: Context): org.json.JSONObject =
+            runCatching { org.json.JSONObject(java.io.File(c.filesDir, "collect.json").readText()) }.getOrDefault(org.json.JSONObject())
+
+        private fun save(c: Context, deferrals: Int, lastStart: Long) {
+            val f = java.io.File(c.filesDir, "collect.json")
+            val tmp = java.io.File(c.filesDir, "collect.json.tmp")
+            tmp.writeText(org.json.JSONObject().put("deferrals", deferrals).put("last_start", lastStart).toString())
+            tmp.renameTo(f)
+        }
 
         private fun runOnce(c: Context, jobId: Int) {
             Journal.init(c)
@@ -87,11 +94,11 @@ class CollectJob : JobService() {
             secrets.ensureReceiverToken()
             secrets.purgeStaleOutbox()
 
-            val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val st = state(c)
             val playing = c.getSystemService(AudioManager::class.java).isMusicActive
-            val n = prefs.getInt("deferrals", 0)
+            val n = st.optInt("deferrals", 0)
             if (playing && n < MAX_DEFERRALS) {
-                prefs.edit().putInt("deferrals", n + 1).apply()
+                save(c, n + 1, st.optLong("last_start", 0))
                 val info = JobInfo.Builder(DEFER_ID, component(c))
                     .setMinimumLatency(DEFER_MS)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
@@ -101,7 +108,7 @@ class CollectJob : JobService() {
                 Journal.log("audio playing: deferred 15 min (${n + 1}/$MAX_DEFERRALS)")
                 return
             }
-            prefs.edit().putInt("deferrals", 0).putLong("last_start", System.currentTimeMillis()).apply()
+            save(c, 0, System.currentTimeMillis())
             if (playing) Journal.log("audio still playing after $MAX_DEFERRALS deferrals: running anyway")
 
             val db = Db.get(c)

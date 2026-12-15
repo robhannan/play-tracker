@@ -15,11 +15,13 @@ class TokenExportActivity : Activity() {
         Journal.init(this)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("export_token", false)) {
             try {
-                KeystoreSecrets.get(this).apply { ensureReceiverToken(); exportReceiverToken() }
+                KeystoreSecrets.get(this).exportReceiverToken()
             } catch (e: Exception) {
                 Journal.log("token export failed: ${e.javaClass.simpleName}")
             }
         }
         finish()
     }
+
+    override fun onDestroy() { super.onDestroy(); android.os.Process.killProcess(android.os.Process.myPid()) }
 }

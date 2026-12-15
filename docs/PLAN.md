@@ -616,3 +616,46 @@ Decisions:
 - **Derive is not called yet** by the job (no derive code exists); add the call in `CollectJob` when WP7 lands.
 - `runs.count` is the number of newly stored observations. `runs.error` holds text only from `SourceException`, else the exception class.
 - Android 11 `adb shell` here needed `ANDROID_SERIAL` set per command because emulators were also attached.
+
+### WP12 · Performance check, baseline after WP0 (2026-12-15)
+
+Measured on the SHIELD (Android 11) with the debug APK, fake source only, `tools/perf-check --cpu-secs 60` plus the steps below. This is a
+baseline, not the WP12 acceptance: that needs the real sources and a week of use.
+
+| Measure | Budget | Baseline | Result |
+|---|---|---|---|
+| Receiver process PSS, idle (receiver running, no UI) | <= 40 MB | 15 to 17 MB (15 threads) | pass |
+| UI process PSS while the status screen is open | (not budgeted; was the cause of 44 to 111 MB totals) | about 100 MB | n/a |
+| UI process after leaving the screen | freed | gone from `ps` within 10 s of Home, still gone at 60 s | pass |
+| Receiver idle CPU (utime+stime over 60 s, main process) | 0 % | 0 ticks | pass |
+| Job CPU per run (`runs.cpu_ms`, fake source) | <= 5000 ms | max 18 ms, avg 10 ms over 4 runs | pass |
+| Job wall time per run | <= 60 s | about 0.05 s (jobscheduler START to STOP: 47 ms) | pass |
+| Network per run | <= 1 MB | 0 for the fake source (uid total 1.9 KB rx / 1.7 KB tx, all from my LAN curl tests) | pass, real sources untested |
+| Database | <= 50 MB after a year | 0.06 MB, 5 observations | pass, too early to say |
+| Wake-ups / wake locks | only the hourly job and requests | one `*job*` wake lock (JobScheduler's own); no alarms; service Starts: 1 | pass |
+| Audio deferral | job defers 15 min while audio plays | not tested on the device (see pending) | pending |
+
+- **Why the `:ui` process.** The first baseline showed 44 MB total PSS whenever the status screen had been opened, because the Activity's
+  UI memory (about 100 MB) lived in the same process as the receiver and stayed there, cached, after pressing Home. `MainActivity` and
+  `TokenExportActivity` now run in `android:process=":ui"`. `MainActivity` also finishes in `onStop` and kills its own process in
+  `onDestroy`, because Android otherwise leaves a stopped UI process cached for minutes (checked: it was still there 70 s after Home).
+  Result: the process that has to be always on stays at about 16 MB.
+- **Cross-process rules (so nothing races).** The main process (receiver, job) is the only writer: it generates the token, ingests
+  `files/inbox/` (on every service start, which the UI triggers by starting the service when it opens, plus at job start) and writes the
+  database. The `:ui` process only reads: the db (WAL, so concurrent reads are fine), `secrets/test.key.enc` for the debug line, and the log.
+  To make that work: `Journal.lines()` now reads the tail of `files/log.txt` (the in-memory list was per process), and the job's
+  deferral counter and last start moved from SharedPreferences (cached per process, stale in the UI) to `files/collect.json`. The token export
+  no longer generates a token, it only exports an existing one (it exists after the first service start).
+- **Re-run:** `tools/perf-check [--cpu-secs 60]` (sh, needs `ANDROID_SERIAL`, adb and the Mac's sqlite3). It prints per-process PSS and thread
+  counts, optional receiver CPU ticks over N seconds, our job's constraints and recent START/STOP times, our uid's wake locks and service
+  starts from batterystats, rx/tx bytes from netstats, database size and a summary of `runs` (count, failed, max and average `cpu_ms`, max
+  wall seconds, last run). Numbers only. The database copy is a temporary file in a `mktemp` directory, removed on exit.
+  Caveats: `runs` wall time has one-second resolution; netstats are bucketed (2 h), cumulative for the uid and include any LAN traffic to the
+  receiver; batterystats is "since last charge", which on a plugged-in TV means since boot.
+- **Pending (can't be done now):** a week of normal use (hourly runs, wake-up counts over days, database growth, PSS after many runs); a
+  re-run after WP1 to WP4 and WP9 land, when runs make real HTTPS requests (CPU, wall and network will change); the manual 4K video and
+  GeForce NOW check at a job's scheduled time (needs the user). The audio deferral could not be tried on the device: no installed app
+  resolves an audio VIEW intent, and starting video or a game would touch other apps. Its `isMusicActive()` branch is simple, but the
+  15-minute reschedule and the cap of 8 are only covered by reading the code until someone plays audio during a forced run
+  (`adb shell cmd jobscheduler run -f io.github.robhannan.playtracker 1` while something plays, then look for "audio playing: deferred" in the
+  status screen's log).

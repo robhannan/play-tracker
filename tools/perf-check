@@ -1,0 +1,68 @@
+#!/bin/sh
+# WP12: read the SHIELD performance numbers for the app at one moment. Numbers and counts only: no tokens, no observation
+# contents. Re-runnable any time (after a week, after WP1-WP4 and WP9).
+#   tools/perf-check [--cpu-secs N]     N > 0 also measures receiver CPU over N seconds (60 for the baseline)
+# ANDROID_SERIAL selects the device. Needs adb and the Mac's sqlite3.
+set -eu
+PKG=io.github.robhannan.playtracker
+CPU_SECS=0
+if [ "${1:-}" = --cpu-secs ]; then CPU_SECS=${2:?seconds}; fi
+
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+sh_() { adb shell "$@" </dev/null | tr -d '\r'; }
+
+echo "== device: $(sh_ getprop ro.product.model), Android $(sh_ getprop ro.build.version.release), uptime $(sh_ uptime | sed 's/,  *[0-9]* users.*//')"
+
+echo "== processes (PSS in KB; budget: receiver process <= 40000 idle)"
+sh_ ps -A | awk -v p="$PKG" '$NF==p || index($NF,p":")==1 {print $2, $NF}' > "$tmp/pids"
+if [ ! -s "$tmp/pids" ]; then echo "  app not running"; fi
+while read -r pid name; do
+  pss=$(sh_ dumpsys meminfo "$pid" | awk '/TOTAL PSS:/ {print $3; exit}')
+  threads=$(sh_ "ls /proc/$pid/task | wc -l")
+  echo "  $name pid=$pid pss_kb=${pss:-?} threads=$threads"
+done < "$tmp/pids"
+
+if [ "$CPU_SECS" -gt 0 ] && [ -s "$tmp/pids" ]; then
+  echo "== receiver CPU over ${CPU_SECS}s (utime+stime ticks of the main process; budget: 0 when idle)"
+  pid=$(awk -v p="$PKG" '$2==p {print $1}' "$tmp/pids")
+  t() { sh_ cat "/proc/$pid/stat" | sed 's/^.*) //' | awk '{print $12+$13}'; }
+  a=$(t); sleep "$CPU_SECS"; b=$(t)
+  echo "  ticks_used=$((b - a)) (100 ticks = 1 s of CPU)"
+fi
+
+echo "== job (jobscheduler, our package only)"
+sh_ dumpsys jobscheduler | awk -v p="$PKG" '
+  /^  JOB #/ { on = index($0, p) > 0 }
+  on && /PERIODIC|PERSISTED|Satisfied constraints|Unsatisfied constraints/ { print "  " $0 }
+  /^  #u0a[0-9]+\/[0-9]+ from u0a[0-9]+: Delay=/ { held = $0 }
+  index($0, p) && /START|STOP/ { sub(/^ +/, ""); print "  history: " $0 }' | cut -c1-170
+
+echo "== wake locks and wake-ups (batterystats, our uid)"
+uid=$(sh_ dumpsys package "$PKG" | awk -F'[= ]+' '/userId=/ {print $3; exit}')
+echo "  uid=$uid"
+APPID=$((uid - 10000))
+sh_ dumpsys batterystats | awk -v id="u0a$APPID:" '
+  $1 == id { on = 1; next }
+  /^  u0[a-z0-9]+:/ || /^  [a-z]/ { if (on) on = 0 }
+  on && (/Wake lock/ || /Starts:/ || /Job /) { sub(/^ +/, ""); print "  " $0 }' | grep -v -e '\*dexopt\*' -e '\*launch\*' -e Icing | cut -c1-160
+
+echo "== network bytes for our uid (netstats detail, since boot or the last bucket rollover)"
+sh_ dumpsys netstats detail | awk -v u="uid=$uid " '
+  /^  ident=/ { on = index($0, u) > 0; next }
+  on && /^ +st=/ { for (i = 1; i <= NF; i++) { if ($i ~ /^rb=/) rb += substr($i, 4); if ($i ~ /^tb=/) tb += substr($i, 4) } }
+  END { printf "  rx_bytes=%d tx_bytes=%d\n", rb, tb }'
+
+echo "== database"
+sh_ "run-as $PKG sh -c 'ls -l databases/play.db databases/play.db-wal 2>/dev/null'" | awk '{print "  " $5, $NF}'
+adb exec-out run-as "$PKG" cat databases/play.db > "$tmp/play.db"
+adb exec-out run-as "$PKG" cat databases/play.db-wal > "$tmp/play.db-wal" 2>/dev/null || true
+echo "  size_mb=$(sqlite3 "$tmp/play.db" 'select round(page_count*page_size/1048576.0,3) from pragma_page_count, pragma_page_size') (budget <= 50 after a year)"
+echo "  observations=$(sqlite3 "$tmp/play.db" 'select count(*) from observations')"
+
+echo "== runs (budget: cpu_ms <= 5000, wall <= 60 s)"
+sqlite3 -header -column "$tmp/play.db" "
+  select source, count(*) as runs, sum(ok=0) as failed, max(cpu_ms) as max_cpu_ms, round(avg(cpu_ms),1) as avg_cpu_ms,
+         max(cast(round((julianday(finished_at)-julianday(started_at))*86400) as integer)) as max_wall_s,
+         max(started_at) as last_run
+  from runs group by source" | sed 's/^/  /'
+echo "== done (temporary db copy removed)"

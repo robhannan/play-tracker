@@ -39,14 +39,16 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // Pick up anything pushed with tools/push-secret, make sure the receiver and job are running.
-        Thread { KeystoreSecrets.get(this).apply { ingestInbox(); ensureReceiverToken() } }.start()
-        CollectJob.ensureScheduled(this)
+        // This process only reads. Starting the service makes the main process ingest the inbox and ensure the job.
         ReceiverService.start(this)
         main.post(refresh)
     }
 
     override fun onPause() { super.onPause(); main.removeCallbacks(refresh) }
+
+    // Leaving the screen ends it and its :ui process, so the UI's ~100 MB is returned instead of sitting cached.
+    override fun onStop() { super.onStop(); if (!isChangingConfigurations) finish() }
+    override fun onDestroy() { super.onDestroy(); if (isFinishing) android.os.Process.killProcess(android.os.Process.myPid()) }
 
     private fun show() {
         val db = Db.get(this)
@@ -66,13 +68,13 @@ class MainActivity : Activity() {
         val p = CollectJob.pending(this)
         if (p == null) sb.append("  not scheduled\n") else {
             sb.append("  scheduled every ${p.intervalMillis / 60000} min (flex ${p.flexMillis / 60000}), persisted: ${p.isPersisted}\n")
-            val last = CollectJob.lastStartMillis(this)
+            val last = CollectJob.state(this).optLong("last_start", 0)
             if (last > 0) {
                 val f = SimpleDateFormat("MM-dd HH:mm", Locale.UK)
                 sb.append("  last started ${f.format(Date(last))}; next about ${f.format(Date(last + p.intervalMillis - p.flexMillis))}" +
                     " to ${f.format(Date(last + p.intervalMillis))} (estimate)\n")
             } else sb.append("  not run since install\n")
-            val d = CollectJob.deferrals(this)
+            val d = CollectJob.state(this).optInt("deferrals", 0)
             if (d > 0) sb.append("  deferred for audio $d time(s) in a row\n")
         }
         if (BuildConfig.DEBUG) {

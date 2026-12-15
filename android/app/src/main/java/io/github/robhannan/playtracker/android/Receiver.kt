@@ -30,9 +30,12 @@ class ReceiverService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Journal.init(this)
         startForegroundNow()
-        KeystoreSecrets.get(this).ensureReceiverToken()
+        val secrets = KeystoreSecrets.get(this)
+        secrets.ensureReceiverToken()
         CollectJob.ensureScheduled(this)
         startServer()
+        // Also whenever the UI (re)starts the service: this process is the only one that ingests the inbox.
+        Thread { secrets.ingestInbox() }.start()
         return START_STICKY
     }
 

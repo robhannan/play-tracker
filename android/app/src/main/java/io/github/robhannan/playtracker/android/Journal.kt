@@ -33,6 +33,17 @@ object Journal {
         }
     }
 
+    /** The last lines, read from files/log.txt so the UI process sees what the receiver and job processes logged. */
     @Synchronized
-    fun lines(): List<String> = recent.toList()
+    fun lines(): List<String> {
+        val f = file ?: return recent.toList()
+        return runCatching {
+            java.io.RandomAccessFile(f, "r").use { r ->
+                val n = minOf(r.length(), 8192L).toInt()
+                r.seek(r.length() - n)
+                val b = ByteArray(n); r.readFully(b)
+                String(b, Charsets.UTF_8).lines().filter { it.isNotEmpty() }.takeLast(40).let { if (n < r.length()) it.drop(1) else it }
+            }
+        }.getOrDefault(recent.toList())
+    }
 }
