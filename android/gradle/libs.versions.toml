@@ -1,0 +1,18 @@
+# Versions for the Android build, pinned exactly.
+[versions]
+# Android Gradle Plugin. It builds Kotlin itself (AGP 9's built-in Kotlin).
+agp = "9.5.1"
+# Kotlin Gradle Plugin on the build classpath, overriding the older one AGP brings.
+kotlin = "2.4.21"
+# Local unit tests only: the app itself has no dependencies.
+junit = "4.13.2"
+# org.json for unit tests (android.jar's copy is a stub off the device).
+json = "20240303"
+
+[libraries]
+junit = { module = "junit:junit", version.ref = "junit" }
+json = { module = "org.json:json", version.ref = "json" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }

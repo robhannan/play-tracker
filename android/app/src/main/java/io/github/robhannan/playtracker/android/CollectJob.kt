@@ -1,0 +1,150 @@
+package io.github.robhannan.playtracker.android
+
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.media.AudioManager
+import android.os.Process
+import android.os.SystemClock
+import io.github.robhannan.playtracker.core.SourceContext
+import io.github.robhannan.playtracker.core.SourceException
+import io.github.robhannan.playtracker.core.iso
+import java.time.Instant
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+
+/**
+ * The hourly job (periodic 60 min, flex 15 min, any network, persisted). Runs each source in turn with a 20 s limit
+ * inside a 60 s wall cap, then stops. No wake locks beyond what JobScheduler holds for a running job. If audio is
+ * playing it defers 15 minutes with a one-off job, at most 8 times in a row (the counter is persisted).
+ */
+class CollectJob : JobService() {
+    @Volatile private var worker: Thread? = null
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        val ctx = applicationContext
+        val t = Thread {
+            try {
+                runOnce(ctx, params.jobId)
+            } catch (e: Throwable) {
+                Journal.log("collect job failed: ${e.javaClass.simpleName}")
+            } finally {
+                jobFinished(params, false)
+            }
+        }
+        worker = t
+        t.start()
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean {
+        worker?.interrupt()
+        return false
+    }
+
+    companion object {
+        const val PERIODIC_ID = 1
+        const val DEFER_ID = 2
+        const val PERIOD_MS = 60 * 60_000L
+        const val FLEX_MS = 15 * 60_000L
+        const val DEFER_MS = 15 * 60_000L
+        const val MAX_DEFERRALS = 8
+        const val SOURCE_TIMEOUT_MS = 20_000L
+        const val WALL_CAP_MS = 60_000L
+        private const val PREFS = "collect"
+
+        private fun component(c: Context) = ComponentName(c, CollectJob::class.java)
+
+        /** Schedules the periodic job unless it is already pending with these parameters. Safe to call often. */
+        fun ensureScheduled(c: Context) {
+            val js = c.getSystemService(JobScheduler::class.java)
+            val pending = js.getPendingJob(PERIODIC_ID)
+            if (pending != null && pending.isPeriodic && pending.intervalMillis == PERIOD_MS && pending.isPersisted) return
+            val info = JobInfo.Builder(PERIODIC_ID, component(c))
+                .setPeriodic(PERIOD_MS, FLEX_MS)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPersisted(true)
+                .build()
+            val r = js.schedule(info)
+            Journal.log("collect job scheduled: ${if (r == JobScheduler.RESULT_SUCCESS) "ok" else "FAILED"}")
+        }
+
+        fun pending(c: Context): JobInfo? = c.getSystemService(JobScheduler::class.java).getPendingJob(PERIODIC_ID)
+
+        fun deferrals(c: Context): Int = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("deferrals", 0)
+        fun lastStartMillis(c: Context): Long = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("last_start", 0)
+
+        private fun runOnce(c: Context, jobId: Int) {
+            Journal.init(c)
+            val secrets = KeystoreSecrets.get(c)
+            secrets.ingestInbox()
+            secrets.ensureReceiverToken()
+            secrets.purgeStaleOutbox()
+
+            val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val playing = c.getSystemService(AudioManager::class.java).isMusicActive
+            val n = prefs.getInt("deferrals", 0)
+            if (playing && n < MAX_DEFERRALS) {
+                prefs.edit().putInt("deferrals", n + 1).apply()
+                val info = JobInfo.Builder(DEFER_ID, component(c))
+                    .setMinimumLatency(DEFER_MS)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPersisted(true)
+                    .build()
+                c.getSystemService(JobScheduler::class.java).schedule(info)
+                Journal.log("audio playing: deferred 15 min (${n + 1}/$MAX_DEFERRALS)")
+                return
+            }
+            prefs.edit().putInt("deferrals", 0).putLong("last_start", System.currentTimeMillis()).apply()
+            if (playing) Journal.log("audio still playing after $MAX_DEFERRALS deferrals: running anyway")
+
+            val db = Db.get(c)
+            val sctx = SourceContext(UrlHttp(), secrets, { Journal.log(it) }, { Instant.now() })
+            val wallStart = SystemClock.elapsedRealtime()
+            for (source in Sources.enabled()) {
+                val left = WALL_CAP_MS - (SystemClock.elapsedRealtime() - wallStart)
+                if (left <= 0) { Journal.log("60 s cap reached; ${source.name} skipped"); continue }
+                val started = Instant.now()
+                val cpu0 = Process.getElapsedCpuTime()
+                var ok = false
+                var error: String? = null
+                var count: Int? = null
+                val pool = Executors.newSingleThreadExecutor { r -> Thread(r, "source-${source.name}").apply { isDaemon = true } }
+                try {
+                    val state = db.getState(source.name)
+                    val future = pool.submit(Callable { source.collect(sctx, state) })
+                    val (obs, newState) = try {
+                        future.get(minOf(SOURCE_TIMEOUT_MS, left), TimeUnit.MILLISECONDS)
+                    } catch (e: TimeoutException) {
+                        future.cancel(true)
+                        throw SourceException("timed out")
+                    } catch (e: ExecutionException) {
+                        throw e.cause ?: e
+                    }
+                    val r = db.commitSource(source.name, obs, newState)
+                    ok = true
+                    count = r.stored
+                } catch (e: InterruptedException) {
+                    error = "interrupted"
+                    Thread.currentThread().interrupt()
+                } catch (e: SourceException) {
+                    error = e.message
+                } catch (e: Exception) {
+                    error = e.javaClass.simpleName
+                } finally {
+                    pool.shutdownNow()
+                }
+                val cpu = Process.getElapsedCpuTime() - cpu0
+                db.recordRun(source.name, started.iso(), Instant.now().iso(), ok, error, count, cpu)
+                Journal.log("${source.name}: ${if (ok) "ok, $count new" else "failed ($error)"}, cpu ${cpu} ms")
+                if (Thread.currentThread().isInterrupted) break
+            }
+        }
+    }
+}

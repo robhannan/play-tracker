@@ -1,0 +1,40 @@
+#!/bin/sh
+# One-shot read of the receiver token from a debug build on the SHIELD. The token is Keystore-encrypted, so run-as
+# can't read it directly; instead the debug-only TokenExportActivity writes files/outbox/receiver.token (0600), this
+# script reads it over run-as, deletes it on the device, and delivers it where you say. Nothing goes to argv or logs.
+#   tools/get-receiver-token --out FILE     write to FILE (created 0600)
+#   tools/get-receiver-token --stdout       print it (for piping into a Keychain or config command)
+# Prints nothing secret unless you ask with --stdout. ANDROID_SERIAL selects the device as usual.
+set -eu
+
+PKG=io.github.robhannan.playtracker
+mode=
+out=
+case ${1:-} in
+  --out) [ $# -eq 2 ] || { echo "usage: get-receiver-token --out FILE | --stdout" >&2; exit 2; }; mode=file; out=$2 ;;
+  --stdout) [ $# -eq 1 ] || { echo "usage: get-receiver-token --out FILE | --stdout" >&2; exit 2; }; mode=stdout ;;
+  *) echo "usage: get-receiver-token --out FILE | --stdout" >&2; exit 2 ;;
+esac
+
+adb shell am start -n "$PKG/.android.TokenExportActivity" --ez export_token true >/dev/null
+
+# Wait up to ~5 s for the file to appear.
+i=0
+until adb shell "run-as $PKG test -s files/outbox/receiver.token" >/dev/null 2>&1; do
+  i=$((i + 1))
+  [ $i -le 25 ] || { echo "get-receiver-token: token file did not appear (debug build installed?)" >&2; exit 1; }
+  sleep 0.2
+done
+
+cleanup() { adb shell "run-as $PKG rm -f files/outbox/receiver.token" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+
+if [ "$mode" = file ]; then
+  umask 077
+  adb exec-out "run-as $PKG cat files/outbox/receiver.token" > "$out"
+  [ -s "$out" ] || { echo "get-receiver-token: empty read" >&2; rm -f "$out"; exit 1; }
+  echo "get-receiver-token: written to $out (device copy deleted)" >&2
+else
+  adb exec-out "run-as $PKG cat files/outbox/receiver.token"
+  echo >&2 "get-receiver-token: printed (device copy deleted)"
+fi

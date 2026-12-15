@@ -1,0 +1,120 @@
+package io.github.robhannan.playtracker.android
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import io.github.robhannan.playtracker.core.ReceiverLogic
+import java.io.BufferedInputStream
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * The LAN receiver (4.4): one thread blocked in accept(), a short-lived thread per request. No timers. The HTTP
+ * handling is core/ReceiverHttp.kt; this is the socket and the foreground-service plumbing.
+ */
+class ReceiverService : Service() {
+    private var server: ServerSocket? = null
+    private val active = AtomicInteger(0)
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Journal.init(this)
+        startForegroundNow()
+        KeystoreSecrets.get(this).ensureReceiverToken()
+        CollectJob.ensureScheduled(this)
+        startServer()
+        return START_STICKY
+    }
+
+    private fun startForegroundNow() {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Receiver", NotificationManager.IMPORTANCE_MIN))
+        val n = Notification.Builder(this, CHANNEL)
+            .setContentTitle("Play Tracker receiver")
+            .setContentText("Listening on port $PORT")
+            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+            .build()
+        if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(1, n)
+    }
+
+    @Synchronized
+    private fun startServer() {
+        if (server?.isClosed == false) return
+        val ss = try {
+            ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(PORT)) }
+        } catch (e: Exception) {
+            Journal.log("receiver cannot listen on $PORT: ${e.javaClass.simpleName}")
+            return
+        }
+        server = ss
+        Journal.log("receiver listening on $PORT")
+        val secrets = KeystoreSecrets.get(this)
+        val db = Db.get(this)
+        Thread({
+            while (!ss.isClosed) {
+                val s = try { ss.accept() } catch (e: Exception) { break }
+                if (active.incrementAndGet() > MAX_CONCURRENT) { active.decrementAndGet(); runCatching { s.close() }; continue }
+                Thread({ try { handle(s, secrets, db) } finally { active.decrementAndGet() } }, "receiver-req").start()
+            }
+        }, "receiver-accept").start()
+    }
+
+    private fun handle(s: Socket, secrets: KeystoreSecrets, db: Db) {
+        s.use {
+            try {
+                it.soTimeout = 10_000
+                val resp = ReceiverLogic.handle(
+                    BufferedInputStream(it.getInputStream()),
+                    { secrets.get(KeystoreSecrets.RECEIVER_TOKEN) },
+                    { list -> db.insertObservations(list).also { r -> Journal.log("receiver: stored ${r.stored}, duplicates ${r.duplicates}") } },
+                )
+                if (resp.status == 401) Journal.log("receiver: 401 from ${it.inetAddress.hostAddress}")
+                it.getOutputStream().apply { write(resp.serialize()); flush() }
+            } catch (e: Exception) {
+                Journal.log("receiver request failed: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        runCatching { server?.close() }
+        server = null
+        super.onDestroy()
+    }
+
+    companion object {
+        const val PORT = 8473
+        private const val MAX_CONCURRENT = 8
+        private const val CHANNEL = "receiver"
+
+        fun start(c: Context) {
+            try {
+                c.startForegroundService(Intent(c, ReceiverService::class.java))
+            } catch (e: Exception) {
+                Journal.log("receiver could not start: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+}
+
+/** At boot (and after an install) starts the receiver and makes sure the job is scheduled. */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        Journal.init(context)
+        Journal.log("${intent.action?.substringAfterLast('.')}: starting receiver, scheduling job")
+        CollectJob.ensureScheduled(context)
+        ReceiverService.start(context)
+    }
+}

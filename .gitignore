@@ -1,7 +1,16 @@
 data/
 .build/
+.DS_Store
+.idea/
+*.iml
+.kotlin/
+.gradle/
+build/
 android/.gradle/
 android/build/
 android/app/build/
+android/**/build/
 android/local.properties
-.DS_Store
+local.properties
+*.apk
+*.aab

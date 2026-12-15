@@ -1,0 +1,25 @@
+package io.github.robhannan.playtracker.android
+
+import android.app.Activity
+import android.os.Bundle
+import io.github.robhannan.playtracker.BuildConfig
+
+/**
+ * Debug builds only: `adb shell am start -n io.github.robhannan.playtracker/.android.TokenExportActivity --ez export_token true`
+ * writes files/outbox/receiver.token (0600) and finishes at once (no UI). The coordinator reads it once with run-as and
+ * deletes it (tools/get-receiver-token); the app also deletes it if it is still there 10 minutes later.
+ */
+class TokenExportActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Journal.init(this)
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("export_token", false)) {
+            try {
+                KeystoreSecrets.get(this).apply { ensureReceiverToken(); exportReceiverToken() }
+            } catch (e: Exception) {
+                Journal.log("token export failed: ${e.javaClass.simpleName}")
+            }
+        }
+        finish()
+    }
+}
