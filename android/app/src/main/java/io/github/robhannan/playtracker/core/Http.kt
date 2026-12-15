@@ -12,6 +12,8 @@ class HttpRequest(
     val body: ByteArray? = null,
     /** Minimum gap between requests to the same host; 1000 for unofficial APIs (PSN, Nintendo). */
     val minSpacingMs: Long = 0,
+    /** False to get a 3xx back as a [HttpResult.Failure] with its `location` header (PSN's authorize redirect to an app scheme). */
+    val followRedirects: Boolean = true,
 )
 
 sealed class HttpResult {
@@ -22,7 +24,7 @@ sealed class HttpResult {
     class RateLimited(val retryAfterSeconds: Long?) : HttpResult()
 
     /** Any other status. The body is capped. */
-    class Failure(val status: Int, val body: String) : HttpResult()
+    class Failure(val status: Int, val body: String, val headers: Map<String, String> = emptyMap()) : HttpResult()
 
     /** No response: DNS, connect, timeout, TLS. [what] is an exception class name, never a URL. */
     class NetworkError(val what: String) : HttpResult()

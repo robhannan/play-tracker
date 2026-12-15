@@ -1,0 +1,16 @@
+{
+  "previousOffset": 0,
+  "totalItemCount": 6,
+  "titles": [
+    {"titleId": "PPSA00001_00", "name": "Example Quest", "localizedName": "Example Quest", "category": "ps5_native_game", "service": "none(purchased)",
+     "sortableName": "example quest", "playCount": 50, "firstPlayedDateTime": "2026-10-06T20:33:36.080000Z", "lastPlayedDateTime": "2026-12-08T17:00:17.010000Z", "playDuration": "PT69H47M12S"},
+    {"titleId": "CUSA00002_00", "name": "Sample Racer", "localizedName": "Sample Racer", "category": "ps4_game", "service": "none(purchased)",
+     "playCount": 7, "firstPlayedDateTime": "2019-03-01T10:00:00.000000Z", "lastPlayedDateTime": "2019-04-02T21:15:30.500000Z", "playDuration": "PT3M20S"},
+    {"titleId": "CUSA00003_00", "name": "Tiny Demo", "category": "ps4_game", "playCount": 1,
+     "firstPlayedDateTime": "2014-09-28T00:36:30.000000Z", "lastPlayedDateTime": "2014-09-28T00:36:30.000000Z", "playDuration": "PT56S"},
+    {"titleId": "CUSA00004_00", "name": "Hours Only", "category": "ps4_game", "playCount": 3,
+     "firstPlayedDateTime": "2020-01-01T00:00:00.000000Z", "lastPlayedDateTime": "2020-01-05T00:00:00.000000Z", "playDuration": "PT5H"},
+    {"titleId": "PPSA00005_00", "name": "Never Played", "category": "ps5_native_game", "playCount": 0, "playDuration": "PT0S"},
+    {"titleId": "PPSA00006_00", "name": "No Duration", "category": "ps5_native_game", "playCount": 2, "lastPlayedDateTime": "2026-01-01T00:00:00.000000Z"}
+  ]
+}

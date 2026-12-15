@@ -710,3 +710,59 @@ Steam also doesn't say when within a day the play happened; derive (WP7) turns t
 that the `deck` / `mac` observation for that game rises by about the session length and matches the Deck's own playtime. Also unseen: real
 `GetRecentlyPlayedGames` output with games in it (nothing played in 2 weeks at the time), so that response's exact fields are confirmed only by
 documentation and the tolerant parser. Steam can lag minutes after a session, and playtime on the Deck syncs when the session ends and the Deck is online.
+
+### WP2 · PlayStation (2026-12-15)
+
+Built `core/sources/PsnParse.kt` (titles parse + diff, ISO-8601 duration parser, and `PsnAuth`: auth-step plan, redirect-code and token-response parsing; no
+`android.*`), `android/sources/PsnSource.kt` (ported from `tools/psn-spike.ts`), registered in `Sources.kt` (all builds). `Http`/`UrlHttp` extended minimally:
+`HttpRequest.followRedirects` (default true; false sets `instanceFollowRedirects=false`) and `HttpResult.Failure.headers` (lowercased, so a 302's `location` is
+readable). `PsnParseTest`: 11 tests from `src/test/resources/psn/titles.json` (6 hand-written titles: invented ids and names, no image URLs, no account data).
+`./gradlew testDebugUnitTest assembleDebug`: pass.
+
+**Fields confirmed on real data** (spike, 161 titles, `data/psn/titles.json`, not committed): per title `titleId`, `name`, `localizedName` (a string on the title;
+the nested `concept.localizedName` is an object), `category`, `service`, `sortableName`, `playCount` (int on all), `firstPlayedDateTime`, `lastPlayedDateTime`,
+`playDuration`, `imageUrl`, `localizedImageUrl`, `concept`, `media`. All 161 titleIds unique. Response top level: `titles`, `previousOffset` (0), `totalItemCount`
+(161); **no `nextOffset` on a single page** (the spike treated it as optional; the parser uses it if present, else offset + count while under `totalItemCount`).
+The response is large (672 KB of JSON for 161 titles, mostly `media`/`concept`, 85 KB gzipped), the only way to trim it was not found (no field filter is
+documented), so network per run is dominated by it.
+
+**Duration format seen:** only `PT<h>H<m>M<s>S` with zero parts dropped (`PT69H47M12S`, `PT3M20S`, `PT16S`, `PT5H18M`, `PT0S`), hours unbounded (max 2894 h), no
+days, no fractions. Dates are `…T…:…:….NNNNNNZ` (microseconds); three never-played titles (`PT0S`) have no first/last-played. The parser still accepts weeks, days
+and fractional parts (floor of whole seconds, then /60), and returns null for anything else (years, months, negatives, junk), which is treated as "missing".
+Of 161 titles 158 have playDuration > 0 and 153 have at least one whole minute (5 have under a minute, e.g. `PT16S`).
+
+**Diff rules.** State `{"titles":{titleId:{m, lp}}, "refresh_exp"}` (8.5 KB for 161 titles). One `total` when minutes rose, or last-played changed with minutes
+unchanged, or first sight; never with 0 minutes, a missing/unparseable duration, or a fall (a fall is recorded in state, a missing value keeps the old state, absent titles
+keep theirs). Key `psn:<titleId>:<minutes>:<last_played>`. Platform `ps5_native_game` -> `ps5`, `ps4_game` -> `ps4`; any other category is skipped (we only request
+those two). Payload: `minutes`, `last_played`, `first_played`, `category`, `play_count`; `title` = `name`.
+
+**Auth as built.** Plan order (`PsnAuth.plan`): cached access token if it has > 5 min left (never the case at the start of a run: the access token is a local
+variable, not stored anywhere), then the refresh token (skipped if the stored `refresh_exp` is past), then NPSSO. Refresh grant: POST `…/oauth/token` with
+`grant_type=refresh_token`, `token_format=jwt`, `scope`; NPSSO: GET `…/oauth/authorize` with `Cookie: npsso=…` and no redirect following, code from the 302
+`Location`, then the code grant. A 4xx from authorize, token or a 401/403 on the first titles page counts as "rejected" and moves to the next step; network errors, 429 and
+5xx end the run with `psn network error (…)` / `psn rate limited (429)` / `psn HTTP <n>` (no fallback, so a Sony outage doesn't burn the NPSSO). Both rejected, or
+nothing stored: run error exactly `PSN needs a new NPSSO`, nothing written. Every issued refresh token is stored at once in `psn.refresh` (it rotated on every grant seen:
+refresh runs and NPSSO runs both returned a new one), and `refresh_exp` (= now + `refresh_token_expires_in`, not secret) goes in `source_state` with the titles. If a run
+fails after rotating, the state keeps an older `refresh_exp`; the worst case is one rejected refresh then NPSSO. Requests are spaced by >= 1.1 s by the source itself
+(across Sony's two hosts, which the per-host `minSpacingMs` wouldn't cover); page size 200, cap 10 pages (then the rest waits for the next run, never an error). Logged
+only: `psn: auth via <refresh token|NPSSO>[ rejected][, refresh token stored]; <n> titles`.
+
+**Token lifetimes** (spike): access `expires_in` 3599 s, refresh `refresh_token_expires_in` 863999 s (about 10 days). Because the refresh token rotates on use and the job runs
+hourly, it should never come near expiry; NPSSO is needed again only if the job is off for more than about 10 days (or Sony revokes the session).
+
+**On the SHIELD (debug APK, forced runs, `files/debug-ignore-audio` set for the session and removed afterwards; Sony hit 4 times by 4 runs, 2 of them NPSSO):**
+- Run 1 (inbox ingested the pushed NPSSO, no `psn.refresh` yet): `psn: auth via NPSSO, refresh token stored; 161 titles`, `psn: ok, 153 new, cpu 713 ms`. Observations ps4 115,
+  ps5 38 = 153, equal to the 153 titles with >= 1 minute in `titles.json`. Minutes summed: ps4 422354, ps5 137366. `files/secrets/psn.refresh.enc` appeared.
+- Run 2: `auth via refresh token, refresh token stored; 161 titles`, `ok, 0 new, cpu 382 ms` (NPSSO not used).
+- Broken refresh: `printf 'junk' | tools/push-secret psn.refresh`, forced run: `auth via refresh token rejected`, `auth via NPSSO, refresh token stored; 161 titles`, `ok, 0 new, cpu
+  335 ms`; the `psn.refresh.enc` file's checksum changed (junk replaced by a fresh token). Run 4: `auth via refresh token ... ok, 0 new, cpu 320 ms`, so the fresh token works.
+- `tools/perf-check` afterwards: psn 4 runs, 0 failed, max cpu 713 ms (first run, 153 inserts), avg 437 ms (later runs 320 to 382 ms), max wall 5 s (jobscheduler START to STOP
+  2.9 to 5.5 s per run, of which 2.2 to 3.3 s are the enforced 1.1 s gaps); main process PSS not re-read here; uid netstats rx 2.14 MB / tx 33 KB for 4 PSN, 6 Steam runs and
+  LAN tests, so a PSN run is about 0.5 MB received (the titles list dominates; est., not isolated), under the 1 MB budget but half of it; database 0.16 MB, 304 observations. CPU and
+  wall within budget (5 s CPU, 60 s wall). Hourly: one titles request plus one token request (refresh path).
+- No tokens, codes, accountId or URLs were printed; the temporary db copy in the scratchpad was deleted.
+
+**Pending (needs the user):** "after the user plays a PS5 game for a known time, the next run's delta is within a few minutes". PSN's own `playDuration` can lag the console
+by minutes and may only update after the game or the console session ends. Also unverified: NPSSO expiry behaviour (what Sony returns when it has expired is assumed to be a
+redirect without a `code` or a 4xx, both handled as "needs a new NPSSO", not seen live), the behaviour with more than 200 titles (pagination is covered by unit tests only), and the
+network cost over time (0.5 MB per run is high-ish: if the budget gets tight, fetch the list less often than hourly or check for a cheaper endpoint).

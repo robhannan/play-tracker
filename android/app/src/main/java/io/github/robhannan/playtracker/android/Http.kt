@@ -28,6 +28,7 @@ class UrlHttp(
                 connectTimeout = connectTimeoutMs
                 readTimeout = readTimeoutMs
                 requestMethod = req.method
+                instanceFollowRedirects = req.followRedirects
                 setRequestProperty("Accept-Encoding", "gzip")
                 req.headers.forEach { (k, v) -> setRequestProperty(k, v) }
                 req.body?.let { b -> doOutput = true; setFixedLengthStreamingMode(b.size); outputStream.use { it.write(b) } }
@@ -37,14 +38,12 @@ class UrlHttp(
             val stream = if (status >= 400) conn.errorStream else conn.inputStream
             val gzip = conn.contentEncoding.equals("gzip", ignoreCase = true)
             val body = stream?.let { read(if (gzip) GZIPInputStream(it) else it, if (status in 200..299) MAX_OK else MAX_ERR) } ?: ""
+            val h = HashMap<String, String>()
+            conn.headerFields.forEach { (k, v) -> if (k != null && v.isNotEmpty()) h[k.lowercase()] = v.last() }
             when {
-                status in 200..299 -> {
-                    val h = HashMap<String, String>()
-                    conn.headerFields.forEach { (k, v) -> if (k != null && v.isNotEmpty()) h[k.lowercase()] = v.last() }
-                    HttpResult.Ok(status, body, h)
-                }
+                status in 200..299 -> HttpResult.Ok(status, body, h)
                 status == 429 -> HttpResult.RateLimited(parseRetryAfter(conn.getHeaderField("Retry-After")))
-                else -> HttpResult.Failure(status, body)
+                else -> HttpResult.Failure(status, body, h)
             }
         } catch (e: IOException) {
             HttpResult.NetworkError(e.javaClass.simpleName)

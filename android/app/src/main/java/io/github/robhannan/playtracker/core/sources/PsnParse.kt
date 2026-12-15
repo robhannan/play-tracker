@@ -1,0 +1,201 @@
+package io.github.robhannan.playtracker.core.sources
+
+import io.github.robhannan.playtracker.core.Kind
+import io.github.robhannan.playtracker.core.Observation
+import io.github.robhannan.playtracker.core.iso
+import org.json.JSONException
+import org.json.JSONObject
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Instant
+import java.time.format.DateTimeParseException
+
+/** One played title from `gamelist/v2/users/me/titles`. [minutes] is null when `playDuration` is missing or unparseable. */
+data class PsnTitle(
+    val titleId: String,
+    val name: String?,
+    val category: String,
+    val platform: String,
+    val playCount: Int?,
+    val minutes: Int?,
+    val firstPlayed: String?,
+    val lastPlayed: String?,
+)
+
+/** One page of titles. [nextOffset] is where the next page starts, or null on the last page. */
+data class PsnPage(val titles: List<PsnTitle>, val nextOffset: Int?, val total: Int?)
+
+/**
+ * PSN played-games parsing and diffing (no Android imports).
+ *
+ * Real data: `playDuration` is `PT<h>H<m>M<s>S` with any part dropped when zero (`PT69H47M12S`, `PT3M20S`, `PT16S`, `PT0S`), hours
+ * unbounded (no days); `lastPlayedDateTime` / `firstPlayedDateTime` have microsecond fractions and are absent on never-played titles.
+ * The parser also accepts days, weeks and fractional parts, to be safe.
+ *
+ * State: `{"titles": {"<titleId>": {"m": minutes, "lp": "…Z"?}}}`. Titles in the state but absent from a response keep their entry.
+ */
+object PsnParse {
+    const val SOURCE = "psn"
+
+    private val PLATFORM = mapOf("ps5_native_game" to "ps5", "ps4_game" to "ps4")
+
+    fun platformOf(category: String?): String? = PLATFORM[category]
+
+    private val DURATION = Regex(
+        "^P(?:(\\d+(?:\\.\\d+)?)W)?(?:(\\d+(?:\\.\\d+)?)D)?(?:T(?:(\\d+(?:\\.\\d+)?)H)?(?:(\\d+(?:\\.\\d+)?)M)?(?:(\\d+(?:\\.\\d+)?)S)?)?$",
+    )
+
+    /** Whole seconds in an ISO-8601 duration (fraction of a second dropped); null when it is not one. Years and months are not accepted (no fixed length). */
+    fun durationSeconds(text: String?): Long? {
+        val t = text?.trim()?.uppercase().orEmpty()
+        if (t.length < 3 || t.endsWith("T")) return null
+        val m = DURATION.matchEntire(t) ?: return null
+        val scale = longArrayOf(7 * 86400L, 86400L, 3600L, 60L, 1L)
+        var total = BigDecimal.ZERO
+        for (i in 0 until 5) {
+            val g = m.groupValues[i + 1]
+            if (g.isNotEmpty()) total += BigDecimal(g) * BigDecimal(scale[i])
+        }
+        return total.setScale(0, RoundingMode.FLOOR).toLong()
+    }
+
+    /** Minutes = floor(total seconds / 60); null when the text is not a duration. */
+    fun durationMinutes(text: String?): Int? =
+        durationSeconds(text)?.let { (it / 60).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }
+
+    /** Parses one page. Titles with an unknown category or no titleId are skipped. */
+    fun parsePage(body: String): PsnPage {
+        val root = try { JSONObject(body) } catch (e: JSONException) { throw IllegalArgumentException("not JSON") }
+        val arr = root.optJSONArray("titles") ?: throw IllegalArgumentException("no titles array")
+        val out = ArrayList<PsnTitle>(arr.length())
+        for (i in 0 until arr.length()) {
+            val t = arr.optJSONObject(i) ?: continue
+            val id = t.optString("titleId", "").ifEmpty { continue }
+            val category = t.optString("category", "")
+            val platform = platformOf(category) ?: continue
+            out.add(
+                PsnTitle(
+                    titleId = id,
+                    name = t.optString("name", "").ifEmpty { null } ?: (t.opt("localizedName") as? String)?.ifEmpty { null },
+                    category = category,
+                    platform = platform,
+                    playCount = if (t.has("playCount")) t.optInt("playCount") else null,
+                    minutes = durationMinutes(t.opt("playDuration") as? String),
+                    firstPlayed = instantOrNull(t.opt("firstPlayedDateTime") as? String),
+                    lastPlayed = instantOrNull(t.opt("lastPlayedDateTime") as? String),
+                ),
+            )
+        }
+        val total = if (root.has("totalItemCount")) root.optInt("totalItemCount") else null
+        val next = if (root.has("nextOffset")) root.optInt("nextOffset") else null
+        return PsnPage(out, next, total)
+    }
+
+    /** The offset for the next request, or null to stop: the page's own nextOffset when it advances, else offset + count while under the total. */
+    fun nextOffset(page: PsnPage, offset: Int): Int? {
+        if (page.titles.isEmpty() && page.nextOffset == null) return null
+        page.nextOffset?.let { return if (it > offset) it else null }
+        val total = page.total ?: return null
+        val n = offset + page.titles.size
+        return if (page.titles.isNotEmpty() && n < total) n else null
+    }
+
+    private fun instantOrNull(s: String?): String? =
+        if (s.isNullOrEmpty()) null else try { Instant.parse(s).iso() } catch (e: DateTimeParseException) { null }
+
+    /**
+     * Totals for titles whose minutes or last-played changed (first sight with minutes > 0 emits), and the new state. Never emits
+     * for a missing or unparseable duration, a fall in minutes, or zero minutes. A fall or a missing value is not stored over the old
+     * state's last-played unless the response gives one; a lower minutes value is recorded (so a later return to the old value is a
+     * db no-op by key, and further growth is measured from the lower value).
+     */
+    fun diff(titles: List<PsnTitle>, state: JSONObject?, observedAt: Instant): Pair<List<Observation>, JSONObject> {
+        val prev = state?.optJSONObject("titles")
+        val next = JSONObject()
+        prev?.keys()?.forEach { next.put(it, prev.getJSONObject(it)) }
+        val out = ArrayList<Observation>()
+        val at = observedAt.iso()
+        val seen = HashSet<String>()
+        for (t in titles) {
+            if (!seen.add(t.titleId)) continue
+            val p = prev?.optJSONObject(t.titleId)
+            val lp = t.lastPlayed ?: p?.optString("lp", "")?.ifEmpty { null }
+            val minutes = t.minutes
+            if (minutes == null) {
+                // Nothing usable: keep what we had (and learn a last-played if there is one).
+                if (p != null && lp != null) next.put(t.titleId, JSONObject(p.toString()).put("lp", lp))
+                continue
+            }
+            val prevMinutes = p?.optInt("m", 0)
+            val prevLp = p?.optString("lp", "")?.ifEmpty { null }
+            val changed = if (p == null) true else minutes > prevMinutes!! || (minutes == prevMinutes && lp != prevLp)
+            if (changed && minutes > 0) {
+                out.add(
+                    Observation(
+                        source = SOURCE, kind = Kind.TOTAL, observedAt = at, sourceGameId = t.titleId, title = t.name, platform = t.platform,
+                        payload = JSONObject()
+                            .put("minutes", minutes)
+                            .put("last_played", lp ?: JSONObject.NULL)
+                            .put("first_played", t.firstPlayed ?: JSONObject.NULL)
+                            .put("category", t.category)
+                            .put("play_count", t.playCount ?: JSONObject.NULL),
+                        dedupeKey = "psn:${t.titleId}:$minutes:${lp ?: "-"}",
+                    ),
+                )
+            }
+            val s = JSONObject().put("m", minutes)
+            if (lp != null) s.put("lp", lp)
+            next.put(t.titleId, s)
+        }
+        return out to JSONObject().put("titles", next)
+    }
+}
+
+/** The tokens in a token-endpoint response. Never printed or logged. */
+class PsnTokens(val access: String, val refresh: String?, val expiresInSeconds: Long, val refreshExpiresInSeconds: Long?)
+
+enum class PsnAuthStep { USE_ACCESS, REFRESH, NPSSO }
+
+object PsnAuth {
+    /** Refresh the access token when it expires within this long. */
+    const val REFRESH_MARGIN_SECONDS = 300L
+
+    /**
+     * The auth attempts to make, in order. A cached access token is used while it has more than [REFRESH_MARGIN_SECONDS] left; the
+     * refresh token is tried when present and (if its expiry is known) not already expired; the NPSSO is the last resort and is also
+     * what the caller falls back to when a step is rejected. An empty list means there is nothing to authenticate with.
+     */
+    fun plan(
+        now: Instant, accessExpiresAt: Instant?, refreshExpiresAt: Instant?, hasRefresh: Boolean, hasNpsso: Boolean,
+    ): List<PsnAuthStep> = buildList {
+        if (accessExpiresAt != null && accessExpiresAt.epochSecond - now.epochSecond > REFRESH_MARGIN_SECONDS) add(PsnAuthStep.USE_ACCESS)
+        if (hasRefresh && (refreshExpiresAt == null || refreshExpiresAt.isAfter(now))) add(PsnAuthStep.REFRESH)
+        if (hasNpsso) add(PsnAuthStep.NPSSO)
+    }
+
+    /** The `code` query parameter of a redirect Location; null when absent. */
+    fun authCode(location: String?): String? {
+        val loc = location ?: return null
+        val q = loc.substringAfter('?', "").substringBefore('#')
+        if (q.isEmpty()) return null
+        for (pair in q.split('&')) {
+            val k = pair.substringBefore('=')
+            if (k == "code") return java.net.URLDecoder.decode(pair.substringAfter('=', ""), "UTF-8").ifEmpty { null }
+        }
+        return null
+    }
+
+    fun parseTokens(body: String): PsnTokens? = try {
+        val o = JSONObject(body)
+        val access = o.optString("access_token", "")
+        if (access.isEmpty()) null
+        else PsnTokens(
+            access,
+            o.optString("refresh_token", "").ifEmpty { null },
+            o.optLong("expires_in", 0),
+            if (o.has("refresh_token_expires_in")) o.optLong("refresh_token_expires_in") else null,
+        )
+    } catch (e: JSONException) {
+        null
+    }
+}
