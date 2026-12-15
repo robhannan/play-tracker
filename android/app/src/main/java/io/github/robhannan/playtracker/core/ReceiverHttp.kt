@@ -1,6 +1,8 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.GameKey
 import io.github.robhannan.playtracker.core.report.Html
+import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.Resolve
 import io.github.robhannan.playtracker.core.report.ResolveAction
 import java.io.ByteArrayOutputStream
@@ -48,7 +50,12 @@ class Response(
  * stores the decisions, rebuilds the derived tables, and returns how many observations it stored (it may throw
  * [InvalidObservation] for a bad request, whose message is shown to the caller).
  */
-class WebHooks(val page: (csrf: String) -> String, val resolve: (List<ResolveAction>) -> Int)
+class WebHooks(
+    val page: (csrf: String) -> String,
+    val resolve: (List<ResolveAction>) -> Int,
+    /** The detail page of the game that source key [KeyRef] belongs to now, for a CSRF value; null when no game has that key. */
+    val game: ((key: KeyRef, csrf: String) -> String?)? = null,
+)
 
 /** The receiver's request handling (4.4), on plain streams so it is tested on the Mac. */
 object ReceiverLogic {
@@ -164,6 +171,22 @@ object ReceiverLogic {
         return Response(401, Html.unauthorized(), "text/html; charset=utf-8", HTML_HEADERS)
     }
 
+    /**
+     * `GET /game/<source>%7C<id>`: one game's detail page. Same auth as `/` (the session cookie; the token in the address is not accepted
+     * here, the report's own link sets the cookie), same headers. A well-formed key that no game has any more, or a malformed one, is a 404
+     * page with a link back and no data; without the cookie every address under /game/ is the same 401 page, so nothing is revealed.
+     */
+    private fun gamePage(head: RequestHead, tok: String?, web: WebHooks): Response {
+        val hook = web.game
+        if (tok.isNullOrEmpty() || !tokenMatches(sessionValue(tok), cookie(head.headers["cookie"], COOKIE))) {
+            return Response(401, Html.unauthorized(), "text/html; charset=utf-8", HTML_HEADERS)
+        }
+        val key = GameKey.parsePath(head.path)
+        val html = if (key == null || hook == null) null else hook(key, csrfValue(tok))
+        return if (html == null) Response(404, Html.notFound(), "text/html; charset=utf-8", HTML_HEADERS)
+        else Response(200, html, "text/html; charset=utf-8", HTML_HEADERS)
+    }
+
     /** Reads a body of [length] bytes (already checked against the limit); null on a short or failed read, with [fail] set. */
     private fun readBody(input: InputStream, length: Int): Pair<ByteArray?, Response?> {
         val body = ByteArray(length)
@@ -222,6 +245,7 @@ object ReceiverLogic {
 
         if (head.method == "GET" && head.path == "/v1/health") return Response(200, """{"ok":true}""")
         if (web != null && head.method == "GET" && head.path == "/") return page(head, token(), web)
+        if (web != null && head.method == "GET" && head.path.startsWith(GameKey.PREFIX)) return gamePage(head, token(), web)
         if (web != null && head.method == "POST" && head.path == "/v1/resolve") return resolve(head, input, token(), web)
         if (!(head.method == "POST" && head.path == "/v1/observations")) return Response(404, """{"error":"not found"}""")
 

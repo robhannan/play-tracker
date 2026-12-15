@@ -1,6 +1,9 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.GameDetail
+import io.github.robhannan.playtracker.core.report.GamePage
 import io.github.robhannan.playtracker.core.report.Html
+import io.github.robhannan.playtracker.core.report.ReportFact
 import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.ReportCandidate
 import io.github.robhannan.playtracker.core.report.ReportData
@@ -80,5 +83,54 @@ class SampleReportTest {
         )
         val html = Html.render(ReportData(now, games, days, sessions, totals, sources, items), "sample-csrf")
         File(out).apply { parentFile?.mkdirs(); writeText(html) }
+        writeGameSamples(File(out).parentFile ?: File("."), now)
+    }
+
+    /** Two detail pages next to the report sample: a rich game (game-sample-1.html) and a sparse one (game-sample-2.html). */
+    private fun writeGameSamples(dir: File, now: Instant) {
+        fun k(s: String, i: String, how: String = "exact") = ReportKey(s, i, how)
+        // Rich: Crusader Kings III on Steam and Xbox PC (both PC labels), the Deck and a Mac, merged by name, months of play, a few exact sessions.
+        val days = ArrayList<ReportDay>()
+        val rnd = java.util.Random(7)
+        var d = java.time.LocalDate.parse("2026-06-08")
+        while (!d.isAfter(java.time.LocalDate.parse("2026-12-15"))) {
+            val roll = rnd.nextInt(100)
+            val plat = when { roll < 22 -> "steam"; roll < 30 -> "pc"; roll < 36 -> "deck"; roll < 40 -> "mac"; else -> null }
+            if (plat != null) {
+                val unknown = plat == "pc" && rnd.nextInt(3) == 0
+                val basis = if (plat == "mac") "sessions" else if (rnd.nextBoolean()) "delta" else "daily"
+                days.add(ReportDay(1, plat, d.toString(), if (unknown) 0 else 20 + rnd.nextInt(200), !unknown, basis))
+            }
+            d = d.plusDays(1)
+        }
+        val tracked = days.groupBy { it.platform }.mapValues { e -> e.value.sumOf { it.minutes } }
+        val totals = listOf(
+            ReportTotal(1, "steam", 9000, tracked["steam"] ?: 0, "2019-03-02T18:00:00Z", days.filter { it.platform == "steam" }.maxOf { it.date }, days.filter { it.platform == "steam" }.minOf { it.date }),
+            ReportTotal(1, "pc", 1200, tracked["pc"] ?: 0, null, days.filter { it.platform == "pc" }.maxOf { it.date }, days.filter { it.platform == "pc" }.minOf { it.date }),
+            ReportTotal(1, "deck", 600, tracked["deck"] ?: 0, null, days.filter { it.platform == "deck" }.maxOf { it.date }, days.filter { it.platform == "deck" }.minOf { it.date }),
+            ReportTotal(1, "mac", 0, tracked["mac"] ?: 0, null, days.filter { it.platform == "mac" }.maxOf { it.date }, days.filter { it.platform == "mac" }.minOf { it.date }),
+        )
+        val sessions = listOf(
+            ReportSession(1, "mac", "2026-12-13T20:10:00Z", "2026-12-13T22:05:00Z", "exact"),
+            ReportSession(1, "mac", "2026-12-06T14:00:00Z", "2026-12-06T15:20:00Z", "exact"),
+            ReportSession(1, "mac", "2026-11-29T19:30:00Z", "2026-11-29T21:00:00Z", "exact"),
+            ReportSession(1, "mac", "2026-11-22T10:45:00Z", null, "exact"),
+        )
+        fun f(src: String, id: String, plat: String, m: Int?, lp: String?, title: String? = null, cat: String? = null, plays: Int? = null, concept: Long? = null) =
+            ReportFact(src, id, plat, title, "2026-12-15T20:41:00Z", m, lp, null, cat, plays, concept)
+        val facts = listOf(
+            f("steam", "1158310", "steam", 9000 + (tracked["steam"] ?: 0), "2026-12-14T21:00:00Z", "Crusader Kings III"), f("steam", "1158310", "deck", 600 + (tracked["deck"] ?: 0), null), f("steam", "1158310", "mac", tracked["mac"] ?: 0, null),
+            f("xbox", "1234567", "pc", null, "2026-12-11T18:00:00Z", "Crusader Kings III (PC)"),
+            f("mac", "com.paradox.ck3", "mac", null, null),
+        )
+        val rich = GameDetail(now, ReportGame(1, "Crusader Kings III", listOf(k("steam", "1158310"), k("xbox", "1234567", "name"), k("mac", "com.paradox.ck3", "user"))), totals, days, sessions, 9, facts)
+        File(dir, "game-sample-1.html").writeText(GamePage.render(rich, "sample-csrf"))
+        // Sparse: a PSN game with lifetime time only, nothing tracked.
+        val sparse = GameDetail(
+            now, ReportGame(2, "Tearaway Unfolded <Remastered>", listOf(k("psn", "CUSA02062_00"))),
+            listOf(ReportTotal(2, "ps4", 540, 0, "2017-09-14T16:20:00Z", null, null)), emptyList(), emptyList(), 0,
+            listOf(f("psn", "CUSA02062_00", "ps4", 540, "2019-01-20T15:00:00Z", cat = "ps4_game", plays = 4, concept = 10001234)),
+        )
+        File(dir, "game-sample-2.html").writeText(GamePage.render(sparse, "sample-csrf"))
     }
 }

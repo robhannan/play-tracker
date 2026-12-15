@@ -1,0 +1,216 @@
+package io.github.robhannan.playtracker.core
+
+import io.github.robhannan.playtracker.core.derive.Derive
+import io.github.robhannan.playtracker.core.derive.DeriveResult
+import io.github.robhannan.playtracker.core.report.GameDetail
+import io.github.robhannan.playtracker.core.report.GameKey
+import io.github.robhannan.playtracker.core.report.GamePage
+import io.github.robhannan.playtracker.core.report.KeyRef
+import io.github.robhannan.playtracker.core.report.ReportDay
+import io.github.robhannan.playtracker.core.report.ReportFact
+import io.github.robhannan.playtracker.core.report.ReportGame
+import io.github.robhannan.playtracker.core.report.ReportKey
+import io.github.robhannan.playtracker.core.report.ReportSession
+import io.github.robhannan.playtracker.core.report.ReportTotal
+import io.github.robhannan.playtracker.core.report.Resolve
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+
+class GamePageTest {
+    private val now = Instant.parse("2026-12-16T12:00:00Z")   // Wednesday
+    private fun key(s: String, i: String, how: String = "exact") = ReportKey(s, i, how)
+    private fun detail(
+        name: String = "Game", keys: List<ReportKey> = listOf(key("steam", "1")), totals: List<ReportTotal> = emptyList(), days: List<ReportDay> = emptyList(),
+        sessions: List<ReportSession> = emptyList(), sessionCount: Int = sessions.size, facts: List<ReportFact> = emptyList(),
+    ) = GameDetail(now, ReportGame(1, name, keys), totals, days, sessions, sessionCount, facts)
+    private fun page(d: GameDetail) = GamePage.render(d, "csrf-x")
+    private fun fact(src: String, id: String, plat: String, minutes: Int?, lp: String? = null, title: String? = null, category: String? = null, plays: Int? = null, concept: Long? = null) =
+        ReportFact(src, id, plat, title, "2026-12-16T10:00:00Z", minutes, lp, null, category, plays, concept)
+
+    // ---- keys in addresses ----
+
+    @Test fun keysRoundTripThroughTheAddress() {
+        for (k in listOf(KeyRef("steam", "553850"), KeyRef("psn", "PPSA01230_00"), KeyRef("mac", "com.playstack.balatro"), KeyRef("import:x", "a b/c|d%e+f"), KeyRef("nintendo", "ドラゴン"))) {
+            val href = GameKey.href(k)
+            assertTrue(href, href.startsWith("/game/") && href.substring(6).all { it.isLetterOrDigit() && it.code < 128 || it in "%-._~" })
+            assertEquals(k, GameKey.parsePath(href))
+        }
+        assertEquals("/game/steam%7C553850", GameKey.href(KeyRef("steam", "553850")))
+        assertEquals(KeyRef("steam", "1"), GameKey.parsePath("/game/steam|1"))   // a browser may leave | raw
+    }
+
+    @Test fun malformedKeysAreRejected() {
+        for (p in listOf("/game/", "/game/steam", "/game/%7C1", "/game/steam%7C", "/game/steam%7C1/extra", "/game/steam%7C%", "/game/steam%7C%zz", "/game/steam%7C%C3", "/game/st eam%7C1",
+            "/game/steam%7C%00", "/game/bad%20src%7C1", "/game/steam%7C" + "x".repeat(201), "/game/ste%2Fam%7C1", "/game/steam%7Cé", "/gam/steam%7C1")) {
+            assertNull(p, GameKey.parsePath(p))
+        }
+    }
+
+    @Test fun theReportLinksWithTheSmallestKeyOfAGame() {
+        val g = ReportGame(1, "G", listOf(key("steam", "9"), key("psn", "Z", "name"), key("psn", "A", "name")))
+        assertEquals("/game/psn%7CA", GameKey.href(g))
+        assertNull(GameKey.href(ReportGame(2, "none", emptyList())))
+    }
+
+    // ---- keys across rebuilds ----
+
+    private fun total(src: String, id: String, title: String, plat: String, at: String, minutes: Int, lp: String, concept: Long? = null) = Observation(
+        src, Kind.TOTAL, at, id, title, plat,
+        JSONObject().put("minutes", minutes).put("last_played", lp).put("first_played", JSONObject.NULL).also { if (concept != null) it.put("concept_id", concept) }, "t$id$at$minutes",
+    )
+    private val cluster = listOf(
+        total("steam", "553850", "HELLDIVERS", "steam", "2026-12-10T10:00:00Z", 100, "2026-12-09T09:00:00Z"),
+        total("psn", "CUSA1", "HELLDIVERS", "ps4", "2026-12-10T10:01:00Z", 50, "2026-12-09T09:00:00Z", concept = 9),
+        total("psn", "PPSA1", "HELLDIVERS", "ps5", "2026-12-10T10:02:00Z", 70, "2026-12-09T09:00:00Z", concept = 9),
+        total("steam", "999", "Aardvark", "steam", "2026-12-10T10:03:00Z", 10, "2026-12-09T09:00:00Z"),
+    )
+
+    /** What ReportQueries.loadGame does, on derive's tables: find the game of a key, then that game's keys, days and lifetime. */
+    private fun detailOf(r: DeriveResult, k: KeyRef): GameDetail? {
+        val gid = r.aliases.firstOrNull { it.source == k.source && it.sourceGameId == k.sourceGameId }?.gameId ?: return null
+        val name = r.games.first { it.id == gid }.name
+        val keys = r.aliases.filter { it.gameId == gid }.map { ReportKey(it.source, it.sourceGameId, it.how) }
+        val totals = r.lifetime.filter { it.gameId == gid }.map { ReportTotal(gid, it.platform, it.minutes, 0, it.firstPlayed, null, null) }
+        val days = r.playDays.filter { it.gameId == gid }.map { ReportDay(gid, it.platform, it.date, it.minutes, it.minutesKnown, it.basis) }
+        return GameDetail(now, ReportGame(gid, name, keys), totals, days, emptyList(), 0, emptyList())
+    }
+
+    @Test fun aKeyKeepsOpeningItsGameAcrossAMergeAndASplitRebuild() {
+        val merged = detailOf(Derive.run(cluster), KeyRef("psn", "CUSA1"))!!
+        assertEquals(3, merged.game.keys.size)
+        assertEquals("the same game from any of its keys", merged.game.keys.toSet(), detailOf(Derive.run(cluster), KeyRef("steam", "553850"))!!.game.keys.toSet())
+        assertTrue(page(merged).contains(">merged by name</span>"))
+
+        val split = Resolve.toObservations(
+            Resolve.parse("""{"action":"split","keys":[{"source":"psn","source_game_id":"CUSA1"},{"source":"psn","source_game_id":"PPSA1"}]}"""),
+            Instant.parse("2026-12-16T12:00:00Z"), { true }, { "id1" },
+        )
+        val after = Derive.run(cluster + split)
+        val psn = detailOf(after, KeyRef("psn", "CUSA1"))!!
+        val steam = detailOf(after, KeyRef("steam", "553850"))!!
+        assertEquals(setOf("CUSA1", "PPSA1"), psn.game.keys.map { it.sourceGameId }.toSet())
+        assertEquals(listOf("553850"), steam.game.keys.map { it.sourceGameId })
+        assertNotEquals(psn.game.id, steam.game.id)
+        assertFalse(page(steam).contains(">merged by name</span>"))
+        assertTrue("the detached cluster is edited by you, with a Reset", page(psn).contains("edited by you") && page(psn).contains("data-act=\"reset\""))
+        // a key that no game has any more is unknown
+        assertNull(detailOf(after, KeyRef("psn", "GONE")))
+    }
+
+    // ---- rendering ----
+
+    @Test fun namesAndIdsAreEscapedEverywhere() {
+        val evil = "<script>alert(1)</script> & \"q\""
+        val html = page(detail(
+            name = evil, keys = listOf(key("steam", "<i>1", "name"), key("psn", "\"><b>x", "name")),
+            totals = listOf(ReportTotal(1, "steam", 10, 5, "2026-01-01T00:00:00Z", "2026-12-15", "2026-12-15")),
+            days = listOf(ReportDay(1, "steam", "2026-12-15", 5, true, "daily")),
+            sessions = listOf(ReportSession(1, "<mac>", "2026-12-15T10:00:00Z", "2026-12-15T11:00:00Z", "<exact>")),
+            facts = listOf(fact("psn", "\"><b>x", "ps5", 3, title = "<b>T</b>", category = "<c>", plays = 2, concept = 7)),
+        ))
+        assertFalse(html.contains("<script>alert")); assertFalse(html.contains("<i>1")); assertFalse(html.contains("\"><b>")); assertFalse(html.contains("<b>T</b>"))
+        assertFalse(html.contains("<mac>")); assertFalse(html.contains("<exact>")); assertFalse(html.contains("<c>"))
+        assertTrue(html.contains("&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;q&quot;"))
+        assertEquals("only the page's own script", 1, Regex("<script").findAll(html).count())
+        assertTrue(html.contains("<meta name=\"csrf\" content=\"csrf-x\">"))
+    }
+
+    @Test fun aGameWithNoTrackedPlayHasEveryEmptyState() {
+        val html = page(detail(totals = listOf(ReportTotal(1, "steam", 600, 0, "2020-05-01T10:00:00Z", null, null))))
+        assertTrue(html.contains("No tracked play yet."))
+        assertTrue(html.contains("10 h in the total was played before tracking began"))
+        assertTrue(html.contains("No tracked play in the last 26 weeks."))
+        assertTrue(html.contains("No session times for this game."))
+        assertTrue(html.contains("Nothing stored from the platforms"))
+        assertTrue(html.contains("First played 1 May 2020"))
+        assertTrue(html.contains("<strong>10 h</strong>"))
+        assertFalse(html.contains("class=\"wk\""))
+        assertTrue(html.contains("href=\"/\"") && html.contains("Back to report"))
+        // a game with nothing at all
+        val bare = page(detail())
+        assertTrue(bare.contains("Not played since tracking began.") && bare.contains("time not reported"))
+    }
+
+    @Test fun historyIsGroupedByMonthNewestFirstWithUnknownMinutesAndBasis() {
+        val days = listOf(
+            ReportDay(1, "steam", "2026-11-03", 60, true, "delta"), ReportDay(1, "steam", "2026-12-15", 90, true, "daily"),
+            ReportDay(1, "pc", "2026-12-15", 0, false, "delta"), ReportDay(1, "steam", "2026-12-02", 30, true, "sessions"),
+        )
+        val html = page(detail(days = days, totals = listOf(ReportTotal(1, "steam", null, 180, null, "2026-12-15", "2026-11-03"), ReportTotal(1, "pc", null, 0, null, "2026-12-15", "2026-12-15"))))
+        val dec = html.indexOf("December 2026"); val nov = html.indexOf("November 2026")
+        assertTrue(dec in 0 until nov)
+        assertTrue(html.indexOf("Tue 15 Dec") < html.indexOf("Wed 2 Dec"))
+        assertTrue(html.contains("played, time unknown"))
+        assertTrue(html.contains("daily report") && html.contains("from total change") && html.contains("from sessions"))
+        assertTrue(html.contains("1 h 30 m"))
+        assertTrue(html.contains("class=\"wk\""))   // some play in the last 26 weeks
+        assertTrue(html.contains("<summary><span>December 2026</span><span class=\"sub\">2 days</span><span class=\"total\">2 h</span>"))
+    }
+
+    @Test fun pcLabelsNameTheSourceOnlyWhenAGameHasBoth() {
+        val t = listOf(ReportTotal(1, "steam", 100, 10, null, null, null), ReportTotal(1, "pc", 50, 5, null, null, null))
+        val both = page(detail(totals = t, days = listOf(ReportDay(1, "steam", "2026-12-15", 10, true, "delta"), ReportDay(1, "pc", "2026-12-15", 5, true, "delta"))))
+        assertTrue(both.contains("<span class=\"chip steam\">PC (Steam)</span>") && both.contains("<span class=\"chip pc\">PC (Xbox)</span>"))
+        val one = page(detail(totals = listOf(t[0]), days = listOf(ReportDay(1, "steam", "2026-12-15", 10, true, "delta"))))
+        assertTrue(one.contains("<span class=\"chip steam\">PC</span>")); assertFalse(one.contains("PC (Steam)"))
+        val deck = page(detail(totals = listOf(ReportTotal(1, "deck", 5, 0, null, null, null))))
+        assertTrue(deck.contains("<span class=\"chip deck\">Steam Deck</span>"))
+        assertTrue("the band takes the main platform's colour", both.contains("<section class=\"band steam\">"))
+    }
+
+    @Test fun sessionsAreListedWithDurationsOnlyWhenPresent() {
+        val s = listOf(
+            ReportSession(1, "mac", "2026-12-15T19:05:00Z", "2026-12-15T20:25:00Z", "exact"),
+            ReportSession(1, "ps5", "2026-12-14T17:40:00Z", null, "inferred"),
+        )
+        val html = page(detail(sessions = s, sessionCount = 5, days = listOf(ReportDay(1, "mac", "2026-12-15", 80, true, "sessions"))))
+        assertTrue(html.contains("Tue 15 Dec 19:05–20:25"))
+        assertTrue(html.contains("1 h 20 m") && html.contains(">exact<") && html.contains(">inferred<") && html.contains("no end"))
+        assertTrue(html.contains("The newest 2 of 5 are shown."))
+        assertTrue(html.contains("5 sessions"))
+        assertTrue(page(detail()).contains("No session times for this game."))
+    }
+
+    @Test fun platformFactsShowOnlyStoredFields() {
+        val facts = listOf(
+            fact("psn", "PPSA1", "ps5", 600, lp = "2026-12-10T12:00:00Z", title = "Game PS5", category = "ps5_native_game", plays = 12, concept = 777),
+            fact("xbox", "X1", "xbox", null, lp = "2026-12-01T12:00:00Z"),
+            fact("steam", "1", "steam", 120, lp = "2026-12-12T12:00:00Z"), fact("steam", "1", "deck", 40), fact("steam", "1", "mac", 5),
+        )
+        val d = detail(keys = listOf(key("psn", "PPSA1"), key("xbox", "X1"), key("steam", "1"), key("nintendo", "N1")), facts = facts,
+            days = listOf(ReportDay(1, "switch2", "2026-12-14", 30, true, "daily"), ReportDay(1, "switch2", "2026-12-13", 20, true, "daily")))
+        val html = page(d)
+        assertTrue(html.contains("Times played (PlayStation&#39;s count)") && html.contains("<b>12</b>"))
+        assertTrue(html.contains("ps5 native game") && html.contains("PlayStation concept") && html.contains("777"))
+        assertTrue(html.contains("Listed as Game PS5"))
+        assertTrue(html.contains("not reported for this title"))
+        assertTrue(html.contains("Steam Deck") && html.contains("<span class=\"chip mac\">Mac</span>"))
+        assertTrue(html.contains("Days with play reported") && html.contains("<b>2</b>"))
+        assertFalse(html.contains("account"))
+    }
+
+    @Test fun factParsingKeepsNullsAndRejectsGarbage() {
+        val f = ReportFact.parse("xbox", "1", "xbox", "T", "2026-12-16T10:00:00Z", """{"minutes":null,"last_played":"2026-12-01T00:00:00Z","first_played":null}""")!!
+        assertNull(f.minutes); assertNull(f.firstPlayed); assertEquals("2026-12-01T00:00:00Z", f.lastPlayed)
+        val p = ReportFact.parse("psn", "1", "ps5", null, "x", """{"minutes":5,"category":"ps5_native_game","play_count":3,"concept_id":99}""")!!
+        assertEquals(5, p.minutes); assertEquals(3, p.playCount); assertEquals(99L, p.conceptId)
+        assertNull(ReportFact.parse("psn", "1", "ps5", null, "x", "not json"))
+    }
+
+    @Test fun theDetailPageIsSelfContainedAndHasTheEditActions() {
+        val d = detail(keys = listOf(key("steam", "1"), key("psn", "A", "name"), key("psn", "B", "name")), days = listOf(ReportDay(1, "steam", "2026-12-15", 10, true, "delta")))
+        val html = page(d)
+        assertFalse(Regex("(src|href|action)=\"(https?:)?//", RegexOption.IGNORE_CASE).containsMatchIn(html))
+        assertFalse(html.contains("url(") || html.contains("@import") || html.contains("<link") || html.contains("<img"))
+        assertTrue(html.contains("prefers-color-scheme:dark") && html.contains("max-width:640px"))
+        assertTrue(html.contains("data-act=\"split\"") && html.contains("choose keys") && html.contains("psn|A"))
+        assertFalse("the anchor key is not offered for splitting", html.contains("steam|1&quot;"))
+        assertTrue(page(detail()).contains("not merged by name"))
+    }
+}

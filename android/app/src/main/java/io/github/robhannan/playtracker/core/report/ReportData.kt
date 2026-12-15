@@ -15,7 +15,7 @@ data class ReportKey(val source: String, val sourceGameId: String, val how: Stri
 data class ReportGame(val id: Int, val name: String, val keys: List<ReportKey>)
 
 /** A `play_days` row. Only the last two weeks are needed by the page. */
-data class ReportDay(val gameId: Int, val platform: String, val date: String, val minutes: Int, val known: Boolean)
+data class ReportDay(val gameId: Int, val platform: String, val date: String, val minutes: Int, val known: Boolean, val basis: String = "")
 
 data class ReportSession(val gameId: Int?, val platform: String, val start: String, val end: String?, val basis: String)
 
@@ -37,6 +37,46 @@ data class ReportCandidate(val gameName: String, val key: KeyRef)
 
 /** An interval of console time whose game isn't known (WP8); the user names it with an `assign`. */
 data class ReportItem(val device: String, val start: String, val end: String?, val candidates: List<ReportCandidate>)
+
+/**
+ * What one source key's latest `total` observation for one platform said (nothing is fetched for this; it is already stored).
+ * [minutes] is null when the source gave none (some Xbox titles). [category], [playCount] and [conceptId] only come from PSN.
+ */
+data class ReportFact(
+    val source: String, val sourceGameId: String, val platform: String, val title: String?, val observedAt: String,
+    val minutes: Int?, val lastPlayed: String?, val firstPlayed: String?, val category: String?, val playCount: Int?, val conceptId: Long?,
+) {
+    companion object {
+        /** Reads the stored payload (4.2); null when it is not JSON. Only the fields listed above are kept. */
+        fun parse(source: String, sourceGameId: String, platform: String?, title: String?, observedAt: String, payload: String): ReportFact? {
+            val j = try { org.json.JSONObject(payload) } catch (e: org.json.JSONException) { return null }
+            fun str(k: String): String? = if (j.isNull(k)) null else j.optString(k, "").ifEmpty { null }
+            return ReportFact(
+                source, sourceGameId, platform ?: "", title, observedAt,
+                if (j.isNull("minutes") || !j.has("minutes")) null else j.optInt("minutes"),
+                str("last_played"), str("first_played"), str("category"),
+                if (j.isNull("play_count") || !j.has("play_count")) null else j.optInt("play_count"),
+                if (j.isNull("concept_id") || !j.has("concept_id")) null else j.optLong("concept_id"),
+            )
+        }
+    }
+}
+
+/**
+ * One game's detail page (`GET /game/<key>`): only this game's rows. [days] are all its tracked play days (any date), [sessions] its
+ * newest sessions (at most [MAX_SESSIONS], out of [sessionCount]), [facts] the latest stored total of each of its keys per platform.
+ */
+class GameDetail(
+    val now: Instant,
+    val game: ReportGame,
+    val totals: List<ReportTotal>,
+    val days: List<ReportDay>,
+    val sessions: List<ReportSession>,
+    val sessionCount: Int,
+    val facts: List<ReportFact>,
+) {
+    companion object { const val MAX_SESSIONS = 200 }
+}
 
 class ReportData(
     val now: Instant,

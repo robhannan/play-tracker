@@ -113,6 +113,13 @@ object Html {
         return sb.toString()
     }
 
+    /** The page for a game that no longer exists, or an address that is not a game: no data, a way back. */
+    fun notFound(): String =
+        "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+            "<meta name=\"color-scheme\" content=\"light dark\"><title>Game not found - Play Tracker</title><style>$CSS</style></head><body><main>" +
+            "<header><div><h1>Game not found</h1></div></header><p class=\"banner\">There is no game at this address. Games can be merged or split, so an old link can stop working.</p>" +
+            "<p><a class=\"back\" href=\"/\">&larr; Back to report</a></p></main></body></html>"
+
     /** The page for a request without a valid token: no data. */
     fun unauthorized(): String =
         "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
@@ -121,7 +128,7 @@ object Html {
             "<p>Open the link from the SHIELD: Play Tracker, then <strong>Show phone link</strong>, and scan the code. " +
             "On the Mac, run <code>tools/open-report</code>.</p></main></body></html>"
 
-    private fun stat(sb: StringBuilder, label: String, value: String, sub: String, lead: Boolean) {
+    internal fun stat(sb: StringBuilder, label: String, value: String, sub: String, lead: Boolean) {
         sb.append("<div class=\"stat").append(if (lead) " lead" else "").append("\"><span class=\"muted\">").append(esc(label)).append("</span><strong>").append(esc(value)).append("</strong>")
         if (sub.isNotEmpty()) sb.append("<span class=\"muted\">").append(esc(sub)).append("</span>")
         sb.append("</div>")
@@ -144,21 +151,21 @@ object Html {
         return n to (n > 0 && d.isBefore(windowStart))
     }
 
-    private fun parseInstant(s: String): Instant? = try { Instant.parse(s) } catch (e: java.time.format.DateTimeParseException) { null }
+    internal fun parseInstant(s: String): Instant? = try { Instant.parse(s) } catch (e: java.time.format.DateTimeParseException) { null }
 
     // ---- platforms and tiles ----
 
     private val PLATFORMS = setOf("steam", "deck", "mac", "ps5", "ps4", "switch2", "switch", "xbox", "pc")
 
     /** A CSS class for a platform id: only known ids, anything else gets the neutral colour (never raw text into a class). */
-    private fun pcls(p: String): String = if (p in PLATFORMS) p else "px"
+    internal fun pcls(p: String): String = if (p in PLATFORMS) p else "px"
 
-    private fun chip(sb: StringBuilder, p: String, both: Boolean) {
+    internal fun chip(sb: StringBuilder, p: String, both: Boolean) {
         sb.append("<span class=\"chip ").append(pcls(p)).append("\">").append(esc(Fmt.platform(p, both))).append("</span>")
     }
 
     /** Up to two initials, a stand-in for a poster. */
-    private fun monogram(name: String): String {
+    internal fun monogram(name: String): String {
         val out = StringBuilder()
         var atStart = true
         var i = 0
@@ -170,8 +177,8 @@ object Html {
         return if (out.isEmpty()) "?" else out.toString()
     }
 
-    private fun tile(sb: StringBuilder, name: String, platform: String) {
-        sb.append("<span class=\"tile ").append(pcls(platform)).append("\" aria-hidden=\"true\">").append(esc(monogram(name))).append("</span>")
+    internal fun tile(sb: StringBuilder, name: String, platform: String, big: Boolean = false) {
+        sb.append("<span class=\"tile ").append(if (big) "big " else "").append(pcls(platform)).append("\" aria-hidden=\"true\">").append(esc(monogram(name))).append("</span>")
     }
 
     // ---- weeks ----
@@ -215,7 +222,7 @@ object Html {
                     val name = g?.name ?: "Unknown game"
                     sb.append("<li class=\"row\">")
                     tile(sb, name, r.platform)
-                    sb.append("<div class=\"rb\"><div class=\"rn\">").append(esc(name))
+                    sb.append("<div class=\"rb\"><div class=\"rn\">"); nameLink(sb, g, name)
                     if (g != null && g.keys.any { it.how == "name" }) sb.append(" <span class=\"pill name\">merged by name</span>")
                     sb.append("</div><div class=\"rm\">")
                     chip(sb, r.platform, r.gameId in both)
@@ -290,7 +297,7 @@ object Html {
             val grand = perPlat.sumOf { it.second }
             sb.append("<article class=\"gc").append(if (r !in shown) " more" else "").append("\" data-n=\"").append(esc(g.name.lowercase())).append("\">")
             tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "")
-            sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">").append(esc(g.name)).append("</span>")
+            sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append("</span>")
             val nameKeys = g.keys.filter { it.how == "name" }
             val userKeys = g.keys.filter { it.how == "user" }
             if (nameKeys.isNotEmpty()) sb.append(" <span class=\"pill name\">merged by name</span>")
@@ -328,8 +335,22 @@ object Html {
         sb.append("</section>")
     }
 
+    /** A game's name as a link to its detail page (plain text for a game with no keys). */
+    private fun nameLink(sb: StringBuilder, g: ReportGame?, name: String) {
+        val href = g?.let(GameKey::href)
+        if (href == null) sb.append(esc(name)) else sb.append("<a class=\"gl\" href=\"").append(esc(href)).append("\">").append(esc(name)).append("</a>")
+    }
+
     private fun edit(sb: StringBuilder, g: ReportGame, nameKeys: List<ReportKey>, userKeys: List<ReportKey>) {
         sb.append("<div class=\"edit\">")
+        editButtons(sb, nameKeys, userKeys)
+        sb.append("<details class=\"keys\"><summary>keys</summary><ul>")
+        for (k in g.keys) sb.append("<li>").append(esc(Fmt.source(k.source))).append(' ').append(esc(k.sourceGameId)).append(" <span class=\"muted\">").append(esc(k.how)).append("</span></li>")
+        sb.append("</ul></details></div>")
+    }
+
+    /** Split, choose keys and Reset (and the status line): the page's edit actions for one game, inside an element of class `edit`. */
+    internal fun editButtons(sb: StringBuilder, nameKeys: List<ReportKey>, userKeys: List<ReportKey>) {
         if (nameKeys.isNotEmpty()) {
             sb.append("<button type=\"button\" data-act=\"split\" data-keys=\"").append(esc(keysJson(nameKeys))).append("\">Split</button>")
             if (nameKeys.size > 1) {
@@ -345,27 +366,26 @@ object Html {
             sb.append("<button type=\"button\" class=\"quiet\" data-act=\"reset\" data-keys=\"").append(esc(keysJson(userKeys))).append("\">Reset</button>")
         }
         sb.append("<span class=\"msg\" role=\"status\"></span>")
-        sb.append("<details class=\"keys\"><summary>keys</summary><ul>")
-        for (k in g.keys) sb.append("<li>").append(esc(Fmt.source(k.source))).append(' ').append(esc(k.sourceGameId)).append(" <span class=\"muted\">").append(esc(k.how)).append("</span></li>")
-        sb.append("</ul></details></div>")
     }
 
-    private fun lastPlayed(last: String?, today: LocalDate): String {
+    internal fun lastPlayed(last: String?, today: LocalDate): String {
         val d = last?.let { Fmt.parseDate(it) } ?: return "<span class=\"muted\">–</span>"
-        val ago = today.toEpochDay() - d.toEpochDay()
-        val rel = when {
-            ago < 0L -> null
-            ago == 0L -> "today"; ago == 1L -> "yesterday"; ago < 14L -> "$ago days ago"
-            ago < 60L -> "${ago / 7} weeks ago"
-            ago < 730L -> "${ago / 30} months ago"
-            else -> "${ago / 365} years ago"
-        }
+        val rel = relative(today.toEpochDay() - d.toEpochDay())
         return esc(Fmt.dateLabel(d)) + if (rel != null) " <span class=\"muted\">($rel)</span>" else ""
     }
 
-    private fun keyStr(k: KeyRef) = k.source + "|" + k.sourceGameId
+    /** "today", "yesterday", "3 weeks ago" for a date [ago] days back; null for a date in the future. */
+    internal fun relative(ago: Long): String? = when {
+        ago < 0L -> null
+        ago == 0L -> "today"; ago == 1L -> "yesterday"; ago < 14L -> "$ago days ago"
+        ago < 60L -> "${ago / 7} weeks ago"
+        ago < 730L -> "${ago / 30} months ago"
+        else -> "${ago / 365} years ago"
+    }
 
-    private fun keysJson(keys: List<ReportKey>): String = JSONArray().also { a -> keys.forEach { a.put(keyStr(it.ref)) } }.toString()
+    internal fun keyStr(k: KeyRef) = k.source + "|" + k.sourceGameId
+
+    internal fun keysJson(keys: List<ReportKey>): String = JSONArray().also { a -> keys.forEach { a.put(keyStr(it.ref)) } }.toString()
 
     // ---- sources ----
 
@@ -402,7 +422,7 @@ object Html {
     // mac #86868B is Apple's neutral grey; ps5 #0070D1 and ps4 #003791 are PlayStation's UI and logo blues; switch2 #E60012 is
     // Nintendo red and switch #FF3C28 is the Switch's neon red Joy-Con; xbox #107C10 is Xbox green and pc #52B043 the lighter
     // Xbox-brand green (the Xbox PC app); px is neutral for unknown ids. a platform is always also named in text, so colour is never the only cue.
-    private const val CSS = """
+    internal const val CSS = """
 :root{--bg:#f1eff4;--surface:#fcfbfe;--raised:#f6f4f9;--text:#201e23;--muted:#5c5961;--border:#dddbe2;--accent:#5135a4;--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:#fff;--ok:#0d6f4a;--ok-bg:#e3faed;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
 @media (prefers-color-scheme:dark){:root{--bg:#151418;--surface:#0f0e11;--raised:#1b1a1f;--text:#fcfbfe;--muted:#a3a1a9;--border:#2f2d33;--accent:#a08efe;--accent-bg:#241a4a;--btn:#a08efe;--btnfg:#0f0e11;--ok:#64c094;--ok-bg:#0f2a1e;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
 *{box-sizing:border-box}
@@ -462,6 +482,7 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .gb{flex:1;min-width:0}
 .gh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
 .gname{font-weight:600}
+.gl{color:inherit;text-decoration:none}.gl:hover{color:var(--accent);text-decoration:underline}
 .gt{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
 .gm{font-size:.8rem;margin-top:2px}
 .bar{display:flex;gap:2px;height:6px;border-radius:3px;overflow:hidden;margin:8px 0 6px}
@@ -506,7 +527,7 @@ code{font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:v
 @media print{button,.ctl,.edit,details.merge,nav{display:none}}
 """
 
-    private const val JS = """
+    internal const val JS = """
 (function(){
 var csrf=document.querySelector('meta[name=csrf]').content;
 function key(s){var i=s.indexOf('|');return {source:s.slice(0,i),source_game_id:s.slice(i+1)};}

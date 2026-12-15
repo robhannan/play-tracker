@@ -3,7 +3,10 @@ package io.github.robhannan.playtracker.android
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import io.github.robhannan.playtracker.core.derive.Totals
+import io.github.robhannan.playtracker.core.report.GameDetail
+import io.github.robhannan.playtracker.core.report.GamePage
 import io.github.robhannan.playtracker.core.report.Html
+import io.github.robhannan.playtracker.core.report.ReportFact
 import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.ReportCandidate
 import io.github.robhannan.playtracker.core.report.ReportData
@@ -70,13 +73,14 @@ object ReportQueries {
             out
         }
 
-    private fun loadTotals(db: SQLiteDatabase): List<ReportTotal> {
+    private fun loadTotals(db: SQLiteDatabase, gameId: Int? = null): List<ReportTotal> {
+        val where = if (gameId == null) "" else " WHERE game_id = $gameId"   // an Int, never user text
         class Acc(var life: Int? = null, var first: String? = null, var tracked: Int = 0, var since: String? = null, var last: String? = null)
         val m = LinkedHashMap<Pair<Int, String>, Acc>()
-        db.rawQuery("SELECT game_id, platform, minutes, first_played FROM lifetime_totals", null).use { c ->
+        db.rawQuery("SELECT game_id, platform, minutes, first_played FROM lifetime_totals$where", null).use { c ->
             while (c.moveToNext()) m.getOrPut(c.getInt(0) to c.getString(1)) { Acc() }.apply { life = if (c.isNull(2)) null else c.getInt(2); first = c.getString(3) }
         }
-        db.rawQuery("SELECT game_id, platform, SUM(minutes), MIN(date), MAX(date) FROM play_days GROUP BY game_id, platform", null).use { c ->
+        db.rawQuery("SELECT game_id, platform, SUM(minutes), MIN(date), MAX(date) FROM play_days$where GROUP BY game_id, platform", null).use { c ->
             while (c.moveToNext()) m.getOrPut(c.getInt(0) to c.getString(1)) { Acc() }.apply { tracked = c.getInt(2); since = c.getString(3); last = c.getString(4) }
         }
         return m.map { (k, a) -> ReportTotal(k.first, k.second, a.life, a.tracked, a.first, a.last, a.since) }
@@ -115,6 +119,39 @@ object ReportQueries {
         }
     }
 
+    /**
+     * One game's detail page data, found through any of its source keys (`game_aliases`), or null when no game has that key. Reads only
+     * this game's rows: its play days (all of them), its newest [GameDetail.MAX_SESSIONS] sessions, and for each of its keys the latest stored
+     * total per platform (one grouped query per key; nothing is fetched).
+     */
+    fun loadGame(db: SQLiteDatabase, now: Instant, key: KeyRef): GameDetail? {
+        val gameId = db.rawQuery("SELECT game_id FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(key.source, key.sourceGameId))
+            .use { if (it.moveToFirst()) it.getInt(0) else return null }
+        val name = db.rawQuery("SELECT name FROM games WHERE id = ?", arrayOf(gameId.toString())).use { if (it.moveToFirst()) it.getString(0) else return null }
+        val id = arrayOf(gameId.toString())
+        val keys = db.rawQuery("SELECT source, source_game_id, how FROM game_aliases WHERE game_id = ? ORDER BY source, source_game_id", id).use { c ->
+            buildList { while (c.moveToNext()) add(ReportKey(c.getString(0), c.getString(1), c.getString(2))) }
+        }
+        val days = db.rawQuery("SELECT platform, date, minutes, minutes_known, basis FROM play_days WHERE game_id = ? ORDER BY date DESC", id).use { c ->
+            buildList { while (c.moveToNext()) add(ReportDay(gameId, c.getString(0), c.getString(1), c.getInt(2), c.getInt(3) == 1, c.getString(4))) }
+        }
+        val sessionCount = db.rawQuery("SELECT COUNT(*) FROM sessions WHERE game_id = ?", id).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+        val sessions = db.rawQuery(
+            "SELECT platform, start, end, basis FROM sessions WHERE game_id = ? ORDER BY start DESC LIMIT ${GameDetail.MAX_SESSIONS}", id,
+        ).use { c -> buildList { while (c.moveToNext()) add(ReportSession(gameId, c.getString(0), c.getString(1), c.getString(2), c.getString(3))) } }
+        val facts = ArrayList<ReportFact>()
+        for (k in keys) {
+            db.rawQuery(
+                "SELECT platform, title, observed_at, payload FROM observations WHERE id IN " +
+                    "(SELECT MAX(id) FROM observations WHERE source = ? AND source_game_id = ? AND kind = 'total' GROUP BY platform)",
+                arrayOf(k.source, k.sourceGameId),
+            ).use { c ->
+                while (c.moveToNext()) ReportFact.parse(k.source, k.sourceGameId, c.getString(0), c.getString(1), c.getString(2), c.getString(3))?.let(facts::add)
+            }
+        }
+        return GameDetail(now, ReportGame(gameId, name, keys), loadTotals(db, gameId), days, sessions, sessionCount, facts)
+    }
+
     fun isKnownKey(db: SQLiteDatabase, k: KeyRef): Boolean =
         db.rawQuery("SELECT 1 FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(k.source, k.sourceGameId)).use { it.moveToFirst() }
 
@@ -132,6 +169,7 @@ object ReportWeb {
         return WebHooks(
             page = { csrf -> Html.render(ReportQueries.load(Db.get(app).readableDatabase, Instant.now(), Sources.enabled(app).map { it.name } + "derive"), csrf) },
             resolve = { actions -> resolve(app, actions) },
+            game = { key, csrf -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { GamePage.render(it, csrf) } },
         )
     }
 

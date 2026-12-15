@@ -3,6 +3,7 @@ package io.github.robhannan.playtracker.core
 import io.github.robhannan.playtracker.core.report.ResolveAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -137,6 +138,50 @@ class ReceiverWebTest {
         val w = WebHooks({ "" }, { throw InvalidObservation("unknown game key") })
         val r = handle(req("POST", "/v1/resolve", mapOf("Authorization" to "Bearer $token"), action), w = w)
         assertEquals(400, r.status); assertTrue(r.body.contains("unknown game key"))
+    }
+
+    // ---- GET /game/<key> ----
+
+    private val asked = ArrayList<io.github.robhannan.playtracker.core.report.KeyRef>()
+    private val gameWeb = WebHooks(
+        page = { "<html>report</html>" }, resolve = { 0 },
+        game = { k, c -> asked.add(k); pageCsrf = c; if (k.sourceGameId == "1") "<html>game</html>" else null },
+    )
+
+    @Test fun theGamePageNeedsTheCookieAndAnswers401WithoutOne() {
+        val path = "/game/steam%7C1"
+        val ok = handle(req("GET", path, cookie), w = gameWeb)
+        assertEquals(200, ok.status); assertEquals("<html>game</html>", ok.body)
+        assertEquals(listOf(io.github.robhannan.playtracker.core.report.KeyRef("steam", "1")), asked)
+        assertEquals(csrf, pageCsrf)
+        assertTrue(ok.contentType.startsWith("text/html"))
+        assertTrue(header(ok, "Content-Security-Policy")!!.contains("default-src 'none'"))
+        assertEquals("nosniff", header(ok, "X-Content-Type-Options")); assertEquals("DENY", header(ok, "X-Frame-Options"))
+        assertEquals("no-referrer", header(ok, "Referrer-Policy"))
+        asked.clear()
+        for (h in listOf(emptyMap(), mapOf("Cookie" to "${ReceiverLogic.COOKIE}=nope"), mapOf("Cookie" to "${ReceiverLogic.COOKIE}=$token"))) {
+            val r = handle(req("GET", path, h), w = gameWeb)
+            assertEquals(401, r.status); assertFalse(r.body.contains("game")); assertNull(header(r, "Set-Cookie"))
+        }
+        // the token in the address is not a credential here (the report's own link sets the cookie)
+        assertEquals(401, handle(req("GET", "$path?t=$token"), w = gameWeb).status)
+        assertEquals("a cookie from before a token change", 401, handle(req("GET", path, cookie), tok = "ff".repeat(32), w = gameWeb).status)
+        assertEquals(401, handle(req("GET", "/game/nonsense"), w = gameWeb).status)   // unauthenticated: same page for any address
+        assertTrue("no data lookup without auth", asked.isEmpty())
+    }
+
+    @Test fun anUnknownOrMalformedGameKeyIsA404PageWithALinkBackAndNoData() {
+        for (p in listOf("/game/steam%7C404", "/game/", "/game/steam", "/game/steam%7C", "/game/%zz", "/game/a%7C1/b", "/game/steam%7C%C3")) {
+            val r = handle(req("GET", p, cookie), w = gameWeb)
+            assertEquals(p, 404, r.status)
+            assertTrue(r.contentType.startsWith("text/html"))
+            assertTrue(r.body.contains("href=\"/\"") && r.body.contains("Back to report"))
+            assertFalse(r.body.contains("<html>game</html>"))
+            assertNotNull(header(r, "Content-Security-Policy"))
+        }
+        assertEquals(404, handle(req("GET", "/game/steam%7C1", cookie), w = web).status)   // hooks without a game page
+        assertEquals(404, handle(req("GET", "/game/steam%7C1", cookie), w = null).status)
+        assertEquals(404, handle(req("POST", "/game/steam%7C1", cookie + sameOrigin, "{}"), w = gameWeb).status)
     }
 
     @Test fun cookieAndQueryParsing() {

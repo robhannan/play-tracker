@@ -180,6 +180,21 @@ class HtmlTest {
         assertFalse(plain.contains("data-act=\"split\""))
     }
 
+    @Test fun gameNamesInWeekRowsAndGameCardsLinkToTheirDetailPage() {
+        val g = game(1, "Hades <II>", key("steam", "1145350"), key("psn", "A&B", "name"))
+        val keyless = game(2, "Orphan")
+        val html = Html.render(data(
+            games = listOf(g, keyless),
+            days = listOf(ReportDay(1, "steam", "2026-12-16", 30, true), ReportDay(2, "steam", "2026-12-16", 10, true)),
+            totals = listOf(ReportTotal(1, "steam", 10, 30, null, "2026-12-16", "2026-12-16")),
+        ), "c")
+        val href = "href=\"/game/psn%7CA%26B\""
+        assertEquals("a link in the week row and in the games card", 2, Regex("<a class=\"gl\" $href>Hades &lt;II&gt;</a>").findAll(html).count())
+        assertFalse(html.contains("<a class=\"gl\" href=\"/game/\""))
+        assertTrue("a game with no keys stays plain text", html.contains(">Orphan<") && !html.contains(">Orphan</a>"))
+        assertFalse(Regex("(src|href|action)=\"(https?:)?//").containsMatchIn(html))
+    }
+
     @Test fun aGameTheUserEditedOffersAReset() {
         val g = game(1, "Edited", key("steam", "1", "user"), key("psn", "A", "user"))
         val html = Html.render(data(games = listOf(g)), "c")
