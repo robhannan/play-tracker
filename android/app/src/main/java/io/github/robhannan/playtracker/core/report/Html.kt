@@ -73,7 +73,7 @@ object Html {
 
         sb.append("<header><div><h1>Play Tracker</h1><p class=\"muted\">Updated ").append(esc(Fmt.dateTime(data.now, zone)))
             .append(" (").append(esc(zone.id)).append(")</p></div>")
-            .append("<nav aria-label=\"Sections\"><a href=\"#this-week\">This week</a><a href=\"#last-week\">Last week</a><a href=\"#games\">Games</a><a href=\"#sources\">Sources</a></nav></header>")
+            .append("<nav aria-label=\"Sections\"><a href=\"#this-week\">This week</a><a href=\"#last-week\">Last week</a><a href=\"#games\">Games</a>").append(if (attention > 0) "<a href=\"#sources\">Sources</a>" else "").append("</nav></header>")
 
         // Hero strip.
         sb.append("<div class=\"hero\">")
@@ -98,14 +98,22 @@ object Html {
                 .append(" to resolve</a></p>")
         }
 
-        sb.append("<div class=\"cols\"><div class=\"col\">")
+        // Items to resolve and Sources only take space when there is something to do: no items means no section, and sources that are all
+        // fine fold into one quiet line at the bottom of the page (the cards are inside it, for checking when each last ran).
+        val side = data.items.isNotEmpty() || attention > 0
+        sb.append("<div class=\"cols").append(if (side) "" else " one").append("\"><div class=\"col\">")
         week(sb, "This week", thisMonday, today, true, daysByDate, gamesById, sessionsByDay, both, data.art)
         week(sb, "Last week", lastMonday, today, false, daysByDate, gamesById, sessionsByDay, both, data.art)
-        sb.append("</div><div class=\"col\">")
-        resolveSection(sb, data, zone)
-        sourcesSection(sb, data, zone)
-        sb.append("</div></div>")
+        sb.append("</div>")
+        if (side) {
+            sb.append("<div class=\"col\">")
+            if (data.items.isNotEmpty()) resolveSection(sb, data, zone)
+            if (attention > 0) sourcesSection(sb, data, zone)
+            sb.append("</div>")
+        }
+        sb.append("</div>")
         gamesSection(sb, data, gamesById, today, both)
+        if (attention == 0) quietSources(sb, data, zone)
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB and the platforms' image servers; nothing else leaves your network.</footer>")
         sb.append("</main><script>").append(JS).append("</script></body></html>")
@@ -397,8 +405,25 @@ object Html {
 
     // ---- sources ----
 
+    /** All sources fine: one collapsed line ("All 7 sources ok · last run Tue 15 Dec 23:02") with the usual cards inside. */
+    private fun quietSources(sb: StringBuilder, data: ReportData, zone: ZoneId) {
+        val last = data.sources.mapNotNull { s -> s.lastOk?.let(::parseInstant) }.maxOrNull()
+        sb.append("<details id=\"sources\" class=\"quietsrc\"><summary class=\"muted small\">")
+        if (data.sources.isEmpty()) sb.append("No source has run yet")
+        else sb.append(if (data.sources.size == 1) "1 source ok" else "All ${data.sources.size} sources ok")
+        if (last != null) sb.append(" · last run ").append(esc(Fmt.dateTime(last, zone)))
+        sb.append("</summary>")
+        sourceCards(sb, data, zone)
+        sb.append("</details>")
+    }
+
     private fun sourcesSection(sb: StringBuilder, data: ReportData, zone: ZoneId) {
         sb.append("<section id=\"sources\"><h2>Sources</h2>")
+        sourceCards(sb, data, zone)
+        sb.append("</section>")
+    }
+
+    private fun sourceCards(sb: StringBuilder, data: ReportData, zone: ZoneId) {
         if (data.sources.isEmpty()) sb.append("<p class=\"muted\">No source has run yet.</p>")
         sb.append("<div class=\"cards\">")
         for (s in data.sources) {
@@ -419,7 +444,7 @@ object Html {
             }
             sb.append("</div>")
         }
-        sb.append("</div></section>")
+        sb.append("</div>")
     }
 
     // ---- assets ----
@@ -457,7 +482,7 @@ section{background:var(--surface);border:1px solid var(--border);border-radius:1
 .banner{border:1px solid var(--border);background:var(--accent-bg);border-radius:var(--r);padding:8px 12px;margin:8px 0}
 .banner.bad{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
 a{color:var(--accent)}
-.cols{display:block}
+.cols{display:block}.quietsrc{margin:16px 0 0}.quietsrc>summary{cursor:pointer;padding:4px 0}.quietsrc[open]>summary{margin-bottom:8px}
 .day{position:relative;margin:0 0 12px 12px;padding:0 0 0 16px;border-left:2px solid var(--border)}
 .day::before{content:"";position:absolute;left:-6px;top:4px;width:10px;height:10px;border-radius:50%;background:var(--accent)}
 .day.idle::before{background:var(--border)}
@@ -525,7 +550,7 @@ footer{font-size:.82rem;margin-top:20px}
 code{font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--accent-bg);padding:1px 5px;border-radius:5px}
 @media (min-width:900px){
  main{padding:24px 20px 56px}
- .cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+ .cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}.cols.one{display:block}
  .cols section:first-child{margin-top:0}
  .col+.col section:first-child{margin-top:0}
 }

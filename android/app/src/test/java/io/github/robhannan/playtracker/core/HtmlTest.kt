@@ -61,9 +61,21 @@ class HtmlTest {
         assertEquals(1, Regex("<script").findAll(html).count())
     }
 
+    @Test fun sourcesHideUnlessOneNeedsAttention() {
+        val okA = ReportSource("steam", "2026-12-16T11:00:00Z", "2026-12-16T11:00:00Z", true, null, 3)
+        val okB = ReportSource("xbox", "2026-12-16T10:00:00Z", "2026-12-16T10:00:00Z", true, null, 0)
+        val fine = Html.render(data(sources = listOf(okA, okB)), "c")
+        assertTrue(fine, fine.contains("<details id=\"sources\" class=\"quietsrc\"><summary class=\"muted small\">All 2 sources ok · last run"))
+        assertFalse("no Sources section or nav link when all are fine", fine.contains("<h2>Sources</h2>") || fine.contains("href=\"#sources\""))
+        assertTrue("one column when nothing is on the side", fine.contains("class=\"cols one\""))
+        val bad = Html.render(data(sources = listOf(okA, okB.copy(lastRunOk = false, error = "xbox network error"))), "c")
+        assertTrue(bad.contains("<section id=\"sources\"><h2>Sources</h2>") && bad.contains("href=\"#sources\"") && !bad.contains("class=\"quietsrc\""))
+        assertTrue(bad.contains("class=\"cols\""))
+    }
+
     @Test fun theEmptyPageHasEveryEmptyState() {
         val html = Html.render(data(), "c")
-        assertTrue(html.contains("Nothing to resolve."))
+        assertFalse("no items: no resolve section", html.contains("id=\"resolve\""))
         assertTrue(html.contains("No games yet."))
         assertTrue(html.contains("No source has run yet."))
         assertTrue(html.contains("This week"))
