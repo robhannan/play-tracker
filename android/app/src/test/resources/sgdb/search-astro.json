@@ -1,0 +1,33 @@
+{
+ "success": true,
+ "data": [
+  {
+   "id": 5454475,
+   "name": "Astro Bot",
+   "verified": true,
+   "types": [],
+   "release_date": 1725494400
+  },
+  {
+   "id": 5259400,
+   "name": "Astro Bot Rescue Mission",
+   "verified": true,
+   "types": [],
+   "release_date": 1538438400
+  },
+  {
+   "id": 5463141,
+   "name": "ASTROBOTANICA",
+   "verified": true,
+   "types": [
+    "steam"
+   ]
+  },
+  {
+   "id": 33809,
+   "name": "Gumby vs. the Astrobots",
+   "verified": true,
+   "types": []
+  }
+ ]
+}

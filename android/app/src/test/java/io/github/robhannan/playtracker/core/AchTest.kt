@@ -10,7 +10,7 @@ import io.github.robhannan.playtracker.core.ach.TrophyCounts
 import io.github.robhannan.playtracker.core.ach.TrophyPage
 import io.github.robhannan.playtracker.core.ach.TrophyTitle
 import io.github.robhannan.playtracker.core.ach.XboxAch
-import io.github.robhannan.playtracker.core.art.ArtBudget
+import io.github.robhannan.playtracker.core.art.SgdbLimits
 import io.github.robhannan.playtracker.core.report.AchView
 import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.GameDetail
@@ -358,28 +358,28 @@ class AchTest {
         assertTrue(denied is PsnAch.Reply.Stop && denied.rejected && !denied.why.contains("TOKEN"))
     }
 
-    // ---- budget: achievements are counted before artwork ----
+    // ---- budget: achievements are counted before the artwork lookups ----
 
     @Test fun budgetsShareOneRunTotalAndAchievementsComeFirst() {
         val b = AchBudget()
         assertEquals(950_000L, b.left(0)); assertEquals(200_000L, b.left(750_000)); assertEquals(0L, b.left(2_000_000)); assertEquals(950_000L, b.left(-5))
-        // a PSN-titles run: sources 750 KB, then the trophy phase may take at most 200 KB; artwork then sees the total and gets nothing more under its 0.9 MB cap
+        // a PSN-titles run: sources 750 KB, then the trophy phase may take at most 200 KB; SteamGridDB then sees the total and gets nothing more under the run's 0.95 MB cap
         val psnRun = 750_000L + minOf(b.psnBytes, b.left(750_000))
         assertTrue(psnRun <= 1_000_000)
-        assertEquals(0L, ArtBudget().forRun(psnRun).maxBytes)
-        // a quiet run: sources 100 KB, Steam seed 150 KB, artwork keeps 400 KB
-        assertEquals(400_000L, ArtBudget().forRun(100_000L + b.steamBytes).maxBytes)
+        assertEquals(0L, SgdbLimits.bytesFor(psnRun))
+        // a quiet run: sources 100 KB, Steam seed 150 KB, SteamGridDB keeps what is left under 0.95 MB, at most its own 200 KB
+        assertEquals(200_000L, SgdbLimits.bytesFor(100_000L + b.steamBytes))
         assertTrue(b.steamRequests <= 10)
         val l = limits(req = 1, bytes = 10)
         assertTrue(l.allows()); l.spent(10); assertFalse(l.allows())
         assertFalse(AchLimits(5, 100, 50) { 100L }.also { }.let { it.allows() && false })
     }
 
-    @Test fun theJobRunsAchievementsBeforeArtwork() {
+    @Test fun theJobRunsAchievementsBeforeSteamGridDb() {
         val f = listOf("src/main/java", "app/src/main/java").map { File("$it/io/github/robhannan/playtracker/android/CollectJob.kt") }.firstOrNull { it.exists() }
         assertNotNull(f)
         val text = f!!.readText()
-        val a = text.indexOf("AchPhase.run("); val d = text.indexOf("DeriveRunner.runNow("); val art = text.indexOf("ArtFetcher.run(")
+        val a = text.indexOf("AchPhase.run("); val d = text.indexOf("DeriveRunner.runNow("); val art = text.indexOf("SgdbPhase.run(")
         assertTrue(a > 0 && d > 0 && art > 0 && a < art && d < art)
         assertTrue(text.indexOf("db.commitSource(") < a)
     }

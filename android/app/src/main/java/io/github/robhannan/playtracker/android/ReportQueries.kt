@@ -5,9 +5,6 @@ import android.database.sqlite.SQLiteDatabase
 import io.github.robhannan.playtracker.core.ach.AchRow
 import io.github.robhannan.playtracker.core.derive.Totals
 import org.json.JSONObject
-import io.github.robhannan.playtracker.core.art.ArtRole
-import io.github.robhannan.playtracker.core.art.ArtRow
-import io.github.robhannan.playtracker.core.art.ArtShape
 import io.github.robhannan.playtracker.core.report.ArtPick
 import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.GameDetail
@@ -53,26 +50,12 @@ object ReportQueries {
     }
 
     /**
-     * The downloaded artwork of every game (or of [gameId] only), chosen per game from all its keys by [ArtPick]. Games with none are absent.
-     * `fetched_at` becomes the address's `?v=`, so a replaced file is fetched again by the browser.
+     * The artwork of every game (or of [gameId] only): stored image addresses chosen per game from all its keys by [ArtPick] (SteamGridDB first, then the
+     * platforms'). Games with none are absent.
      */
     fun loadArt(db: SQLiteDatabase, gameId: Int? = null): Map<Int, GameArt> {
-        val where = if (gameId == null) "" else " AND g.game_id = $gameId"   // an Int, never user text
-        val byGame = HashMap<Int, MutableList<ArtRow>>()
-        db.rawQuery(
-            "SELECT g.game_id, a.source, a.source_game_id, a.role, a.shape, a.w, a.h, a.fetched_at FROM art a " +
-                "JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id WHERE a.status = 'ok' AND a.file IS NOT NULL$where",
-            null,
-        ).use { c ->
-            while (c.moveToNext()) {
-                val role = ArtRole.parse(c.getString(3)) ?: continue
-                val v = runCatching { Instant.parse(c.getString(7)).epochSecond }.getOrDefault(0L)
-                byGame.getOrPut(c.getInt(0)) { ArrayList() }.add(
-                    ArtRow(c.getString(1), c.getString(2), role, ArtShape.parse(c.getString(4)) ?: ArtShape.SQUARE, c.getInt(5), c.getInt(6), v),
-                )
-            }
-        }
-        return byGame.mapValues { ArtPick.choose(it.value) }
+        val (rows, matches) = Db.artRows(db, gameId)
+        return (rows.keys + matches.keys).associateWith { ArtPick.choose(rows[it].orEmpty(), matches[it].orEmpty()) }
     }
 
     /** The achievement rows (status ok) of every game, or of [gameId] only, through `game_aliases`; a merged game collects the rows of all its keys. */
@@ -222,7 +205,7 @@ object ReportWeb {
             page = { csrf -> Html.render(ReportQueries.load(Db.get(app).readableDatabase, Instant.now(), Sources.enabled(app).map { it.name } + "derive"), csrf) },
             resolve = { actions -> resolve(app, actions) },
             game = { key, csrf -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { GamePage.render(it, csrf) } },
-            art = { key, role -> ArtStore.read(app, key, role) },
+            artChoice = { c -> Db.get(app).setArtChoice(c.keys, c.usePlatform).also { Journal.log("art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for ${c.keys.size} key(s)") } },
         )
     }
 

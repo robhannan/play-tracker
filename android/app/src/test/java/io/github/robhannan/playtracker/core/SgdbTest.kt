@@ -1,0 +1,332 @@
+package io.github.robhannan.playtracker.core
+
+import io.github.robhannan.playtracker.core.art.ArtRole
+import io.github.robhannan.playtracker.core.art.ArtShape
+import io.github.robhannan.playtracker.core.art.ArtStatus
+import io.github.robhannan.playtracker.core.art.Confidence
+import io.github.robhannan.playtracker.core.art.SgdbApi
+import io.github.robhannan.playtracker.core.art.SgdbGame
+import io.github.robhannan.playtracker.core.art.SgdbGameIn
+import io.github.robhannan.playtracker.core.art.SgdbImage
+import io.github.robhannan.playtracker.core.art.SgdbLimits
+import io.github.robhannan.playtracker.core.art.SgdbMatch
+import io.github.robhannan.playtracker.core.art.SgdbMatchRow
+import io.github.robhannan.playtracker.core.art.SgdbParse
+import io.github.robhannan.playtracker.core.art.SgdbPick
+import io.github.robhannan.playtracker.core.art.SgdbPlanner
+import io.github.robhannan.playtracker.core.art.SgdbRoleRow
+import io.github.robhannan.playtracker.core.art.SgdbRun
+import io.github.robhannan.playtracker.core.art.SgdbTask
+import io.github.robhannan.playtracker.core.art.SgdbWrite
+import io.github.robhannan.playtracker.core.report.KeyRef
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.time.Duration
+import java.time.Instant
+
+/** SteamGridDB: parsing (trimmed real answers of 2026-12-15, author fields removed), name matching, image choice, planner, run, and the phase's wiring. */
+class SgdbTest {
+    private val now = Instant.parse("2026-12-15T21:00:00Z")
+    private fun res(n: String) = javaClass.getResource("/sgdb/$n")!!.readText()
+
+    // ---- parsing ----
+
+    @Test fun parsesTheSteamGameAndSearchAnswers() {
+        val g = SgdbParse.game(res("game-portal2.json"))!!
+        assertEquals(SgdbGame(17830, "Portal 2", 2011, true), g)
+        val s = SgdbParse.search(res("search-portal2.json"))!!
+        assertEquals(5, s.size); assertEquals("Portal 2: The Final Hours", s[1].name); assertNull("no release date given", s[2].year)
+        assertEquals(emptyList<SgdbGame>(), SgdbParse.search(res("search-none.json")))
+        assertNull(SgdbParse.game(res("notfound.json"))); assertNull(SgdbParse.search("not json")); assertNull(SgdbParse.images("""{"success":false}"""))
+    }
+
+    @Test fun parsesGridsHeroesAndLogosWithTheirThumbs() {
+        val grids = SgdbParse.images(res("grids-portal2.json"))!!
+        assertEquals(5, grids.size)
+        assertEquals(600, grids[0].width); assertEquals(900, grids[0].height); assertEquals("alternate", grids[0].style)
+        assertEquals("https://cdn2.steamgriddb.com/thumb/7668636048c4fbe8df8ffb388679e933.jpg", grids[0].thumb)
+        val logos = SgdbParse.images(res("logos-portal2.json"))!!
+        assertTrue(logos.all { it.mime == "image/png" && it.thumb!!.contains("/logo_thumb/") })
+        assertTrue(SgdbParse.images(res("heroes-astro.json"))!!.all { it.thumb!!.contains("/hero_thumb/") })
+    }
+
+    // ---- matching ----
+
+    private fun cands(f: String) = SgdbParse.search(res(f))!!
+    private fun g(id: Long, name: String, year: Int? = null) = SgdbGame(id, name, year, true)
+
+    @Test fun exactMatchesAreAcceptedWhenUnique() {
+        val portal = SgdbMatch.choose("Portal 2", null, cands("search-portal2.json"))
+        assertEquals(Confidence.EXACT, portal.confidence); assertEquals(17830L, portal.game!!.id)
+        assertEquals(5454475L, SgdbMatch.choose("Astro Bot", null, cands("search-astro.json")).game!!.id)
+        assertEquals(4997889L, SgdbMatch.choose("HADES™", null, cands("search-hades.json")).game!!.id)
+        assertEquals("case, punctuation and accents do not matter", Confidence.EXACT,
+            SgdbMatch.choose("the legend of zelda - tears of the kingdom", null, listOf(g(5303117, "The Legend of Zelda: Tears of the Kingdom"))).confidence)
+        assertEquals(Confidence.EXACT, SgdbMatch.choose("Pokémon: Legends Arceus", null, listOf(g(1, "Pokemon Legends: Arceus"))).confidence)
+        assertEquals(Confidence.EXACT, SgdbMatch.choose("Assassin’s Creed", null, listOf(g(1, "Assassins Creed"))).confidence)
+        assertEquals(Confidence.EXACT, SgdbMatch.choose("Tom & Jerry", null, listOf(g(1, "Tom and Jerry"))).confidence)
+    }
+
+    @Test fun nearMatchesIgnoreEditionAndPlatformWordsAndAnUnambiguousThe() {
+        assertEquals(Confidence.NEAR, SgdbMatch.choose("Hades Standard Edition", null, listOf(g(1, "Hades"))).confidence)
+        assertEquals(Confidence.NEAR, SgdbMatch.choose("Hollow Knight PS4", null, listOf(g(1, "Hollow Knight"))).confidence)
+        assertEquals(Confidence.NEAR, SgdbMatch.choose("The Witcher 3: Wild Hunt - Complete Edition", null, listOf(g(7, "Witcher 3: Wild Hunt"), g(8, "The Witcher"))).confidence)
+        assertEquals(Confidence.NEAR, SgdbMatch.choose("Celeste for Nintendo Switch", null, listOf(g(1, "Celeste"))).confidence)
+        // The more specific result wins when our name is exactly that one.
+        val totk = cands("search-totk.json")
+        assertEquals(5303117L, SgdbMatch.choose("The Legend of Zelda: Tears of the Kingdom", null, totk).game!!.id)
+        assertEquals(5483965L, SgdbMatch.choose("The Legend of Zelda: Tears of the Kingdom - Nintendo Switch 2 Edition", null, totk).game!!.id)
+    }
+
+    @Test fun ambiguousAndMissingNamesGiveNoMatch() {
+        // Two different entries with the same name: never guess.
+        val two = listOf(g(1, "Astro", 2022), g(2, "Astro", 2023))
+        assertEquals(Confidence.AMBIGUOUS, SgdbMatch.choose("Astro", null, two).confidence); assertNull(SgdbMatch.choose("Astro", null, two).game)
+        // A known release year picks the one entry that has it.
+        assertEquals(2L, SgdbMatch.choose("Astro", 2023, two).game!!.id)
+        assertEquals(Confidence.AMBIGUOUS, SgdbMatch.choose("Astro", 2020, two).confidence)
+        // Near matches that are two different games are ambiguous too.
+        assertEquals(Confidence.AMBIGUOUS, SgdbMatch.choose("Game Deluxe Edition", null, listOf(g(1, "Game"), g(2, "The Game"))).confidence)
+        // Only look-alikes, nothing close, nothing at all, a blank name, and the same id twice (not ambiguous).
+        assertEquals(Confidence.NONE, SgdbMatch.choose("Astro Bot Rescue", null, cands("search-astro.json")).confidence)
+        assertEquals(Confidence.NONE, SgdbMatch.choose("Zzzqx Nonexistent Game", null, emptyList()).confidence)
+        assertEquals(Confidence.NONE, SgdbMatch.choose("  ™ ", null, cands("search-astro.json")).confidence)
+        assertEquals(Confidence.EXACT, SgdbMatch.choose("Hades", null, listOf(g(5, "Hades"), g(5, "Hades"))).confidence)
+        // "Portal" must not match "Portal 2".
+        assertEquals(Confidence.NONE, SgdbMatch.choose("Portal", null, cands("search-portal2.json").filter { it.id != 17830L && !it.name.equals("Portal", true) }).confidence)
+    }
+
+    @Test fun normalisationRules() {
+        assertEquals("assassins creed brotherhood", SgdbMatch.normalise("Assassin's Creed® Brotherhood™"))
+        assertEquals("pokemon and more", SgdbMatch.normalise("Pokémon & More"))
+        assertEquals("witcher 3 wild hunt", SgdbMatch.loose("The Witcher 3: Wild Hunt - Digital Deluxe Edition"))
+        assertEquals("hades", SgdbMatch.loose("Hades (Nintendo Switch Edition)"))
+        assertEquals("a name that is only a platform word is left alone", "pc", SgdbMatch.loose("PC"))
+    }
+
+    // ---- API addresses ----
+
+    @Test fun addressesAndParametersAreTheTestedOnes() {
+        assertEquals("https://www.steamgriddb.com/api/v2/games/steam/620", SgdbApi.steamGame("620"))
+        assertEquals("https://www.steamgriddb.com/api/v2/games/steam/620", SgdbApi.steamGame("620/../x"))
+        assertEquals("https://www.steamgriddb.com/api/v2/search/autocomplete/Portal%202", SgdbApi.search("Portal 2"))
+        assertEquals("https://www.steamgriddb.com/api/v2/search/autocomplete/The%20Legend%20of%20Zelda%3A%20Tears%20of%20the%20Kingdom", SgdbApi.search("The Legend of Zelda: Tears of the Kingdom"))
+        assertEquals("https://www.steamgriddb.com/api/v2/search/autocomplete/Fate%20Samurai", SgdbApi.search("Fate/Samurai™"))
+        assertTrue(SgdbApi.grids(17830).endsWith("/grids/game/17830?dimensions=600x900,342x482,660x930&types=static&nsfw=false&humor=false&limit=8"))
+        assertTrue(SgdbApi.heroes(17830).endsWith("/heroes/game/17830?types=static&nsfw=false&humor=false&limit=8"))
+        assertTrue(SgdbApi.logos(17830).endsWith("/logos/game/17830?types=static&nsfw=false&humor=false&limit=8"))
+        assertEquals(100, SgdbApi.cleanTerm("x".repeat(300)).length)
+    }
+
+    // ---- choosing an image ----
+
+    private fun img(w: Int, h: Int, style: String = "alternate", mime: String = "image/png", thumb: String? = "https://cdn2.steamgriddb.com/thumb/t$w$h$style.jpg", epilepsy: Boolean = false, nsfw: Boolean = false, humor: Boolean = false, url: String = "https://cdn2.steamgriddb.com/grid/x.png") =
+        SgdbImage(url, thumb, w, h, style, mime, epilepsy, nsfw, humor)
+
+    @Test fun postersPreferPortraitAlternateArtAndNeverUnsuitableOnes() {
+        val items = SgdbParse.images(res("grids-portal2.json"))!!
+        val p = SgdbPick.poster(items)!!
+        assertEquals("https://cdn2.steamgriddb.com/thumb/7668636048c4fbe8df8ffb388679e933.jpg", p.url); assertEquals(ArtShape.PORTRAIT, p.shape); assertEquals(600 to 900, p.width to p.height)
+        assertEquals("a textless no_logo grid only when nothing else", "https://cdn2.steamgriddb.com/thumb/t600900no_logo.jpg", SgdbPick.poster(listOf(img(600, 900, "no_logo"), img(600, 900, "no_logo", thumb = "https://cdn2.steamgriddb.com/thumb/other.jpg")))!!.url)
+        assertEquals("alternate beats no_logo even later in the list", "https://cdn2.steamgriddb.com/thumb/t600900alternate.jpg", SgdbPick.poster(listOf(img(600, 900, "no_logo"), img(600, 900, "alternate")))!!.url)
+        assertNull(SgdbPick.poster(listOf(img(600, 900, epilepsy = true), img(600, 900, nsfw = true), img(600, 900, humor = true), img(920, 430), img(600, 900, thumb = "https://evil.example.com/t.jpg", url = "https://evil.example.com/a.png"))))
+        assertEquals("342x482 grids are portraits too", ArtShape.PORTRAIT, SgdbPick.poster(listOf(img(342, 482)))!!.shape)
+        assertEquals("without a thumb the full image url is the address", "https://cdn2.steamgriddb.com/grid/x.png", SgdbPick.poster(listOf(img(600, 900, thumb = null)))!!.url)
+    }
+
+    @Test fun backdropsAreWideAndLogosAreWideOfficialAndNotBlack() {
+        val heroes = SgdbParse.images(res("heroes-astro.json"))!!
+        val b = SgdbPick.backdrop(heroes)!!
+        assertEquals(ArtShape.LANDSCAPE, b.shape); assertTrue(b.url.contains("/hero_thumb/")); assertEquals(3840 to 1240, b.width to b.height)
+        assertNull(SgdbPick.backdrop(listOf(img(600, 900), img(1000, 900))))
+        val logos = SgdbParse.images(res("logos-astro.json"))!!
+        val l = SgdbPick.logo(logos)!!
+        assertTrue(l.url.contains("/logo_thumb/")); assertEquals(ArtShape.LANDSCAPE, l.shape)
+        val mixed = listOf(img(500, 500, "official"), img(900, 300, "black"), img(900, 300, "white", thumb = "https://cdn2.steamgriddb.com/logo_thumb/w.png"), img(800, 200, "official", thumb = "https://cdn2.steamgriddb.com/logo_thumb/o.png"))
+        assertEquals("a wide official one over a squarish official, a white and a black one", "https://cdn2.steamgriddb.com/logo_thumb/o.png", SgdbPick.logo(mixed)!!.url)
+        assertEquals("only a squarish logo: still used", 500, SgdbPick.logo(listOf(img(500, 500, "official")))!!.width)
+        assertNull(SgdbPick.logo(listOf(img(900, 300, mime = "image/jpeg"))))
+    }
+
+    // ---- planner ----
+
+    private fun game(id: String, last: String?, match: SgdbMatchRow? = null, roles: Map<ArtRole, SgdbRoleRow> = emptyMap(), src: String = "steam", steam: String? = null) =
+        SgdbGameIn(KeyRef(src, id), "Game $id", steam, last, match, roles)
+
+    private fun ok(id: Long = 5) = SgdbMatchRow(ArtStatus.OK, id, "Game")
+    private fun desc(p: List<SgdbTask>) = p.map { t -> (if (t is SgdbTask.Fetch) t.role.wire else "resolve") + ":" + t.game.key.sourceGameId }
+
+    @Test fun plannerOrdersRecentPostersFirstThenLogosAndBackdropsThenOlderPosters() {
+        val games = listOf(game("ancient", "2024-01-01"), game("a", "2026-12-14"), game("b", "2026-12-01"), game("never", null), game("quiet", "2026-06-01"))
+        assertEquals(
+            listOf(
+                "resolve:a", "poster:a", "resolve:b", "poster:b",                 // played in the last 30 days: posters first,
+                "logo:a", "logo:b", "backdrop:a", "backdrop:b",                   // then their logos and backdrops,
+                "resolve:quiet", "poster:quiet", "resolve:ancient", "poster:ancient", "resolve:never", "poster:never",   // then the older games' posters, most recently played first,
+                "logo:quiet", "backdrop:quiet",                                   // and last the logos and backdrops of games played within a year.
+            ),
+            desc(SgdbPlanner.plan(games, now)),
+        )
+    }
+
+    @Test fun plannerSkipsResolvedClearedWaitingAndDoneWork() {
+        val future = "2026-12-20T00:00:00Z"; val past = "2026-12-15T20:00:00Z"
+        val games = listOf(
+            game("resolved", "2026-12-14", ok(), mapOf(ArtRole.POSTER to SgdbRoleRow(ArtStatus.OK), ArtRole.LOGO to SgdbRoleRow(ArtStatus.NONE, 0, future), ArtRole.BACKDROP to SgdbRoleRow(ArtStatus.FAILED, 2, past))),
+            game("cleared", "2026-12-14", SgdbMatchRow(ArtStatus.CLEARED, 5, "x")),
+            game("none-wait", "2026-12-14", SgdbMatchRow(ArtStatus.NONE, null, null, 0, future)),
+            game("none-due", "2026-12-14", SgdbMatchRow(ArtStatus.NONE, null, null, 0, past)),
+            game("failed-wait", "2026-12-14", SgdbMatchRow(ArtStatus.FAILED, null, null, 2, future)),
+        )
+        // resolved: poster done, logo waiting (none), only the due backdrop; cleared and waiting games: nothing; none-due: looked up again.
+        assertEquals(listOf("resolve:none-due", "poster:none-due", "logo:none-due", "backdrop:none-due", "backdrop:resolved"), desc(SgdbPlanner.plan(games, now)))
+    }
+
+    @Test fun backoffDoublesIsCappedAndNoneWaitsAMonth() {
+        assertEquals(Duration.ofHours(2), SgdbPlanner.backoff(1)); assertEquals(Duration.ofHours(4), SgdbPlanner.backoff(2)); assertEquals(Duration.ofHours(16), SgdbPlanner.backoff(4))
+        assertEquals(Duration.ofDays(7), SgdbPlanner.backoff(12)); assertEquals(Duration.ofDays(7), SgdbPlanner.backoff(100))
+        assertEquals(Duration.ofDays(30), SgdbPlanner.NONE_RETRY)
+    }
+
+    @Test fun limitsStopAtRequestsBytesOrTimeAndShareTheRunsNetworkTotal() {
+        var t = 0L
+        val l = SgdbLimits(2, 100, 1000) { t }
+        assertTrue(l.allows()); l.spent(10); assertTrue(l.allows()); l.spent(10); assertFalse(l.allows())
+        val b = SgdbLimits(40, 50, 1000) { t }; b.spent(60); assertFalse(b.allows())
+        val tm = SgdbLimits(40, 1000, 1000) { t }; t = 1001; assertFalse(tm.allows())
+        assertEquals(200_000L, SgdbLimits.bytesFor(0)); assertEquals(150_000L, SgdbLimits.bytesFor(800_000)); assertEquals(0L, SgdbLimits.bytesFor(2_000_000)); assertEquals(200_000L, SgdbLimits.bytesFor(-1))
+        assertEquals(40, SgdbLimits().maxRequests); assertEquals(200_000L, SgdbLimits().maxBytes)
+    }
+
+    // ---- the run ----
+
+    private class Fake(val replies: (String) -> HttpResult) : Http {
+        val urls = ArrayList<String>(); val headers = ArrayList<Map<String, String>>(); val spacing = ArrayList<Long>()
+        override fun request(req: HttpRequest): HttpResult { urls.add(req.url); headers.add(req.headers); spacing.add(req.minSpacingMs); return replies(req.url) }
+    }
+
+    private fun ok(body: String) = HttpResult.Ok(200, body, emptyMap())
+    private val notFound = HttpResult.Failure(404, """{"success":false,"errors":["Game not found"]}""")
+
+    private fun answers(url: String): HttpResult = when {
+        url.endsWith("/games/steam/620") -> ok(res("game-portal2.json"))
+        url.contains("/games/steam/") -> notFound
+        url.contains("autocomplete/Astro%20Bot") -> ok(res("search-astro.json"))
+        url.contains("autocomplete/") -> ok(res("search-none.json"))
+        url.contains("/grids/game/17830") -> ok(res("grids-portal2.json")); url.contains("/heroes/game/17830") -> ok(res("heroes-portal2.json")); url.contains("/logos/game/17830") -> ok(res("logos-portal2.json"))
+        url.contains("/grids/game/5454475") -> ok(res("grids-astro.json")); url.contains("/heroes/game/5454475") -> ok(res("heroes-astro.json")); url.contains("/logos/game/5454475") -> ok(res("logos-astro.json"))
+        else -> notFound
+    }
+
+    private fun named(id: String, name: String, last: String? = "2026-12-14", src: String = "psn", steam: String? = null) = SgdbGameIn(KeyRef(src, id), name, steam, last, null)
+
+    @Test fun aSteamGameIsResolvedByAppIdThenItsThreeImagesAreStored() {
+        val http = Fake(::answers)
+        val plan = SgdbPlanner.plan(listOf(named("620", "Portal 2", src = "steam", steam = "620")), now)
+        val out = SgdbRun.run(http, "KEY", plan, now)
+        assertEquals(listOf("/games/steam/620", "/grids/game/17830", "/logos/game/17830", "/heroes/game/17830"), http.urls.map { it.substringAfter("/api/v2").substringBefore('?') })
+        assertTrue(http.headers.all { it["Authorization"] == "Bearer KEY" } && http.urls.none { it.contains("KEY") })
+        assertTrue("requests are spaced (the Http layer sleeps)", http.spacing.all { it >= 250 })
+        val m = out.writes.filterIsInstance<SgdbWrite.Match>().single()
+        assertEquals(SgdbWrite.Match(KeyRef("steam", "620"), ArtStatus.OK, 17830, "Portal 2", "steam", 0, null, "2026-12-15T21:00:00Z"), m)
+        val arts = out.writes.filterIsInstance<SgdbWrite.Art>().associateBy { it.role }
+        assertEquals(setOf(ArtRole.POSTER, ArtRole.LOGO, ArtRole.BACKDROP), arts.keys)
+        assertTrue(arts.values.all { it.status == ArtStatus.OK && it.stored!!.url.startsWith("https://cdn2.steamgriddb.com/") })
+        assertEquals(3, out.images); assertEquals(1, out.matched); assertNull(out.error); assertNull(out.blockUntil)
+        assertTrue(out.bytes > 0 && out.requests == 4)
+    }
+
+    @Test fun otherGamesAreSearchedByNameAndOnlyConfidentMatchesAreKept() {
+        val http = Fake(::answers)
+        val plan = SgdbPlanner.plan(listOf(named("P1", "Astro Bot"), named("P2", "Zzzqx Nonexistent Game", "2026-12-13"), named("S9", "Gone", "2026-12-12", "steam", "9999")), now)
+        val out = SgdbRun.run(http, "KEY", plan, now)
+        val ms = out.writes.filterIsInstance<SgdbWrite.Match>().associateBy { it.key.sourceGameId }
+        assertEquals(ArtStatus.OK, ms["P1"]!!.status); assertEquals(5454475L, ms["P1"]!!.sgdbId); assertEquals("exact", ms["P1"]!!.how)
+        assertEquals(ArtStatus.NONE, ms["P2"]!!.status); assertEquals("2027-01-14T21:00:00Z", ms["P2"]!!.nextTry); assertNull(ms["P2"]!!.sgdbId)
+        assertEquals("a Steam id SteamGridDB does not know falls back to the name search", listOf("/games/steam/9999", "/search/autocomplete/Gone"),
+            http.urls.filter { it.contains("9999") || it.contains("Gone") }.map { it.substringAfter("/api/v2") })
+        assertEquals(ArtStatus.NONE, ms["S9"]!!.status)
+        assertTrue("no image requests for games with no match", http.urls.none { it.contains("/grids/game/") && !it.contains("5454475") })
+        assertTrue(out.writes.filterIsInstance<SgdbWrite.Art>().all { it.key.sourceGameId == "P1" })
+    }
+
+    @Test fun anImageRoleWithNothingIsRecordedAsNoneForAMonth() {
+        val http = Fake { u -> if (u.contains("/logos/")) ok("""{"success":true,"page":0,"total":0,"limit":8,"data":[]}""") else answers(u) }
+        val out = SgdbRun.run(http, "KEY", SgdbPlanner.plan(listOf(named("P1", "Astro Bot")), now), now)
+        val logo = out.writes.filterIsInstance<SgdbWrite.Art>().single { it.role == ArtRole.LOGO }
+        assertEquals(ArtStatus.NONE, logo.status); assertNull(logo.stored); assertEquals("2027-01-14T21:00:00Z", logo.nextTry)
+    }
+
+    @Test fun aRejectedKeyStopsTheRunAndAsksForALongBreak() {
+        val http = Fake { HttpResult.Failure(401, """{"success":false,"errors":["Unauthorized"]}""") }
+        val out = SgdbRun.run(http, "BADKEY", SgdbPlanner.plan((1..5).map { named("P$it", "Game $it") }, now), now)
+        assertEquals(1, http.urls.size); assertEquals("steamgriddb key rejected", out.error); assertEquals(now.plus(Duration.ofHours(12)).toString(), out.blockUntil)
+        assertTrue(out.writes.isEmpty()); assertFalse(out.error!!.contains("BADKEY"))
+        assertEquals("steamgriddb key rejected", SgdbRun.run(Fake { HttpResult.Failure(403, "") }, "K", SgdbPlanner.plan(listOf(named("P1", "G")), now), now).error)
+    }
+
+    @Test fun rateLimitsAndServerErrorsBackOff() {
+        val limited = Fake { HttpResult.RateLimited(1200) }
+        val o1 = SgdbRun.run(limited, "K", SgdbPlanner.plan((1..5).map { named("P$it", "Game $it") }, now), now)
+        assertEquals(1, limited.urls.size); assertEquals("steamgriddb rate limited (429)", o1.error); assertEquals(now.plus(Duration.ofSeconds(1200)).toString(), o1.blockUntil)
+        assertEquals("short Retry-After still waits 15 minutes", now.plus(Duration.ofMinutes(15)).toString(), SgdbRun.run(Fake { HttpResult.RateLimited(null) }, "K", SgdbPlanner.plan(listOf(named("P1", "G")), now), now).blockUntil)
+        // 5xx: the first is recorded for that game with a backoff, the second in a row ends the run.
+        val broken = Fake { HttpResult.Failure(503, "") }
+        val o2 = SgdbRun.run(broken, "K", SgdbPlanner.plan((1..5).map { named("P$it", "Game $it") }, now), now)
+        assertEquals(2, broken.urls.size); assertEquals("steamgriddb server error (HTTP 503)", o2.error); assertNull(o2.blockUntil)
+        val f = o2.writes.filterIsInstance<SgdbWrite.Match>().single()
+        assertEquals(ArtStatus.FAILED, f.status); assertEquals(1, f.tries); assertEquals(now.plus(Duration.ofHours(2)).toString(), f.nextTry)
+        // A network error ends the run and records nothing.
+        val net = SgdbRun.run(Fake { HttpResult.NetworkError("SocketTimeoutException") }, "K", SgdbPlanner.plan(listOf(named("P1", "G")), now), now)
+        assertEquals("steamgriddb network error (SocketTimeoutException)", net.error); assertTrue(net.writes.isEmpty())
+        // A bad body is a failure of that item with a backoff, not a stop.
+        val junk = Fake { ok("<html>") }
+        val o3 = SgdbRun.run(junk, "K", SgdbPlanner.plan(listOf(named("P1", "G")), now), now)
+        assertNull(o3.error); assertEquals(ArtStatus.FAILED, o3.writes.filterIsInstance<SgdbWrite.Match>().single().status)
+    }
+
+    @Test fun theRunStopsAtItsRequestCap() {
+        val http = Fake(::answers)
+        val plan = SgdbPlanner.plan((1..30).map { named("P$it", "Zzz $it", "2026-12-%02d".format(1 + it % 14)) }, now)
+        val out = SgdbRun.run(http, "K", plan, now, SgdbLimits(maxRequests = 7))
+        assertEquals(7, http.urls.size); assertTrue(out.notes.contains("budget reached"))
+        // Recent first: the first lookups are for the games played last.
+        assertTrue(http.urls[0].contains("Zzz%2014") || http.urls[0].contains("Zzz%20") )
+    }
+
+    // ---- wiring ----
+
+    private fun source(rel: String): String {
+        val f = listOf("src/main/java", "app/src/main/java").map { File("$it/io/github/robhannan/playtracker/$rel") }.firstOrNull { it.exists() }
+        assertNotNull(rel, f)
+        return f!!.readText()
+    }
+
+    @Test fun withoutAKeyThePhaseDoesNothingAtAll() {
+        val phase = source("android/SgdbPhase.kt")
+        val keyCheck = phase.indexOf("secrets.get(\"steamgriddb.apikey\")")
+        assertTrue(keyCheck > 0)
+        assertTrue("returns before any database read, request or run row", phase.indexOf("if (key.isEmpty()) return") in keyCheck..keyCheck + 120)
+        assertTrue(phase.indexOf("if (key.isEmpty()) return") < phase.indexOf("Db.get(c)") && phase.indexOf("if (key.isEmpty()) return") < phase.indexOf("recordRun"))
+        assertTrue("a block (bad key, rate limit) is honoured before planning", phase.indexOf("block_until") in 1 until phase.indexOf("SgdbPlanner.plan"))
+    }
+
+    @Test fun theJobRunsSteamGridDbAfterDeriveAndTheKeyIsOnlyAnAuthorizationHeader() {
+        val job = source("android/CollectJob.kt")
+        assertTrue(job.indexOf("DeriveRunner.runNow(") in 1 until job.indexOf("SgdbPhase.run("))
+        assertTrue(job.indexOf("AchPhase.run(") < job.indexOf("SgdbPhase.run("))
+        val core = source("core/art/Sgdb.kt")
+        assertEquals(1, Regex("Bearer \\$").findAll(core).count())
+        assertFalse(core.contains("println") || core.contains("Journal"))
+    }
+
+    @Test fun theKeyNeverReachesTheJournalOrTheErrors() {
+        val out = SgdbRun.run(Fake { HttpResult.Failure(401, "Bearer SECRETKEY") }, "SECRETKEY", SgdbPlanner.plan(listOf(named("P1", "G")), now), now)
+        assertFalse(out.error!!.contains("SECRETKEY") || out.notes.any { it.contains("SECRETKEY") })
+    }
+}

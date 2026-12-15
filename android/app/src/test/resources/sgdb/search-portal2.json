@@ -1,0 +1,49 @@
+{
+ "success": true,
+ "data": [
+  {
+   "id": 17830,
+   "name": "Portal 2",
+   "verified": true,
+   "types": [
+    "steam"
+   ],
+   "release_date": 1303084800
+  },
+  {
+   "id": 1206,
+   "name": "Portal 2: The Final Hours",
+   "verified": true,
+   "types": [
+    "steam"
+   ],
+   "release_date": 1305668100
+  },
+  {
+   "id": 2087,
+   "name": "Portal 2: Educational Version",
+   "verified": true,
+   "types": [
+    "steam"
+   ]
+  },
+  {
+   "id": 2918,
+   "name": "Portal 2: Sixense Perceptual Pack",
+   "verified": true,
+   "types": [
+    "steam"
+   ],
+   "release_date": 1379714400
+  },
+  {
+   "id": 10605,
+   "name": "Portal 2: Community Edition",
+   "verified": true,
+   "types": [
+    "steam"
+   ],
+   "release_date": 1577836800
+  }
+ ]
+}

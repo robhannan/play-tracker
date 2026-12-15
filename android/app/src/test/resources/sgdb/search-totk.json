@@ -1,0 +1,27 @@
+{
+ "success": true,
+ "data": [
+  {
+   "id": 5303117,
+   "name": "The Legend of Zelda: Tears of the Kingdom",
+   "verified": true,
+   "types": [],
+   "release_date": 1683849600
+  },
+  {
+   "id": 5483965,
+   "name": "The Legend of Zelda: Tears of the Kingdom - Nintendo Switch 2 Edition",
+   "verified": true,
+   "types": []
+  },
+  {
+   "id": 38050,
+   "name": "The Legend of Zelda",
+   "verified": true,
+   "types": [
+    "eshop"
+   ],
+   "release_date": 509328000
+  }
+ ]
+}

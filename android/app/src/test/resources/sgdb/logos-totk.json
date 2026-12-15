@@ -1,0 +1,78 @@
+{
+ "success": true,
+ "page": 0,
+ "total": 45,
+ "limit": 8,
+ "data": [
+  {
+   "id": 104675,
+   "score": 0,
+   "style": "official",
+   "width": 2489,
+   "height": 2002,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/logo/19e524e7aa887f6311e8b6ae061bf5d7.png",
+   "thumb": "https://cdn2.steamgriddb.com/logo_thumb/19e524e7aa887f6311e8b6ae061bf5d7.png",
+   "epilepsy": false
+  },
+  {
+   "id": 101240,
+   "score": 0,
+   "style": "official",
+   "width": 1174,
+   "height": 1008,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/logo/40c07536870447fe59615aced8e2270c.png",
+   "thumb": "https://cdn2.steamgriddb.com/logo_thumb/40c07536870447fe59615aced8e2270c.png",
+   "epilepsy": false
+  },
+  {
+   "id": 149676,
+   "score": 0,
+   "style": "white",
+   "width": 920,
+   "height": 720,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/logo/74349b40e9dd00da7d5770fea1c6f163.png",
+   "thumb": "https://cdn2.steamgriddb.com/logo_thumb/74349b40e9dd00da7d5770fea1c6f163.png",
+   "epilepsy": false
+  },
+  {
+   "id": 153470,
+   "score": 0,
+   "style": "official",
+   "width": 497,
+   "height": 398,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/logo/6a7879a1fbe35be8811f6a936f50db4e.png",
+   "thumb": "https://cdn2.steamgriddb.com/logo_thumb/6a7879a1fbe35be8811f6a936f50db4e.png",
+   "epilepsy": false
+  },
+  {
+   "id": 189164,
+   "score": 0,
+   "style": "custom",
+   "width": 1045,
+   "height": 424,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/logo/4fb9d2e4b1c05d6a6e08d0d450fab2fe.png",
+   "thumb": "https://cdn2.steamgriddb.com/logo_thumb/4fb9d2e4b1c05d6a6e08d0d450fab2fe.png",
+   "epilepsy": false
+  }
+ ]
+}

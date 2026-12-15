@@ -85,6 +85,19 @@ object Resolve {
         else -> throw InvalidObservation("action must be merge, split, reset or assign")
     }
 
+    /**
+     * `POST /v1/art`: `{"use":"platform"|"sgdb","keys":[KEY,...]}`. "platform" makes the game (all those keys) use the platforms' images instead of the
+     * SteamGridDB match; "sgdb" undoes that. Not an observation (artwork is not play data), so it has its own small parser.
+     */
+    data class ArtChoice(val keys: List<KeyRef>, val usePlatform: Boolean)
+
+    fun parseArt(text: String): ArtChoice {
+        val o = try { JSONObject(text.trim()) } catch (e: JSONException) { throw InvalidObservation("body is not JSON") }
+        val use = o.opt("use") as? String
+        if (use != "platform" && use != "sgdb") throw InvalidObservation("use must be platform or sgdb")
+        return ArtChoice(keys(o), use == "platform")
+    }
+
     private fun keys(o: JSONObject): List<KeyRef> {
         val arr = o.opt("keys")
         val list = when {

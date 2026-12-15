@@ -1,0 +1,12 @@
+{
+ "success": true,
+ "data": {
+  "id": 17830,
+  "name": "Portal 2",
+  "release_date": 1303084800,
+  "types": [
+   "steam"
+  ],
+  "verified": true
+ }
+}

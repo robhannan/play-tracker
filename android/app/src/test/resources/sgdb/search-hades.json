@@ -1,0 +1,42 @@
+{
+ "success": true,
+ "data": [
+  {
+   "id": 4997889,
+   "name": "Hades",
+   "verified": true,
+   "types": [
+    "steam",
+    "egs"
+   ],
+   "release_date": 1575997566
+  },
+  {
+   "id": 23616,
+   "name": "Hades' Star",
+   "verified": true,
+   "types": [
+    "steam"
+   ],
+   "release_date": 1551282908
+  },
+  {
+   "id": 5257382,
+   "name": "Hades Ultimate Fighting Ball",
+   "verified": true,
+   "types": [
+    "steam"
+   ],
+   "release_date": 1585699200
+  },
+  {
+   "id": 5376530,
+   "name": "Hades II",
+   "verified": true,
+   "types": [
+    "steam"
+   ],
+   "release_date": 1715014140
+  }
+ ]
+}

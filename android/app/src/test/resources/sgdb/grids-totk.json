@@ -1,0 +1,78 @@
+{
+ "success": true,
+ "page": 0,
+ "total": 290,
+ "limit": 8,
+ "data": [
+  {
+   "id": 416436,
+   "score": 0,
+   "style": "alternate",
+   "width": 600,
+   "height": 900,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/grid/ae758fbcbd5bd841516c53b3c08ebc6f.png",
+   "thumb": "https://cdn2.steamgriddb.com/thumb/ae758fbcbd5bd841516c53b3c08ebc6f.jpg",
+   "epilepsy": false
+  },
+  {
+   "id": 710850,
+   "score": 0,
+   "style": "alternate",
+   "width": 600,
+   "height": 900,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/jpeg",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/grid/0b5111cf334ad1e3bff2e890a5564ff8.jpg",
+   "thumb": "https://cdn2.steamgriddb.com/thumb/0b5111cf334ad1e3bff2e890a5564ff8.jpg",
+   "epilepsy": false
+  },
+  {
+   "id": 649912,
+   "score": 0,
+   "style": "alternate",
+   "width": 600,
+   "height": 900,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/jpeg",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/grid/4358a1a4fea707aa15d35889f1da32a9.jpg",
+   "thumb": "https://cdn2.steamgriddb.com/thumb/4358a1a4fea707aa15d35889f1da32a9.jpg",
+   "epilepsy": false
+  },
+  {
+   "id": 567944,
+   "score": 0,
+   "style": "alternate",
+   "width": 600,
+   "height": 900,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/grid/d365db3e2116e1e23e2e02f0a10d14c9.png",
+   "thumb": "https://cdn2.steamgriddb.com/thumb/d365db3e2116e1e23e2e02f0a10d14c9.jpg",
+   "epilepsy": false
+  },
+  {
+   "id": 423628,
+   "score": 0,
+   "style": "alternate",
+   "width": 660,
+   "height": 930,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/grid/b766a5a681ee2c48d5affb64b9f8efe3.png",
+   "thumb": "https://cdn2.steamgriddb.com/thumb/b766a5a681ee2c48d5affb64b9f8efe3.jpg",
+   "epilepsy": false
+  }
+ ]
+}

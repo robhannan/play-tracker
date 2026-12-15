@@ -181,11 +181,11 @@ class CollectJob : JobService() {
             // Debug builds only: files/debug-force-derive (made with run-as) makes this run rebuild the derived tables even if nothing changed.
             val force = BuildConfig.DEBUG && java.io.File(c.filesDir, "debug-force-derive").let { f -> f.exists().also { if (it) f.delete() } }
             if (!Thread.currentThread().isInterrupted) DeriveRunner.runNow(c, force)
-            // Then a few images (at most 8 or about 400 KB, and never past 0.9 MB for the whole run), most recently played games first.
+            // Then SteamGridDB: artwork addresses for the games played most recently (at most 40 small requests and about 200 KB, never past 0.95 MB for the whole run).
             if (!Thread.currentThread().isInterrupted) {
                 val left = WALL_CAP_MS - (SystemClock.elapsedRealtime() - wallStart)
-                if (left > 6_000) runCatching { ArtFetcher.run(c, byteDelta(rxJob0, TrafficStats.getUidRxBytes(uid)) ?: 0L, left) }
-                    .onFailure { Journal.log("art failed: ${it.javaClass.simpleName}") }
+                if (left > 8_000) runCatching { SgdbPhase.run(c, sctx.http, secrets, byteDelta(rxJob0, TrafficStats.getUidRxBytes(uid)) ?: 0L, left) }
+                    .onFailure { Journal.log("steamgriddb failed: ${it.javaClass.simpleName}") }
             }
         }
     }

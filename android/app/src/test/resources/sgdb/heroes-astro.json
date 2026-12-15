@@ -1,0 +1,78 @@
+{
+ "success": true,
+ "page": 0,
+ "total": 8,
+ "limit": 8,
+ "data": [
+  {
+   "id": 116686,
+   "score": 0,
+   "style": "alternate",
+   "width": 3840,
+   "height": 1240,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/hero/a2c8bbf4cb18245ac59af459a07f23ef.png",
+   "thumb": "https://cdn2.steamgriddb.com/hero_thumb/a2c8bbf4cb18245ac59af459a07f23ef.jpg",
+   "epilepsy": false
+  },
+  {
+   "id": 114583,
+   "score": 0,
+   "style": "alternate",
+   "width": 3840,
+   "height": 1240,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/hero/691dc5b7272b343c9ea3ed9fa84b32f6.png",
+   "thumb": "https://cdn2.steamgriddb.com/hero_thumb/691dc5b7272b343c9ea3ed9fa84b32f6.jpg",
+   "epilepsy": false
+  },
+  {
+   "id": 108596,
+   "score": 0,
+   "style": "alternate",
+   "width": 1920,
+   "height": 620,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/hero/798a794d494f9cb98f5fbe58cf8eacf4.png",
+   "thumb": "https://cdn2.steamgriddb.com/hero_thumb/798a794d494f9cb98f5fbe58cf8eacf4.jpg",
+   "epilepsy": false
+  },
+  {
+   "id": 108595,
+   "score": 0,
+   "style": "alternate",
+   "width": 1920,
+   "height": 620,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/hero/b288f32a29f8c1e4e57980a663c1fe47.png",
+   "thumb": "https://cdn2.steamgriddb.com/hero_thumb/b288f32a29f8c1e4e57980a663c1fe47.jpg",
+   "epilepsy": false
+  },
+  {
+   "id": 191398,
+   "score": 0,
+   "style": "alternate",
+   "width": 3840,
+   "height": 1240,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/jpeg",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/hero/9f496604415c683bdf5725449e70e7ee.jpg",
+   "thumb": "https://cdn2.steamgriddb.com/hero_thumb/9f496604415c683bdf5725449e70e7ee.jpg",
+   "epilepsy": false
+  }
+ ]
+}

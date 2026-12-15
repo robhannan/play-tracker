@@ -1,22 +1,15 @@
 package io.github.robhannan.playtracker.core
 
-import io.github.robhannan.playtracker.core.art.ArtBudget
-import io.github.robhannan.playtracker.core.art.ArtCache
-import io.github.robhannan.playtracker.core.art.ArtFileInfo
-import io.github.robhannan.playtracker.core.art.ArtFiles
 import io.github.robhannan.playtracker.core.art.ArtHint
-import io.github.robhannan.playtracker.core.art.ArtJobRow
-import io.github.robhannan.playtracker.core.art.ArtMath
-import io.github.robhannan.playtracker.core.art.ArtPlanner
+import io.github.robhannan.playtracker.core.art.ArtOrigin
 import io.github.robhannan.playtracker.core.art.ArtRole
-import io.github.robhannan.playtracker.core.art.ArtRow
 import io.github.robhannan.playtracker.core.art.ArtShape
 import io.github.robhannan.playtracker.core.art.ArtSink
 import io.github.robhannan.playtracker.core.art.ArtStatus
 import io.github.robhannan.playtracker.core.art.ArtUrls
 import io.github.robhannan.playtracker.core.report.ArtPick
 import io.github.robhannan.playtracker.core.report.ArtRef
-import io.github.robhannan.playtracker.core.report.ArtRoute
+import io.github.robhannan.playtracker.core.report.ArtRow
 import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.GameDetail
 import io.github.robhannan.playtracker.core.report.GamePage
@@ -27,6 +20,9 @@ import io.github.robhannan.playtracker.core.report.ReportDay
 import io.github.robhannan.playtracker.core.report.ReportGame
 import io.github.robhannan.playtracker.core.report.ReportKey
 import io.github.robhannan.playtracker.core.report.ReportTotal
+import io.github.robhannan.playtracker.core.report.Resolve
+import io.github.robhannan.playtracker.core.report.SgdbInfo
+import io.github.robhannan.playtracker.core.report.SgdbMatchInfo
 import io.github.robhannan.playtracker.core.sources.NintendoDevicePlays
 import io.github.robhannan.playtracker.core.sources.NintendoParse
 import io.github.robhannan.playtracker.core.sources.PsnParse
@@ -40,9 +36,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
-import java.time.Duration
+import java.io.File
 import java.time.Instant
 
+/** Platform artwork URLs (fallback), the URL allow-list, choosing art per game, the pages' markup, CSP and the `/v1/art` route. SteamGridDB itself is in SgdbTest. */
 class ArtTest {
     private val now = Instant.parse("2026-12-15T21:00:00Z")
     private val psn = "https://image.api.playstation.com/vulcan/ap/rnd/202611/2619/"
@@ -129,30 +126,37 @@ class ArtTest {
 
     // ---- URLs ----
 
-    @Test fun onlyPublicImageHostsAndUnsignedUrlsAreKept() {
+    @Test fun onlyListedImageHostsAndUnsignedUrlsAreKept() {
         assertEquals("https://store-images.s-microsoft.com/image/apps.1", ArtUrls.normalize("http://store-images.s-microsoft.com/image/apps.1"))
         assertEquals("https://image.api.playstation.com/a/b.png?x=1", ArtUrls.normalize(" https://IMAGE.api.playstation.com/a/b.png?x=1#frag "))
+        assertEquals("https://cdn2.steamgriddb.com/thumb/abc.jpg", ArtUrls.normalize("https://cdn2.steamgriddb.com/thumb/abc.jpg"))
+        assertEquals("https://cdn2.steamgriddb.com/logo_thumb/abc.png", ArtUrls.normalize("http://cdn2.steamgriddb.com/logo_thumb/abc.png"))
         for (bad in listOf("https://evil.example.com/a.png", "https://playstation.com.evil.com/a.png", "ftp://image.api.playstation.com/a.png", "file:///etc/passwd",
             "https://user:pw@image.api.playstation.com/a.png", "https://image.api.playstation.com:8443/a.png", "javascript:alert(1)", "", "https://image.api.playstation.com/a.png?X-Amz-Signature=abc",
-            "https://img-eshop.cdn.nintendo.net/i/a.jpg?token=zzz", "https://img-eshop.cdn.nintendo.net/i/a.jpg?Expires=1&Signature=2", "https://image.api.playstation.com/" + "a".repeat(600))) {
+            "https://img-eshop.cdn.nintendo.net/i/a.jpg?token=zzz", "https://img-eshop.cdn.nintendo.net/i/a.jpg?Expires=1&Signature=2", "https://image.api.playstation.com/" + "a".repeat(600),
+            "https://www.steamgriddb.com/api/v2/games/steam/620", "https://steamgriddb.com/a.png", "https://cdn2.steamgriddb.com.evil.com/a.png", "https://evilsteamgriddb.com/a.png",
+            "https://gs2-sec.ww.prod.dl.playstation.net/a.png", "https://cdn3.steamgriddb.com/thumb/a.jpg", "https://cdn2.steamgriddb.com/thumb/a.jpg?token=1")) {
             assertNull(bad, ArtUrls.normalize(bad))
         }
         assertNull(ArtUrls.normalize(null))
     }
 
-    @Test fun resizingHostsAskForTheRolesWidthAndOthersAreFetchedAsTheyAre() {
-        assertEquals("${psn}a.png?w=300", ArtUrls.downloadUrl(psn + "a.png", ArtRole.POSTER))
-        assertEquals("${psn}a.png?w=640", ArtUrls.downloadUrl(psn + "a.png", ArtRole.BACKDROP))
-        assertEquals("https://store-images.s-microsoft.com/image/apps.1?w=400", ArtUrls.downloadUrl("https://store-images.s-microsoft.com/image/apps.1", ArtRole.LOGO))
+    @Test fun displayUrlsAskResizingHostsForTheRolesWidth() {
+        assertEquals("${psn}a.png?w=300", ArtUrls.displayUrl(psn + "a.png", ArtRole.POSTER))
+        assertEquals("${psn}a.png?w=640", ArtUrls.displayUrl(psn + "a.png", ArtRole.BACKDROP))
+        assertEquals("https://store-images.s-microsoft.com/image/apps.1?w=400", ArtUrls.displayUrl("https://store-images.s-microsoft.com/image/apps.1", ArtRole.LOGO))
         val steam = "https://cdn.cloudflare.steamstatic.com/steam/apps/1/library_600x900.jpg"
-        assertEquals(steam, ArtUrls.downloadUrl(steam, ArtRole.POSTER))
-        assertEquals("${psn}a.png?x=1", ArtUrls.downloadUrl(psn + "a.png?x=1", ArtRole.POSTER))
+        assertEquals(steam, ArtUrls.displayUrl(steam, ArtRole.POSTER))
+        val sg = "https://cdn2.steamgriddb.com/thumb/abc.jpg"
+        assertEquals(sg, ArtUrls.displayUrl(sg, ArtRole.POSTER))
+        assertEquals("${psn}a.png?x=1", ArtUrls.displayUrl(psn + "a.png?x=1", ArtRole.POSTER))
     }
 
-    @Test fun redirectsMustStayOnImageHosts() {
-        assertEquals("https://image.api.playstation.com/b.png", ArtUrls.redirectTarget("https://image.api.playstation.com/a.png", "/b.png"))
-        assertNull(ArtUrls.redirectTarget("https://image.api.playstation.com/a.png", "https://evil.example.com/b.png"))
-        assertNull(ArtUrls.redirectTarget("https://image.api.playstation.com/a.png", null))
+    @Test fun theCspListsExactlyTheNormalizedHosts() {
+        val csp = ArtUrls.CSP_IMG_SRC
+        for (h in ArtUrls.IMG_HOSTS) assertTrue(h, csp.contains("https://$h"))
+        assertTrue(csp.contains("https://cdn2.steamgriddb.com") && csp.contains("https://image.api.playstation.com"))
+        assertFalse(csp.contains("*.steamgriddb") || csp.contains("https://*.playstation") || csp.contains("data:") || csp.contains("'self'") || csp.contains(" *"))
     }
 
     @Test fun sinkKeepsTheLastHintPerKeyAndRoleAndDropsBadUrls() {
@@ -164,185 +168,121 @@ class ArtTest {
         assertEquals(1, out.size); assertTrue(out[0].url.endsWith("b.jpg")); assertEquals(0, s.size)
     }
 
-    @Test fun fileNamesAreStableHashesWithTheRolesExtension() {
-        val a = ArtFiles.fileName("steam", "1", ArtRole.POSTER)
-        assertEquals(a, ArtFiles.fileName("steam", "1", ArtRole.POSTER))
-        assertTrue(Regex("[0-9a-f]{20}-poster\\.jpg").matches(a))
-        assertTrue(ArtFiles.fileName("steam", "1", ArtRole.LOGO).endsWith("-logo.png"))
-        assertTrue(a != ArtFiles.fileName("steam", "2", ArtRole.POSTER) && a != ArtFiles.fileName("psn", "1", ArtRole.POSTER))
-        assertFalse(a.contains("steam"))
-    }
-
-    @Test fun imageMath() {
-        assertEquals(1, ArtMath.sampleSize(300, 300)); assertEquals(1, ArtMath.sampleSize(500, 300)); assertEquals(2, ArtMath.sampleSize(600, 300))
-        assertEquals(8, ArtMath.sampleSize(3840, 400)); assertEquals(1, ArtMath.sampleSize(100, 300))
-        assertEquals(300 to 450, ArtMath.target(600, 900, 300)); assertEquals(200 to 100, ArtMath.target(200, 100, 300))
-        assertEquals(ArtShape.PORTRAIT, ArtShape.of(300, 450)); assertEquals(ArtShape.SQUARE, ArtShape.of(370, 370)); assertEquals(ArtShape.LANDSCAPE, ArtShape.of(460, 215))
-        assertEquals(ArtShape.SQUARE, ArtShape.of(0, 0))
-    }
-
     // ---- choosing art for a merged game ----
 
-    private fun row(src: String, id: String, role: ArtRole, shape: ArtShape, w: Int = 300, h: Int = 450, v: Long = 1) = ArtRow(src, id, role, shape, w, h, v)
+    private fun row(src: String, id: String, role: ArtRole, shape: ArtShape, origin: ArtOrigin = ArtOrigin.PLATFORM, url: String = "https://cdn.cloudflare.steamstatic.com/$src/$id/${role.wire}", w: Int = 0, h: Int = 0) =
+        ArtRow(src, id, role, origin, url, shape, w, h)
 
-    @Test fun mergedGamePrefersPortraitThenSteamThenPsn() {
+    private fun sg(src: String, id: String, role: ArtRole, shape: ArtShape, w: Int, h: Int) =
+        row(src, id, role, shape, ArtOrigin.SGDB, "https://cdn2.steamgriddb.com/${role.wire}/$src$id.jpg", w, h)
+
+    private fun m(src: String, id: String, status: ArtStatus = ArtStatus.OK, sgId: Long? = 17830, name: String? = "Portal 2") = SgdbMatchInfo(src, id, status, sgId, name)
+
+    @Test fun mergedGamePrefersPortraitThenSteamThenPsnWithoutSteamGridDb() {
         val rows = listOf(
-            row("psn", "P1", ArtRole.POSTER, ArtShape.SQUARE, 370, 370), row("psn", "P2", ArtRole.POSTER, ArtShape.PORTRAIT, 370, 555),
-            row("steam", "5", ArtRole.POSTER, ArtShape.PORTRAIT), row("xbox", "9", ArtRole.POSTER, ArtShape.PORTRAIT),
-            row("psn", "P1", ArtRole.BACKDROP, ArtShape.LANDSCAPE, 764, 430), row("steam", "5", ArtRole.BACKDROP, ArtShape.LANDSCAPE, 460, 215),
-            row("psn", "P1", ArtRole.LOGO, ArtShape.LANDSCAPE, 370, 98), row("steam", "5", ArtRole.LOGO, ArtShape.LANDSCAPE, 300, 100),
+            row("psn", "P1", ArtRole.POSTER, ArtShape.SQUARE, url = "https://image.api.playstation.com/p1.png"), row("psn", "P2", ArtRole.POSTER, ArtShape.PORTRAIT, url = "https://image.api.playstation.com/p2.png"),
+            row("steam", "5", ArtRole.POSTER, ArtShape.PORTRAIT), row("xbox", "9", ArtRole.POSTER, ArtShape.PORTRAIT, url = "https://store-images.s-microsoft.com/9"),
+            row("psn", "P1", ArtRole.BACKDROP, ArtShape.LANDSCAPE, url = "https://image.api.playstation.com/bd.png"), row("steam", "5", ArtRole.BACKDROP, ArtShape.LANDSCAPE),
+            row("psn", "P1", ArtRole.LOGO, ArtShape.LANDSCAPE, url = "https://image.api.playstation.com/logo.png"), row("steam", "5", ArtRole.LOGO, ArtShape.LANDSCAPE),
         )
         val a = ArtPick.choose(rows)
-        assertTrue(a.poster!!.src.startsWith("/art/steam%7C5/poster.jpg?v="))
-        assertTrue("the wider backdrop wins", a.backdrop!!.src.startsWith("/art/psn%7CP1/backdrop.jpg"))
-        assertTrue("logos: Steam first", a.logo!!.src.startsWith("/art/steam%7C5/logo.png"))
-        assertEquals(a.poster, a.tile)
-        // Without a portrait the square wins over a landscape.
-        assertTrue(ArtPick.choose(rows.filter { it.shape != ArtShape.PORTRAIT }).poster!!.src.contains("psn%7CP1/poster"))
+        assertTrue(a.poster!!.src.endsWith("steam/5/poster")); assertEquals(300 to 450, a.poster!!.width to a.poster!!.height)
+        assertTrue("equal shapes: Steam first", a.backdrop!!.src.endsWith("steam/5/backdrop"))
+        assertTrue("logos: Steam first", a.logo!!.src.endsWith("steam/5/logo"))
+        assertEquals(a.poster, a.tile); assertNull(a.sgdb)
+        // Without a portrait the square wins over a landscape; PSN URLs get the width asked for.
+        assertEquals("https://image.api.playstation.com/p1.png?w=300", ArtPick.choose(rows.filter { it.shape != ArtShape.PORTRAIT }).poster!!.src)
         // Only a backdrop: the tile uses it.
-        val only = ArtPick.choose(listOf(row("steam", "5", ArtRole.BACKDROP, ArtShape.LANDSCAPE, 460, 215)))
+        val only = ArtPick.choose(listOf(row("steam", "5", ArtRole.BACKDROP, ArtShape.LANDSCAPE)))
         assertNull(only.poster); assertEquals(only.backdrop, only.tile)
         assertNull(ArtPick.choose(emptyList()).tile)
+        // A stored URL that is no longer allowed is not shown.
+        assertNull(ArtPick.choose(listOf(row("steam", "5", ArtRole.POSTER, ArtShape.PORTRAIT, url = "https://evil.example.com/a.png"))).poster)
     }
 
-    @Test fun artRoutesRoundTripAndRejectMismatches() {
-        val href = ArtRoute.href("psn", "PPSA01230_00", ArtRole.LOGO, 42)
-        assertEquals("/art/psn%7CPPSA01230_00/logo.png?v=42", href)
-        assertEquals(KeyRef("psn", "PPSA01230_00") to ArtRole.LOGO, ArtRoute.parsePath(href.substringBefore('?')))
-        assertEquals(KeyRef("steam", "1") to ArtRole.POSTER, ArtRoute.parsePath("/art/steam|1/poster.jpg"))
-        for (bad in listOf("/art/", "/art/steam%7C1", "/art/steam%7C1/", "/art/steam%7C1/poster.png", "/art/steam%7C1/logo.jpg", "/art/steam%7C1/other.jpg", "/art/steam%7C1/poster.jpg/x",
-            "/art/%7C1/poster.jpg", "/art/steam%7C%zz/poster.jpg", "/art/steam%7C1/..%2Fx.jpg", "/arts/steam%7C1/poster.jpg")) assertNull(bad, ArtRoute.parsePath(bad))
-    }
-
-    // ---- planner ----
-
-    private fun job(id: String, role: ArtRole = ArtRole.POSTER, last: String? = null, status: ArtStatus = ArtStatus.PENDING, tries: Int = 0, next: String? = null, src: String = "steam") =
-        ArtJobRow(src, id, role, "https://cdn.cloudflare.steamstatic.com/$id", status, tries, next, last)
-
-    @Test fun plannerOrdersRecentPostersFirstThenRecentLogosAndBackdropsThenOlderPosters() {
+    @Test fun steamGridDbArtComesFirstPerRoleAndThePlatformFillsTheGaps() {
         val rows = listOf(
-            job("old-poster", last = "2026-01-01"), job("recent-backdrop", ArtRole.BACKDROP, "2026-12-14"), job("recent-logo", ArtRole.LOGO, "2026-12-10"),
-            job("recent-poster-b", last = "2026-12-01"), job("recent-poster-a", last = "2026-12-14"), job("never", last = null),
-            job("active-logo", ArtRole.LOGO, "2026-06-01"),
+            row("steam", "620", ArtRole.POSTER, ArtShape.PORTRAIT), row("steam", "620", ArtRole.BACKDROP, ArtShape.LANDSCAPE), row("steam", "620", ArtRole.LOGO, ArtShape.LANDSCAPE),
+            sg("steam", "620", ArtRole.POSTER, ArtShape.PORTRAIT, 600, 900), sg("steam", "620", ArtRole.LOGO, ArtShape.LANDSCAPE, 5710, 1713),
         )
-        val p = ArtPlanner.plan(rows, now, 20).map { it.sourceGameId }
-        assertEquals(listOf("recent-poster-a", "recent-poster-b", "recent-logo", "recent-backdrop", "old-poster", "never", "active-logo"), p)
+        val a = ArtPick.choose(rows, listOf(m("steam", "620")))
+        assertEquals(ArtRef("https://cdn2.steamgriddb.com/poster/steam620.jpg", 600, 900), a.poster)
+        assertEquals(ArtRef("https://cdn2.steamgriddb.com/logo/steam620.jpg", 5710, 1713), a.logo)
+        assertTrue("no SteamGridDB backdrop: the platform's", a.backdrop!!.src.endsWith("steam/620/backdrop"))
+        assertEquals(SgdbInfo(17830, "Portal 2", false), a.sgdb)
+        // Images of a key without an ok match are not used (the match was dropped or changed).
+        assertTrue(ArtPick.choose(rows, emptyList()).poster!!.src.endsWith("steam/620/poster"))
+        assertTrue(ArtPick.choose(rows, listOf(m("steam", "620", ArtStatus.NONE, null, null))).poster!!.src.endsWith("steam/620/poster"))
+        // A merged game: the best matched key's images (Steam before PSN).
+        val merged = rows + sg("psn", "P1", ArtRole.POSTER, ArtShape.PORTRAIT, 600, 900)
+        assertTrue(ArtPick.choose(merged, listOf(m("psn", "P1", sgId = 5), m("steam", "620"))).poster!!.src.contains("steam620"))
+        assertTrue(ArtPick.choose(merged, listOf(m("psn", "P1", sgId = 5))).poster!!.src.contains("psnP1"))
     }
 
-    @Test fun plannerHonoursTheCountAndLeavesDormantGamesWithPostersOnly() {
-        val rows = (1..20).map { job("g$it", last = "2026-12-%02d".format(it)) } + job("dormant-logo", ArtRole.LOGO, "2024-01-01") + job("dormant-backdrop", ArtRole.BACKDROP, null)
-        val p = ArtPlanner.plan(rows, now, 8)
-        assertEquals(8, p.size); assertEquals("g13", p.last().sourceGameId)
-        assertTrue(ArtPlanner.plan(rows, now, 100).none { it.sourceGameId.startsWith("dormant") })
+    @Test fun choosingPlatformArtHidesSteamGridDbAndKeepsTheMatchForTheWayBack() {
+        val rows = listOf(row("steam", "620", ArtRole.POSTER, ArtShape.PORTRAIT), sg("steam", "620", ArtRole.POSTER, ArtShape.PORTRAIT, 600, 900))
+        val a = ArtPick.choose(rows, listOf(m("steam", "620", ArtStatus.CLEARED), m("psn", "P1")))
+        assertTrue("cleared on any key wins", a.poster!!.src.endsWith("steam/620/poster"))
+        assertEquals(SgdbInfo(17830, "Portal 2", true), a.sgdb)
     }
 
-    @Test fun plannerSkipsDownloadedWaitingAndBackedOffRowsAndFullCachesOnlyTakeRecentGames() {
-        val rows = listOf(
-            job("ok", status = ArtStatus.OK, last = "2026-12-14"),
-            job("waiting", status = ArtStatus.FAILED, tries = 2, next = "2026-12-15T22:00:00Z", last = "2026-12-14"),
-            job("retry-due", status = ArtStatus.FAILED, tries = 2, next = "2026-12-15T20:00:00Z", last = "2026-12-14"),
-            job("none-wait", status = ArtStatus.NONE, next = "2027-01-01T00:00:00Z", last = "2026-12-14"),
-            job("old", last = "2026-02-01"),
-        )
-        assertEquals(listOf("retry-due", "old"), ArtPlanner.plan(rows, now, 10).map { it.sourceGameId })
-        assertEquals(listOf("retry-due"), ArtPlanner.plan(rows, now, 10, cacheFull = true).map { it.sourceGameId })
-    }
-
-    @Test fun backoffDoublesAndIsCappedAndNoneWaitsAMonth() {
-        assertEquals(Duration.ofHours(2), ArtPlanner.backoff(1)); assertEquals(Duration.ofHours(4), ArtPlanner.backoff(2)); assertEquals(Duration.ofHours(16), ArtPlanner.backoff(4))
-        assertEquals(Duration.ofDays(7), ArtPlanner.backoff(12)); assertEquals(Duration.ofDays(7), ArtPlanner.backoff(100))
-        val r = job("x", tries = 2)
-        val (st, tries, next) = ArtPlanner.afterFailure(r, false, now)
-        assertEquals(ArtStatus.FAILED, st); assertEquals(3, tries); assertEquals(now.plus(Duration.ofHours(8)).toString(), next)
-        val (st2, t2, n2) = ArtPlanner.afterFailure(r, true, now)
-        assertEquals(ArtStatus.NONE, st2); assertEquals(0, t2); assertEquals(now.plus(Duration.ofDays(30)).toString(), n2)
-    }
-
-    @Test fun budgetStopsAtTheImageCountOrTheByteCapAndShrinksWithTheRunsOwnTraffic() {
-        val b = ArtBudget()
-        assertTrue(b.allows(0, 0)); assertTrue(b.allows(7, 399_999)); assertFalse(b.allows(8, 0)); assertFalse(b.allows(3, 400_000))
-        assertEquals(400_000, b.forRun(0).maxBytes)
-        assertEquals(150_000, b.forRun(750_000).maxBytes)     // a PSN fetch run
-        assertEquals(0, b.forRun(2_000_000).maxBytes)
-        assertEquals(400_000, b.forRun(-1).maxBytes)
-        // Worst case a run stays under 1 MB: sources 750 KB + art cap 150 KB.
-        assertTrue(750_000 + b.forRun(750_000).maxBytes <= 1_000_000)
-    }
-
-    // ---- cache eviction ----
-
-    private fun f(n: String, bytes: Long, mtime: Long, recent: Boolean = false) = ArtFileInfo(n, bytes, mtime, recent)
-
-    @Test fun evictionDropsLeastRecentlyShownFirstAndNeverRecentGames() {
-        val files = listOf(f("a", 10, 100), f("b", 10, 50), f("c", 10, 10, recent = true), f("d", 10, 200), f("e", 10, 75))
-        assertTrue("under the cap nothing goes", ArtCache.evict(files, 50).isEmpty())
-        // Cap 40: 50 bytes total, target 80% = 32 -> drop until <= 32: b (50), e (75) leave 30.
-        assertEquals(listOf("b", "e"), ArtCache.evict(files, 40).map { it.name })
-        // Recent files alone over the cap: nothing evictable.
-        assertTrue(ArtCache.evict(listOf(f("r1", 30, 1, true), f("r2", 30, 2, true)), 40).isEmpty())
-        assertTrue(ArtCache.isFull(ArtCache.CAP_BYTES) && !ArtCache.isFull(ArtCache.CAP_BYTES / 2))
-    }
-
-    @Test fun recentMeansPlayedWithin30Days() {
-        assertTrue(ArtPlanner.isRecent("2026-11-16", now)); assertFalse(ArtPlanner.isRecent("2026-11-01", now)); assertFalse(ArtPlanner.isRecent(null, now)); assertFalse(ArtPlanner.isRecent("junk", now))
-    }
-
-    // ---- the route ----
+    // ---- the receiver: CSP, referrer policy, the art route ----
 
     private val token = "ab".repeat(32)
     private val cookie = mapOf("Cookie" to "${ReceiverLogic.COOKIE}=${ReceiverLogic.sessionValue(token)}")
-    private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3)
-    private val asked = ArrayList<Pair<KeyRef, ArtRole>>()
-    private val web = WebHooks(
-        page = { "<html>report</html>" }, resolve = { 0 },
-        art = { k, r -> asked.add(k to r); if (k.sourceGameId == "1" && r == ArtRole.POSTER) ArtBlob(jpeg, r.contentType) else null },
-    )
+    private val chosen = ArrayList<Resolve.ArtChoice>()
+    private val web = WebHooks(page = { "<html>report</html>" }, resolve = { 0 }, game = { _, _ -> "<html>g</html>" }, artChoice = { chosen.add(it); it.keys.size })
 
     private fun get(path: String, headers: Map<String, String> = emptyMap(), w: WebHooks? = web): Response {
         val raw = buildString { append("GET $path HTTP/1.1\r\nHost: 192.168.1.40:8473\r\n"); headers.forEach { (k, v) -> append("$k: $v\r\n") }; append("\r\n") }
         return ReceiverLogic.handle(ByteArrayInputStream(raw.toByteArray()), { token }, { IngestResult(0, 0) }, w)
     }
 
-    @Test fun artNeedsTheSessionCookieAndNeverTheTokenInTheAddress() {
-        assertEquals(401, get("/art/steam%7C1/poster.jpg").status)
-        assertEquals(401, get("/art/steam%7C1/poster.jpg?t=$token").status)
-        assertEquals(401, get("/art/steam%7C1/poster.jpg", mapOf("Cookie" to "${ReceiverLogic.COOKIE}=nope")).status)
-        assertEquals(401, get("/art/steam%7C1/poster.jpg", mapOf("Authorization" to "Bearer $token")).status)
-        assertTrue("no lookup before auth", asked.isEmpty())
+    private fun post(path: String, body: String, headers: Map<String, String>): Response {
+        val raw = buildString {
+            append("POST $path HTTP/1.1\r\nHost: 192.168.1.40:8473\r\nContent-Length: ${body.toByteArray().size}\r\n"); headers.forEach { (k, v) -> append("$k: $v\r\n") }; append("\r\n"); append(body)
+        }
+        return ReceiverLogic.handle(ByteArrayInputStream(raw.toByteArray()), { token }, { IngestResult(0, 0) }, web)
     }
 
-    @Test fun artIsServedAsBytesWithPrivateDayLongCaching() {
-        val r = get("/art/steam%7C1/poster.jpg?v=5", cookie)
-        assertEquals(200, r.status); assertEquals("image/jpeg", r.contentType)
-        val wire = r.serialize()
-        val head = String(wire, 0, wire.size - jpeg.size, Charsets.ISO_8859_1)
-        assertTrue(head, head.contains("Cache-Control: private, max-age=86400"))
-        assertTrue(head.contains("Content-Length: ${jpeg.size}") && head.contains("X-Content-Type-Options: nosniff"))
-        assertTrue(wire.copyOfRange(wire.size - jpeg.size, wire.size).contentEquals(jpeg))
-        assertEquals(KeyRef("steam", "1") to ArtRole.POSTER, asked.single())
+    @Test fun pagesAllowImagesOnlyFromTheListedHostsAndSendNoReferrer() {
+        for (r in listOf(get("/", cookie), get("/game/steam%7C1", cookie), get("/", mapOf("Cookie" to "x")))) {
+            val csp = r.headers.first { it.first == "Content-Security-Policy" }.second
+            assertTrue(csp, csp.contains(ArtUrls.CSP_IMG_SRC) && csp.contains("default-src 'none'"))
+            assertTrue(csp.contains("https://cdn2.steamgriddb.com"))
+            assertFalse(csp.contains("img-src *") || csp.contains("data:") || csp.contains("http:"))
+            assertTrue("script and style stay inline only, no outside origin", csp.contains("script-src 'unsafe-inline'") && csp.contains("style-src 'unsafe-inline'") && csp.contains("connect-src 'self'"))
+            assertEquals("no-referrer", r.headers.first { it.first == "Referrer-Policy" }.second)
+        }
+        // The first visit (token in the address) answers with a redirect that also carries the policy: the token never reaches an image host.
+        val first = get("/?t=$token")
+        assertEquals(303, first.status); assertEquals("/", first.headers.first { it.first == "Location" }.second)
+        assertEquals("no-referrer", first.headers.first { it.first == "Referrer-Policy" }.second)
     }
 
-    @Test fun missingOrMalformedArtIs404() {
-        assertEquals(404, get("/art/steam%7C2/poster.jpg", cookie).status)       // no file
-        assertEquals(404, get("/art/steam%7C1/logo.png", cookie).status)        // no such role stored
-        assertEquals(404, get("/art/steam%7C1/poster.png", cookie).status)       // wrong extension
-        assertEquals(404, get("/art/nonsense", cookie).status)
-        assertEquals(404, get("/art/steam%7C1/poster.jpg", cookie, WebHooks(page = { "" }, resolve = { 0 })).status)   // art not wired in
-        assertEquals(404, get("/art/steam%7C1/poster.jpg", cookie, null).status)
+    @Test fun thereIsNoArtRouteAnyMore() {
+        assertEquals(404, get("/art/steam%7C1/poster.jpg", cookie).status)
+        assertEquals(404, get("/art/steam%7C1/poster.jpg?t=$token").status)
     }
 
-    @Test fun pagesAllowOnlyOwnImagesAndNothingElse() {
-        val csp = get("/", cookie).headers.first { it.first == "Content-Security-Policy" }.second
-        assertTrue(csp, csp.contains("img-src 'self'") && csp.contains("default-src 'none'"))
-        assertFalse(csp.contains("img-src *") || csp.contains("data:") || csp.contains("http"))
-        val g = ReceiverLogic.handle(ByteArrayInputStream("GET /game/steam%7C1 HTTP/1.1\r\nHost: x\r\nCookie: ${cookie["Cookie"]}\r\n\r\n".toByteArray()), { token }, { IngestResult(0, 0) },
-            WebHooks(page = { "" }, resolve = { 0 }, game = { _, _ -> "<html>g</html>" }))
-        assertTrue(g.headers.first { it.first == "Content-Security-Policy" }.second.contains("img-src 'self'"))
+    @Test fun artChoiceNeedsAuthSameOriginAndCsrfLikeResolve() {
+        val body = """{"use":"platform","keys":[{"source":"steam","source_game_id":"620"}]}"""
+        assertEquals(401, post("/v1/art", body, emptyMap()).status)
+        assertEquals(403, post("/v1/art", body, cookie).status)
+        assertEquals(403, post("/v1/art", body, cookie + mapOf("Origin" to "http://evil.example", "X-CSRF" to ReceiverLogic.csrfValue(token))).status)
+        assertTrue(chosen.isEmpty())
+        val ok = post("/v1/art", body, cookie + mapOf("Origin" to "http://192.168.1.40:8473", "X-CSRF" to ReceiverLogic.csrfValue(token)))
+        assertEquals(200, ok.status); assertEquals("""{"changed":1}""", ok.body)
+        assertEquals(Resolve.ArtChoice(listOf(KeyRef("steam", "620")), true), chosen.single())
+        val bearer = post("/v1/art", """{"use":"sgdb","keys":[{"source":"steam","source_game_id":"620"}]}""", mapOf("Authorization" to "Bearer $token"))
+        assertEquals(200, bearer.status); assertFalse(chosen.last().usePlatform)
+        assertEquals(400, post("/v1/art", """{"use":"both","keys":[{"source":"steam","source_game_id":"620"}]}""", mapOf("Authorization" to "Bearer $token")).status)
+        assertEquals(400, post("/v1/art", """{"use":"platform"}""", mapOf("Authorization" to "Bearer $token")).status)
     }
 
     // ---- pages ----
 
-    private val posterRef = ArtRef("/art/steam%7C1/poster.jpg?v=1", 300, 450)
+    private val posterRef = ArtRef("https://cdn2.steamgriddb.com/thumb/abc.jpg", 600, 900)
     private fun reportData(art: Map<Int, GameArt>): ReportData {
         val g = ReportGame(1, "Hades <II>", listOf(ReportKey("steam", "1", "exact")))
         return ReportData(
@@ -351,19 +291,33 @@ class ArtTest {
         )
     }
 
-    @Test fun reportShowsPostersWhenCachedAndMonogramsOtherwise() {
+    @Test fun reportLoadsPostersFromTheArtHostWithAFallbackToTheMonogram() {
         val with = Html.render(reportData(mapOf(1 to GameArt(poster = posterRef))), "c")
-        assertTrue(with.contains("<img class=\"tile art steam\" src=\"/art/steam%7C1/poster.jpg?v=1\" width=\"42\" height=\"62\" loading=\"lazy\""))
+        assertTrue(with, with.contains("<span class=\"tile art steam\" style=\"--w:42px;--h:62px\"><img src=\"https://cdn2.steamgriddb.com/thumb/abc.jpg\" width=\"42\" height=\"62\" loading=\"lazy\" decoding=\"async\" referrerpolicy=\"no-referrer\" onerror=\""))
         assertTrue("alt is the escaped name", with.contains("alt=\"Hades &lt;II&gt;\""))
-        assertEquals("a row and a card", 2, Regex("<img class=\"tile art").findAll(with).count())
-        assertFalse(with.contains("aria-hidden=\"true\">H</span>"))
+        assertTrue("the monogram sits under the image and shows when it fails", with.contains("<b aria-hidden=\"true\">HI</b></span>") && with.contains("classList.add('na')"))
+        assertEquals("a row and a card", 2, Regex("<span class=\"tile art").findAll(with).count())
+        assertEquals("every image has the policy, lazy loading and the fallback", 2, Regex("<img [^>]*referrerpolicy=\"no-referrer\"[^>]*loading=\"lazy\"|<img [^>]*loading=\"lazy\"[^>]*referrerpolicy=\"no-referrer\"").findAll(with).count())
+        assertEquals(Regex("<img ").findAll(with).count(), Regex("<img [^>]*onerror=").findAll(with).count())
         val without = Html.render(reportData(emptyMap()), "c")
-        assertFalse(without.contains("<img class=\"tile")); assertTrue(without.contains("class=\"tile steam\" aria-hidden=\"true\">H"))
-        // Without a poster the wide image is the tile.
-        val wide = Html.render(reportData(mapOf(1 to GameArt(backdrop = ArtRef("/art/steam%7C1/backdrop.jpg?v=1", 460, 215)))), "c")
-        assertTrue(wide.contains("backdrop.jpg"))
-        assertFalse("logos are not used on the report", Html.render(reportData(mapOf(1 to GameArt(logo = ArtRef("/art/steam%7C1/logo.png?v=1", 300, 100)))), "c").contains("logo.png"))
-        assertFalse("nothing external", with.contains("http://") || Regex("src=\"https?:").containsMatchIn(with))
+        assertFalse(without.contains("<img")); assertTrue(without.contains("class=\"tile steam\" aria-hidden=\"true\">H"))
+        val wide = Html.render(reportData(mapOf(1 to GameArt(backdrop = ArtRef("https://cdn2.steamgriddb.com/hero_thumb/b.jpg", 1920, 620)))), "c")
+        assertTrue(wide.contains("hero_thumb/b.jpg"))
+        assertFalse("logos are not used on the report", Html.render(reportData(mapOf(1 to GameArt(logo = ArtRef("https://cdn2.steamgriddb.com/logo_thumb/l.png", 300, 100)))), "c").contains("logo_thumb"))
+    }
+
+    @Test fun theFooterNamesTheImageHostsAndOnlyThose() {
+        val want = "Game artwork loads from SteamGridDB and the platforms' image servers; nothing else leaves your network."
+        val r = Html.render(reportData(emptyMap()), "c")
+        assertTrue(r.contains(want)); assertFalse(r.contains("Nothing on this page leaves your network"))
+        assertTrue(GamePage.render(detail(null), "c").contains(want))
+        // Whatever the pages load from outside is an image from an allow-listed host: no script, style, font or frame source, no link tag.
+        val html = GamePage.render(detail(GameArt(posterRef, ArtRef("https://cdn2.steamgriddb.com/hero_thumb/b.jpg", 1920, 620), ArtRef("https://cdn2.steamgriddb.com/logo_thumb/l.png", 500, 150))), "c")
+        for (src in Regex("(?:src|href)=\"(https?://[^\"]+)\"").findAll(html).map { it.groupValues[1] }) {
+            if (src.startsWith("https://www.steamgriddb.com/game/")) continue   // a plain link the user may follow, not loaded
+            assertNotNull(src, ArtUrls.normalize(src))
+        }
+        assertFalse(html.contains("<script src") || html.contains("<link ") || html.contains("@import") || html.contains("url(http"))
     }
 
     private fun detail(art: GameArt?) = GameDetail(
@@ -371,26 +325,63 @@ class ArtTest {
         listOf(ReportTotal(1, "steam", 100, 60, null, "2026-12-15", "2026-12-01")), listOf(ReportDay(1, "steam", "2026-12-15", 60, true)), emptyList(), 0, emptyList(), art,
     )
 
-    @Test fun detailHeaderUsesBackdropPosterAndLogoWhenAvailable() {
-        val full = GamePage.render(detail(GameArt(posterRef, ArtRef("/art/steam%7C1/backdrop.jpg?v=1", 460, 215), ArtRef("/art/steam%7C1/logo.png?v=1", 300, 100))), "c")
+    @Test fun detailHeaderUsesBackdropPosterAndLogoWithFallbacks() {
+        val full = GamePage.render(detail(GameArt(posterRef, ArtRef("https://cdn2.steamgriddb.com/hero_thumb/b.jpg", 1920, 620), ArtRef("https://cdn2.steamgriddb.com/logo_thumb/l.png", 500, 150))), "c")
         assertTrue(full.contains("class=\"band steam hasbd\""))
-        assertTrue(full.contains("<img class=\"bdimg\" src=\"/art/steam%7C1/backdrop.jpg?v=1\" width=\"460\" height=\"215\" alt=\"\" aria-hidden=\"true\" loading=\"lazy\""))
-        assertTrue(full.contains("<img class=\"tile art big steam\" src=\"/art/steam%7C1/poster.jpg?v=1\" width=\"120\" height=\"180\""))
-        assertTrue("the logo is the heading, named by alt", full.contains("<h1 class=\"logoh\"><img class=\"logo\" src=\"/art/steam%7C1/logo.png?v=1\"") && full.contains("alt=\"Hades II\"></h1>"))
+        assertTrue(full.contains("<img class=\"bdimg\" src=\"https://cdn2.steamgriddb.com/hero_thumb/b.jpg\" width=\"1920\" height=\"620\" alt=\"\" aria-hidden=\"true\" loading=\"lazy\" decoding=\"async\" referrerpolicy=\"no-referrer\" onerror=\"this.remove()\">"))
+        assertTrue(full.contains("<span class=\"tile art big steam\" style=\"--w:120px;--h:180px\"><img src=\"https://cdn2.steamgriddb.com/thumb/abc.jpg\" width=\"120\" height=\"180\""))
+        assertTrue("the logo is the heading, named by alt, and turns back into text if it fails",
+            full.contains("<h1 class=\"logoh\"><img class=\"logo\" src=\"https://cdn2.steamgriddb.com/logo_thumb/l.png\"") && full.contains("onerror=\"var h=this.parentNode;h.className='';h.textContent=this.alt\" alt=\"Hades II\"></h1>"))
         assertFalse(full.contains("<h1>Hades II</h1>"))
         assertTrue("the page title stays", full.contains("<title>Hades II - Play Tracker</title>"))
-    }
-
-    @Test fun detailHeaderFallsBackToTextTitleAndMonogram() {
+        assertTrue(full.contains("<meta name=\"referrer\" content=\"no-referrer\">"))
+        // No art at all: text title and monogram, no image.
         val none = GamePage.render(detail(null), "c")
         assertTrue(none.contains("<h1>Hades II</h1>") && none.contains("class=\"tile big steam\" aria-hidden=\"true\">H"))
-        assertFalse(none.contains("<img")); assertFalse(none.contains("class=\"band steam hasbd\""))
-        // A logo without a backdrop still gets the dark band and the poster falls back to the monogram.
-        val logoOnly = GamePage.render(detail(GameArt(logo = ArtRef("/art/steam%7C1/logo.png?v=1", 300, 100))), "c")
+        assertFalse(none.contains("<img")); assertFalse(none.contains("class=\"band steam hasbd\"")); assertFalse(none.contains("id=\"art\""))
+        // A logo without a backdrop still gets the dark band; the poster falls back to the monogram.
+        val logoOnly = GamePage.render(detail(GameArt(logo = ArtRef("https://cdn2.steamgriddb.com/logo_thumb/l.png", 500, 150))), "c")
         assertTrue(logoOnly.contains("class=\"band steam hasbd\"") && !logoOnly.contains("bdimg\" src") && logoOnly.contains("aria-hidden=\"true\">H"))
         // A square poster keeps its own shape rather than being stretched to 2:3.
-        val sq = GamePage.render(detail(GameArt(poster = ArtRef("/art/steam%7C1/poster.jpg?v=1", 370, 370))), "c")
+        val sq = GamePage.render(detail(GameArt(poster = ArtRef("https://image.api.playstation.com/a.png?w=300", 370, 370))), "c")
         assertTrue(sq.contains("width=\"150\" height=\"150\""))
-        assertNotNull(sq)
+    }
+
+    @Test fun detailPageSaysWhereTheArtCameFromAndOffersTheWayBack() {
+        val matched = GamePage.render(detail(GameArt(posterRef, sgdb = SgdbInfo(17830, "Portal <2>", false))), "c")
+        assertTrue(matched, matched.contains("Art: <a href=\"https://www.steamgriddb.com/game/17830\" rel=\"noreferrer noopener\" referrerpolicy=\"no-referrer\">SteamGridDB</a> · Portal &lt;2&gt;"))
+        assertTrue(matched.contains("data-act=\"artplat\"") && matched.contains("Use platform art") && matched.contains("data-keys=\"[&quot;steam|1&quot;]\""))
+        val cleared = GamePage.render(detail(GameArt(posterRef, sgdb = SgdbInfo(17830, "Portal 2", true))), "c")
+        assertTrue(cleared.contains("the platforms' images (you chose these)") && cleared.contains("data-act=\"artsgdb\"") && cleared.contains("Use SteamGridDB art"))
+        val noMatch = GamePage.render(detail(GameArt(posterRef)), "c")
+        assertTrue(noMatch.contains("no SteamGridDB match") && !noMatch.contains("data-act=\"art"))
+        assertTrue("the page script posts to /v1/art", Html.JS.contains("'/v1/art'") && Html.JS.contains("a==='artplat'"))
+    }
+
+    @Test fun migrationToVersion7KeepsUrlsDropsFilesAndAddsTheMatchTable() {
+        val sql = io.github.robhannan.playtracker.android.Db.MIGRATION_V7_SQL.joinToString("\n")
+        assertTrue(sql.contains("CREATE TABLE art_v7") && sql.contains("ALTER TABLE art_v7 RENAME TO art") && sql.contains("DROP TABLE art"))
+        assertTrue("old URLs kept as platform rows", sql.contains("INSERT INTO art_v7(source, source_game_id, role, origin, url, shape, status) SELECT source, source_game_id, role, 'platform', url, shape, 'ok' FROM art"))
+        val create = sql.substringAfter("CREATE TABLE art_v7").substringBefore(")\"\"\"").substringBefore("INSERT INTO")
+        assertFalse("no file, bytes or fetched_at columns any more", create.contains("file") || create.contains("bytes") || create.contains("fetched_at"))
+        assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS sgdb_game") && sql.contains("PRIMARY KEY (source, source_game_id, role, origin)"))
+        // The source: version 7, the cache directory deleted on upgrade from an older version, and nothing left that writes files.
+        val db = source("android/Db.kt")
+        assertTrue(db.contains("const val VERSION = 7") && db.contains("7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) }"))
+        assertTrue(db.contains("if (oldVersion < 7) runCatching { File(appContext.filesDir, \"art\").deleteRecursively() }"))
+        for (gone in listOf("ArtFetcher", "ArtStore", "ArtImage")) assertFalse(gone, File("src/main/java/io/github/robhannan/playtracker/android/$gone.kt").exists() || File("app/src/main/java/io/github/robhannan/playtracker/android/$gone.kt").exists())
+    }
+
+    private fun source(rel: String): String {
+        val f = listOf("src/main/java", "app/src/main/java").map { File("$it/io/github/robhannan/playtracker/$rel") }.firstOrNull { it.exists() }
+        assertNotNull(rel, f)
+        return f!!.readText()
+    }
+
+    @Test fun noDownloadCodeIsLeft() {
+        val http = source("android/Http.kt") + source("android/SgdbPhase.kt") + source("android/CollectJob.kt")
+        assertFalse(http.contains("BitmapFactory") || http.contains("inSampleSize") || http.contains("files/art"))
+        val rx = source("core/ReceiverHttp.kt")
+        assertFalse(rx.contains("ArtRoute") || rx.contains("/art/") || rx.contains("ArtBlob"))
     }
 }

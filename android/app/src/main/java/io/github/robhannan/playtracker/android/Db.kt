@@ -10,21 +10,31 @@ import io.github.robhannan.playtracker.core.Kind
 import io.github.robhannan.playtracker.core.Observation
 import io.github.robhannan.playtracker.core.ach.AchRow
 import io.github.robhannan.playtracker.core.art.ArtHint
-import io.github.robhannan.playtracker.core.art.ArtJobRow
+import io.github.robhannan.playtracker.core.art.ArtOrigin
 import io.github.robhannan.playtracker.core.art.ArtRole
 import io.github.robhannan.playtracker.core.art.ArtShape
 import io.github.robhannan.playtracker.core.art.ArtStatus
+import io.github.robhannan.playtracker.core.art.SgdbGameIn
+import io.github.robhannan.playtracker.core.art.SgdbMatchRow
+import io.github.robhannan.playtracker.core.art.SgdbRoleRow
+import io.github.robhannan.playtracker.core.art.SgdbWrite
+import io.github.robhannan.playtracker.core.report.ArtRow
+import io.github.robhannan.playtracker.core.report.KeyRef
+import io.github.robhannan.playtracker.core.report.SgdbMatchInfo
 import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.derive.DeriveResult
 import org.json.JSONObject
+import java.io.File
 
 class RunRow(
     val source: String, val startedAt: String, val finishedAt: String?, val ok: Boolean,
     val error: String?, val count: Int?, val cpuMs: Long?, val rxBytes: Long? = null, val txBytes: Long? = null,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table). */
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`). */
 class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION) {
+    private val appContext = context.applicationContext
+
 
     override fun onCreate(db: SQLiteDatabase) {
         SCHEMA_V1.forEach(db::execSQL)
@@ -35,6 +45,8 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         for (v in oldVersion + 1..newVersion) {
             (MIGRATIONS[v] ?: throw IllegalStateException("no migration to $v")).invoke(db)
         }
+        // Version 7: images are no longer downloaded; the cache directory of versions 5 and 6 goes (one cheap delete, nothing to do when it is absent).
+        if (oldVersion < 7) runCatching { File(appContext.filesDir, "art").deleteRecursively() }
     }
 
     /** INSERT OR IGNORE on dedupe_key; reports what was stored and what was already there. */
@@ -121,16 +133,15 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
 
     // ---- artwork (the `art` table; see core/art/Art.kt) ----
 
-    /** Records the URLs sources reported. A row whose URL is unchanged is not written at all; a changed URL goes back to pending. */
+    /** Records the platform URLs sources reported. A row whose URL is unchanged is not written at all. */
     fun upsertArtHints(hints: List<ArtHint>) {
         if (hints.isEmpty()) return
         val db = writableDatabase
         db.beginTransaction()
         try {
             db.compileStatement(
-                "INSERT INTO art(source, source_game_id, role, url, shape) VALUES(?, ?, ?, ?, ?) " +
-                    "ON CONFLICT(source, source_game_id, role) DO UPDATE SET url = excluded.url, shape = excluded.shape, status = 'pending', tries = 0, next_try = NULL " +
-                    "WHERE art.url <> excluded.url",
+                "INSERT INTO art(source, source_game_id, role, origin, url, shape, status) VALUES(?, ?, ?, 'platform', ?, ?, 'ok') " +
+                    "ON CONFLICT(source, source_game_id, role, origin) DO UPDATE SET url = excluded.url, shape = excluded.shape WHERE art.url <> excluded.url",
             ).use { st ->
                 for (h in hints) {
                     st.bindString(1, h.source); st.bindString(2, h.sourceGameId); st.bindString(3, h.role.wire); st.bindString(4, h.url); st.bindString(5, h.shape.wire)
@@ -141,6 +152,115 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         } finally {
             db.endTransaction()
         }
+    }
+
+    fun putState(name: String, state: JSONObject) {
+        writableDatabase.execSQL("INSERT INTO source_state(source, state) VALUES(?, ?) ON CONFLICT(source) DO UPDATE SET state = excluded.state", arrayOf(name, state.toString()))
+    }
+
+    // ---- SteamGridDB (tables `sgdb_game` and `art` rows with origin 'sgdb'; see core/art/Sgdb.kt) ----
+
+    /**
+     * Every merged game with what the SteamGridDB phase needs: name, last played date, Steam appid (a Steam key, if any), and the stored match and image
+     * states. A game's rows live under one of its keys: the key of its best match row (ok first), else its best key (Steam, PSN, Xbox, Nintendo, then the rest).
+     */
+    fun sgdbGames(): List<SgdbGameIn> {
+        val db = readableDatabase
+        class G(val id: Int, val name: String, val last: String?) { val keys = ArrayList<KeyRef>() }
+        val games = LinkedHashMap<Int, G>()
+        db.rawQuery("SELECT g.id, g.name, (SELECT MAX(p.date) FROM play_days p WHERE p.game_id = g.id) FROM games g", null).use { c ->
+            while (c.moveToNext()) games[c.getInt(0)] = G(c.getInt(0), c.getString(1), c.getString(2))
+        }
+        db.rawQuery("SELECT game_id, source, source_game_id FROM game_aliases", null).use { c ->
+            while (c.moveToNext()) games[c.getInt(0)]?.keys?.add(KeyRef(c.getString(1), c.getString(2)))
+        }
+        val matches = HashMap<KeyRef, Triple<ArtStatus, SgdbMatchRow, String?>>()
+        db.rawQuery("SELECT source, source_game_id, status, sgdb_id, name, tries, next_try FROM sgdb_game", null).use { c ->
+            while (c.moveToNext()) matches[KeyRef(c.getString(0), c.getString(1))] = Triple(
+                ArtStatus.parse(c.getString(2)), SgdbMatchRow(ArtStatus.parse(c.getString(2)), if (c.isNull(3)) null else c.getLong(3), c.getString(4), c.getInt(5), c.getString(6)), null,
+            )
+        }
+        val roles = HashMap<KeyRef, HashMap<ArtRole, SgdbRoleRow>>()
+        db.rawQuery("SELECT source, source_game_id, role, status, tries, next_try FROM art WHERE origin = 'sgdb'", null).use { c ->
+            while (c.moveToNext()) {
+                val role = ArtRole.parse(c.getString(2)) ?: continue
+                roles.getOrPut(KeyRef(c.getString(0), c.getString(1))) { HashMap() }[role] = SgdbRoleRow(ArtStatus.parse(c.getString(3)), c.getInt(4), c.getString(5))
+            }
+        }
+        fun rank(k: KeyRef) = when (k.source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "nintendo" -> 3; else -> 9 }
+        val keyOrder = compareBy<KeyRef>({ rank(it) }, { it.source }, { it.sourceGameId })
+        return games.values.filter { it.keys.isNotEmpty() }.map { g ->
+            val ks = g.keys.sortedWith(keyOrder)
+            val withMatch = ks.filter { matches.containsKey(it) }
+            val matchKey = withMatch.firstOrNull { matches[it]!!.first == ArtStatus.CLEARED }
+                ?: withMatch.firstOrNull { matches[it]!!.first == ArtStatus.OK } ?: withMatch.firstOrNull()
+            val key = matchKey ?: ks.first()
+            val steam = ks.firstOrNull { it.source == "steam" && it.sourceGameId.isNotEmpty() && it.sourceGameId.all(Char::isDigit) }?.sourceGameId
+            SgdbGameIn(key, g.name, steam, g.last, matches[key]?.second, roles[key].orEmpty())
+        }
+    }
+
+    /** Stores a run's results in one transaction. A new or changed match for a key drops that key's old SteamGridDB images (they belong to the old match). */
+    fun commitSgdb(writes: List<SgdbWrite>) {
+        if (writes.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (w in writes) when (w) {
+                is SgdbWrite.Match -> {
+                    val old = db.rawQuery("SELECT sgdb_id FROM sgdb_game WHERE source = ? AND source_game_id = ?", arrayOf(w.key.source, w.key.sourceGameId)).use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+                    if (old != null && old != w.sgdbId) db.execSQL("DELETE FROM art WHERE origin = 'sgdb' AND source = ? AND source_game_id = ?", arrayOf(w.key.source, w.key.sourceGameId))
+                    db.execSQL(
+                        "INSERT INTO sgdb_game(source, source_game_id, sgdb_id, name, how, status, tries, next_try, checked_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                            "ON CONFLICT(source, source_game_id) DO UPDATE SET sgdb_id = excluded.sgdb_id, name = excluded.name, how = excluded.how, status = excluded.status, " +
+                            "tries = excluded.tries, next_try = excluded.next_try, checked_at = excluded.checked_at WHERE sgdb_game.status <> 'cleared'",
+                        arrayOf<Any?>(w.key.source, w.key.sourceGameId, w.sgdbId, w.name, w.how, w.status.wire, w.tries, w.nextTry, w.at),
+                    )
+                }
+                is SgdbWrite.Art -> db.execSQL(
+                    "INSERT INTO art(source, source_game_id, role, origin, url, shape, w, h, status, tries, next_try, checked_at) VALUES(?, ?, ?, 'sgdb', ?, ?, ?, ?, ?, ?, ?, ?) " +
+                        "ON CONFLICT(source, source_game_id, role, origin) DO UPDATE SET url = excluded.url, shape = excluded.shape, w = excluded.w, h = excluded.h, " +
+                        "status = excluded.status, tries = excluded.tries, next_try = excluded.next_try, checked_at = excluded.checked_at",
+                    arrayOf<Any?>(
+                        w.key.source, w.key.sourceGameId, w.role.wire, w.stored?.url ?: "", w.stored?.shape?.wire ?: ArtShape.SQUARE.wire, w.stored?.width, w.stored?.height,
+                        w.status.wire, w.tries, w.nextTry, w.at,
+                    ),
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /**
+     * The user's choice for the game of [keys]: [usePlatform] marks every key `cleared` (SteamGridDB is not asked and its art is hidden; a row that has a
+     * match keeps its id and name so the page can still say which game it was), the reverse puts matched rows back to `ok` and forgets rows that had none.
+     * Returns the number of keys handled.
+     */
+    fun setArtChoice(keys: List<KeyRef>, usePlatform: Boolean): Int {
+        val db = writableDatabase
+        var n = 0
+        db.beginTransaction()
+        try {
+            for (k in keys) {
+                val a = arrayOf(k.source, k.sourceGameId)
+                if (usePlatform) {
+                    db.execSQL(
+                        "INSERT INTO sgdb_game(source, source_game_id, status, how, checked_at) VALUES(?, ?, 'cleared', 'user', strftime('%Y-%m-%dT%H:%M:%SZ','now')) " +
+                            "ON CONFLICT(source, source_game_id) DO UPDATE SET status = 'cleared', next_try = NULL", a,
+                    )
+                } else {
+                    db.execSQL("UPDATE sgdb_game SET status = 'ok', next_try = NULL WHERE status = 'cleared' AND sgdb_id IS NOT NULL AND source = ? AND source_game_id = ?", a)
+                    db.execSQL("DELETE FROM sgdb_game WHERE status = 'cleared' AND sgdb_id IS NULL AND source = ? AND source_game_id = ?", a)
+                }
+                n++
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return n
     }
 
     // ---- achievements (the `achievements` table; see core/ach/Ach.kt) ----
@@ -185,63 +305,6 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
     }
 
-    private val LAST_PLAYED = "(SELECT MAX(p.date) FROM play_days p WHERE p.game_id = g.game_id)"
-
-    /** Art rows that are not downloaded, for games the app knows (a hint for a key with no game yet waits), with each game's last played date. */
-    fun artToDo(): List<ArtJobRow> = readableDatabase.rawQuery(
-        "SELECT a.source, a.source_game_id, a.role, a.url, a.status, a.tries, a.next_try, $LAST_PLAYED FROM art a " +
-            "JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id WHERE a.status <> 'ok'",
-        null,
-    ).use { c ->
-        buildList {
-            while (c.moveToNext()) {
-                val role = ArtRole.parse(c.getString(2)) ?: continue
-                add(ArtJobRow(c.getString(0), c.getString(1), role, c.getString(3), ArtStatus.parse(c.getString(4)), c.getInt(5), c.getString(6), c.getString(7)))
-            }
-        }
-    }
-
-    /** Stored files with their game's last played date: (file, bytes, lastPlayed). */
-    fun artFiles(): List<Triple<String, Long, String?>> = readableDatabase.rawQuery(
-        "SELECT a.file, a.bytes, $LAST_PLAYED FROM art a LEFT JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id " +
-            "WHERE a.status = 'ok' AND a.file IS NOT NULL",
-        null,
-    ).use { c -> buildList { while (c.moveToNext()) add(Triple(c.getString(0), c.getLong(1), c.getString(2))) } }
-
-    fun artStored(r: ArtJobRow, file: String, bytes: Int, w: Int, h: Int, shape: ArtShape, at: String) {
-        writableDatabase.execSQL(
-            "UPDATE art SET status = 'ok', file = ?, bytes = ?, w = ?, h = ?, shape = ?, fetched_at = ?, tries = 0, next_try = NULL " +
-                "WHERE source = ? AND source_game_id = ? AND role = ?",
-            arrayOf<Any?>(file, bytes, w, h, shape.wire, at, r.source, r.sourceGameId, r.role.wire),
-        )
-    }
-
-    fun artFailed(r: ArtJobRow, status: ArtStatus, tries: Int, nextTry: String) {
-        writableDatabase.execSQL(
-            "UPDATE art SET status = ?, tries = ?, next_try = ? WHERE source = ? AND source_game_id = ? AND role = ?",
-            arrayOf<Any?>(status.wire, tries, nextTry, r.source, r.sourceGameId, r.role.wire),
-        )
-    }
-
-    /** Files deleted to keep the cache under its cap: their rows go back to pending, due again after [nextTry]. */
-    fun artEvicted(files: List<String>, nextTry: String) {
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
-            for (f in files) db.execSQL("UPDATE art SET status = 'pending', file = NULL, bytes = NULL, next_try = ? WHERE file = ?", arrayOf(nextTry, f))
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
-    }
-
-    /** The stored file name and content type of one downloaded image, or null. */
-    fun artFile(source: String, sourceGameId: String, role: ArtRole): String? =
-        readableDatabase.rawQuery(
-            "SELECT file FROM art WHERE source = ? AND source_game_id = ? AND role = ? AND status = 'ok' AND file IS NOT NULL",
-            arrayOf(source, sourceGameId, role.wire),
-        ).use { if (it.moveToFirst()) it.getString(0) else null }
-
     fun deriveSignature(): String = signature(readableDatabase)
 
     fun readDeriveInput(): List<Observation> = readDeriveInput(readableDatabase)
@@ -252,7 +315,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 6
+        const val VERSION = 7
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -386,12 +449,71 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             )""",
         )
 
+        /**
+         * Version 7: artwork becomes image URLs only (the page's browser loads them; nothing is downloaded). `art` is rebuilt without the file columns and
+         * with an `origin` ('platform' for the hints of versions 5 and 6, 'sgdb' for SteamGridDB) in its key, keeping the URLs it had; `sgdb_game` holds the
+         * SteamGridDB match per game key. The files of the old cache are deleted by [Db.onUpgrade]. Not observations, not exported.
+         */
+        val MIGRATION_V7_SQL = listOf(
+            """CREATE TABLE art_v7 (
+              source TEXT NOT NULL, source_game_id TEXT NOT NULL, role TEXT NOT NULL,
+              origin TEXT NOT NULL DEFAULT 'platform',
+              url TEXT NOT NULL DEFAULT '', shape TEXT NOT NULL DEFAULT 'square', w INTEGER, h INTEGER,
+              status TEXT NOT NULL DEFAULT 'ok',
+              tries INTEGER NOT NULL DEFAULT 0, next_try TEXT, checked_at TEXT,
+              PRIMARY KEY (source, source_game_id, role, origin)
+            )""",
+            "INSERT INTO art_v7(source, source_game_id, role, origin, url, shape, status) SELECT source, source_game_id, role, 'platform', url, shape, 'ok' FROM art",
+            "DROP TABLE art",
+            "ALTER TABLE art_v7 RENAME TO art",
+            "DELETE FROM runs WHERE source = 'art'",
+            """CREATE TABLE IF NOT EXISTS sgdb_game (
+              source TEXT NOT NULL, source_game_id TEXT NOT NULL,
+              sgdb_id INTEGER, name TEXT, how TEXT,
+              status TEXT NOT NULL DEFAULT 'ok',
+              tries INTEGER NOT NULL DEFAULT 0, next_try TEXT, checked_at TEXT,
+              PRIMARY KEY (source, source_game_id)
+            )""",
+        )
+
+        /** The loader of [Db.artRows], on any database handle (the report reads through its own). */
+        fun artRows(db: SQLiteDatabase, gameId: Int?): Pair<Map<Int, List<ArtRow>>, Map<Int, List<SgdbMatchInfo>>> {
+            val where = if (gameId == null) "" else " WHERE g.game_id = $gameId"   // an Int, never user text
+            val rows = HashMap<Int, MutableList<ArtRow>>()
+            db.rawQuery(
+                "SELECT g.game_id, a.source, a.source_game_id, a.role, a.origin, a.url, a.shape, a.w, a.h FROM art a " +
+                    "JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id${if (where.isEmpty()) " WHERE" else "$where AND"} a.status = 'ok' AND a.url <> ''",
+                null,
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val role = ArtRole.parse(c.getString(3)) ?: continue
+                    rows.getOrPut(c.getInt(0)) { ArrayList() }.add(
+                        ArtRow(c.getString(1), c.getString(2), role, ArtOrigin.parse(c.getString(4)), c.getString(5), ArtShape.parse(c.getString(6)) ?: ArtShape.SQUARE, if (c.isNull(7)) 0 else c.getInt(7), if (c.isNull(8)) 0 else c.getInt(8)),
+                    )
+                }
+            }
+            val matches = HashMap<Int, MutableList<SgdbMatchInfo>>()
+            db.rawQuery(
+                "SELECT g.game_id, m.source, m.source_game_id, m.status, m.sgdb_id, m.name FROM sgdb_game m " +
+                    "JOIN game_aliases g ON g.source = m.source AND g.source_game_id = m.source_game_id$where",
+                null,
+            ).use { c ->
+                while (c.moveToNext()) {
+                    matches.getOrPut(c.getInt(0)) { ArrayList() }.add(
+                        SgdbMatchInfo(c.getString(1), c.getString(2), ArtStatus.parse(c.getString(3)), if (c.isNull(4)) null else c.getLong(4), c.getString(5)),
+                    )
+                }
+            }
+            return rows to matches
+        }
+
         val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = mapOf(
             2 to { db -> MIGRATION_V2_SQL.forEach(db::execSQL) },
             3 to { db -> MIGRATION_V3_SQL.forEach(db::execSQL) },
             4 to { db -> MIGRATION_V4_SQL.forEach(db::execSQL) },
             5 to { db -> MIGRATION_V5_SQL.forEach(db::execSQL) },
             6 to { db -> MIGRATION_V6_SQL.forEach(db::execSQL) },
+            7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) },
         )
 
         val SCHEMA_V1 = listOf(

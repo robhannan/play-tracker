@@ -1,0 +1,78 @@
+{
+ "success": true,
+ "page": 0,
+ "total": 103,
+ "limit": 8,
+ "data": [
+  {
+   "id": 20206,
+   "score": 0,
+   "style": "official",
+   "width": 5710,
+   "height": 1713,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/logo/4d974dad853e25462f34e31e39a0e626.png",
+   "thumb": "https://cdn2.steamgriddb.com/logo_thumb/4d974dad853e25462f34e31e39a0e626.png",
+   "epilepsy": false
+  },
+  {
+   "id": 30009,
+   "score": 0,
+   "style": "custom",
+   "width": 4800,
+   "height": 1440,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/logo/86561200f3f1f2bf5cd4218495323b3f.png",
+   "thumb": "https://cdn2.steamgriddb.com/logo_thumb/86561200f3f1f2bf5cd4218495323b3f.png",
+   "epilepsy": false
+  },
+  {
+   "id": 33819,
+   "score": 0,
+   "style": "official",
+   "width": 5710,
+   "height": 1713,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/logo/79dbb4357034c63c88d25b95bbb0d326.png",
+   "thumb": "https://cdn2.steamgriddb.com/logo_thumb/79dbb4357034c63c88d25b95bbb0d326.png",
+   "epilepsy": false
+  },
+  {
+   "id": 18886,
+   "score": 0,
+   "style": "custom",
+   "width": 3787,
+   "height": 927,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/logo/b63da8791907b9600ec41330019f1459.png",
+   "thumb": "https://cdn2.steamgriddb.com/logo_thumb/b63da8791907b9600ec41330019f1459.png",
+   "epilepsy": false
+  },
+  {
+   "id": 33665,
+   "score": 0,
+   "style": "official",
+   "width": 5709,
+   "height": 1711,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "ja",
+   "url": "https://cdn2.steamgriddb.com/logo/34bba8a30dd89834c698d76e7e4fa833.png",
+   "thumb": "https://cdn2.steamgriddb.com/logo_thumb/34bba8a30dd89834c698d76e7e4fa833.png",
+   "epilepsy": false
+  }
+ ]
+}

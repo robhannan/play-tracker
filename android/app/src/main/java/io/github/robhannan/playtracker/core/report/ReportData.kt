@@ -171,7 +171,7 @@ object Fmt {
 
     fun source(s: String): String = when (s) {
         "psn" -> "PlayStation"; "steam" -> "Steam"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"
-        "derive" -> "Derive (rebuild)"; "art" -> "Artwork"; "achievements" -> "Achievements"; "manual" -> "Manual"
+        "derive" -> "Derive (rebuild)"; "art" -> "Artwork"; "sgdb" -> "SteamGridDB artwork"; "achievements" -> "Achievements"; "manual" -> "Manual"
         "import:switch-play-activity" -> "Switch Play Activity"
         else -> if (s.startsWith("import:")) "Import " + s.removePrefix("import:") else s
     }
@@ -228,6 +228,7 @@ object Fixes {
                 "Nintendo changed the required app version. In NintendoSource.kt set APP_VERSION and APP_BUILD to the values in pynintendoparental's const.py (github.com/pantherale0/pynintendoparental), rebuild and install."
             e.startsWith("OpenXBL key rejected") || (source == "xbox" && Regex("""HTTP 40[13]""").containsMatchIn(e)) ->
                 "Sign in at xbl.io, create a new API key, then run tools/push-secret xbox.openxbl."
+            e == "steamgriddb key rejected" -> "Get a new key at steamgriddb.com/profile/preferences/api, then run tools/push-secret steamgriddb.apikey. Until then the platforms' images are used."
             notSet != null -> "Run tools/push-secret ${notSet.groupValues[1]} and paste the value when asked."
             e.startsWith("steam id not set") -> "Set playtracker.steamId in android/local.properties and rebuild the app."
             e.contains("game details private") -> "Set the Steam profile's Game details to Public, then wait for the next run."

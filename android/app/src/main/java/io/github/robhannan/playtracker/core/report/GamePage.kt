@@ -67,7 +67,7 @@ object GamePage {
         sb.append("<section class=\"band ").append(Html.pcls(mainPlatform)).append(if (bd != null || logo != null) " hasbd" else "").append("\">")
         if (bd != null) {
             sb.append("<img class=\"bdimg\" src=\"").append(esc(bd.src)).append("\" width=\"").append(bd.width).append("\" height=\"").append(bd.height)
-                .append("\" alt=\"\" aria-hidden=\"true\" loading=\"lazy\" decoding=\"async\">")
+                .append("\" alt=\"\" aria-hidden=\"true\"").append(Html.imgAttrs(Html.ON_ERROR_DROP)).append(">")
         }
         Html.tile(sb, g.name, mainPlatform, big = true, art = art?.poster ?: art?.tile)
         sb.append("<div class=\"bt\">")
@@ -76,7 +76,7 @@ object GamePage {
             val w = minOf(280, logo.width, maxOf(1, logo.width * 90 / maxOf(logo.height, 1)))
             val h = maxOf(1, Math.round(w.toDouble() * logo.height / maxOf(logo.width, 1)).toInt())
             sb.append("<h1 class=\"logoh\"><img class=\"logo\" src=\"").append(esc(logo.src)).append("\" width=\"").append(w).append("\" height=\"").append(h)
-                .append("\" loading=\"lazy\" decoding=\"async\" alt=\"").append(esc(g.name)).append("\"></h1>")
+                .append("\"").append(Html.imgAttrs(Html.ON_ERROR_LOGO)).append(" alt=\"").append(esc(g.name)).append("\"></h1>")
         } else {
             sb.append("<h1>").append(esc(g.name)).append("</h1>")
         }
@@ -115,10 +115,11 @@ object GamePage {
         sb.append("</div><div class=\"col\">")
         sessionsSection(sb, d, both, zone)
         factsSection(sb, d, both, zone, today)
+        artSection(sb, d)
         keysSection(sb, d, platforms = d.facts.groupBy { it.source to it.sourceGameId }.mapValues { e -> e.value.map { it.platform }.toSet() })
         sb.append("</div></div>")
 
-        sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("). A day's minutes come from each platform's own totals, so they are exact only where a session is listed. Nothing on this page leaves your network.</footer>")
+        sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("). A day's minutes come from each platform's own totals, so they are exact only where a session is listed. Game artwork loads from SteamGridDB and the platforms' image servers; nothing else leaves your network.</footer>")
         sb.append("</main><script>").append(Html.JS).append("</script></body></html>")
         return sb.toString()
     }
@@ -319,6 +320,30 @@ object GamePage {
 
     // ---- keys ----
 
+    /**
+     * Where the artwork came from, when there is any: "Art: SteamGridDB · name" linking to the matched game (so a wrong match is easy to spot) with a button to
+     * use the platforms' images instead, or "Art: the platforms' images" with a button to go back to SteamGridDB's when the user chose that. Games with no
+     * match and no art show nothing.
+     */
+    private fun artSection(sb: StringBuilder, d: GameDetail) {
+        val a = d.art ?: return
+        val sg = a.sgdb
+        if (sg == null && a.poster == null && a.backdrop == null && a.logo == null) return
+        val keys = esc(Html.keysJson(d.game.keys))
+        sb.append("<section id=\"art\"><h2>Artwork</h2><p class=\"small\">")
+        if (sg != null && !sg.cleared && sg.id != null) {
+            sb.append("Art: <a href=\"https://www.steamgriddb.com/game/").append(sg.id).append("\" rel=\"noreferrer noopener\" referrerpolicy=\"no-referrer\">SteamGridDB</a> · ").append(esc(sg.name ?: ""))
+            sb.append("</p><div class=\"edit\"><button type=\"button\" class=\"quiet\" data-act=\"artplat\" data-keys=\"").append(keys).append("\">Use platform art</button><span class=\"msg\" role=\"status\"></span></div>")
+            sb.append("<p class=\"muted small\">Wrong game? Use the platforms' own images for this game.</p>")
+        } else if (sg != null && sg.cleared) {
+            sb.append("Art: the platforms' images (you chose these)")
+            sb.append("</p><div class=\"edit\"><button type=\"button\" class=\"quiet\" data-act=\"artsgdb\" data-keys=\"").append(keys).append("\">Use SteamGridDB art</button><span class=\"msg\" role=\"status\"></span></div>")
+        } else {
+            sb.append("Art: the platforms' images (no SteamGridDB match)</p>")
+        }
+        sb.append("</section>")
+    }
+
     private fun keysSection(sb: StringBuilder, d: GameDetail, platforms: Map<Pair<String, String>, Set<String>>) {
         val g = d.game
         sb.append("<section id=\"keys\"><h2>Keys <span class=\"sub\">").append(g.keys.size).append("</span></h2><ul class=\"kl\">")
@@ -376,7 +401,7 @@ details.mon ul.rows{padding:0 8px 8px}
  .stats{grid-template-columns:1fr 1fr}.stats .stat:last-child{grid-column:1/-1}
  .band{gap:12px;align-items:flex-start}.band h1{font-size:1.35rem}
  .tile.big{width:64px;height:84px;font-size:1.4rem;border-radius:12px}
- img.tile.art.big{width:calc(var(--w)*.65);height:calc(var(--h)*.65)}
+ .tile.art.big{width:calc(var(--w)*.65);height:calc(var(--h)*.65)}
  .logo{max-width:200px}
  .wk{gap:2px}
 }

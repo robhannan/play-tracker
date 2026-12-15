@@ -1,7 +1,6 @@
 package io.github.robhannan.playtracker.core
 
-import io.github.robhannan.playtracker.core.art.ArtRole
-import io.github.robhannan.playtracker.core.report.ArtRoute
+import io.github.robhannan.playtracker.core.art.ArtUrls
 import io.github.robhannan.playtracker.core.report.GameKey
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.KeyRef
@@ -60,12 +59,9 @@ class WebHooks(
     val resolve: (List<ResolveAction>) -> Int,
     /** The detail page of the game that source key [KeyRef] belongs to now, for a CSRF value; null when no game has that key. */
     val game: ((key: KeyRef, csrf: String) -> String?)? = null,
-    /** The stored image of one source key and role (`GET /art/...`), or null when there is none. */
-    val art: ((key: KeyRef, role: ArtRole) -> ArtBlob?)? = null,
+    /** `POST /v1/art`: use the platforms' images ([Resolve.ArtChoice.usePlatform]) or SteamGridDB's for the game of these keys; returns how many keys changed. */
+    val artChoice: ((Resolve.ArtChoice) -> Int)? = null,
 )
-
-/** An image to serve. */
-class ArtBlob(val bytes: ByteArray, val contentType: String)
 
 /** The receiver's request handling (4.4), on plain streams so it is tested on the Mac. */
 object ReceiverLogic {
@@ -161,7 +157,7 @@ object ReceiverLogic {
     }
 
     private val HTML_HEADERS = listOf(
-        "Content-Security-Policy" to "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "Content-Security-Policy" to "default-src 'none'; ${ArtUrls.CSP_IMG_SRC}; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         "X-Content-Type-Options" to "nosniff", "Referrer-Policy" to "no-referrer", "X-Frame-Options" to "DENY",
     )
 
@@ -197,19 +193,6 @@ object ReceiverLogic {
         else Response(200, html, "text/html; charset=utf-8", HTML_HEADERS)
     }
 
-    /**
-     * `GET /art/<source>%7C<id>/<role>.<ext>`: a cached image, for the pages. The session cookie only (an image has no use for the token in an
-     * address); without it a bare 401, with a bad or unknown path or no stored image a bare 404. Cached by the browser for a day: the page's
-     * `?v=` changes when the file does.
-     */
-    private fun artFile(head: RequestHead, tok: String?, web: WebHooks): Response {
-        if (tok.isNullOrEmpty() || !tokenMatches(sessionValue(tok), cookie(head.headers["cookie"], COOKIE))) return Response(401, """{"error":"unauthorized"}""")
-        val parsed = ArtRoute.parsePath(head.path)
-        val blob = if (parsed == null) null else web.art?.invoke(parsed.first, parsed.second)
-        if (blob == null) return Response(404, """{"error":"not found"}""")
-        return Response(200, "", blob.contentType, listOf("X-Content-Type-Options" to "nosniff"), blob.bytes, "private, max-age=86400")
-    }
-
     /** Reads a body of [length] bytes (already checked against the limit); null on a short or failed read, with [fail] set. */
     private fun readBody(input: InputStream, length: Int): Pair<ByteArray?, Response?> {
         val body = ByteArray(length)
@@ -226,25 +209,47 @@ object ReceiverLogic {
         return body to null
     }
 
-    private fun resolve(head: RequestHead, input: InputStream, tok: String?, web: WebHooks): Response {
+    /**
+     * The checks every browser-writable route shares: the bearer token, or the page's cookie plus same-origin plus the CSRF value; then a bounded body.
+     * Returns the body, or the error response.
+     */
+    private fun writeBody(head: RequestHead, input: InputStream, tok: String?): Pair<ByteArray?, Response?> {
         val bearer = tokenMatches(tok, bearer(head.headers["authorization"]))
         if (!bearer) {
             val cookieOk = !tok.isNullOrEmpty() && tokenMatches(sessionValue(tok), cookie(head.headers["cookie"], COOKIE))
-            if (!cookieOk) return Response(401, """{"error":"unauthorized"}""")
+            if (!cookieOk) return null to Response(401, """{"error":"unauthorized"}""")
             // A browser session: the request must come from this page (same origin) and carry the page's CSRF value.
             if (!sameOrigin(head.headers) || !tokenMatches(csrfValue(tok!!), head.headers["x-csrf"])) {
-                return Response(403, """{"error":"forbidden"}""")
+                return null to Response(403, """{"error":"forbidden"}""")
             }
         }
-        if (head.headers.containsKey("transfer-encoding")) return Response(411, """{"error":"content-length required"}""")
+        if (head.headers.containsKey("transfer-encoding")) return null to Response(411, """{"error":"content-length required"}""")
         val length = head.headers["content-length"]?.toLongOrNull()
-        if (length == null || length < 0) return Response(411, """{"error":"content-length required"}""")
-        if (length > MAX_RESOLVE_BODY) return Response(413, """{"error":"body too large"}""")
-        val (body, err) = readBody(input, length.toInt())
+        if (length == null || length < 0) return null to Response(411, """{"error":"content-length required"}""")
+        if (length > MAX_RESOLVE_BODY) return null to Response(413, """{"error":"body too large"}""")
+        return readBody(input, length.toInt())
+    }
+
+    private fun resolve(head: RequestHead, input: InputStream, tok: String?, web: WebHooks): Response {
+        val (body, err) = writeBody(head, input, tok)
         if (body == null) return err!!
         return try {
             val stored = web.resolve(Resolve.parse(String(body, Charsets.UTF_8)))
             Response(200, """{"stored":$stored}""")
+        } catch (e: InvalidObservation) {
+            Response(400, org.json.JSONObject().put("error", e.message).toString())
+        } catch (e: Exception) {
+            Response(500, """{"error":"storage failed"}""")
+        }
+    }
+
+    /** `POST /v1/art`: which artwork a game uses (SteamGridDB or the platforms'). Same auth as `/v1/resolve`. */
+    private fun artChoice(head: RequestHead, input: InputStream, tok: String?, web: WebHooks): Response {
+        val (body, err) = writeBody(head, input, tok)
+        if (body == null) return err!!
+        return try {
+            val n = web.artChoice!!.invoke(Resolve.parseArt(String(body, Charsets.UTF_8)))
+            Response(200, """{"changed":$n}""")
         } catch (e: InvalidObservation) {
             Response(400, org.json.JSONObject().put("error", e.message).toString())
         } catch (e: Exception) {
@@ -269,8 +274,8 @@ object ReceiverLogic {
         if (head.method == "GET" && head.path == "/v1/health") return Response(200, """{"ok":true}""")
         if (web != null && head.method == "GET" && head.path == "/") return page(head, token(), web)
         if (web != null && head.method == "GET" && head.path.startsWith(GameKey.PREFIX)) return gamePage(head, token(), web)
-        if (web != null && head.method == "GET" && head.path.startsWith(ArtRoute.PREFIX)) return artFile(head, token(), web)
         if (web != null && head.method == "POST" && head.path == "/v1/resolve") return resolve(head, input, token(), web)
+        if (web?.artChoice != null && head.method == "POST" && head.path == "/v1/art") return artChoice(head, input, token(), web)
         if (!(head.method == "POST" && head.path == "/v1/observations")) return Response(404, """{"error":"not found"}""")
 
         if (!tokenMatches(token(), bearer(head.headers["authorization"]))) {

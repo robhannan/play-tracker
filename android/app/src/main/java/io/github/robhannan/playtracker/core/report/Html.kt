@@ -108,7 +108,7 @@ object Html {
         sb.append("</div></div>")
         gamesSection(sb, data, gamesById, today, both)
 
-        sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Nothing on this page leaves your network.</footer>")
+        sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB and the platforms' image servers; nothing else leaves your network.</footer>")
         sb.append("</main><script>").append(JS).append("</script></body></html>")
         return sb.toString()
     }
@@ -178,8 +178,20 @@ object Html {
     }
 
     /**
-     * The game's tile: its cached poster when there is one (lazy-loaded, with its size set so nothing shifts, alt text the game's name; the
-     * platform colour shows behind it while it loads), else the coloured monogram. [big] is the detail page's larger poster.
+     * What a failed image does (an `onerror` attribute: the pages' CSP allows inline script): a tile drops its image and shows the monogram under it
+     * (`.na`), a logo heading turns back into the game's name, a backdrop just goes. The art hosts are not ours, so an image can always be missing (Steam's
+     * deterministic URLs 404 for old apps).
+     */
+    internal const val ON_ERROR_TILE = "this.parentNode.classList.add('na');this.remove()"
+    internal const val ON_ERROR_LOGO = "var h=this.parentNode;h.className='';h.textContent=this.alt"
+    internal const val ON_ERROR_DROP = "this.remove()"
+
+    /** The attributes every artwork `<img>` has: lazy, async decoded, and no Referer sent to the image host. */
+    internal fun imgAttrs(onerror: String) = " loading=\"lazy\" decoding=\"async\" referrerpolicy=\"no-referrer\" onerror=\"$onerror\""
+
+    /**
+     * The game's tile: its poster (loaded from the art host, lazy, its size set so nothing shifts, alt text the game's name) over the platform colour and the
+     * monogram, which shows when the image fails; else the plain monogram tile. [big] is the detail page's larger poster.
      */
     internal fun tile(sb: StringBuilder, name: String, platform: String, big: Boolean = false, art: ArtRef? = null) {
         if (art != null) {
@@ -188,10 +200,9 @@ object Html {
                 if (art.height * 5 >= art.width * 6) { w = 120; h = 180 }                  // a portrait poster
                 else { w = 150; h = maxOf(60, Math.round(150.0 * art.height / maxOf(art.width, 1)).toInt()) }   // a square or wide image at its own shape
             }
-            sb.append("<img class=\"tile art ").append(if (big) "big " else "").append(pcls(platform)).append("\" src=\"").append(esc(art.src))
-                .append("\" width=\"").append(w).append("\" height=\"").append(h).append("\" loading=\"lazy\" decoding=\"async\" alt=\"").append(esc(name)).append("\"")
-            if (big) sb.append(" style=\"--w:").append(w).append("px;--h:").append(h).append("px\"")
-            sb.append(">")
+            sb.append("<span class=\"tile art ").append(if (big) "big " else "").append(pcls(platform)).append("\" style=\"--w:").append(w).append("px;--h:").append(h).append("px\">")
+                .append("<img src=\"").append(esc(art.src)).append("\" width=\"").append(w).append("\" height=\"").append(h).append("\"").append(imgAttrs(ON_ERROR_TILE))
+                .append(" alt=\"").append(esc(name)).append("\"><b aria-hidden=\"true\">").append(esc(monogram(name))).append("</b></span>")
             return
         }
         sb.append("<span class=\"tile ").append(if (big) "big " else "").append(pcls(platform)).append("\" aria-hidden=\"true\">").append(esc(monogram(name))).append("</span>")
@@ -485,8 +496,10 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .rm{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:.82rem;margin-top:2px}
 .rt{font-variant-numeric:tabular-nums;font-weight:600;text-align:right;max-width:40%}
 .rt .muted{font-weight:400;font-size:.8rem}
-img.tile{display:block;object-fit:cover;width:42px;height:62px}
-img.tile.art.big{width:var(--w);height:var(--h)}
+.tile.art{position:relative;overflow:hidden;width:var(--w,42px);height:var(--h,62px)}
+.tile.art.big{width:var(--w);height:var(--h)}
+.tile.art img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
+.tile.art b{display:none;font-weight:600}.tile.art.na b{display:inline}
 .tile{flex:none;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:1rem;letter-spacing:.02em;color:#fff;background:#586069}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
 .steam{--pf:#2a475e;--pt:#fff}.deck{--pf:#66c0f4;--pt:#0f1115}.mac{--pf:#86868b;--pt:#0f1115}.ps5{--pf:#0070d1;--pt:#fff}.ps4{--pf:#003791;--pt:#fff}
@@ -552,14 +565,15 @@ code{font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:v
 var csrf=document.querySelector('meta[name=csrf]').content;
 function key(s){var i=s.indexOf('|');return {source:s.slice(0,i),source_game_id:s.slice(i+1)};}
 function say(el,t,cls){var m=el.closest('.edit,.item,details.merge,section').querySelector('.msg');if(m){m.textContent=t;m.className='msg '+cls;}}
-function post(body){return fetch('/v1/resolve',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF':csrf},body:JSON.stringify(body)}).then(function(r){return r.json().catch(function(){return {};}).then(function(j){return {ok:r.ok,j:j};});});}
-function send(btn,body){btn.disabled=true;say(btn,'Saving…','');post(body).then(function(r){if(r.ok){say(btn,'Saved, reloading…','ok');location.reload();}else{btn.disabled=false;say(btn,'Failed: '+(r.j.error||'error'),'bad');}}).catch(function(){btn.disabled=false;say(btn,'Failed: network error','bad');});}
+function post(body,url){return fetch(url||'/v1/resolve',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF':csrf},body:JSON.stringify(body)}).then(function(r){return r.json().catch(function(){return {};}).then(function(j){return {ok:r.ok,j:j};});});}
+function send(btn,body,url){btn.disabled=true;say(btn,'Saving…','');post(body,url).then(function(r){if(r.ok){say(btn,'Saved, reloading…','ok');location.reload();}else{btn.disabled=false;say(btn,'Failed: '+(r.j.error||'error'),'bad');}}).catch(function(){btn.disabled=false;say(btn,'Failed: network error','bad');});}
 document.addEventListener('click',function(e){
 var b=e.target.closest('button[data-act]');if(!b)return;var a=b.dataset.act;
 if(a==='split'||a==='reset'){send(b,{action:a,keys:JSON.parse(b.dataset.keys).map(key)});}
 else if(a==='splitsel'){var ks=[].map.call(b.parentNode.querySelectorAll('input[data-k]:checked'),function(c){return key(c.dataset.k);});if(!ks.length){say(b,'Tick at least one key','bad');return;}send(b,{action:'split',keys:ks});}
 else if(a==='merge'){var A=document.getElementById('ma'),B=document.getElementById('mb');if(A.selectedOptions[0].dataset.g===B.selectedOptions[0].dataset.g){say(b,'Pick two different games','bad');return;}send(b,{action:'merge',a:key(A.value),b:key(B.value)});}
 else if(a==='assign'){var it=b.closest('.item');send(b,{action:'assign',interval:{device:it.dataset.device,start:it.dataset.start},game:key(it.querySelector('select').value)});}
+else if(a==='artplat'||a==='artsgdb'){send(b,{use:a==='artplat'?'platform':'sgdb',keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
 else if(a==='showall'){var t=document.getElementById('totals');t.classList.toggle('all');b.textContent=t.classList.contains('all')?'Show fewer':'Show all';}
 });
 var A=document.getElementById('ma'),B=document.getElementById('mb');if(A&&B){B.innerHTML=A.innerHTML;if(B.options.length>1)B.selectedIndex=1;}
