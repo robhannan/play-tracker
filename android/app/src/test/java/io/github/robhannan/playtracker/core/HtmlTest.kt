@@ -147,8 +147,8 @@ class HtmlTest {
         val html = Html.render(data(games = listOf(g), days = days), "c")   // Wednesday with no play yet: the streak runs from yesterday
         assertTrue(html.contains("<strong>1 h 30 m</strong>"))
         assertTrue(html.contains("+1 h 10 m vs last week"))
-        assertTrue(html.contains("<strong>2 days</strong>"))
-        assertTrue(Html.render(data(), "c").contains("no play today or yesterday"))
+        assertTrue(html.contains("<strong>2-day streak</strong>") && html.contains("Play today to keep it going"))
+        assertTrue(Html.render(data(), "c").contains("<strong>No streak</strong>"))
     }
 
     @Test fun gamesGetMonogramTilesAndAPerPlatformBar() {

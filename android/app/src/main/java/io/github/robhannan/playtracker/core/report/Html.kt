@@ -69,7 +69,7 @@ object Html {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">")
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Play Tracker</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append("</style></head><body><main>")
+        sb.append("<title>Play Tracker</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(Streaks.CSS).append("</style></head><body><main>")
 
         sb.append("<header><div><h1>Play Tracker</h1><p class=\"muted\">Updated ").append(esc(Fmt.dateTime(data.now, zone)))
             .append(" (").append(esc(zone.id)).append(")</p></div>")
@@ -87,9 +87,8 @@ object Html {
         stat(sb, "This week", Fmt.minutes(thisTotal), listOf(if (thisGames == 1) "1 game" else "$thisGames games", deltaText).filter { it.isNotEmpty() }.joinToString(" · "), true)
         stat(sb, "Last week", Fmt.minutes(lastTotal), if (lastGames == 1) "1 game" else "$lastGames games", false)
         stat(sb, "Games tracked", data.games.size.toString(), "", false)
-        val streak = streak(daysByDate, today, lastMonday)
-        stat(sb, "Streak", if (streak.first == 1) "1 day" else streak.first.toString() + (if (streak.second) "+" else "") + " days", if (streak.first == 0) "no play today or yesterday" else "days in a row", false)
         sb.append("</div>")
+        Streaks.render(sb, data, today)
         if (attention > 0) {
             sb.append("<p class=\"banner bad\" role=\"alert\">").append(if (attention == 1) "1 source needs attention" else "$attention sources need attention")
                 .append(". <a href=\"#sources\">See sources</a></p>")
@@ -139,17 +138,6 @@ object Html {
 
     private fun weekGames(byDate: Map<String, List<ReportDay>>, monday: LocalDate): Int =
         Weeks.dates(monday).flatMap { byDate[it] ?: emptyList() }.map { it.gameId }.toSet().size
-
-    /**
-     * Days in a row with play (a day with unknown minutes still counts as played), counted back from today, or from yesterday when
-     * today has none yet. The page only holds two weeks of days, so a run reaching the start of that window is flagged (second value).
-     */
-    private fun streak(byDate: Map<String, List<ReportDay>>, today: LocalDate, windowStart: LocalDate): Pair<Int, Boolean> {
-        var d = if (byDate[today.toString()].isNullOrEmpty()) today.minusDays(1) else today
-        var n = 0
-        while (!d.isBefore(windowStart) && !byDate[d.toString()].isNullOrEmpty()) { n++; d = d.minusDays(1) }
-        return n to (n > 0 && d.isBefore(windowStart))
-    }
 
     internal fun parseInstant(s: String): Instant? = try { Instant.parse(s) } catch (e: java.time.format.DateTimeParseException) { null }
 
@@ -461,7 +449,7 @@ h3{font-size:.95rem;font-weight:600;margin:0 0 8px;display:flex;align-items:base
 .total{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
 .muted{color:var(--muted)}.small{font-size:.85rem}
 section{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px;margin:16px 0;box-shadow:var(--shadow)}
-.hero{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.hero{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
 .stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .stat.lead{border-color:var(--accent);background:linear-gradient(160deg,var(--accent-bg),var(--surface) 70%)}
 .stat span{font-size:.8rem}
@@ -543,7 +531,7 @@ code{font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:v
 }
 @media (max-width:640px){
  main{padding:10px 8px 40px}section{padding:12px 10px;border-radius:14px}
- .hero{grid-template-columns:1fr 1fr}.stat strong{font-size:1.25rem}
+ .hero{grid-template-columns:1fr 1fr}.hero .lead{grid-column:1/-1}.stat strong{font-size:1.25rem}
  .glist{grid-template-columns:1fr}
  .day{margin-left:8px;padding-left:12px}
  .rt{max-width:34%}
@@ -571,6 +559,7 @@ else if(a==='showall'){b.textContent=b.textContent==='Show all'?'Show fewer':'Sh
 var A=document.getElementById('ma'),B=document.getElementById('mb');if(A&&B){B.innerHTML=A.innerHTML;if(B.options.length>1)B.selectedIndex=1;}
 var q=document.getElementById('q'),t=document.getElementById('totals');
 ${GameFilter.JS}
+${Streaks.JS}
 })();
 """
 }
