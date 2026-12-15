@@ -192,7 +192,7 @@ CREATE TABLE observations (
   observed_at TEXT NOT NULL,      -- when fetched or received
   source_game_id TEXT,            -- platform's ID: PSN titleId, Xbox titleId, Steam appid, Nintendo applicationId, Mac bundle id
   title       TEXT,               -- name as the source gives it
-  platform    TEXT,               -- 'ps5' | 'ps4' | 'switch2' | 'switch' | 'xbox' | 'steam' | 'mac' | 'deck'
+  platform    TEXT,               -- 'ps5' | 'ps4' | 'switch2' | 'switch' | 'xbox' | 'pc' | 'steam' | 'mac' | 'deck'
   payload     TEXT NOT NULL,      -- JSON, by kind (below)
   dedupe_key  TEXT UNIQUE         -- set by senders/sources so a resend or re-fetch is a no-op
 );
@@ -999,24 +999,26 @@ Verified on the SHIELD (debug APK, forced `cmd jobscheduler run -f` runs; the ke
   `type`, `devices`, `titleHistory.lastTimePlayed` (ISO with 7 fractional digits; `Instant.parse` handles it; year 0001 means never).
 - **Which titles.** Every title in the account has `type` "Game" (`mediaItemType` varies: Application, Xbox360Game, XboxArcadeGame), so `type != "Game"` is the filter
   for non-games. `devices` lists what the title *supports* (PC, Win32, XboxOne, XboxSeries, Xbox360), not where it was played. Titles that list devices but no Xbox
-  console (12 of 78: Win32/PC-only such as old PC games) are skipped, since they cannot be Series S play; 66 remain.
-- **Platform caveat.** Platform is always `xbox`. PC play of a title that also runs on Xbox (Game Pass PC, Xbox app) under the same account cannot be told apart from
-  Series S play in title history or in `MinutesPlayed`; both add up under `xbox`.
+  console (12 of 78: Win32/PC-only titles such as old PC games) were first skipped; **user decision (2026-12-15): include them with platform `pc`**. Titles that list
+  any of XboxOne, XboxSeries, Xbox360 stay `xbox`. All 78 are tracked. The 12 were never in state, so they simply entered the backfill queue (no migration).
+- **Platform caveat.** `xbox` vs `pc` is decided from `devices` (what the title supports). PC play of a title that also runs on an Xbox console (Game Pass PC,
+  Xbox app) under the same account cannot be told apart from Series S play in title history or `MinutesPlayed`; it counts as `xbox`. `pc` is in 4.2's platform list
+  and the report shows it as "PC" (`Fmt.platform`); derive has no platform-specific rules, so it is treated like any other.
 - **Rate limits.** Free tier: `x-ratelimit-limit: 150` per hour with `x-ratelimit-spent` / `x-ratelimit-remaining` headers on every response (no reset header seen).
   Observed remaining dropped by one per request (about 150 at the start of the hour). The source stops its stats calls when remaining < 20 or on a 429
   (`Retry-After` is recorded in the log line, the run still succeeds with what it has), and a titleHistory 429 fails the run ("xbox rate limited (429)").
 - **Schedule and backfill (`XboxParse.plan`).** Each run: 1 titleHistory request, then stats for at most 5 titles: first titles whose `lastTimePlayed` moved since
-  state (or are due one re-check), then titles never fetched (backfill), each group newest first. Backfill of the 66 titles takes 14 runs of 5, i.e. about 14 hours
+  state (or are due one re-check), then titles never fetched (backfill), each group newest first. Backfill of the 78 titles takes 16 runs of 5, i.e. about 16 hours
   (when forced back to back, some runs lost calls to timeouts, see below); in steady state a run is one request (about 1 s, 0 stats calls) and about 80 KB. State is
   `{"t":{"<titleId>":{"l":lastPlayedEpochSeconds,"m":minutes?,"r":1?}}}`, about 40 bytes a title; an entry exists once stats were fetched. A title not fetched
   (rate budget, timeout, 5xx) keeps its old state so it stays in the queue; a 4xx on one title's stats counts as "no minutes" for it.
-- **Emission.** `total` source `xbox`, platform `xbox`, `source_game_id` = titleId, payload `minutes` (null when the title has no `MinutesPlayed`), `last_played`,
+- **Emission.** `total` source `xbox`, platform `xbox` or `pc`, `source_game_id` = titleId, payload `minutes` (null when the title has no `MinutesPlayed`), `last_played`,
   `first_played` null. Emitted on first fetch; when minutes rose (or first became known); when `lastTimePlayed` moved and minutes are unknown (so derive marks the
   day, `minutes_known=0`). Never on a decrease (state keeps the higher value). If the history moved but minutes did not, the title is re-fetched once next run
   (the stats endpoint can lag), then dropped. Dedupe key `xbox:<titleId>:<minutes|na>:<last_played>`.
-- **Real data shape.** Of 66 titles, 45 had no `MinutesPlayed` (minutes null) and 21 had minutes (mostly Xbox One/Series-era titles); the 360-era and older titles
-  mostly lack it. The newest `lastTimePlayed` in the account is 2026-06-06, so no real play lands in a day yet: derive put all 66 first snapshots in
-  `lifetime_totals` (65 games after merge; 0 `play_days` for xbox).
+- **Real data shape.** Of 66 xbox titles, 45 had no `MinutesPlayed` (minutes null) and 21 had minutes; of the 12 pc titles, 9 had none (mostly Xbox One/Series-era titles); the 360-era and older titles
+  mostly lack it. The newest `lastTimePlayed` in the account is 2026-06-06, so no real play lands in a day yet: derive put all first snapshots in
+  `lifetime_totals` (65 xbox and 12 pc games; 0 `play_days`).
 - **Performance on the SHIELD.** The OpenXBL stats calls took 1.5 to 2.5 s each at the 1.1 s spacing and sometimes hung; 8 stats calls ran 14 to 16 s and 6 sometimes hit
   the 20 s source timeout. Hence 5 per run, a 12 s budget (no new call after it), a per-request timeout of 6 s (stats) and 10 s (history; `HttpRequest.timeoutMs`
   added, default unchanged), at the cost of a longer backfill. xbox runs: cpu 65 to 229 ms; wall 5 to 16 s while backfilling (max 20 s = a timed-out run, which
@@ -1025,7 +1027,12 @@ Verified on the SHIELD (debug APK, forced `cmd jobscheduler run -f` runs; the ke
 - **Name merges (derive).** Two Xbox games merged by name with Steam games: "Dark Souls: Prepare to Die Edition" and "Fallout: New Vegas" (steam exact + xbox name).
   The Xbox ones are the Xbox 360 releases (`devices` Xbox360 / XboxOne / XboxSeries), so this is probably play of the console copy joined to a separate Steam
   copy: if so, split them in the report. Same-name Xbox titles (e.g. the two "Fallout 3" and two "Dark Souls" entries, one per device generation) merge with each
-  other, which is right (66 titles, 65 games after merging).
+  other, which is right (66 xbox titles, 65 games after merging).
+- **PC titles on the SHIELD.** After installing the change, 3 forced runs (5, 5, 2 stats calls, all ok, 135 requests left) fetched all 12 PC-only titles: 12
+  observations with platform `pc`, 12 pc `lifetime_totals`. The report page (fetched with the receiver token from a 0600 file, deleted afterwards) shows "PC" 14 times
+  and never a raw `pc`. Name merges now: seven xbox/pc titles merge by name with Steam games: Crusader Kings III, Dark Souls: Prepare To Die Edition, Kerbal Space
+  Program, Fallout: New Vegas, Cities: Skylines, The Elder Scrolls V: Skyrim, Halo: The Master Chief Collection (tagged "merged by name" in the report; split any
+  that are separate copies).
 - **Tests.** `XboxParseTest`: first sight (known and null), unchanged nothing, minutes rose, moved with null minutes (once), decrease and vanished stats ignored,
   one re-check, backfill respects N and progresses over runs, moved beats backfill, unfetched titles keep state, 7-digit timestamps, filters, source with scripted
   Http (key header, stops on low `x-ratelimit-remaining` and on 429, safe errors, "xbox.openxbl not set", 401 -> "OpenXBL key rejected: …"), Fixes texts.

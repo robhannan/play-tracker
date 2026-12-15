@@ -72,7 +72,7 @@ object Fmt {
     }
 
     fun platform(p: String): String = when (p) {
-        "ps5" -> "PS5"; "ps4" -> "PS4"; "switch2" -> "Switch 2"; "xbox" -> "Xbox"; "steam" -> "Steam"; "mac" -> "Mac"; "deck" -> "Steam Deck"
+        "ps5" -> "PS5"; "ps4" -> "PS4"; "switch2" -> "Switch 2"; "xbox" -> "Xbox"; "pc" -> "PC"; "steam" -> "Steam"; "mac" -> "Mac"; "deck" -> "Steam Deck"
         else -> p
     }
 

@@ -9,7 +9,7 @@ import java.time.Instant
 import java.time.format.DateTimeParseException
 
 /** One title of the account's Xbox title history. [lastPlayed] is epoch seconds. */
-data class XboxTitle(val id: String, val name: String?, val lastPlayed: Long)
+data class XboxTitle(val id: String, val name: String?, val lastPlayed: Long, val platform: String = XboxParse.PLATFORM)
 
 /**
  * Xbox via OpenXBL (no Android imports). Shapes, from a live spike (WP3):
@@ -19,9 +19,9 @@ data class XboxTitle(val id: String, val name: String?, val lastPlayed: Long)
  * `GET /api/v2/achievements/stats/{titleId}` -> `{"content":{"statlistscollection":[{"stats":[{"name":"MinutesPlayed","value":"2945"}]}]}}`.
  *
  * Titles kept: `type` "Game" (every title in the real account has it; others are skipped), with a usable titleId and a lastTimePlayed
- * after 2000, and (when `devices` is listed) at least one Xbox console among them: a title that only supports PC cannot have been
- * played on the Series S. `devices` lists what a title supports, not where it was played, so PC play of a title that also runs on
- * Xbox cannot be told apart; the platform is always 'xbox'.
+ * after 2000. Platform (user decision 2026-12-15): 'pc' when `devices` is listed and has none of XboxOne, XboxSeries, Xbox360 (PC/Win32-only
+ * titles), else 'xbox'. `devices` lists what a title supports, not where it was played, so PC play of a title that also runs on an Xbox
+ * console cannot be told apart and counts as 'xbox'.
  *
  * Stats are one request per title, so a run fetches only [plan]'s picks: titles whose lastTimePlayed moved (or that wait for a
  * re-check, see below), then titles never fetched (the backfill queue), newest first, at most `max` in all.
@@ -30,7 +30,7 @@ data class XboxTitle(val id: String, val name: String?, val lastPlayed: Long)
  * absent when the title has no MinutesPlayed; "r" asks for one re-fetch next run (lastTimePlayed moved but minutes did not, and stats can
  * lag the history).
  *
- * Emits a `total` (platform 'xbox') on first fetch, when minutes rose (or first became known), and when lastTimePlayed moved while minutes
+ * Emits a `total` (platform per title) on first fetch, when minutes rose (or first became known), and when lastTimePlayed moved while minutes
  * are unknown (minutes null, so derive can still mark the day). Never on a fall (the higher value is kept).
  */
 object XboxParse {
@@ -49,10 +49,10 @@ object XboxParse {
             val id = t.optString("titleId", "")
             if (id.isEmpty() || !id.all { it.isDigit() }) continue
             val devices = t.optJSONArray("devices")
-            if (devices != null && devices.length() > 0 && (0 until devices.length()).none { devices.optString(it, "").startsWith("Xbox") }) continue
+            val pcOnly = devices != null && devices.length() > 0 && (0 until devices.length()).none { devices.optString(it, "").startsWith("Xbox") }
             val lp = parseInstant(t.optJSONObject("titleHistory")?.optString("lastTimePlayed", "")) ?: continue
             if (lp < MIN_VALID_LAST_PLAYED) continue
-            out.add(XboxTitle(id, t.optString("name", "").ifEmpty { null }, lp))
+            out.add(XboxTitle(id, t.optString("name", "").ifEmpty { null }, lp, if (pcOnly) "pc" else PLATFORM))
         }
         return out
     }
@@ -124,7 +124,7 @@ object XboxParse {
             val lpIso = Instant.ofEpochSecond(t.lastPlayed).iso()
             out.add(
                 Observation(
-                    source = SOURCE, kind = Kind.TOTAL, observedAt = at, sourceGameId = t.id, title = t.name, platform = PLATFORM,
+                    source = SOURCE, kind = Kind.TOTAL, observedAt = at, sourceGameId = t.id, title = t.name, platform = t.platform,
                     payload = JSONObject().put("minutes", m ?: JSONObject.NULL).put("last_played", lpIso).put("first_played", JSONObject.NULL),
                     dedupeKey = "xbox:${t.id}:${m ?: "na"}:$lpIso",
                 ),

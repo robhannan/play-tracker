@@ -18,8 +18,9 @@ class XboxParseTest {
     private fun title(id: String, lp: Long) = XboxTitle(id, "T$id", lp)
 
     @Test fun parsesTitlesFiltersAndSevenDigitTimestamps() {
-        // the app, the PC-only title and the never-played (year 0001) one are out; no devices listed is kept
-        assertEquals(listOf("1000000001", "1000000002", "1000000006"), titles.map { it.id })
+        // the app and the never-played (year 0001) one are out; no devices listed is kept
+        assertEquals(listOf("1000000001", "1000000002", "1000000003", "1000000006"), titles.map { it.id })
+        assertEquals(listOf("xbox", "xbox", "pc", "xbox"), titles.map { it.platform })   // PC-only -> pc; mixed or none listed -> xbox
         val racer = titles.first()
         assertEquals("Synthetic Racer", racer.name)
         assertEquals(Instant.parse("2026-06-06T20:21:41Z").epochSecond, racer.lastPlayed)
@@ -47,7 +48,7 @@ class XboxParseTest {
 
     @Test fun unchangedNothing() {
         val (_, st) = XboxParse.diff(titles, mapOf("1000000001" to 2945, "1000000002" to null), null, t0)
-        assertTrue(XboxParse.plan(titles, st, 10).map { it.id } == listOf("1000000006"))   // only the never-fetched one is left
+        assertEquals(listOf("1000000003", "1000000006"), XboxParse.plan(titles, st, 10).map { it.id })   // only the never-fetched ones are left
         val (obs, _) = XboxParse.diff(titles, mapOf("1000000001" to 2945, "1000000002" to null), st, t0)
         assertTrue(obs.isEmpty())
     }
@@ -152,12 +153,19 @@ class XboxParseTest {
     private fun ctx(http: Http, key: String? = "K") = SourceContext(http, secrets(key), {}, { t0 })
 
     @Test fun sourceFetchesHistoryThenStatsAndSendsKeyHeader() {
-        val http = Script(listOf(ok(res("titlehistory.json")), ok(res("stats.json")), ok(res("stats-none.json")), ok(res("stats.json"))))
+        val http = Script(listOf(ok(res("titlehistory.json")), ok(res("stats.json")), ok(res("stats-none.json")), ok(res("stats.json")), ok(res("stats.json"))))
         val (obs, st) = XboxSource().collect(ctx(http), null)
-        assertEquals(4, http.urls.size)
+        assertEquals(5, http.urls.size)
         assertTrue(http.urls[0].endsWith("/player/titleHistory")); assertTrue(http.urls[1].endsWith("/achievements/stats/1000000001"))
         assertTrue(http.keys.all { it == "K" })
-        assertEquals(3, obs.size); assertEquals(3, st.getJSONObject("t").length())
+        assertEquals(4, obs.size); assertEquals(4, st.getJSONObject("t").length())
+    }
+
+    @Test fun pcOnlyTitleEmitsPlatformPc() {
+        val (obs, _) = XboxParse.diff(titles, mapOf("1000000003" to 90, "1000000001" to 5), null, t0)
+        assertEquals("pc", obs.first { it.sourceGameId == "1000000003" }.platform)
+        assertEquals("xbox", obs.first { it.sourceGameId == "1000000001" }.platform)
+        assertEquals("PC", io.github.robhannan.playtracker.core.report.Fmt.platform("pc"))
     }
 
     @Test fun sourceStopsOnLowRateBudgetAnd429AndKeepsWhatItHas() {
