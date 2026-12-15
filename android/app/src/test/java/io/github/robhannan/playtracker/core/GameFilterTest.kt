@@ -42,7 +42,7 @@ class GameFilterTest {
         val both = card(html, "both")
         assertTrue(both, both.contains("data-p=\"ps5 steam\"") && both.contains("data-t=\"780\"") && both.contains("data-k=\"120\""))
         assertTrue(both, both.contains("data-l=\"2026-12-14\"") && both.contains("data-f=\"2026-01-02\"") && both.contains("data-d=\"3\""))
-        assertTrue("completed means every source with data is complete: one is not, so in progress", both.contains("data-a=\"100\" data-c=\"0\""))
+        assertTrue("completed when any source is complete, as the badge: one of two is", both.contains("data-a=\"100\" data-c=\"1\""))
         val bare = card(html, "bare")
         assertEquals("a game with nothing to say has just its platform", " data-p=\"switch\"", bare.substringAfter("data-n=\"bare\"").removeSuffix(">"))
         val evil = card(html, "&lt;b&gt;&quot;evil&quot; &amp; co")
