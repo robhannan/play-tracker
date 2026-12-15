@@ -69,11 +69,17 @@ object Html {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">")
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Play Tracker</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(Streaks.CSS).append("</style></head><body><main>")
+        sb.append("<title>Play Tracker</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(Streaks.CSS).append(Hero.CSS).append("</style></head><body><main>")
 
-        sb.append("<header><div><h1>Play Tracker</h1><p class=\"muted\">Updated ").append(esc(Fmt.dateTime(data.now, zone)))
-            .append(" (").append(esc(zone.id)).append(")</p></div>")
-            .append("<nav aria-label=\"Sections\"><a href=\"#this-week\">This week</a><a href=\"#last-week\">Last week</a><a href=\"#games\">Games</a>").append(if (attention > 0) "<a href=\"#sources\">Sources</a>" else "").append("</nav></header>")
+        // "Updated" is the data's age: the latest successful run of any source (not the render time, which is always now); with no successful run yet
+        // there is nothing to date.
+        val updated = data.sources.mapNotNull { it.lastOk?.let(::parseInstant) }.maxOrNull()
+        val updatedHtml = if (updated == null) "No data collected yet" else
+            "Updated <time id=\"upd\" datetime=\"" + esc(updated.toString()) + "\" title=\"" + esc(Fmt.dateTime(updated, zone) + " (" + zone.id + ")") + "\">" + esc(Fmt.ago(updated, data.now)) + "</time>"
+        val title = "<div><h1>Play Tracker</h1><p class=\"muted\">$updatedHtml</p></div>"
+        val nav = "<nav aria-label=\"Sections\"><a href=\"#this-week\">This week</a><a href=\"#last-week\">Last week</a><a href=\"#games\">Games</a>" +
+            (if (attention > 0) "<a href=\"#sources\">Sources</a>" else "") + "</nav>"
+        Hero.header(sb, data, zone, today, both, title, nav)
 
         // Hero strip.
         sb.append("<div class=\"hero\">")
@@ -583,6 +589,10 @@ else if(a==='showall'){b.textContent=b.textContent==='Show all'?'Show fewer':'Sh
 });
 var A=document.getElementById('ma'),B=document.getElementById('mb');if(A&&B){B.innerHTML=A.innerHTML;if(B.options.length>1)B.selectedIndex=1;}
 var q=document.getElementById('q'),t=document.getElementById('totals');
+(function(){var t=document.getElementById('upd');if(!t)return;var then=Date.parse(t.getAttribute('datetime'));if(isNaN(then))return;
+function ago(){var s=Math.floor((Date.now()-then)/1000),m=Math.floor(s/60),h=Math.floor(m/60),d=Math.floor(h/24);
+return s<60?'just now':m<60?(m===1?'1 minute ago':m+' minutes ago'):h<24?(h===1?'1 hour ago':h+' hours ago'):d===1?'yesterday':d+' days ago';}
+setInterval(function(){t.textContent=ago();},60000);})();
 ${GameFilter.JS}
 ${Streaks.JS}
 })();

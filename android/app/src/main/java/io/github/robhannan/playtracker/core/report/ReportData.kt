@@ -197,6 +197,24 @@ object Fmt {
         return "${dayLabel(z.toLocalDate())} ${two(z.hour)}:${two(z.minute)}"
     }
 
+    /**
+     * How long ago [then] was at [now], for "Updated ...": "just now" (under a minute, or a clock that is slightly ahead), "1 minute ago", "5 minutes ago",
+     * "1 hour ago", "2 hours ago", "yesterday" (24 to 47 hours), "3 days ago". Elapsed time, not calendar days. The page's script has the same rules.
+     */
+    fun ago(then: Instant, now: Instant): String {
+        val s = now.epochSecond - then.epochSecond
+        val m = s / 60
+        val h = m / 60
+        val d = h / 24
+        return when {
+            s < 60 -> "just now"
+            m < 60 -> if (m == 1L) "1 minute ago" else "$m minutes ago"
+            h < 24 -> if (h == 1L) "1 hour ago" else "$h hours ago"
+            d == 1L -> "yesterday"
+            else -> "$d days ago"
+        }
+    }
+
     fun clock(i: Instant, zone: ZoneId): String { val z = i.atZone(zone); return "${two(z.hour)}:${two(z.minute)}" }
 
     private fun two(n: Int) = if (n < 10) "0$n" else "$n"
