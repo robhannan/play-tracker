@@ -258,6 +258,15 @@ CREATE TABLE art (                -- game artwork (schema v5, "Game artwork" in 
   tries INTEGER NOT NULL DEFAULT 0, next_try TEXT,
   PRIMARY KEY (source, source_game_id, role)
 );
+CREATE TABLE achievements (       -- achievements / trophies (schema v6, "Achievements" in section 8): not observations, not exported (a restore refetches), not derived, never play days
+  source TEXT NOT NULL, source_game_id TEXT NOT NULL,   -- one row per source key: 'steam' appid | 'psn' titleId | 'xbox' titleId
+  earned INTEGER NOT NULL, total INTEGER,               -- achievements / trophies; total NULL when the source does not say (Xbox quirk)
+  points_earned INTEGER, points_total INTEGER,          -- Xbox gamerscore; NULL elsewhere
+  completed INTEGER NOT NULL DEFAULT 0, last_unlock TEXT,   -- ISO UTC or NULL
+  detail_json TEXT,                                     -- PSN {pct,np,plat,b,s,g,p,db,ds,dg,dp}; Xbox {pct,base_done}; Steam NULL
+  fetched_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ok',   -- 'ok' | 'none' (the game has none; hidden)
+  PRIMARY KEY (source, source_game_id)
+);
 ```
 
 ### 4.3 Source interface (`core/Model.kt`, `android/CollectJob.kt`)
@@ -383,7 +392,7 @@ Each: **Needs** · **Do** · **Produces** · **Accept when** · **Don't** · **F
      (`PsnSchedule`, details in section 8). Skipped runs make no Sony request.
 - **Accept when:** after the user plays a PS5 game for a known time, the next run's delta is within a few minutes; a
   deliberately broken refresh token recovers through NPSSO.
-- **Don't:** call trophy, friends or presence endpoints. Don't log tokens or `accountId`.
+- **Don't:** call friends or presence endpoints. Don't log tokens or `accountId`. (User decision 2026-12-15, "Achievements" in section 8: the trophy summary, list and mapping endpoints are allowed now; friends and presence still are not.)
 
 ### WP3 · Xbox (Series S)
 
@@ -400,7 +409,7 @@ Each: **Needs** · **Do** · **Produces** · **Accept when** · **Don't** · **F
      `X-Authorization` header (confirm in the spike). Titles without `MinutesPlayed` give
      `minutes: null` with `last_played`, so derive can still mark the day as played.
 - **Accept when:** a known Series S session appears with sensible minutes, or is clearly marked minutes-unknown.
-- **Don't:** use achievements or social endpoints.
+- **Don't:** use social endpoints. (Achievements: the title history's `achievement` block is used since 2026-12-15, no extra requests; see "Achievements" in section 8.)
 
 ### WP4 · Nintendo (Switch 2) via Parental Controls
 
@@ -1188,3 +1197,29 @@ Not built, optional later: SteamGridDB / IGDB for imports (`import:*`) and Xbox 
 4. `ArtImage` output sizes and CPU on the device (estimates above are not measured), PSS after a run with 8 downloads (budget 40 MB; the PSN-fetch run already peaks near it), and PSS while the report loads 50 images.
 5. The pages in a browser against the real receiver: posters load with the cookie, a bare `/art/...` without cookie is 401, a day of caching behaves, light and dark, phone width.
 6. A week of runs: cache size against the 30 MB cap, eviction, retry/backoff rows.
+
+### Achievements (2026-12-15)
+
+**User decisions (2026-12-15):** get achievements wherever available: Xbox, PlayStation, Steam (Nintendo and Mac have none). The WP2 "don't call trophy endpoints" rule is lifted for the trophy summary, list and mapping endpoints (still no friends, no presence). After the initial seeding, PlayStation and Steam only query games that were played in the last scan period. Built, unit-tested and compiled on the Mac (`AchTest`, 24 tests; `AchSampleTest` writes samples); **nothing has run on the SHIELD**, and no request was made to Sony, Steam or OpenXBL.
+
+**Storage.** Table `achievements` (4.2, schema v6): one row per source key, `status` ok/none. Not observations, not exported (a restore refetches it), not touched by derive. Unlock times are **not** turned into play days; that could be a later idea (a dated unlock proves play on that day). Phase state lives in `source_state` rows `ach:steam` and `ach:psn`.
+
+**Xbox (no extra request).** From the title history fetched every hour: `achievement` = `{currentAchievements, totalAchievements, currentGamerscore, totalGamerscore, progressPercentage, sourceVersion, baseGameCount, baseGameCompleted (0/1), isMythic}` (checked on the 78 real titles). Quirks: `totalAchievements` is 0 while `currentAchievements` > 0 on 20 of 78 titles (count total stored as NULL, progress from gamerscore); `progressPercentage` = floor(gamerscore / total gamerscore); 12 titles have nothing at all (no row); 2 have `baseGameCompleted` 1. Completed = baseGameCompleted, or all gamerscore, or all counted achievements. Rows ride on `ctx.ach` and are stored after the Xbox commit (an unchanged row is not rewritten).
+
+**Steam.** `ISteamUserStats/GetPlayerAchievements/v1?key&steamid&appid&format=json` -> `playerstats.achievements[{apiname, achieved, unlocktime}]`; total = list size, last unlock = latest `unlocktime` of an achieved one. "Requested app has no stats" (HTTP 400) or no list -> status none, cached, never asked again unless the game's play changes; "Profile is not public" stops the Steam part with a run error. Planner `SteamAch.plan` works from the Steam source's own play state (`games`: minutes, last played) against what each entry saw (`m`, `lp`), so nothing is remembered between runs and a run that ran out of budget catches up: (1) one re-check of a game played last time (`r`, an offline Deck session can sync late), (2) games whose minutes or last-played differ from their entry ("only played since"), (3) failed games under 3 tries, (4) the seed: games with play that were never asked, most recently played first. At most 10 requests and 150 KB per run, 250 ms apart, so about 13 hourly runs seed 130 games; afterwards usually 0 to 2 requests a run.
+
+**PlayStation** (endpoints from the `psn-api` source, `src/trophy/user/`, `TROPHY_BASE_URL = https://m.np.playstation.com/api/trophy`; Bearer token of the existing sign-in, so no new auth). (a) `GET /v1/users/me/trophyTitles?limit=100&offset=N` -> `trophyTitles[]` with `npServiceName` (trophy / trophy2), `npCommunicationId`, `trophyTitleName`, `trophyTitlePlatform` ("PS5", "PS4,PSVITA"), `definedTrophies` and `earnedTrophies` `{bronze,silver,gold,platinum}`, `progress` 0-100, `lastUpdatedDateTime`; **ordered by lastUpdatedDateTime descending** (documented in psn-api). `lastUpdatedDateTime` is the time of the latest trophy earned, so it is the last unlock and the per-trophy endpoint (`getUserTrophiesEarnedForTitle`) is not used at all. (b) `GET /v1/users/me/titles/trophyTitles?npTitleIds=A,B,C,D,E` (max 5) -> `titles[{npTitleId, trophyTitles[]}]`: maps a play-list titleId (PPSA/CUSA) to its trophy set and returns the progress in the same answer.
+Runs only on a PSN run that fetched the titles list (3-hourly or forced), reusing that run's access token (kept in memory in `ctx.ach.psn`, never stored or logged). List: page 0, more pages only while the page still holds sets newer than the stored `seen`; the whole list for the seeding and once a week (belt and braces against the ordering assumption). Mapping new titles: unique same-platform name match among the sets read (normalised like derive, a trailing "trophies" dropped), then the npTitleIds call in batches of 5 (singly after a 404 on a batch; a title with no set is remembered until played again). Before `seeded` every unmapped title is a candidate, newest played first, over several runs; afterwards only titles played in the last 24 h (a few scan periods, so a failed run gets another go). Rows only for mapped titles whose set moved (signature = last update, earned and defined counts). 12 requests, 250 KB, 22 s per run, at least 1.1 s apart. A 401/403 backs the trophy part off for 12 h; 429 and network errors end the part for the run. Estimated cost: the seed is 2 list pages (about 100 KB) plus up to a few dozen mapping calls (about 3 KB each) over a few 3-hourly runs; steady state one list page (about 70 KB, 100 titles) every 3 h.
+
+**Budget and order in the job.** Sources -> **achievements phase (`AchPhase`)** -> derive -> artwork. The phase may take what is left under 0.95 MB of the run's total received bytes (job `TrafficStats` delta so far), within its own caps (Steam 150 KB, PSN 250 KB); artwork then reads the larger total and gets what is left under its 0.9 MB cap, so a PSN-fetch run (sources 0.5 to 0.75 MB) leaves artwork nothing but stays under 1 MB. The phase records an `achievements` run (count = rows written, rx/tx, cpu, error), shown on the report as "Achievements"; it makes no run and no request when nothing is due. It is isolated from the sources: a failure only affects itself, and the play observations are already committed. Needs 12 s of the 60 s left.
+
+**Pages.** Game detail: an "Achievements" section (first in the left column), one card per source key: progress bar, earned of total, per cent, completed badge, last unlock (relative), PSN platinum/gold/silver/bronze earned/defined, Xbox gamerscore (and "N unlocked" when the count total is unknown). Report: game cards show a small progress mark ("34%" with a mini bar) or "Completed" when any key has progress; nothing for 0 earned. Self-contained, existing tokens, light/dark, phone/desktop.
+
+**Samples:** `REPORT_ACH_SAMPLE_DIR=<dir> ./gradlew testDebugUnitTest --rerun --tests '*AchSampleTest*'` writes `game-ach-1.html` (PSN trophies + Steam, merged), `game-ach-2.html` (Xbox gamerscore), `report-ach.html`, with inline SVG art.
+
+**To verify on the SHIELD (ask the user first; nothing done):**
+1. Schema v6 migration at app start; then a forced run: `achievements` rows, a `runs` row `achievements`, Journal lines `steam achievements: N request(s)...` and `psn trophies: ...`.
+2. PSN: do the trophy endpoints answer with the app's token scope (`psn:mobile.v2.core psn:clientapp`)? A 403 shows as `psn trophies rejected` and backs off 12 h. Real list ordering (newest first), real `trophyTitlePlatform` values, the npTitleIds answer for a title with no trophies (empty `trophyTitles`, absent entry, or a 404 for the batch: all handled), page size 100 accepted, how many titles name-match, and the 3-hourly byte cost.
+3. Steam: a real `GetPlayerAchievements` for a game with and without stats (the exact error text/status for "no stats", handled by text), the profile's game-stats privacy ("Profile is not public" if Game details hide stats), and the seed taking about 13 runs.
+4. Xbox: the report shows gamerscore for the title history's block on the real account (checked offline on the capture only), including the 20 titles with unknown count totals.
+5. Network per run with `tools/perf-check` (a PSN-fetch run with seeding, and a Steam-seeding run), CPU and the report in a browser.

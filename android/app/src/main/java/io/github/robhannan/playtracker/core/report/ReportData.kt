@@ -80,6 +80,8 @@ class GameDetail(
     val facts: List<ReportFact>,
     /** This game's cached artwork (poster, backdrop, logo), or null. */
     val art: GameArt? = null,
+    /** This game's achievement rows (status ok), one per source key that has any (Steam, PlayStation, Xbox). */
+    val ach: List<io.github.robhannan.playtracker.core.ach.AchRow> = emptyList(),
 ) {
     companion object { const val MAX_SESSIONS = 200 }
 }
@@ -94,6 +96,8 @@ class ReportData(
     val items: List<ReportItem>,
     /** Cached artwork by game id (empty when none has been downloaded); the pages fall back to the monogram tile without it. */
     val art: Map<Int, GameArt> = emptyMap(),
+    /** Achievement rows by game id (only games that have some); the report's cards show a small progress mark from them. */
+    val ach: Map<Int, List<io.github.robhannan.playtracker.core.ach.AchRow>> = emptyMap(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */
@@ -134,6 +138,12 @@ object Fmt {
     /** True when [platforms] (all of one game's platforms, lifetime and tracked) include both the Steam remainder and the Xbox PC platform. */
     fun pcBoth(platforms: Collection<String>): Boolean = "steam" in platforms && "pc" in platforms
 
+    /** "3 of 4 completed" over a game's achievement rows, for a heading. */
+    fun achSummary(rows: List<io.github.robhannan.playtracker.core.ach.AchRow>): String {
+        val done = rows.count { it.completed }
+        return if (rows.size == 1) (if (done == 1) "completed" else "${rows[0].percent}%") else "$done of ${rows.size} completed"
+    }
+
     /** "31 h+" when [atLeast] (a lower bound), else as [minutes]. */
     fun minutes(m: Int, atLeast: Boolean): String = minutes(m) + if (atLeast) "+" else ""
 
@@ -161,7 +171,7 @@ object Fmt {
 
     fun source(s: String): String = when (s) {
         "psn" -> "PlayStation"; "steam" -> "Steam"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"
-        "derive" -> "Derive (rebuild)"; "art" -> "Artwork"; "manual" -> "Manual"
+        "derive" -> "Derive (rebuild)"; "art" -> "Artwork"; "achievements" -> "Achievements"; "manual" -> "Manual"
         "import:switch-play-activity" -> "Switch Play Activity"
         else -> if (s.startsWith("import:")) "Import " + s.removePrefix("import:") else s
     }

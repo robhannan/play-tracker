@@ -1,0 +1,79 @@
+package io.github.robhannan.playtracker.core.report
+
+import io.github.robhannan.playtracker.core.ach.AchRow
+import io.github.robhannan.playtracker.core.report.Html.esc
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * Achievements on the pages (pure HTML from [AchRow]s): a small progress mark on a game card and the "Achievements" section of the detail page, one card
+ * per source key (progress bar, earned of total, per cent; PlayStation's four trophy grades; Xbox gamerscore; a completed badge; the last unlock).
+ * Same tokens as the rest of the report, so light and dark follow the page.
+ */
+object AchView {
+    private fun label(r: AchRow) = when (r.source) { "psn" -> "PlayStation"; else -> Fmt.source(r.source) }
+
+    private fun counts(r: AchRow): String =
+        if (r.total != null) "${r.earned} of ${r.total}" else "${r.earned} unlocked"
+
+    /** The one row a game card summarises: a completed one, else the furthest along. Rows with nothing earned and not completed are not shown. */
+    fun markRow(rows: List<AchRow>?): AchRow? =
+        rows.orEmpty().filter { it.completed || it.earned > 0 }.let { l -> l.firstOrNull { it.completed } ?: l.maxByOrNull { it.percent } }
+
+    /** `<span class="ach">` for a game card, or nothing. */
+    fun mark(sb: StringBuilder, rows: List<AchRow>?) {
+        val r = markRow(rows) ?: return
+        val title = rows.orEmpty().filter { it.completed || it.earned > 0 }.joinToString("; ") { label(it) + ": " + counts(it) + (if (it.completed) ", completed" else " (${it.percent}%)") }
+        sb.append("<span class=\"ach").append(if (r.completed) " done" else "").append("\" title=\"").append(esc(title)).append("\">")
+        if (r.completed) sb.append("&#10003; Completed") else sb.append("<i style=\"--p:").append(r.percent).append("%\"></i>").append(r.percent).append('%')
+        sb.append("</span>")
+    }
+
+    /** The detail page's section; nothing when the game has no rows. */
+    fun section(sb: StringBuilder, rows: List<AchRow>, zone: ZoneId, today: LocalDate) {
+        if (rows.isEmpty()) return
+        val ordered = rows.sortedWith(compareBy({ when (it.source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; else -> 9 } }, { it.sourceGameId }))
+        sb.append("<section id=\"achievements\"><h2>Achievements <span class=\"sub\">").append(Fmt.achSummary(ordered)).append("</span></h2><div class=\"cards\">")
+        for (r in ordered) card(sb, r, zone, today)
+        sb.append("</div></section>")
+    }
+
+    private fun card(sb: StringBuilder, r: AchRow, zone: ZoneId, today: LocalDate) {
+        val name = label(r) + (r.detail?.optString("plat", "")?.takeIf { it.isNotEmpty() }?.let { " " + Fmt.platform(it) } ?: "")
+        sb.append("<div class=\"card achc").append(if (r.completed) " done" else "").append("\"><h3>").append(esc(name))
+        if (r.completed) sb.append(" <span class=\"pill ok\">&#10003; completed</span>")
+        sb.append("<span class=\"total\">").append(esc(counts(r))).append("</span></h3>")
+        sb.append("<div class=\"meter\" role=\"progressbar\" aria-label=\"").append(esc(name)).append(" progress\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"")
+            .append(r.percent).append("\"><i style=\"width:").append(r.percent).append("%\"></i></div>")
+        sb.append("<p class=\"muted small\">").append(r.percent).append("%")
+        val d = r.detail
+        if (r.pointsTotal != null && r.pointsTotal > 0) sb.append(" · Gamerscore ").append(r.pointsEarned ?: 0).append(" of ").append(r.pointsTotal).append(" G")
+        else if (r.pointsEarned != null && r.pointsEarned > 0) sb.append(" · Gamerscore ").append(r.pointsEarned).append(" G")
+        val last = r.lastUnlock?.let { Html.parseInstant(it) }?.atZone(zone)?.toLocalDate()
+        if (last != null) sb.append(" · Last unlock ").append(Html.lastPlayed(last.toString(), today))
+        sb.append("</p>")
+        if (r.source == "psn" && d != null && d.has("db")) {
+            sb.append("<ul class=\"trophies\">")
+            for ((cls, nm, e, t) in listOf(
+                Quad("plat", "Platinum", d.optInt("p"), d.optInt("dp")), Quad("gold", "Gold", d.optInt("g"), d.optInt("dg")),
+                Quad("silver", "Silver", d.optInt("s"), d.optInt("ds")), Quad("bronze", "Bronze", d.optInt("b"), d.optInt("db")),
+            )) if (t > 0) sb.append("<li><i class=\"tr ").append(cls).append("\" aria-hidden=\"true\"></i>").append(nm).append(" <b>").append(e).append('/').append(t).append("</b></li>")
+            sb.append("</ul>")
+        }
+        sb.append("</div>")
+    }
+
+    private data class Quad(val cls: String, val name: String, val earned: Int, val total: Int)
+
+    const val CSS = """
+.ach{display:inline-flex;align-items:center;gap:5px;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);white-space:nowrap;font-weight:500;vertical-align:middle;font-variant-numeric:tabular-nums}
+.ach i{display:inline-block;width:26px;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--p,0%),var(--border) var(--p,0%))}
+.ach.done{border-color:var(--ok);color:var(--ok);background:var(--ok-bg)}
+.meter{height:8px;border-radius:4px;background:var(--border);overflow:hidden;margin:8px 0 2px}.meter i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.achc.done .meter i{background:var(--ok)}
+.achc h3{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;margin:0}.achc .total{margin-left:auto}
+.trophies{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.85rem}.trophies li{display:flex;align-items:center;gap:6px}
+.trophies b{font-variant-numeric:tabular-nums}
+.tr{display:inline-block;width:10px;height:10px;border-radius:50%}.tr.plat{background:#7aa7d9}.tr.gold{background:#d9a520}.tr.silver{background:#9ca3ad}.tr.bronze{background:#b87333}
+"""
+}

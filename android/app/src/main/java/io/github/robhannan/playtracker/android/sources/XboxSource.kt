@@ -34,6 +34,7 @@ class XboxSource : RemoteSource {
         }
         val titles = try { XboxParse.parseTitles(body) } catch (e: IllegalArgumentException) { throw SourceException("xbox title history response not understood") }
         XboxParse.artHints(titles).forEach(ctx.art::add)
+        io.github.robhannan.playtracker.core.ach.XboxAch.rows(titles, ctx.now()).forEach(ctx.ach::add)   // achievements ride on the history already fetched: no extra request
         var remaining = remaining(hist)
         val picks = XboxParse.plan(titles, state, MAX_STATS)
         val fetched = LinkedHashMap<String, Int?>()

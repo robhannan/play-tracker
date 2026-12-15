@@ -2,7 +2,9 @@ package io.github.robhannan.playtracker.android
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import io.github.robhannan.playtracker.core.ach.AchRow
 import io.github.robhannan.playtracker.core.derive.Totals
+import org.json.JSONObject
 import io.github.robhannan.playtracker.core.art.ArtRole
 import io.github.robhannan.playtracker.core.art.ArtRow
 import io.github.robhannan.playtracker.core.art.ArtShape
@@ -40,7 +42,7 @@ object ReportQueries {
         val since = Weeks.monday(today).minusDays(7).toString()
         val games = loadGames(db, null)
         val days = loadDays(db, since)
-        return ReportData(now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db))
+        return ReportData(now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), loadAch(db))
     }
 
     /** Just what the TV's one-line summary of this week needs: this week's play days and the names of the games in them. */
@@ -71,6 +73,28 @@ object ReportQueries {
             }
         }
         return byGame.mapValues { ArtPick.choose(it.value) }
+    }
+
+    /** The achievement rows (status ok) of every game, or of [gameId] only, through `game_aliases`; a merged game collects the rows of all its keys. */
+    fun loadAch(db: SQLiteDatabase, gameId: Int? = null): Map<Int, List<AchRow>> {
+        val where = if (gameId == null) "" else " AND g.game_id = $gameId"   // an Int, never user text
+        val out = HashMap<Int, MutableList<AchRow>>()
+        db.rawQuery(
+            "SELECT g.game_id, a.source, a.source_game_id, a.earned, a.total, a.points_earned, a.points_total, a.completed, a.last_unlock, a.detail_json, a.fetched_at " +
+                "FROM achievements a JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id WHERE a.status = 'ok'$where ORDER BY a.source, a.source_game_id",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                val detail = if (c.isNull(9)) null else runCatching { JSONObject(c.getString(9)) }.getOrNull()
+                out.getOrPut(c.getInt(0)) { ArrayList() }.add(
+                    AchRow(
+                        c.getString(1), c.getString(2), c.getInt(3), if (c.isNull(4)) null else c.getInt(4), if (c.isNull(5)) null else c.getInt(5), if (c.isNull(6)) null else c.getInt(6),
+                        c.getInt(7) == 1, c.getString(8), detail, c.getString(10),
+                    ),
+                )
+            }
+        }
+        return out
     }
 
     private fun loadGames(db: SQLiteDatabase, playedSince: String?): List<ReportGame> {
@@ -177,7 +201,7 @@ object ReportQueries {
                 while (c.moveToNext()) ReportFact.parse(k.source, k.sourceGameId, c.getString(0), c.getString(1), c.getString(2), c.getString(3))?.let(facts::add)
             }
         }
-        return GameDetail(now, ReportGame(gameId, name, keys), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId])
+        return GameDetail(now, ReportGame(gameId, name, keys), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], loadAch(db, gameId)[gameId].orEmpty())
     }
 
     fun isKnownKey(db: SQLiteDatabase, k: KeyRef): Boolean =

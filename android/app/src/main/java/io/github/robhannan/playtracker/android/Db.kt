@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import io.github.robhannan.playtracker.core.IngestResult
 import io.github.robhannan.playtracker.core.Kind
 import io.github.robhannan.playtracker.core.Observation
+import io.github.robhannan.playtracker.core.ach.AchRow
 import io.github.robhannan.playtracker.core.art.ArtHint
 import io.github.robhannan.playtracker.core.art.ArtJobRow
 import io.github.robhannan.playtracker.core.art.ArtRole
@@ -22,7 +23,7 @@ class RunRow(
     val error: String?, val count: Int?, val cpuMs: Long?, val rxBytes: Long? = null, val txBytes: Long? = null,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table). */
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table). */
 class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -142,6 +143,48 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
     }
 
+    // ---- achievements (the `achievements` table; see core/ach/Ach.kt) ----
+
+    /**
+     * Stores achievement rows (an upsert per source key; a row that says the same as the stored one is not written, so the hourly Xbox rows cost no
+     * writes while nothing moves) and, in the same transaction, the achievement state rows ([states]: `source_state` name -> JSON, e.g. `ach:steam`).
+     */
+    fun commitAch(rows: List<AchRow>, states: Map<String, JSONObject> = emptyMap()) {
+        if (rows.isEmpty() && states.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            if (rows.isNotEmpty()) db.compileStatement(
+                "INSERT INTO achievements(source, source_game_id, earned, total, points_earned, points_total, completed, last_unlock, detail_json, fetched_at, status) " +
+                    "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source, source_game_id) DO UPDATE SET earned = excluded.earned, total = excluded.total, " +
+                    "points_earned = excluded.points_earned, points_total = excluded.points_total, completed = excluded.completed, last_unlock = excluded.last_unlock, " +
+                    "detail_json = excluded.detail_json, fetched_at = excluded.fetched_at, status = excluded.status " +
+                    "WHERE achievements.earned IS NOT excluded.earned OR achievements.total IS NOT excluded.total OR achievements.points_earned IS NOT excluded.points_earned " +
+                    "OR achievements.points_total IS NOT excluded.points_total OR achievements.completed IS NOT excluded.completed OR achievements.last_unlock IS NOT excluded.last_unlock " +
+                    "OR achievements.detail_json IS NOT excluded.detail_json OR achievements.status IS NOT excluded.status",
+            ).use { st ->
+                for (r in rows) {
+                    st.clearBindings()
+                    st.bindString(1, r.source); st.bindString(2, r.sourceGameId); st.bindLong(3, r.earned.toLong())
+                    if (r.total == null) st.bindNull(4) else st.bindLong(4, r.total.toLong())
+                    if (r.pointsEarned == null) st.bindNull(5) else st.bindLong(5, r.pointsEarned.toLong())
+                    if (r.pointsTotal == null) st.bindNull(6) else st.bindLong(6, r.pointsTotal.toLong())
+                    st.bindLong(7, if (r.completed) 1 else 0)
+                    if (r.lastUnlock == null) st.bindNull(8) else st.bindString(8, r.lastUnlock)
+                    if (r.detail == null) st.bindNull(9) else st.bindString(9, r.detail.toString())
+                    st.bindString(10, r.fetchedAt); st.bindString(11, r.status)
+                    st.executeInsert()
+                }
+            }
+            for ((name, state) in states) db.execSQL(
+                "INSERT INTO source_state(source, state) VALUES(?, ?) ON CONFLICT(source) DO UPDATE SET state = excluded.state", arrayOf(name, state.toString()),
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     private val LAST_PLAYED = "(SELECT MAX(p.date) FROM play_days p WHERE p.game_id = g.game_id)"
 
     /** Art rows that are not downloaded, for games the app knows (a hint for a key with no game yet waits), with each game's last played date. */
@@ -209,7 +252,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 5
+        const val VERSION = 6
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -329,11 +372,26 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             )""",
         )
 
+        /**
+         * Version 6: achievements and trophies (4.2 `achievements`): one row per source key, `status` 'ok' or 'none' (the game has none). Not observations, not
+         * exported (a restore refetches them), not touched by derive. Additive.
+         */
+        val MIGRATION_V6_SQL = listOf(
+            """CREATE TABLE IF NOT EXISTS achievements (
+              source TEXT NOT NULL, source_game_id TEXT NOT NULL,
+              earned INTEGER NOT NULL, total INTEGER, points_earned INTEGER, points_total INTEGER,
+              completed INTEGER NOT NULL DEFAULT 0, last_unlock TEXT, detail_json TEXT,
+              fetched_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ok',
+              PRIMARY KEY (source, source_game_id)
+            )""",
+        )
+
         val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = mapOf(
             2 to { db -> MIGRATION_V2_SQL.forEach(db::execSQL) },
             3 to { db -> MIGRATION_V3_SQL.forEach(db::execSQL) },
             4 to { db -> MIGRATION_V4_SQL.forEach(db::execSQL) },
             5 to { db -> MIGRATION_V5_SQL.forEach(db::execSQL) },
+            6 to { db -> MIGRATION_V6_SQL.forEach(db::execSQL) },
         )
 
         val SCHEMA_V1 = listOf(

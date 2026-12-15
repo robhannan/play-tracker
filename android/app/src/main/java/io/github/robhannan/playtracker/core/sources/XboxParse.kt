@@ -13,7 +13,10 @@ import java.time.Instant
 import java.time.format.DateTimeParseException
 
 /** One title of the account's Xbox title history. [lastPlayed] is epoch seconds. */
-data class XboxTitle(val id: String, val name: String?, val lastPlayed: Long, val platform: String = XboxParse.PLATFORM, val art: ArtSet = ArtSet())
+data class XboxTitle(val id: String, val name: String?, val lastPlayed: Long, val platform: String = XboxParse.PLATFORM, val art: ArtSet = ArtSet(),
+    /** The title history's `achievement` block (see [io.github.robhannan.playtracker.core.ach.XboxAch]); null when absent. */
+    val ach: io.github.robhannan.playtracker.core.ach.XboxAchievement? = null,
+)
 
 /**
  * Xbox via OpenXBL (no Android imports). Shapes, from a live spike (WP3):
@@ -56,7 +59,7 @@ object XboxParse {
             val pcOnly = devices != null && devices.length() > 0 && (0 until devices.length()).none { devices.optString(it, "").startsWith("Xbox") }
             val lp = parseInstant(t.optJSONObject("titleHistory")?.optString("lastTimePlayed", "")) ?: continue
             if (lp < MIN_VALID_LAST_PLAYED) continue
-            out.add(XboxTitle(id, t.optString("name", "").ifEmpty { null }, lp, if (pcOnly) "pc" else PLATFORM, artOf(t)))
+            out.add(XboxTitle(id, t.optString("name", "").ifEmpty { null }, lp, if (pcOnly) "pc" else PLATFORM, artOf(t), achOf(t)))
         }
         return out
     }
@@ -83,6 +86,15 @@ object XboxParse {
             ?: byType["Tile"]?.let { ArtCand(it, ArtShape.SQUARE) }
         val backdrop = (byType["SuperHeroArt"] ?: byType["TitledHeroArt"])?.let { ArtCand(it, ArtShape.LANDSCAPE) }
         return ArtSet(poster, backdrop, null)
+    }
+
+    /** The title's `achievement` block, or null when it is missing or not an object. Negative numbers read as 0. */
+    fun achOf(t: JSONObject): io.github.robhannan.playtracker.core.ach.XboxAchievement? {
+        val a = t.optJSONObject("achievement") ?: return null
+        fun n(k: String) = a.optInt(k, 0).coerceAtLeast(0)
+        return io.github.robhannan.playtracker.core.ach.XboxAchievement(
+            n("currentAchievements"), n("totalAchievements"), n("currentGamerscore"), n("totalGamerscore"), n("progressPercentage"), a.optInt("baseGameCompleted", 0) == 1,
+        )
     }
 
     fun artHints(titles: List<XboxTitle>): List<ArtHint> = titles.flatMap { it.art.hints(SOURCE, it.id) }

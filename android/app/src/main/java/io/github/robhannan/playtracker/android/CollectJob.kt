@@ -157,6 +157,10 @@ class CollectJob : JobService() {
                     pool.shutdownNow()
                 }
                 // Artwork URLs the source saw: kept only when the source's own commit worked (a failed run's hints are dropped).
+                // The same for achievement rows that came with the source's own request (Xbox), and the PSN hand-over (token and titles) for the trophy phase.
+                val achRows = sctx.ach.drainRows()
+                if (ok && achRows.isNotEmpty()) runCatching { db.commitAch(achRows) }.onFailure { Journal.log("achievements not stored: ${it.javaClass.simpleName}") }
+                if (!ok && source.name == "psn") sctx.ach.psn = null
                 val hints = sctx.art.drain()
                 if (ok && hints.isNotEmpty()) runCatching { db.upsertArtHints(hints) }.onFailure { Journal.log("art hints not stored: ${it.javaClass.simpleName}") }
                 val cpu = Process.getElapsedCpuTime() - cpu0
@@ -165,6 +169,14 @@ class CollectJob : JobService() {
                 db.recordRun(source.name, started.iso(), Instant.now().iso(), ok, error, count, cpu, rx, tx)
                 Journal.log("${source.name}: ${if (ok) "ok, $count new" else "failed ($error)"}, cpu ${cpu} ms")
                 if (Thread.currentThread().isInterrupted) break
+            }
+            // Achievements and trophies next: their requests count in this run's network total, so they come before artwork, which only gets what is left.
+            val psn = sctx.ach.psn
+            sctx.ach.psn = null
+            if (!Thread.currentThread().isInterrupted) {
+                val left = WALL_CAP_MS - (SystemClock.elapsedRealtime() - wallStart)
+                if (left > 12_000) runCatching { AchPhase.run(c, sctx.http, secrets, psn, byteDelta(rxJob0, TrafficStats.getUidRxBytes(uid)) ?: 0L, left) }
+                    .onFailure { Journal.log("achievements failed: ${it.javaClass.simpleName}") }
             }
             // Debug builds only: files/debug-force-derive (made with run-as) makes this run rebuild the derived tables even if nothing changed.
             val force = BuildConfig.DEBUG && java.io.File(c.filesDir, "debug-force-derive").let { f -> f.exists().also { if (it) f.delete() } }

@@ -136,6 +136,8 @@ interface Secrets {
 class SourceContext(
     val http: Http, val secrets: Secrets, val log: (String) -> Unit, val now: () -> Instant,
     val art: io.github.robhannan.playtracker.core.art.ArtSink = io.github.robhannan.playtracker.core.art.ArtSink(),
+    /** Achievement rows the source saw without an extra request (Xbox), and the PSN hand-over for the trophy phase; stored by the job after the source's commit. */
+    val ach: io.github.robhannan.playtracker.core.ach.AchSink = io.github.robhannan.playtracker.core.ach.AchSink(),
 )
 
 interface RemoteSource {

@@ -69,7 +69,7 @@ object Html {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">")
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Play Tracker</title><style>").append(CSS).append("</style></head><body><main>")
+        sb.append("<title>Play Tracker</title><style>").append(CSS).append(AchView.CSS).append("</style></head><body><main>")
 
         sb.append("<header><div><h1>Play Tracker</h1><p class=\"muted\">Updated ").append(esc(Fmt.dateTime(data.now, zone)))
             .append(" (").append(esc(zone.id)).append(")</p></div>")
@@ -319,6 +319,7 @@ object Html {
             val userKeys = g.keys.filter { it.how == "user" }
             if (nameKeys.isNotEmpty()) sb.append(" <span class=\"pill name\">merged by name</span>")
             if (userKeys.isNotEmpty()) sb.append(" <span class=\"pill\">edited by you</span>")
+            sb.append(' '); AchView.mark(sb, data.ach[g.id])
             sb.append("<span class=\"gt\">").append(esc(Fmt.total(r.totals))).append("</span></div>")
             sb.append("<div class=\"gm muted\">")
             sb.append("Last played ").append(lastPlayed(r.last, today))

@@ -62,6 +62,7 @@ class PsnSource : RemoteSource {
             if (titles == null) { ctx.log("psn: titles rejected after ${label(step)}"); continue }
             ctx.log("psn: auth via ${label(step)}${if (tokens.refresh != null) ", refresh token stored" else ""}; ${titles.size} titles")
             PsnParse.artHints(titles).forEach(ctx.art::add)
+            ctx.ach.psn = io.github.robhannan.playtracker.core.ach.PsnHandoff(tokens.access, titles, now)   // for the trophy phase (memory only)
             val (obs, ns) = PsnParse.diff(titles, state, now)
             PsnSchedule.stamped(ns, now)
             (newRefreshExp ?: state?.optString("refresh_exp", "")?.ifEmpty { null })?.let { ns.put("refresh_exp", it) }
