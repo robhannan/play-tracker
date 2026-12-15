@@ -19,10 +19,10 @@ class NintendoParseTest {
 
     @Test fun multiPlayerSumAndUnitAndSubMinute() {
         val m = plays.associateBy { it.applicationId + it.date }
-        assertEquals(2400L + 1800L, m["0100AAAA000000012026-12-14"]!!.seconds)  // two players summed
+        assertEquals(40L + 30L, m["0100AAAA000000012026-12-14"]!!.seconds)  // two players summed
         assertEquals("Game One", m["0100AAAA000000012026-12-14"]!!.title)
         val (obs, _) = NintendoParse.diff(dev(*plays.toTypedArray()), null, t0)
-        // today's misc-only entry has no game; the 59 s game-day is under a minute: skipped
+        // today's misc-only entry has no game; the 0-minute game-day is skipped
         assertEquals(2, obs.size)
         val one = obs.first { it.sourceGameId == "0100AAAA00000001" }
         assertEquals(70, one.payload.getInt("minutes")); assertEquals("2026-12-14", one.payload.getString("date"))
@@ -32,26 +32,26 @@ class NintendoParseTest {
     }
 
     @Test fun sameMinutesNothingGrowthReEmitsDecreaseNothing() {
-        val (o1, s1) = NintendoParse.diff(dev(play("G", "2026-12-14", 600)), null, t0)
+        val (o1, s1) = NintendoParse.diff(dev(play("G", "2026-12-14", 10)), null, t0)
         assertEquals(1, o1.size)
-        val (o2, s2) = NintendoParse.diff(dev(play("G", "2026-12-14", 640)), s1, t0)   // same whole minutes (10)
+        val (o2, s2) = NintendoParse.diff(dev(play("G", "2026-12-14", 10)), s1, t0)   // same minutes (10)
         assertTrue(o2.isEmpty())
-        val (o3, s3) = NintendoParse.diff(dev(play("G", "2026-12-14", 1500)), s2, t0)
+        val (o3, s3) = NintendoParse.diff(dev(play("G", "2026-12-14", 25)), s2, t0)
         assertEquals(25, o3.single().payload.getInt("minutes")); assertEquals("nintendo:G:2026-12-14:25", o3.single().dedupeKey)
-        val (o4, s4) = NintendoParse.diff(dev(play("G", "2026-12-14", 300)), s3, t0)   // fell
+        val (o4, s4) = NintendoParse.diff(dev(play("G", "2026-12-14", 5)), s3, t0)   // fell
         assertTrue(o4.isEmpty())
-        val (o5, _) = NintendoParse.diff(dev(play("G", "2026-12-14", 1500)), s4, t0)   // back to the old value
+        val (o5, _) = NintendoParse.diff(dev(play("G", "2026-12-14", 25)), s4, t0)   // back to the old value
         assertTrue(o5.isEmpty())
     }
 
     @Test fun newDayAndGameEmitOnlyTheNewOnes() {
-        val (_, s1) = NintendoParse.diff(dev(play("G", "2026-12-14", 600)), null, t0)
-        val (o, _) = NintendoParse.diff(dev(play("G", "2026-12-14", 600), play("G", "2026-12-15", 900), play("H", "2026-12-15", 120)), s1, t0)
+        val (_, s1) = NintendoParse.diff(dev(play("G", "2026-12-14", 10)), null, t0)
+        val (o, _) = NintendoParse.diff(dev(play("G", "2026-12-14", 10), play("G", "2026-12-15", 15), play("H", "2026-12-15", 2)), s1, t0)
         assertEquals(setOf("G:2026-12-15:15", "H:2026-12-15:2"), o.map { "${it.sourceGameId}:${it.payload.getString("date")}:${it.payload.getInt("minutes")}" }.toSet())
     }
 
     @Test fun twoConsolesOfOnePlatformAdd() {
-        val d = listOf(NintendoDevicePlays("switch2", listOf(play("G", "2026-12-14", 600))), NintendoDevicePlays("switch2", listOf(play("G", "2026-12-14", 1200))))
+        val d = listOf(NintendoDevicePlays("switch2", listOf(play("G", "2026-12-14", 10))), NintendoDevicePlays("switch2", listOf(play("G", "2026-12-14", 20))))
         assertEquals(30, NintendoParse.diff(d, null, t0).first.single().payload.getInt("minutes"))
     }
 
@@ -60,7 +60,7 @@ class NintendoParseTest {
         assertEquals("switch", NintendoParse.platformOf(null)); assertEquals("switch", NintendoParse.platformOf("weird"))
         val devs = NintendoParse.parseDevices("""{"ownedDevices":[{"device":{"id":"d1","platformGeneration":"P01"}},{"device":{"id":"d2","platformGeneration":"P00"}},{"device":{}}]}""")
         assertEquals(listOf("d1" to "switch2", "d2" to "switch"), devs)
-        val (o, _) = NintendoParse.diff(dev(play("G", "2026-12-14", 600), platform = "switch"), null, t0)
+        val (o, _) = NintendoParse.diff(dev(play("G", "2026-12-14", 10), platform = "switch"), null, t0)
         assertEquals("switch", o.single().platform)
     }
 

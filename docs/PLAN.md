@@ -967,9 +967,7 @@ The older API called these `devicePlayers`/`playedApps` with flat `applicationId
 **History is limited to link time:** `hasFirstDailySummary` was false and the list held only today, so nothing before the console was linked (today) is
 available; the first-run "fetch all days the API gives" is just the normal call. The API returns however many recent days it has (not yet seen more than one).
 
-**Unit and sub-minute rule (decision).** `playingTime` is treated as **seconds**: nxapi divides it by 60 before showing minutes, and the live "just a moment"
-entry is 4. pynintendoparental's docstrings say minutes, so this is provisional until a real session is compared with the app; if it is minutes, set
-`NintendoParse.UNIT_SECONDS` from 60 to 1 (one constant). Minutes are floored; a game-day under 1 minute is **not emitted** (no 0 m rows), and time
+**Unit and sub-minute rule (decision).** `playingTime` is treated as **minutes**, as pynintendoparental documents (user's decision, 2026-12-15: "go with what the code says unless proven otherwise"; the live "just a moment" entry was 4). nxapi divides by 60 (seconds); if a real session against the Parental Controls app shows seconds, set `NintendoParse.UNIT_SECONDS` from 1 to 60 (one constant). Minutes are floored; a game-day under 1 minute is **not emitted** (no 0 m rows), and time
 without a named game (`miscTime`) is ignored. Players are summed per (game, date) (the console's own profiles share one game id).
 
 **Source behaviour.** `core/sources/NintendoParse.kt`: one `daily` observation per (game, date), `source_game_id` = applicationId, title from `meta.title`,
@@ -987,5 +985,5 @@ run 19:34 (0 new)". (A first install failed the job with `NoSuchMethodError` fro
 `tools/auth-nintendo.ts spike` now defaults to 2.7.0/740 and the new endpoints, prints platform generation and the summary shape, and does 3 requests.
 
 **Pending.** (1) The first real daily summary with a named game after the user plays on the Switch 2: confirm the `players[].playedGames[]` field names and
-the time unit (seconds vs minutes) against the Parental Controls app, then flip `UNIT_SECONDS` if needed. (2) The acceptance check: that day's minutes match
+the time unit (minutes, per the user's decision) against the Parental Controls app; set `UNIT_SECONDS` to 60 only if it proves to be seconds. (2) The acceptance check: that day's minutes match
 the app. (3) How many past days the API returns once more than a day exists.

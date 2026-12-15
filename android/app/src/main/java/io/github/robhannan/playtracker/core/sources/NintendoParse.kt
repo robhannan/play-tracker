@@ -25,15 +25,15 @@ data class NintendoDevicePlays(val platform: String, val plays: List<NintendoPla
  * the X-Moon-TimeZone sent (Europe/London) and used as given. Games are summed across players (one console, one game, one day).
  * Time that belongs to no listed game (`miscTime`, a day's entry without games) is not play of a game and is ignored.
  *
- * Unit: seconds (nxapi divides `playingTime` by 60 for display, and a live "played for just a moment" entry had playingTime 4).
- * pynintendoparental's docs say minutes; if a real session shows that, set [UNIT_SECONDS] to 60 -> 1 (one place). Minutes are floored
+ * Unit: minutes, as pynintendoparental (the maintained library) documents; the user's decision 2026-12-15, until a real session
+ * shows otherwise (nxapi divides by 60, i.e. seconds: if so, set [UNIT_SECONDS] to 60, one place). Minutes are floored
  * and a game-day under one minute is not emitted (a 0-minute row would show as "0 m").
  *
  * State: `{"days": {"<platform>|<date>": {"<applicationId>": minutes}}}`; only growth is emitted, a fall keeps the higher value.
  */
 object NintendoParse {
     const val SOURCE = "nintendo"
-    const val UNIT_SECONDS = 60L  // API time units per minute
+    const val UNIT_SECONDS = 1L  // API time units per minute (minutes; 60 if the API turns out to report seconds)
     const val KEEP_DAYS = 120L
 
     private val DATE = Regex("""^\d{4}-\d{2}-\d{2}$""")
