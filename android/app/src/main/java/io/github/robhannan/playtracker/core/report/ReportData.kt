@@ -128,6 +128,10 @@ object Fixes {
         return when {
             e == "PSN needs a new NPSSO" ->
                 "Sign in at playstation.com, get a new NPSSO, then run tools/push-secret psn.npsso."
+            e == "Nintendo needs a new sign-in: run tools/auth-nintendo.ts start/finish" || e == "nintendo.session not set" || (source == "nintendo" && e.contains("HTTP 401")) ->
+                "Run tools/auth-nintendo.ts start, sign in, then finish (it pushes the new session to the SHIELD)."
+            e.startsWith("Nintendo needs a newer Parental Controls app version") ->
+                "Nintendo changed the required app version. In NintendoSource.kt set APP_VERSION and APP_BUILD to the values in pynintendoparental's const.py (github.com/pantherale0/pynintendoparental), rebuild and install."
             notSet != null -> "Run tools/push-secret ${notSet.groupValues[1]} and paste the value when asked."
             e.startsWith("steam id not set") -> "Set playtracker.steamId in android/local.properties and rebuild the app."
             e.contains("game details private") -> "Set the Steam profile's Game details to Public, then wait for the next run."
@@ -135,7 +139,6 @@ object Fixes {
                 "Steam rejected the key. Check it is current (steamcommunity.com/dev/apikey), then run tools/push-secret steam.apikey."
             e.contains("rate limited") || e.contains("network error") || e == "timed out" || Regex("""HTTP 5\d\d""").containsMatchIn(e) ->
                 "Probably temporary; it retries on the next hourly run."
-            source == "nintendo" && e.contains("session") -> "Sign in again with tools/auth-nintendo, then push the new session."
             else -> null
         }
     }

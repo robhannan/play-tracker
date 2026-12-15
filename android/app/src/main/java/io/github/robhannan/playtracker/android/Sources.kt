@@ -2,6 +2,7 @@ package io.github.robhannan.playtracker.android
 
 import android.content.Context
 import io.github.robhannan.playtracker.BuildConfig
+import io.github.robhannan.playtracker.android.sources.NintendoSource
 import io.github.robhannan.playtracker.android.sources.PsnSource
 import io.github.robhannan.playtracker.android.sources.SteamSource
 import io.github.robhannan.playtracker.core.RemoteSource
@@ -18,6 +19,7 @@ object Sources {
     fun enabled(c: Context): List<RemoteSource> = buildList {
         add(SteamSource(BuildConfig.STEAM_ID))
         add(PsnSource())
+        add(NintendoSource())
         if (BuildConfig.DEBUG && File(c.filesDir, FAKE_FLAG).exists()) add(FakeSource())
     }
 }

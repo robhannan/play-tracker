@@ -192,7 +192,7 @@ CREATE TABLE observations (
   observed_at TEXT NOT NULL,      -- when fetched or received
   source_game_id TEXT,            -- platform's ID: PSN titleId, Xbox titleId, Steam appid, Nintendo applicationId, Mac bundle id
   title       TEXT,               -- name as the source gives it
-  platform    TEXT,               -- 'ps5' | 'ps4' | 'switch2' | 'xbox' | 'steam' | 'mac' | 'deck'
+  platform    TEXT,               -- 'ps5' | 'ps4' | 'switch2' | 'switch' | 'xbox' | 'steam' | 'mac' | 'deck'
   payload     TEXT NOT NULL,      -- JSON, by kind (below)
   dedupe_key  TEXT UNIQUE         -- set by senders/sources so a resend or re-fetch is a no-op
 );
@@ -929,3 +929,63 @@ migration runs in the writer process) and runs `DeriveRunner.runNow`, which skip
 - The Split/Reset/Merge buttons were exercised through the API, not clicked in a browser.
 - Page rendering cost grows with game count (all games are in the HTML; rows past 40 are hidden by CSS); fine at 270, revisit if a library reaches thousands.
 - Cookie lifetime is 30 days and does not slide; the token has no rotation yet (WP10).
+
+### WP4 · Nintendo (2026-12-15)
+
+**Spike result: the Switch 2 is supported.** One device (linked today), `platformGeneration` `P01`; pynintendoparental maps `P00` to Switch and `P01` to Switch 2
+(`const`/`_core.py`), so `NintendoParse.platformOf` gives `switch2` for P01 (and anything newer), else `switch` (value added to 4.2's platform comment).
+Firmware 23.6.0, region EUROPE. The device lives in `ownedDevices[].device` (`id`, `platformGeneration`, `region`, `externalNickname`, `iconUri`,
+`extraPlayingTime`, plus the sensitive `serialNumber`, `synchronizedUnlockCode`, `links.pairingCode`, `notificationToken`); the wrapper has `deviceId`,
+`label`, `primary`, `hasFirstDailySummary`, `hasNewMonthlySummary`, `createdAt`. **`synchronizedUnlockCode` is the console's parental-control PIN:** never
+printed, logged or stored; `tools/auth-nintendo.ts` now scrubs it, the pairing code, the push token, serial, ids, names and image links at any depth
+before writing `data/nintendo/*.json`.
+
+**Auth and lifetimes.** Sign-in as before (PKCE, `tools/auth-nintendo.ts start/finish`); the session token (JWT, 63072000 s, about 2 years) is in the Mac
+Keychain and on the SHIELD (`nintendo.session`). `POST https://accounts.nintendo.com/connect/1.0.0/api/token` (JSON: client_id, session_token, grant_type
+`urn:ietf:params:oauth:grant-type:jwt-bearer-session-token`) gives an access token and an id token, both 900 s; the app does this every run and keeps
+neither. **The moon API takes `Authorization: Bearer <id token>`** (pynintendoauth's `access_token` property returns the id token), not the access token.
+No `users/me` call or account id is needed any more.
+
+**Endpoints and headers (pynintendoparental `const.py`/`api.py`, release 2.7.2).** Base `https://app.lp1.znma.srv.nintendo.net`; read-only GETs:
+`/v3/actions/user/fetchOwnedDevices` -> `{ownedDevices, sharedParentalControl, unconfirmedAllCopiedDevicesInfo}`;
+`/v2/actions/playSummary/fetchDailySummaries?deviceId={id}` -> `{dailySummaries, friendships, lastUpdatedAt}`. Headers: `User-Agent: moon_ANDROID/2.7.0
+(com.nintendo.znma; build:740; ANDROID 34)`, `X-Moon-App-Id com.nintendo.znma`, `X-Moon-Os ANDROID`, `X-Moon-Os-Version 34`, `X-Moon-Model Pixel 4 XL`,
+`X-Moon-App-Display-Version 2.7.0`, `X-Moon-App-Internal-Version 740`, `X-Moon-TimeZone Europe/London`, `X-Moon-Os-Language`/`X-Moon-App-Language en-GB`.
+The old `api-lp1.pctl.srv.nintendo.net/moon/v1/...` paths also still answered 200 with build 740, but the new base is the one the library uses.
+
+**The `update_required` lesson.** With app version 1.20.0/282 and 2.7.0/282 the API answered 400 `{"errorCode":"update_required"}`; it works with 2.7.0
+and build **740** (the build counts, not just the display version). When Nintendo bumps the required version the fix is the two constants
+`NintendoSource.APP_VERSION` / `APP_BUILD` (and `NX_ZNMA_VERSION` / `NX_ZNMA_BUILD` for the tool); take them from pynintendoparental's `const.py`
+(`MOBILE_APP_VERSION`, `MOBILE_APP_BUILD`). Without a rebuild they can be overridden with `app_version` / `app_build` in the `nintendo` row of `source_state`.
+The run then fails with "Nintendo needs a newer Parental Controls app version (update the version/build constants)" and the report shows the fix.
+
+**Daily summary shape** (live response plus the library): `dailySummaries[]`, newest first, each `{date "YYYY-MM-DD" (local, Europe/London as sent), result
+("CALCULATING" for today, "ACHIEVED"/… later), playingTime, miscTime, exceededTime, disabledTime, timeZoneUtcOffsetSeconds, nonFeaturedGameCount, events {},
+players []}`; per player `{profile {playerId, nickname, imageUri}, playingTime, playedGames [ {meta {applicationId, title, imageUri, …}, playingTime} ] }`.
+The older API called these `devicePlayers`/`playedApps` with flat `applicationId`/`title`; the parser accepts both. Today's live entry (the user's
+"Played for just a moment"): `playingTime` 4, `miscTime` 4, `players` empty, no game named, `result` CALCULATING; only one day existed.
+**History is limited to link time:** `hasFirstDailySummary` was false and the list held only today, so nothing before the console was linked (today) is
+available; the first-run "fetch all days the API gives" is just the normal call. The API returns however many recent days it has (not yet seen more than one).
+
+**Unit and sub-minute rule (decision).** `playingTime` is treated as **seconds**: nxapi divides it by 60 before showing minutes, and the live "just a moment"
+entry is 4. pynintendoparental's docstrings say minutes, so this is provisional until a real session is compared with the app; if it is minutes, set
+`NintendoParse.UNIT_SECONDS` from 60 to 1 (one constant). Minutes are floored; a game-day under 1 minute is **not emitted** (no 0 m rows), and time
+without a named game (`miscTime`) is ignored. Players are summed per (game, date) (the console's own profiles share one game id).
+
+**Source behaviour.** `core/sources/NintendoParse.kt`: one `daily` observation per (game, date), `source_game_id` = applicationId, title from `meta.title`,
+`platform` switch2/switch, `dedupe_key` `nintendo:<applicationId>:<date>:<minutes>`; state `days["<platform>|<date>"][app] = minutes`, re-emit only on growth,
+a fall keeps the higher value and emits nothing, entries older than 120 days are dropped. `android/sources/NintendoSource.kt`: token, devices, daily summaries
+(3 requests per run, 1.1 s apart), registered in `Sources.kt` for all builds. Errors: token 400/401 or moon 401 -> "Nintendo needs a new sign-in: run
+tools/auth-nintendo.ts start/finish"; `update_required` as above; missing secret "nintendo.session not set" (fix text points at auth-nintendo). Fix texts are in
+`core/report/ReportData.kt` (`Fixes`). Nothing sensitive is logged (the log line is "1 device(s), n game-days").
+Tests: `NintendoParseTest` with synthetic fixture `test/resources/nintendo/daily.json` (new day, same minutes, growth, decrease, multi-player sum, sub-minute,
+platform mapping, legacy shape, error and fix mapping).
+
+**On the SHIELD (debug APK, forced `cmd jobscheduler run -f ... 1`).** `inbox: stored nintendo.session`; `nintendo: 1 device(s), 0 game-days` then
+`nintendo: ok, 0 new, cpu 164 ms`; tools/perf-check: nintendo 1 run, 0 failed, cpu 164 ms, wall 4 s. The report's Sources list shows "Nintendo ok, last good
+run 19:34 (0 new)". (A first install failed the job with `NoSuchMethodError` from `LocalDate.ofInstant`, not on this Android; replaced with `atZone().toLocalDate()`.)
+`tools/auth-nintendo.ts spike` now defaults to 2.7.0/740 and the new endpoints, prints platform generation and the summary shape, and does 3 requests.
+
+**Pending.** (1) The first real daily summary with a named game after the user plays on the Switch 2: confirm the `players[].playedGames[]` field names and
+the time unit (seconds vs minutes) against the Parental Controls app, then flip `UNIT_SECONDS` if needed. (2) The acceptance check: that day's minutes match
+the app. (3) How many past days the API returns once more than a day exists.

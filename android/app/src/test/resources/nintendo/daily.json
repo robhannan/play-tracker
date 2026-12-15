@@ -1,0 +1,11 @@
+{"dailySummaries":[
+ {"date":"2026-12-15","result":"CALCULATING","playingTime":4,"miscTime":4,"exceededTime":0,"disabledTime":0,"events":{},"players":[]},
+ {"date":"2026-12-14","result":"ACHIEVED","playingTime":5400,"miscTime":0,"players":[
+  {"profile":{"playerId":"p1","nickname":"A"},"playingTime":3600,"playedGames":[
+    {"meta":{"applicationId":"0100AAAA00000001","title":"Game One"},"playingTime":2400},
+    {"meta":{"applicationId":"0100BBBB00000002","title":"Game Two"},"playingTime":1200}]},
+  {"profile":{"playerId":"p2","nickname":"B"},"playingTime":1800,"playedGames":[
+    {"meta":{"applicationId":"0100AAAA00000001","title":"Game One"},"playingTime":1800}]}]},
+ {"date":"2026-12-13","result":"ACHIEVED","playingTime":59,"players":[
+  {"playingTime":59,"playedGames":[{"meta":{"applicationId":"0100CCCC00000003","title":"Brief"},"playingTime":59}]}]}
+]}
