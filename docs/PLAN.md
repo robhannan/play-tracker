@@ -633,7 +633,7 @@ baseline, not the WP12 acceptance: that needs the real sources and a week of use
 | Network per run | <= 1 MB | 0 for the fake source (uid total 1.9 KB rx / 1.7 KB tx, all from my LAN curl tests) | pass, real sources untested |
 | Database | <= 50 MB after a year | 0.06 MB, 5 observations | pass, too early to say |
 | Wake-ups / wake locks | only the hourly job and requests | one `*job*` wake lock (JobScheduler's own); no alarms; service Starts: 1 | pass |
-| Audio deferral | job defers 15 min while audio plays | not tested on the device (see pending) | pending |
+| Audio deferral | job defers 15 min while audio plays | forced run during YouTube playback: `audio playing: deferred 15 min (1/8)`, one-off job #2 pending, `collect.json` deferrals=1 | pass |
 
 - **Why the `:ui` process.** The first baseline showed 44 MB total PSS whenever the status screen had been opened, because the Activity's
   UI memory (about 100 MB) lived in the same process as the receiver and stayed there, cached, after pressing Home. `MainActivity` and
@@ -654,8 +654,4 @@ baseline, not the WP12 acceptance: that needs the real sources and a week of use
   receiver; batterystats is "since last charge", which on a plugged-in TV means since boot.
 - **Pending (can't be done now):** a week of normal use (hourly runs, wake-up counts over days, database growth, PSS after many runs); a
   re-run after WP1 to WP4 and WP9 land, when runs make real HTTPS requests (CPU, wall and network will change); the manual 4K video and
-  GeForce NOW check at a job's scheduled time (needs the user). The audio deferral could not be tried on the device: no installed app
-  resolves an audio VIEW intent, and starting video or a game would touch other apps. Its `isMusicActive()` branch is simple, but the
-  15-minute reschedule and the cap of 8 are only covered by reading the code until someone plays audio during a forced run
-  (`adb shell cmd jobscheduler run -f io.github.robhannan.playtracker 1` while something plays, then look for "audio playing: deferred" in the
-  status screen's log).
+  GeForce NOW check at a job's scheduled time (needs the user). The audio deferral was verified later the same day (forced run while the user watched YouTube; see the table); the cap of 8 is covered only by reading the code.
