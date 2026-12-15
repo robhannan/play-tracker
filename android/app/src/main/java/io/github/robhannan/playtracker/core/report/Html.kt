@@ -398,7 +398,7 @@ object Html {
 
     // Palette: tones of the Trakt web client's dark and light themes (near-black cards on a slightly lighter page, grey-violet text,
     // purple emphasis, red for problems), converted to sRGB by hand. Platform fills are the brands' own hues (each class sets --pf fill and
-    // --pt text; all 4.5:1 or better): steam #1A9FFF and deck #66C0F4 are Steam's blue and light blue (store/client palette);
+    // --pt text; all 4.5:1 or better): steam #2A475E (grey blue) and deck #66C0F4 (bright blue) are from Steam's palette (colorswall.com/palette/193, user's choice);
     // mac #86868B is Apple's neutral grey; ps5 #0070D1 and ps4 #003791 are PlayStation's UI and logo blues; switch2 #E60012 is
     // Nintendo red and switch #FF3C28 is the Switch's neon red Joy-Con; xbox #107C10 is Xbox green and pc #52B043 the lighter
     // Xbox-brand green (the Xbox PC app); px is neutral for unknown ids. a platform is always also named in text, so colour is never the only cue.
@@ -449,7 +449,7 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .rt .muted{font-weight:400;font-size:.8rem}
 .tile{flex:none;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:1rem;letter-spacing:.02em;color:#fff;background:#586069}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
-.steam{--pf:#1a9fff;--pt:#0f1115}.deck{--pf:#66c0f4;--pt:#0f1115}.mac{--pf:#86868b;--pt:#0f1115}.ps5{--pf:#0070d1;--pt:#fff}.ps4{--pf:#003791;--pt:#fff}
+.steam{--pf:#2a475e;--pt:#fff}.deck{--pf:#66c0f4;--pt:#0f1115}.mac{--pf:#86868b;--pt:#0f1115}.ps5{--pf:#0070d1;--pt:#fff}.ps4{--pf:#003791;--pt:#fff}
 .switch2{--pf:#e60012;--pt:#fff}.switch{--pf:#ff3c28;--pt:#0f1115}.xbox{--pf:#107c10;--pt:#fff}.pc{--pf:#52b043;--pt:#0f1115}.px{--pf:#586069;--pt:#fff}
 .tile,.chip,.bar i,i.d{color:var(--pt,#fff);background:var(--pf,#586069)}
 .pill{display:inline-block;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);vertical-align:middle;white-space:nowrap;font-weight:500}

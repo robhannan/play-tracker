@@ -108,7 +108,7 @@ class HtmlTest {
         assertTrue(html.contains("<i class=\"d pc\"></i>PC (Xbox) "))
         assertFalse(html.contains("<span class=\"chip pc\">PC (Xbox)</span>"))  // no pc day for the game that has both
         assertFalse(html.contains(">Steam</span>")); assertFalse(html.contains("</i>Steam "))
-        assertTrue(html.contains(".steam{--pf:#1a9fff") && html.contains(".xbox{--pf:#107c10"))
+        assertTrue(html.contains(".steam{--pf:#2a475e") && html.contains(".xbox{--pf:#107c10"))
     }
 
     @Test fun platformFillsKeepReadableTextAndDistinctHues() {
