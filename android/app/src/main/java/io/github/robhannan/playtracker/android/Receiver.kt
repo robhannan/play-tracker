@@ -92,6 +92,7 @@ class ReceiverService : Service() {
                     },
                     web,
                 )
+                if (resp.isNone) return@use
                 if (resp.status == 401) Journal.log("receiver: 401 from ${it.inetAddress.hostAddress}")
                 it.getOutputStream().apply { write(resp.serialize()); flush() }
             } catch (e: Exception) {

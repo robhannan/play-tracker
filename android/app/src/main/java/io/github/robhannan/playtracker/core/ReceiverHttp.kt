@@ -19,6 +19,14 @@ class Response(
     val contentType: String = "application/json",
     val headers: List<Pair<String, String>> = emptyList(),
 ) {
+    /** True for [NONE]: the client sent nothing (a browser's idle preconnect), so the connection is closed without a reply. */
+    val isNone: Boolean get() = this === NONE
+
+    companion object {
+        /** No reply. Answering an idle connection would make a browser that later sends a request on it read that answer. */
+        val NONE = Response(0, "")
+    }
+
     fun serialize(): ByteArray {
         val bytes = body.toByteArray(Charsets.UTF_8)
         val head = StringBuilder("HTTP/1.1 $status ${reason(status)}\r\nContent-Type: $contentType\r\n")
@@ -64,11 +72,19 @@ object ReceiverLogic {
     }
 
     /** Reads the request line and headers; null when malformed or over the limits. */
+    /** The connection closed or timed out before sending a single byte. */
+    class EmptyConnection : IOException("no request")
+
     fun readHead(input: InputStream): RequestHead? {
         val buf = ByteArrayOutputStream()
         var win = 0
         while (true) {
-            val b = input.read()
+            val b = try {
+                input.read()
+            } catch (e: IOException) {
+                if (buf.size() == 0) throw EmptyConnection() else throw e
+            }
+            if (b < 0 && buf.size() == 0) throw EmptyConnection()
             if (b < 0 || buf.size() >= MAX_HEAD) return null
             buf.write(b)
             win = (win shl 8) or b
@@ -198,6 +214,8 @@ object ReceiverLogic {
     fun handle(input: InputStream, token: () -> String?, sink: (List<Observation>) -> IngestResult, web: WebHooks? = null): Response {
         val head = try {
             readHead(input)
+        } catch (e: EmptyConnection) {
+            return Response.NONE
         } catch (e: IOException) {
             null
         } ?: return Response(400, """{"error":"bad request"}""")

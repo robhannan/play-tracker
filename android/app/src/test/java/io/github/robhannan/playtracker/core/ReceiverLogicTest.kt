@@ -42,6 +42,15 @@ class ReceiverLogicTest {
     private val auth = mapOf("Authorization" to "Bearer $token")
     private fun batch(vararg o: Observation) = Observation.toJsonArray(o.toList()).toString()
 
+    @Test fun idleConnectionGetsNoReply() {
+        // A browser preconnect that never sends a byte must not be answered (the browser would read the reply as the
+        // response to its next request on that socket): found 2026-12-15 as "Failed: bad request" on the page's Reset button.
+        assertTrue(handle(ByteArray(0)).isNone)
+        val timesOut = object : java.io.InputStream() { override fun read(): Int = throw java.net.SocketTimeoutException() }
+        assertTrue(ReceiverLogic.handle(timesOut, { token }, Store()::sink).isNone)
+        assertEquals(400, handle("GET / HT".toByteArray()).status)
+    }
+
     @Test fun health() {
         val r = handle(req("GET", "/v1/health"))
         assertEquals(200, r.status); assertEquals("""{"ok":true}""", r.body)
