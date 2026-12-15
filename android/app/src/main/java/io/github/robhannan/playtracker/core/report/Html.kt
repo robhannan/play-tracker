@@ -34,12 +34,21 @@ object Html {
     }
 
 
+    /** Ids of the games that have both a 'steam' and a 'pc' platform (from totals and days alike); their PC labels name the source. */
+    private fun pcBothGames(data: ReportData): Set<Int> {
+        val plats = HashMap<Int, MutableSet<String>>()
+        for (t in data.totals) plats.getOrPut(t.gameId) { HashSet() }.add(t.platform)
+        for (d in data.days) plats.getOrPut(d.gameId) { HashSet() }.add(d.platform)
+        return plats.filterValues { Fmt.pcBoth(it) }.keys
+    }
+
     fun render(data: ReportData, csrf: String, zone: ZoneId = Totals.LONDON): String {
         val gamesById = data.games.associateBy { it.id }
         val today = Weeks.today(data.now, zone)
         val thisMonday = Weeks.monday(today)
         val lastMonday = thisMonday.minusDays(7)
         val daysByDate = data.days.groupBy { it.date }
+        val both = pcBothGames(data)
         val sessionsByDay = HashMap<Triple<Int, String, String>, MutableList<String>>()
         for (s in data.sessions) {
             val gid = s.gameId ?: continue
@@ -91,13 +100,13 @@ object Html {
         }
 
         sb.append("<div class=\"cols\"><div class=\"col\">")
-        week(sb, "This week", thisMonday, today, true, daysByDate, gamesById, sessionsByDay)
-        week(sb, "Last week", lastMonday, today, false, daysByDate, gamesById, sessionsByDay)
+        week(sb, "This week", thisMonday, today, true, daysByDate, gamesById, sessionsByDay, both)
+        week(sb, "Last week", lastMonday, today, false, daysByDate, gamesById, sessionsByDay, both)
         sb.append("</div><div class=\"col\">")
         resolveSection(sb, data, zone)
         sourcesSection(sb, data, zone)
         sb.append("</div></div>")
-        gamesSection(sb, data, gamesById, today)
+        gamesSection(sb, data, gamesById, today, both)
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Nothing on this page leaves your network.</footer>")
         sb.append("</main><script>").append(JS).append("</script></body></html>")
@@ -144,8 +153,8 @@ object Html {
     /** A CSS class for a platform id: only known ids, anything else gets the neutral colour (never raw text into a class). */
     private fun pcls(p: String): String = if (p in PLATFORMS) p else "px"
 
-    private fun chip(sb: StringBuilder, p: String) {
-        sb.append("<span class=\"chip ").append(pcls(p)).append("\">").append(esc(Fmt.platform(p))).append("</span>")
+    private fun chip(sb: StringBuilder, p: String, both: Boolean) {
+        sb.append("<span class=\"chip ").append(pcls(p)).append("\">").append(esc(Fmt.platform(p, both))).append("</span>")
     }
 
     /** Up to two initials, a stand-in for a poster. */
@@ -169,7 +178,7 @@ object Html {
 
     private fun week(
         sb: StringBuilder, title: String, monday: LocalDate, today: LocalDate, current: Boolean,
-        byDate: Map<String, List<ReportDay>>, games: Map<Int, ReportGame>, sessions: Map<Triple<Int, String, String>, List<String>>,
+        byDate: Map<String, List<ReportDay>>, games: Map<Int, ReportGame>, sessions: Map<Triple<Int, String, String>, List<String>>, both: Set<Int>,
     ) {
         val id = if (current) "this-week" else "last-week"
         val total = weekTotal(byDate, monday)
@@ -209,7 +218,7 @@ object Html {
                     sb.append("<div class=\"rb\"><div class=\"rn\">").append(esc(name))
                     if (g != null && g.keys.any { it.how == "name" }) sb.append(" <span class=\"pill name\">merged by name</span>")
                     sb.append("</div><div class=\"rm\">")
-                    chip(sb, r.platform)
+                    chip(sb, r.platform, r.gameId in both)
                     val ss = sessions[Triple(r.gameId, r.platform, r.date)]
                     if (!ss.isNullOrEmpty()) sb.append(" <span class=\"muted\">").append(esc(ss.joinToString(", "))).append("</span>")
                     sb.append("</div></div><div class=\"rt\">")
@@ -258,7 +267,7 @@ object Html {
         val last: String? get() = totals.mapNotNull { it.lastPlayed }.maxOrNull()
     }
 
-    private fun gamesSection(sb: StringBuilder, data: ReportData, byId: Map<Int, ReportGame>, today: LocalDate) {
+    private fun gamesSection(sb: StringBuilder, data: ReportData, byId: Map<Int, ReportGame>, today: LocalDate, both: Set<Int>) {
         val totalsByGame = data.totals.groupBy { it.gameId }
         val rows = data.games.map { Row(it, (totalsByGame[it.id] ?: emptyList()).sortedBy { t -> t.platform }) }
             .sortedWith(compareByDescending<Row> { it.last ?: "" }.thenByDescending { it.lifetime + it.tracked }.thenBy { it.game.name.lowercase() })
@@ -298,7 +307,7 @@ object Html {
             }
             if (perPlat.isNotEmpty()) {
                 sb.append("<div class=\"plats\">")
-                for ((t, m) in perPlat) sb.append("<span class=\"lg\"><i class=\"d ").append(pcls(t.platform)).append("\"></i>").append(esc(Fmt.platform(t.platform))).append(' ').append(esc(Fmt.minutes(m))).append("</span>")
+                for ((t, m) in perPlat) sb.append("<span class=\"lg\"><i class=\"d ").append(pcls(t.platform)).append("\"></i>").append(esc(Fmt.platform(t.platform, g.id in both))).append(' ').append(esc(Fmt.minutes(m))).append("</span>")
                 sb.append("</div>")
             }
             if (nameKeys.isNotEmpty() || userKeys.isNotEmpty()) edit(sb, g, nameKeys, userKeys)
@@ -437,8 +446,8 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .rt .muted{font-weight:400;font-size:.8rem}
 .tile{flex:none;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:1rem;letter-spacing:.02em;color:#fff;background:#586069}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
-.steam{background:#0e7490}.deck{background:#6d3fc9}.mac{background:#586069}.ps5{background:#2557c7}.ps4{background:#8a5a14}
-.switch2{background:#c8393a}.switch{background:#a8277a}.xbox{background:#107c10}.pc{background:#6b5d00}.px{background:#586069}
+.steam{background:#0e7490}.pc{background:#1f6f5c}.deck{background:#6d3fc9}.mac{background:#586069}.ps5{background:#2557c7}.ps4{background:#8a5a14}
+.switch2{background:#c8393a}.switch{background:#a8277a}.xbox{background:#107c10}.px{background:#586069}
 .pill{display:inline-block;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);vertical-align:middle;white-space:nowrap;font-weight:500}
 .pill.name{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
 .pill.today{border-color:var(--accent);background:var(--accent);color:var(--btnfg)}

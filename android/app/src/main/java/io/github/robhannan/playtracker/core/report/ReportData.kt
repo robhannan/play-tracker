@@ -71,10 +71,20 @@ object Fmt {
         }
     }
 
-    fun platform(p: String): String = when (p) {
-        "ps5" -> "PS5"; "ps4" -> "PS4"; "switch2" -> "Switch 2"; "xbox" -> "Xbox"; "pc" -> "PC"; "steam" -> "Steam"; "mac" -> "Mac"; "deck" -> "Steam Deck"
+    /**
+     * The label for a platform id (display only; the stored ids never change). 'steam' is Steam play not on the Deck or Mac, which is PC play, and
+     * 'pc' is Xbox/Game Pass PC play. A game with only one of them shows plain "PC"; a game with both ([pcBoth], see [pcBoth]) labels each with its
+     * source, "PC (Steam)" and "PC (Xbox)", so the two stay distinguishable.
+     */
+    fun platform(p: String, pcBoth: Boolean = false): String = when (p) {
+        "ps5" -> "PS5"; "ps4" -> "PS4"; "switch2" -> "Switch 2"; "xbox" -> "Xbox"; "mac" -> "Mac"; "deck" -> "Steam Deck"
+        "pc" -> if (pcBoth) "PC (Xbox)" else "PC"
+        "steam" -> if (pcBoth) "PC (Steam)" else "PC"
         else -> p
     }
+
+    /** True when [platforms] (all of one game's platforms, lifetime and tracked) include both the Steam remainder and the Xbox PC platform. */
+    fun pcBoth(platforms: Collection<String>): Boolean = "steam" in platforms && "pc" in platforms
 
     fun source(s: String): String = when (s) {
         "psn" -> "PlayStation"; "steam" -> "Steam"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"

@@ -85,6 +85,31 @@ class HtmlTest {
         assertTrue(html.contains("max-width:640px"))
     }
 
+    @Test fun steamRemainderAndXboxPcAreBothPcAndTheirLabelNamesTheSourceOnlyWhenAGameHasBoth() {
+        assertEquals("PC", Fmt.platform("steam")); assertEquals("PC", Fmt.platform("pc"))
+        assertEquals("PC (Steam)", Fmt.platform("steam", true)); assertEquals("PC (Xbox)", Fmt.platform("pc", true))
+        assertEquals("Steam Deck", Fmt.platform("deck", true)); assertEquals("Mac", Fmt.platform("mac", true))
+        assertTrue(Fmt.pcBoth(listOf("steam", "pc", "deck"))); assertFalse(Fmt.pcBoth(listOf("steam", "deck"))); assertFalse(Fmt.pcBoth(listOf("pc")))
+        val both = game(1, "Both", key("steam", "1"), key("xbox", "X", "name"))
+        val steamOnly = game(2, "SteamOnly", key("steam", "2"))
+        val pcOnly = game(3, "PcOnly", key("xbox", "Y"))
+        val html = Html.render(data(
+            games = listOf(both, steamOnly, pcOnly),
+            days = listOf(ReportDay(1, "steam", "2026-12-16", 10, true), ReportDay(2, "steam", "2026-12-16", 10, true), ReportDay(3, "pc", "2026-12-16", 10, true)),
+            // game 1's pc platform appears only in its lifetime totals, not on the day shown: the label is still per game
+            totals = listOf(ReportTotal(1, "steam", 10, 10, null, null, null), ReportTotal(1, "pc", 50, 0, null, null, null), ReportTotal(2, "steam", 10, 10, null, null, null), ReportTotal(3, "pc", 10, 10, null, null, null)),
+        ), "c")
+        // ids and classes unchanged, labels differ
+        assertTrue(html.contains("<span class=\"chip steam\">PC (Steam)</span>"))
+        assertTrue(html.contains("<span class=\"chip steam\">PC</span>"))
+        assertTrue(html.contains("<span class=\"chip pc\">PC</span>"))
+        assertTrue(html.contains("<i class=\"d steam\"></i>PC (Steam) "))
+        assertTrue(html.contains("<i class=\"d pc\"></i>PC (Xbox) "))
+        assertFalse(html.contains("<span class=\"chip pc\">PC (Xbox)</span>"))  // no pc day for the game that has both
+        assertFalse(html.contains(">Steam</span>")); assertFalse(html.contains("</i>Steam "))
+        assertTrue(html.contains(".steam{background:") && html.contains(".pc{background:"))
+    }
+
     @Test fun platformsGetTheirOwnColourClassAndOnlyKnownOnesBecomeClasses() {
         val ps = listOf("steam", "deck", "mac", "ps5", "ps4", "switch2", "switch", "xbox", "pc")
         val games = ps.mapIndexed { i, p -> game(i + 1, "Game $p", key(p, "$i")) }
@@ -216,7 +241,7 @@ class HtmlTest {
         assertTrue(row.contains("12 h 30 m"))    // 600+90+60 = 750 combined
         assertTrue(row.contains("Before tracking 11 h"))   // 660 before tracking
         assertTrue(row.contains("Tracked 1 h 30 m"))       // tracked
-        assertTrue(row.contains("PS5 11 h 30 m") && row.contains("Steam 1 h"))
+        assertTrue(row.contains("PS5 11 h 30 m") && row.contains("PC 1 h"))
         assertTrue(row.contains("15 Dec 2026") && row.contains("yesterday"))
     }
 
