@@ -81,6 +81,20 @@ class GamesTest {
         for ((a, b) in different) assertNotEquals("$a !~ $b", n(a), n(b))
     }
 
+    @Test fun nintendoNamesMergeAcrossDashesAndAccents() {
+        // The Play Activity import writes the console's text ("–", "é"); Parental Controls titles may use "-", "—" or plain "e".
+        assertEquals(n("Nintendo 64 – Nintendo Classics"), n("Nintendo 64 - Nintendo Classics"))
+        assertEquals(n("Nintendo 64 – Nintendo Classics"), n("Nintendo 64 — Nintendo Classics"))
+        assertEquals("nintendo 64 nintendo classics", n("Nintendo 64 – Nintendo Classics"))
+        assertEquals(n("Pokémon Pokopia"), n("Pokemon Pokopia"))
+        assertEquals(n("Pokémon Pokopia"), n("POKEMON POKOPIA™"))
+        assertEquals(n("Stardew Valley"), n("Stardew Valley"))
+        assertEquals(n("The Legend of Zelda: Ocarina of Time"), n("The Legend of Zelda - Ocarina of Time"))
+        // different games stay apart
+        assertNotEquals(n("Nintendo 64 – Nintendo Classics"), n("Nintendo 64 – Nintendo Classics: Mature"))
+        assertNotEquals(n("The Jackbox Party Pack 3"), n("The Jackbox Party Pack 5"))
+    }
+
     @Test fun normalisedFormAndEdges() {
         assertEquals("horizon zero dawn", n("Horizon Zero Dawn™"))
         assertEquals("tom and jerry", n("Tom & Jerry"))

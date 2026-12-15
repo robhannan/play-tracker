@@ -195,6 +195,28 @@ class GamePageTest {
         assertFalse(html.contains("account"))
     }
 
+    @Test fun importedLowerBoundsShowAPlusAndTheImportBlock() {
+        val k = listOf(key("import:switch-play-activity", "title:mk8", "name"), key("nintendo", "N1"))
+        val facts = listOf(ReportFact.parse("import:switch-play-activity", "title:mk8", "switch", "Mario Kart 8 Deluxe", "2026-12-15T12:00:00Z",
+            """{"minutes":2400,"last_played":null,"first_played":null,"at_least":true}""")!!)
+        assertTrue(facts[0].atLeast)
+        val html = page(detail(keys = k, facts = facts, totals = listOf(ReportTotal(1, "switch", 2400, 90, null, "2026-12-16", "2026-12-16", true)),
+            days = listOf(ReportDay(1, "switch", "2026-12-16", 90, true, "daily"))))
+        assertTrue(html.contains("Switch Play Activity") && html.contains("(imported 15 Dec 2026)"))
+        assertTrue(html.contains("40 h+ <span class=\"muted\">or more</span>"))
+        assertTrue(html.contains("41 h 30 m+"))            // total: 40 h lower bound + 1 h 30 tracked
+        assertTrue(html.contains("Before tracking 40 h+"))
+        assertTrue(html.contains("Tracked 1 h 30 m"))
+        assertFalse(html.contains("as of Tue 15 Dec") && html.contains("Switch Play Activity <span class=\"sub\">as of"))
+        val little = page(detail(keys = listOf(key("import:switch-play-activity", "title:vb")),
+            facts = listOf(ReportFact.parse("import:switch-play-activity", "title:vb", "switch", "Virtual Boy", "2026-12-15T12:00:00Z", """{"minutes":null,"at_least":true}""")!!),
+            totals = listOf(ReportTotal(1, "switch", null, 0, null, null, null, true))))
+        assertTrue(little.contains("played a little while"))
+        assertFalse(little.contains("time not reported"))
+        // an ordinary total is unchanged: no plus
+        assertFalse(page(detail(totals = listOf(ReportTotal(1, "steam", 120, 0, null, null, null)))).contains("2 h+"))
+    }
+
     @Test fun factParsingKeepsNullsAndRejectsGarbage() {
         val f = ReportFact.parse("xbox", "1", "xbox", "T", "2026-12-16T10:00:00Z", """{"minutes":null,"last_played":"2026-12-01T00:00:00Z","first_played":null}""")!!
         assertNull(f.minutes); assertNull(f.firstPlayed); assertEquals("2026-12-01T00:00:00Z", f.lastPlayed)

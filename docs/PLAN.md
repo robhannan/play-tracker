@@ -199,7 +199,9 @@ CREATE TABLE observations (
   dedupe_key  TEXT UNIQUE         -- set by senders/sources so a resend or re-fetch is a no-op
 );
 -- payload by kind:
---   total:      { "minutes": 1234 | null, "last_played": "…Z", "first_played": "…Z" | null }
+--   total:      { "minutes": 1234 | null, "last_played": "…Z" | null, "first_played": "…Z" | null, "at_least"?: true }
+--               (imports: at_least = minutes is a lower bound; null minutes = played, how long unknown. An import:<name>
+--               series gives a lifetime row from its latest snapshot and never a delta or play_days row.)
 --               (psn adds "category", "play_count", and "concept_id": the PSN concept id | null — the same for the PS4 and PS5
 --                versions and the regional titleIds of one game; derive links keys sharing it as how='exact'. Added in WP7.)
 --   daily:      { "date": "2026-12-14", "minutes": 95 }
@@ -233,7 +235,7 @@ CREATE TABLE play_days (
   basis TEXT NOT NULL,            -- 'daily' | 'delta' | 'sessions'
   PRIMARY KEY (game_id, platform, date)
 );
-CREATE TABLE lifetime_totals (    -- the first total seen for a game: play from before tracking began, undated
+CREATE TABLE lifetime_totals (    -- the first total seen for a game: play from before tracking began, undated (v4 adds at_least INTEGER NOT NULL DEFAULT 0)
   game_id INTEGER NOT NULL, platform TEXT NOT NULL, minutes INTEGER, first_played TEXT, as_of TEXT NOT NULL,
   PRIMARY KEY (game_id, platform)
 );
@@ -278,7 +280,7 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 
 | Method, path | Auth | Body / result |
 |---|---|---|
-| `POST /v1/observations` | `Authorization: Bearer <receiver token>` | JSON array of observations (4.3 shape, `source` `mac` or `tv`, each with a `dedupe_key`). Returns `{ "stored": n, "duplicates": m }`. Senders delete from their spool only after a 200 |
+| `POST /v1/observations` | `Authorization: Bearer <receiver token>` | JSON array of observations (4.3 shape, `source` `mac` or `tv`, or `import:<name>` (`[a-z0-9-]{1,32}`) with kind `total` only; each with a `dedupe_key`). Returns `{ "stored": n, "duplicates": m }`. Senders delete from their spool only after a 200 |
 | `GET /` | `?t=<token>` (answered with an HttpOnly, SameSite=Lax cookie and a 303 to `/`) or that cookie; otherwise a 401 page with no data | The report page (WP9) |
 | `POST /v1/resolve` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A user decision from the report (merge, split, reset, assign; body in `core/report/Resolve.kt`) → `alias`/`assign` observations, then a synchronous derive; answers `{"stored":n}` |
 | `GET /v1/export?since=<id>` | token | Observations after an id, as JSON lines (WP10 backup) |
@@ -1131,3 +1133,10 @@ Built `mac-agent/` (Swift 6.4.4, no packages): library `PlayTrackerAgentCore` (n
 **Acceptance (what is verified here, what needs the real setup)**
 - Verified by tests: 5 min + 1 min away + back + quit gives one session (`fiveMinutesAwayOneMinuteBackThenQuitIsOneSixMinuteSession`, `fiveMinutesAwayOneBackThenQuitIsSentOnceAsOneSession`); SHIELD unreachable / 401 / 500: the session stays in the spool and goes out with the next one at the next session end, wake or start (`failureKeepsAndNextEventRetriesTogether`, `wakeRetriesTheSpool`, `nonOKStatusesKeepTheSpool`, `unreachableReceiverKeepsTheSpool`); the batch is accepted by the Kotlin receiver parser and derive.
 - **Still to do live (needs the user and the SHIELD):** install, token, play a game, see the session in the report. Steps for the coordinator: (1) `cd mac-agent && make install`; (2) with the SHIELD debug app running and the user's OK to touch it: `tools/set-mac-agent-token` (pipes `tools/get-receiver-token --stdout` into `tools/keychain.swift set receiver.token`; the token never touches argv); (3) `launchctl kickstart -k gui/$(id -u)/io.github.robhannan.play-tracker` so the agent reads the token (it reads it at each send, so a restart is not needed, only to retry now); (4) play a Mac game for a few minutes, quit it, then check the report (or `/v1/export` once WP10 exists) for a `mac` session; `~/Library/Logs/play-tracker-agent.log` shows `sent 1 session(s): stored 1`. First send from a launchd process may raise macOS's "local network" prompt: allow it.
+
+### WP11 · Backfill: Switch Play Activity import (2026-12-15)
+
+- Nintendo's Parental Controls only report play from the day the console was linked, so the console's "Play Activity" screen (per game: "Played for N hour(s) or more" or "a little while") was transcribed by the coordinator from a user screenshot into `data/nintendo/play-activity-2026-12-15.csv` (gitignored; columns title, hours_at_least, platform). Platform per game set with the user: 8 Switch 2, 12 original Switch.
+- `tools/import-play-activity.ts` POSTs it as `import:switch-play-activity` totals (receiver now accepts `import:<name>`, kind `total` only). Payload `{minutes: N*60 | null, last_played: null, first_played: null, at_least: true}`; `source_game_id` `title:<slug>`; dedupe key `import:<name>:<slug>:<platform>:<minutes|na>:<date>`, so a rerun is a no-op and a corrected import should use a later `--date`. Token from the Mac Keychain via a 0600 curl config, never on argv.
+- Derive: an `import:*` series yields a lifetime row (latest snapshot) and never a delta or `play_days`; schema v4 adds `lifetime_totals.at_least`. The report shows lower bounds with "+" ("40 h+") and null minutes as "played a little while". Names merge with Parental Controls and Steam titles ("–"/"-" and "é"/"e" normalise equal).
+- When Nintendo's GDPR export arrives: import it as exact history under a new `import:` name and decide then whether to drop these figures (they would double count).

@@ -52,6 +52,12 @@ class SampleReportTest {
         val stardew = g("Stardew Valley", listOf(k("steam", "413150")), Triple("steam", 7100, 0))
         val zelda = g("Breath of the Wild", listOf(k("nintendo", "01007EF00011E000")), Triple("switch", null, 300), last = "2026-12-10")
         val celeste = g("Celeste", listOf(k("steam", "504230")), Triple("steam", 1200, 0))
+        // Imported from the Switch's Play Activity screen: lower bounds ("h+"), one merged by name with Steam, and one with minutes unknown.
+        val imp = "import:switch-play-activity"
+        val mk8 = g("Mario Kart 8 Deluxe", listOf(k(imp, "title:mario-kart-8-deluxe", "name"), k("nintendo", "0100152000022000", "name")), Triple("switch", 2400, 0))
+        val sdv = g("Stardew Valley", listOf(k("steam", "413150"), k(imp, "title:stardew-valley", "name")), Triple("steam", 7100, 0), Triple("switch", 60, 0))
+        val vb = g("Virtual Boy – Nintendo Classics", listOf(k(imp, "title:virtual-boy-nintendo-classics")), Triple("switch", null, 0))
+        totals.replaceAll { t -> if ((t.gameId == mk8 || t.gameId == sdv && t.platform == "switch" || t.gameId == vb)) t.copy(lifetimeAtLeast = true) else t }
         val extras = (1..60).map { n -> g("Sample game ${"%02d".format(n)}", listOf(k("steam", "9${"%05d".format(n)}")), Triple("steam", 30 + n * 17, 0)) }
 
         fun d(gid: Int, p: String, date: String, m: Int, known: Boolean = true) = days.add(ReportDay(gid, p, date, m, known))
@@ -125,6 +131,21 @@ class SampleReportTest {
         )
         val rich = GameDetail(now, ReportGame(1, "Crusader Kings III", listOf(k("steam", "1158310"), k("xbox", "1234567", "name"), k("mac", "com.paradox.ck3", "user"))), totals, days, sessions, 9, facts)
         File(dir, "game-sample-1.html").writeText(GamePage.render(rich, "sample-csrf"))
+        // Imported: a lower-bound figure merged by name with Nintendo's own daily history, and one whose minutes the screen did not give.
+        val imp = "import:switch-play-activity"
+        val mk8 = GameDetail(
+            now, ReportGame(3, "Mario Kart 8 Deluxe", listOf(k(imp, "title:mario-kart-8-deluxe", "name"), k("nintendo", "0100152000022000", "name"))),
+            listOf(ReportTotal(3, "switch", 2400, 130, null, "2026-12-15", "2026-12-14", true)),
+            listOf(ReportDay(3, "switch", "2026-12-15", 90, true, "daily"), ReportDay(3, "switch", "2026-12-14", 40, true, "daily")), emptyList(), 0,
+            listOf(ReportFact(imp, "title:mario-kart-8-deluxe", "switch", "Mario Kart 8 Deluxe", "2026-12-15T12:00:00Z", 2400, null, null, null, null, null, true)),
+        )
+        File(dir, "game-sample-3.html").writeText(GamePage.render(mk8, "sample-csrf"))
+        val vb = GameDetail(
+            now, ReportGame(4, "Virtual Boy – Nintendo Classics", listOf(k(imp, "title:virtual-boy-nintendo-classics"))),
+            listOf(ReportTotal(4, "switch", null, 0, null, null, null, true)), emptyList(), emptyList(), 0,
+            listOf(ReportFact(imp, "title:virtual-boy-nintendo-classics", "switch", "Virtual Boy – Nintendo Classics", "2026-12-15T12:00:00Z", null, null, null, null, null, null, true)),
+        )
+        File(dir, "game-sample-4.html").writeText(GamePage.render(vb, "sample-csrf"))
         // Sparse: a PSN game with lifetime time only, nothing tracked.
         val sparse = GameDetail(
             now, ReportGame(2, "Tearaway Unfolded <Remastered>", listOf(k("psn", "CUSA02062_00"))),

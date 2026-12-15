@@ -302,10 +302,10 @@ object Html {
             val userKeys = g.keys.filter { it.how == "user" }
             if (nameKeys.isNotEmpty()) sb.append(" <span class=\"pill name\">merged by name</span>")
             if (userKeys.isNotEmpty()) sb.append(" <span class=\"pill\">edited by you</span>")
-            sb.append("<span class=\"gt\">").append(esc(Fmt.minutes(r.lifetime + r.tracked))).append("</span></div>")
+            sb.append("<span class=\"gt\">").append(esc(Fmt.total(r.totals))).append("</span></div>")
             sb.append("<div class=\"gm muted\">")
             sb.append("Last played ").append(lastPlayed(r.last, today))
-            if (r.totals.any { it.lifetimeMinutes != null }) sb.append(" · Before tracking ").append(esc(Fmt.minutes(r.lifetime)))
+            if (r.totals.any { it.lifetimeMinutes != null || it.lifetimeAtLeast }) sb.append(" · Before tracking ").append(esc(Fmt.lifetime(r.totals)))
             sb.append(" · Tracked ").append(esc(Fmt.minutes(r.tracked))).append("</div>")
             if (grand > 0) {
                 sb.append("<div class=\"bar\" aria-hidden=\"true\">")
@@ -314,14 +314,14 @@ object Html {
             }
             if (perPlat.isNotEmpty()) {
                 sb.append("<div class=\"plats\">")
-                for ((t, m) in perPlat) sb.append("<span class=\"lg\"><i class=\"d ").append(pcls(t.platform)).append("\"></i>").append(esc(Fmt.platform(t.platform, g.id in both))).append(' ').append(esc(Fmt.minutes(m))).append("</span>")
+                for ((t, m) in perPlat) sb.append("<span class=\"lg\"><i class=\"d ").append(pcls(t.platform)).append("\"></i>").append(esc(Fmt.platform(t.platform, g.id in both))).append(' ').append(esc(Fmt.total(t, m))).append("</span>")
                 sb.append("</div>")
             }
             if (nameKeys.isNotEmpty() || userKeys.isNotEmpty()) edit(sb, g, nameKeys, userKeys)
             sb.append("</div></article>")
         }
         sb.append("</div>")
-        sb.append("<p class=\"muted small\">Total is time before tracking began plus time tracked since. \"Last played\" is the latest tracked day; games not played since tracking began show a dash.</p>")
+        sb.append("<p class=\"muted small\">Total is time before tracking began plus time tracked since. \"Last played\" is the latest tracked day; games not played since tracking began show a dash. A \"+\" means at least that much (the Switch's Play Activity only gives \"N hours or more\").</p>")
 
         // Merge two games by hand.
         sb.append("<details class=\"merge\"><summary>Merge two games by hand</summary><div class=\"ctl\">")

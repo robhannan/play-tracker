@@ -250,6 +250,36 @@ class HtmlTest {
         assertTrue(html.contains("2 h 10 m"))
     }
 
+    @Test fun lowerBoundTotalsGetAPlusAndUnknownOnesSayALittleWhile() {
+        fun t(p: String, life: Int?, tracked: Int, atLeast: Boolean) = ReportTotal(1, p, life, tracked, null, null, null, atLeast)
+        assertEquals("31 h+", Fmt.minutes(1860, true)); assertEquals("31 h", Fmt.minutes(1860, false))
+        assertEquals("31 h+", Fmt.total(listOf(t("switch", 1860, 0, true))))
+        assertEquals("31 h 30 m+", Fmt.total(listOf(t("switch", 1860, 30, true))))
+        assertEquals("4 h+", Fmt.total(listOf(t("switch", 120, 0, true), t("steam", 100, 20, false))))   // known minutes sum, any lower bound marks the sum
+        assertEquals("2 h", Fmt.total(listOf(t("steam", 100, 20, false))))
+        assertEquals("played a little while", Fmt.total(listOf(t("switch", null, 0, true))))
+        assertEquals("30 m+", Fmt.total(listOf(t("switch", null, 30, true))))
+        assertEquals("played a little while", Fmt.lifetime(listOf(t("switch", null, 0, true))))
+        assertEquals("Switch Play Activity", Fmt.source("import:switch-play-activity"))
+    }
+
+    @Test fun reportCardsShowPlusAndALittleWhile() {
+        val g1 = game(1, "Mario Kart 8 Deluxe", key("import:switch-play-activity", "title:mk8", "name"), key("nintendo", "01"))
+        val g2 = game(2, "Virtual Boy", key("import:switch-play-activity", "title:vb"))
+        val html = Html.render(
+            data(
+                games = listOf(g1, g2),
+                totals = listOf(ReportTotal(1, "switch", 2400, 0, null, null, null, true), ReportTotal(2, "switch", null, 0, null, null, null, true)),
+            ),
+            "c",
+        )
+        assertTrue(html.contains("<span class=\"gt\">40 h+</span>"))
+        assertTrue(html.contains("Before tracking 40 h+"))
+        assertTrue(html.contains("Switch 40 h+"))
+        assertTrue(html.contains("<span class=\"gt\">played a little while</span>"))
+        assertTrue(html.contains("Switch played a little while"))
+    }
+
     @Test fun unknownMinutesSaySo() {
         val html = Html.render(data(games = listOf(game(1, "X", key("xbox", "1"))), days = listOf(ReportDay(1, "xbox", "2026-12-16", 0, false))), "c")
         assertTrue(html.contains("played, time unknown"))

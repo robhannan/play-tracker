@@ -18,7 +18,7 @@ enum class Basis(val wire: String) { DELTA("delta"), DAILY("daily"), SESSIONS("s
 data class DayEntry(val key: SeriesKey, val date: String, val minutes: Int, val known: Boolean, val basis: Basis)
 
 /** The first total seen for a series: play from before tracking began. [minutes] null when the source didn't say. */
-data class LifetimeEntry(val key: SeriesKey, val minutes: Int?, val firstPlayed: String?, val asOf: String)
+data class LifetimeEntry(val key: SeriesKey, val minutes: Int?, val firstPlayed: String?, val asOf: String, val atLeast: Boolean = false)
 
 class TotalsResult(val days: List<DayEntry>, val lifetime: List<LifetimeEntry>)
 
@@ -32,6 +32,11 @@ class TotalsResult(val days: List<DayEntry>, val lifetime: List<LifetimeEntry>)
  * snapshot's observation (play already counted by it can't be new; this stops an old `last_played` from the first sighting,
  * years back, spreading a delta over years). A fall in minutes is ignored and logged, and the lower value becomes the baseline
  * (as in the sources' own state). Unknown minutes (null) give a marker day (0 minutes, not known) for a later `last_played`.
+ *
+ * Imports (`import:<name>` sources) are the exception: an import is a lifetime figure as of the day it was made, never dated play. Their
+ * totals never make a delta or a marker day (so never a play day), whatever `last_played` says; the series' lifetime is its latest snapshot
+ * (a corrected import replaces the earlier figure; ties on time go to the larger minutes), and `at_least: true` in the payload (the
+ * figure is a lower bound, or null = "played, how long unknown") is carried to the lifetime entry.
  */
 object Totals {
     val LONDON: ZoneId = ZoneId.of("Europe/London")
@@ -39,7 +44,7 @@ object Totals {
     private const val NONE = Long.MIN_VALUE
 
     /** Times are epoch seconds ([NONE] = absent): parsing ISO text with java.time is slow on the SHIELD, so [Clock] does it by hand. */
-    private class Snap(val at: Long, val observedIso: String, val minutes: Int?, val lastPlayed: Long, val firstPlayed: String?)
+    private class Snap(val at: Long, val observedIso: String, val minutes: Int?, val lastPlayed: Long, val firstPlayed: String?, val atLeast: Boolean = false)
 
     fun compute(observations: List<Observation>, log: (String) -> Unit = {}, zone: ZoneId = LONDON): TotalsResult {
         val days = ArrayList<DayEntry>()
@@ -58,7 +63,7 @@ object Totals {
             if (at == NONE) continue
             when (o.kind) {
                 Kind.TOTAL -> totals.getOrPut(key) { ArrayList() }.add(
-                    Snap(at, o.observedAt, intOrNull(o.payload, "minutes")?.takeIf { it >= 0 }, Clock.parse(o.payload.opt("last_played") as? String), o.payload.opt("first_played") as? String),
+                    Snap(at, o.observedAt, intOrNull(o.payload, "minutes")?.takeIf { it >= 0 }, Clock.parse(o.payload.opt("last_played") as? String), o.payload.opt("first_played") as? String, o.payload.opt("at_least") == true),
                 )
                 Kind.DAILY -> {
                     val date = (o.payload.opt("date") as? String)?.let { runCatching { LocalDate.parse(it).toString() }.getOrNull() } ?: continue
@@ -89,6 +94,11 @@ object Totals {
         }
         for ((key, list) in totals) {
             list.sortWith(bySnap)
+            if (Observation.isImportSource(key.source)) {
+                val s = list.last()
+                lifetime.add(LifetimeEntry(key, s.minutes, s.firstPlayed, s.observedIso, s.atLeast))
+                continue
+            }
             var prev: Snap? = null
             for (s in list) {
                 val p = prev

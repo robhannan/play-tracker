@@ -103,6 +103,19 @@ class ReceiverLogicTest {
         assertEquals(400, handle(raw).status)
     }
 
+    @Test fun importTotalsAreStoredOnceAndOtherImportKindsRefused() {
+        fun imp(kind: Kind, key: String) = Observation(
+            "import:switch-play-activity", kind, "2026-12-15T12:00:00Z", "title:x", "X", "switch",
+            JSONObject().put("minutes", 60).put("last_played", JSONObject.NULL).put("first_played", JSONObject.NULL).put("at_least", true), key,
+        )
+        val store = Store()
+        val ok = batch(imp(Kind.TOTAL, "i1"), imp(Kind.TOTAL, "i2"))
+        assertEquals("""{"stored":2,"duplicates":0}""", handle(req("POST", "/v1/observations", auth, ok), store).body)
+        assertEquals("""{"stored":0,"duplicates":2}""", handle(req("POST", "/v1/observations", auth, ok), store).body)
+        assertEquals(400, handle(req("POST", "/v1/observations", auth, batch(imp(Kind.DAILY, "i3"))), store).status)
+        assertEquals(401, handle(req("POST", "/v1/observations", emptyMap(), ok), store).status)
+    }
+
     @Test fun sinkFailureIs500() {
         val r = ReceiverLogic.handle(ByteArrayInputStream(req("POST", "/v1/observations", auth, batch(obs("mac", "a")))), { token }, { error("db") })
         assertEquals(500, r.status)

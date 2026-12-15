@@ -288,6 +288,62 @@ class DeriveTest {
         val r = Derive.run(listOf(Observation("tv", Kind.CONSOLE_ON, "2026-12-10T10:00:00Z", null, null, null, JSONObject().put("device", "PS5"), "c1")))
         assertTrue(r.games.isEmpty() && r.playDays.isEmpty())
     }
+
+    // ---- imports (WP11): lifetime figures, never dated play ----
+
+    private fun imp(title: String, plat: String, at: String, minutes: Int?, id: String = "title:" + title.lowercase().replace(' ', '-')) = Observation(
+        "import:switch-play-activity", Kind.TOTAL, at, id, title, plat,
+        JSONObject().put("minutes", minutes ?: JSONObject.NULL).put("last_played", JSONObject.NULL).put("first_played", JSONObject.NULL).put("at_least", true),
+        "i${seq++}",
+    )
+
+    @Test fun anImportIsALifetimeLowerBoundAndNeverPlay() {
+        val r = run(imp("Mario Kart 8 Deluxe", "switch", "2026-12-15T12:00:00Z", 2400), imp("Virtual Boy", "switch", "2026-12-15T12:00:00Z", null))
+        assertTrue(r.playDays.isEmpty())
+        assertEquals(
+            listOf(LifetimeRow(1, "switch", 2400, null, "2026-12-15T12:00:00Z", true), LifetimeRow(2, "switch", null, null, "2026-12-15T12:00:00Z", true)),
+            r.lifetime,
+        )
+    }
+
+    @Test fun aLaterImportReplacesTheFigureAndStillMakesNoPlayDays() {
+        val r = run(
+            imp("Mario Kart 8 Deluxe", "switch", "2026-12-15T12:00:00Z", 2400),
+            imp("Mario Kart 8 Deluxe", "switch", "2027-02-01T12:00:00Z", 3000),   // more minutes, last_played null: not a delta
+            imp("Mario Kart 8 Deluxe", "switch", "2027-01-01T12:00:00Z", 2700),
+        )
+        assertTrue(r.playDays.isEmpty())
+        assertEquals(listOf(LifetimeRow(1, "switch", 3000, null, "2027-02-01T12:00:00Z", true)), r.lifetime)
+        // a null correction after a figure: unknown wins (it is the latest word), still no play
+        val r2 = run(imp("X", "switch", "2026-12-15T12:00:00Z", 60), imp("X", "switch", "2026-12-16T12:00:00Z", null))
+        assertTrue(r2.playDays.isEmpty()); assertEquals(null, r2.lifetime.single().minutes)
+        // even if an import carried a last_played, it makes no dated play
+        val dated = Observation("import:switch-play-activity", Kind.TOTAL, "2026-12-15T12:00:00Z", "title:d", "D", "switch",
+            JSONObject().put("minutes", 60).put("last_played", "2026-12-14T10:00:00Z").put("at_least", true), "id1")
+        val dated2 = dated.copy(observedAt = "2026-12-16T12:00:00Z", payload = JSONObject().put("minutes", 120).put("last_played", "2026-12-15T10:00:00Z").put("at_least", true), dedupeKey = "id2")
+        assertTrue(run(dated, dated2).playDays.isEmpty())
+    }
+
+    @Test fun anImportMergesByNameWithSteamAndNintendoAndAddsToPlay() {
+        val r = run(
+            total("steam", "413150", "Stardew Valley", "steam", "2026-12-10T10:00:00Z", 6000, "2026-12-09T09:00:00Z"),
+            Observation("nintendo", Kind.DAILY, "2026-12-16T08:00:00Z", "0100E65002BB8000", "Stardew Valley", "switch", JSONObject().put("date", "2026-12-15").put("minutes", 30), "nd1"),
+            imp("Stardew Valley", "switch", "2026-12-15T12:00:00Z", 60),
+            imp("Pokémon Pokopia", "switch2", "2026-12-15T12:00:00Z", 9000),
+            Observation("nintendo", Kind.DAILY, "2026-12-16T08:00:00Z", "0100POKO", "Pokemon Pokopia", "switch2", JSONObject().put("date", "2026-12-15").put("minutes", 45), "nd2"),
+        )
+        assertEquals(2, r.games.size)
+        val stardew = r.aliases.filter { it.source != "steam" && it.gameId == r.aliases.first { a -> a.source == "steam" }.gameId }
+        assertEquals(setOf("import:switch-play-activity", "nintendo"), stardew.map { it.source }.toSet())
+        assertTrue(stardew.all { it.how == "name" })
+        val gid = r.aliases.first { it.source == "steam" }.gameId
+        assertEquals(setOf("steam" to 6000, "switch" to 60), r.lifetime.filter { it.gameId == gid }.map { it.platform to it.minutes!! }.toSet())
+        assertEquals(listOf(Triple("switch", "2026-12-15", 30)), days(r).filter { r.playDays.first { d -> d.platform == it.first && d.date == it.second }.gameId == gid })
+        assertEquals(2, r.aliases.filter { it.gameId != gid }.size)   // Pokopia: import + nintendo daily, merged despite é
+        val poko = r.lifetime.first { it.platform == "switch2" }
+        assertTrue(poko.atLeast && poko.minutes == 9000)
+        assertTrue(r.lifetime.filter { it.platform == "steam" }.none { it.atLeast })
+    }
 }
 
 class DebounceTest {

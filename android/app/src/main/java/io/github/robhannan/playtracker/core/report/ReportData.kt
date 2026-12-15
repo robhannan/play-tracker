@@ -22,10 +22,12 @@ data class ReportSession(val gameId: Int?, val platform: String, val start: Stri
 /**
  * A game's time on one platform: [lifetimeMinutes] is the first total seen (play from before tracking began; null if none or
  * unknown), [trackedMinutes] the sum of its play days since tracking began. [lastPlayed] is the latest play day, a local date.
+ * [lifetimeAtLeast]: the lifetime figure is a lower bound (an import such as the Switch's Play Activity "played for N hours or more");
+ * with a null [lifetimeMinutes] it means "played a little while": played, how long unknown.
  */
 data class ReportTotal(
     val gameId: Int, val platform: String, val lifetimeMinutes: Int?, val trackedMinutes: Int,
-    val firstPlayed: String?, val lastPlayed: String?, val trackedSince: String?,
+    val firstPlayed: String?, val lastPlayed: String?, val trackedSince: String?, val lifetimeAtLeast: Boolean = false,
 )
 
 /** A source's most recent run, and when it last succeeded. Times are UTC ISO strings. */
@@ -45,6 +47,7 @@ data class ReportItem(val device: String, val start: String, val end: String?, v
 data class ReportFact(
     val source: String, val sourceGameId: String, val platform: String, val title: String?, val observedAt: String,
     val minutes: Int?, val lastPlayed: String?, val firstPlayed: String?, val category: String?, val playCount: Int?, val conceptId: Long?,
+    val atLeast: Boolean = false,
 ) {
     companion object {
         /** Reads the stored payload (4.2); null when it is not JSON. Only the fields listed above are kept. */
@@ -57,6 +60,7 @@ data class ReportFact(
                 str("last_played"), str("first_played"), str("category"),
                 if (j.isNull("play_count") || !j.has("play_count")) null else j.optInt("play_count"),
                 if (j.isNull("concept_id") || !j.has("concept_id")) null else j.optLong("concept_id"),
+                j.optBoolean("at_least", false),
             )
         }
     }
@@ -126,10 +130,36 @@ object Fmt {
     /** True when [platforms] (all of one game's platforms, lifetime and tracked) include both the Steam remainder and the Xbox PC platform. */
     fun pcBoth(platforms: Collection<String>): Boolean = "steam" in platforms && "pc" in platforms
 
+    /** "31 h+" when [atLeast] (a lower bound), else as [minutes]. */
+    fun minutes(m: Int, atLeast: Boolean): String = minutes(m) + if (atLeast) "+" else ""
+
+    const val LITTLE_WHILE = "played a little while"
+
+    /**
+     * A game's time over [totals] (any number of platforms): lifetime plus tracked, with a "+" when any lifetime figure is a lower bound,
+     * and "played a little while" when the only thing known is a lifetime of unknown length and nothing tracked. Known minutes are summed;
+     * unknown ones add nothing.
+     */
+    fun total(totals: List<ReportTotal>): String = total(totals.sumOf { it.lifetimeMinutes ?: 0 }, totals.sumOf { it.trackedMinutes }, totals.any { it.lifetimeAtLeast })
+
+    fun total(lifetime: Int, tracked: Int, atLeast: Boolean): String =
+        if (lifetime + tracked == 0 && atLeast) LITTLE_WHILE else minutes(lifetime + tracked, atLeast)
+
+    /** The same for one platform: [m] is its lifetime plus tracked minutes. */
+    fun total(t: ReportTotal, m: Int): String = if (m == 0 && t.lifetimeAtLeast) LITTLE_WHILE else minutes(m, t.lifetimeAtLeast)
+
+    /** The lifetime ("before tracking") part alone. */
+    fun lifetime(totals: List<ReportTotal>): String {
+        val m = totals.sumOf { it.lifetimeMinutes ?: 0 }
+        val atLeast = totals.any { it.lifetimeAtLeast }
+        return if (m == 0 && atLeast) LITTLE_WHILE else minutes(m, atLeast)
+    }
+
     fun source(s: String): String = when (s) {
         "psn" -> "PlayStation"; "steam" -> "Steam"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"
         "derive" -> "Derive (rebuild)"; "manual" -> "Manual"
-        else -> s
+        "import:switch-play-activity" -> "Switch Play Activity"
+        else -> if (s.startsWith("import:")) "Import " + s.removePrefix("import:") else s
     }
 
     private val DOW = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")

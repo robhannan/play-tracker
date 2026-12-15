@@ -5,7 +5,8 @@ import io.github.robhannan.playtracker.core.Observation
 import java.time.ZoneId
 
 data class PlayDayRow(val gameId: Int, val platform: String, val date: String, val minutes: Int, val minutesKnown: Boolean, val basis: String)
-data class LifetimeRow(val gameId: Int, val platform: String, val minutes: Int?, val firstPlayed: String?, val asOf: String)
+/** [atLeast]: the minutes are a lower bound (an import such as the Switch's Play Activity); with null minutes it means "played, how long unknown". */
+data class LifetimeRow(val gameId: Int, val platform: String, val minutes: Int?, val firstPlayed: String?, val asOf: String, val atLeast: Boolean = false)
 
 /** Everything derive writes: the whole of the `games`, `game_aliases`, `play_days` and `lifetime_totals` tables, in a fixed order. */
 data class DeriveResult(
@@ -39,19 +40,20 @@ object Derive {
             .sortedWith(compareBy({ it.gameId }, { it.platform }, { it.date }))
 
         // A game's lifetime on a platform: the first totals of every series of it, added (None if no series said).
-        class Life(var minutes: Int?, var firstPlayed: String?, var asOf: String)
+        class Life(var minutes: Int?, var firstPlayed: String?, var asOf: String, var atLeast: Boolean)
         val life = HashMap<Pair<Int, String>, Life>()
         for (l in totals.lifetime) {
             val k = gameId(l.key) to l.key.platform
             val x = life[k]
-            if (x == null) life[k] = Life(l.minutes, l.firstPlayed, l.asOf)
+            if (x == null) life[k] = Life(l.minutes, l.firstPlayed, l.asOf, l.atLeast)
             else {
                 if (l.minutes != null) x.minutes = (x.minutes ?: 0) + l.minutes
                 if (l.firstPlayed != null && (x.firstPlayed == null || l.firstPlayed < x.firstPlayed!!)) x.firstPlayed = l.firstPlayed
                 if (l.asOf < x.asOf) x.asOf = l.asOf
+                if (l.atLeast) x.atLeast = true
             }
         }
-        val lifetime = life.map { (k, x) -> LifetimeRow(k.first, k.second, x.minutes, x.firstPlayed, x.asOf) }
+        val lifetime = life.map { (k, x) -> LifetimeRow(k.first, k.second, x.minutes, x.firstPlayed, x.asOf, x.atLeast) }
             .sortedWith(compareBy({ it.gameId }, { it.platform }))
         return DeriveResult(res.games, res.aliases, playDays, lifetime)
     }

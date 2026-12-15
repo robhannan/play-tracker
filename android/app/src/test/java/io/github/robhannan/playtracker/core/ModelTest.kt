@@ -65,6 +65,23 @@ class ModelTest {
         assertThrows(InvalidObservation::class.java) { obs("mac", null).validateForReceiver() }
     }
 
+    @Test fun receiverAcceptsImportTotalsOnly() {
+        fun imp(source: String, kind: Kind = Kind.TOTAL, key: String? = "k") = Observation(
+            source, kind, "2026-12-15T12:00:00Z", "title:x", "X", "switch", JSONObject().put("minutes", 60).put("at_least", true), key,
+        )
+        imp("import:switch-play-activity").validateForReceiver()
+        imp("import:a").validateForReceiver()
+        imp("import:" + "a".repeat(32)).validateForReceiver()
+        for (bad in listOf("import:", "import:" + "a".repeat(33), "import:Upper", "import:a_b", "import:a b", "import:a:b", "import", "xximport:a", "import:a\n"))
+            assertThrows(bad, InvalidObservation::class.java) { imp(bad).validateForReceiver() }
+        for (k in listOf(Kind.DAILY, Kind.SESSION, Kind.CONSOLE_ON, Kind.ALIAS, Kind.ASSIGN))
+            assertThrows(k.name, InvalidObservation::class.java) { imp("import:switch-play-activity", k).validateForReceiver() }
+        assertThrows(InvalidObservation::class.java) { imp("import:switch-play-activity", key = null).validateForReceiver() }
+        // mac and tv are unchanged: any kind
+        obs("mac").validateForReceiver()
+        assertThrows(InvalidObservation::class.java) { imp("manual").validateForReceiver() }
+    }
+
     @Test fun parseArrayForReceiver() {
         val body = Observation.toJsonArray(listOf(obs(key = "a"), obs("tv", "b"))).toString()
         assertEquals(2, Observation.parseArray(body, forReceiver = true).size)

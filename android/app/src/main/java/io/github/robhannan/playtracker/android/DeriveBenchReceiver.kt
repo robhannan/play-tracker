@@ -54,6 +54,7 @@ class DeriveBenchReceiver : BroadcastReceiver() {
         val db = SQLiteDatabase.openOrCreateDatabase(f, null)
         try {
             Db.SCHEMA_V1.forEach(db::execSQL)
+            Db.MIGRATION_V4_SQL.forEach(db::execSQL)  // lifetime_totals.at_least
             db.beginTransaction()
             try {
                 for (o in obs) {

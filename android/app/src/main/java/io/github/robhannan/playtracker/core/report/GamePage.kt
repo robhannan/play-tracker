@@ -39,7 +39,8 @@ object GamePage {
         val perPlat = d.totals.sortedBy { it.platform }.map { it to ((it.lifetimeMinutes ?: 0) + it.trackedMinutes) }
         val lifetime = d.totals.sumOf { it.lifetimeMinutes ?: 0 }
         val tracked = d.days.sumOf { it.minutes }
-        val anyMinutes = d.totals.any { it.lifetimeMinutes != null } || d.days.any { it.known }
+        val anyMinutes = d.totals.any { it.lifetimeMinutes != null || it.lifetimeAtLeast } || d.days.any { it.known }
+        val anyAtLeast = d.totals.any { it.lifetimeAtLeast }
         val mainPlatform = perPlat.maxByOrNull { it.second }?.takeIf { it.second > 0 }?.first?.platform
             ?: d.days.groupingBy { it.platform }.eachCount().maxByOrNull { it.value }?.key ?: d.facts.firstOrNull()?.platform ?: ""
         val orderedPlatforms = platforms.sortedWith(compareByDescending<String> { p -> perPlat.firstOrNull { it.first.platform == p }?.second ?: 0 }.thenBy { it })
@@ -77,8 +78,8 @@ object GamePage {
         // Stats.
         sb.append("<div class=\"hero stats\">")
         val knownTrackedSince = dayDates.minOrNull()?.let { Fmt.parseDate(it) }
-        Html.stat(sb, "Total", if (anyMinutes) Fmt.minutes(lifetime + tracked) else "–", if (anyMinutes) "" else "time not reported", true)
-        Html.stat(sb, "Before tracking", if (d.totals.any { it.lifetimeMinutes != null }) Fmt.minutes(lifetime) else "–", "undated", false)
+        Html.stat(sb, "Total", if (anyMinutes) Fmt.total(lifetime, tracked, anyAtLeast) else "–", if (anyMinutes) (if (anyAtLeast) "at least; imported figures are lower bounds" else "") else "time not reported", true)
+        Html.stat(sb, "Before tracking", if (d.totals.any { it.lifetimeMinutes != null || it.lifetimeAtLeast }) Fmt.lifetime(d.totals) else "–", "undated", false)
         Html.stat(sb, "Tracked", Fmt.minutes(tracked), if (knownTrackedSince != null) "since " + Fmt.dateLabel(knownTrackedSince) else "no tracked play yet", false)
         Html.stat(sb, if (daysPlayed == 1) "Day played" else "Days played", daysPlayed.toString(),
             if (d.sessionCount > 0) (if (d.sessionCount == 1) "1 session" else "${d.sessionCount} sessions") else "", false)
@@ -163,9 +164,10 @@ object GamePage {
         for ((t, m) in perPlat.sortedByDescending { it.second }) {
             val ds = d.days.filter { it.platform == t.platform }
             sb.append("<div class=\"card pl\"><h3>"); Html.chip(sb, t.platform, both)
-            sb.append("<span class=\"total\">").append(esc(if (t.lifetimeMinutes == null && ds.none { it.known }) "–" else Fmt.minutes(m))).append("</span></h3><p class=\"muted\">")
+            sb.append("<span class=\"total\">").append(esc(if (t.lifetimeMinutes == null && !t.lifetimeAtLeast && ds.none { it.known }) "–" else Fmt.total(t, m))).append("</span></h3><p class=\"muted\">")
             val parts = ArrayList<String>()
-            if (t.lifetimeMinutes != null) parts.add("Before tracking " + esc(Fmt.minutes(t.lifetimeMinutes)))
+            if (t.lifetimeMinutes != null) parts.add("Before tracking " + esc(Fmt.minutes(t.lifetimeMinutes, t.lifetimeAtLeast)))
+            else if (t.lifetimeAtLeast) parts.add("Before tracking: " + Fmt.LITTLE_WHILE.removePrefix("played "))
             parts.add("Tracked " + esc(Fmt.minutes(t.trackedMinutes)))
             if (ds.isNotEmpty()) parts.add(ds.map { it.date }.toSet().size.let { "$it ${if (it == 1) "day" else "days"}" })
             sb.append(parts.joinToString(" · ")).append("</p>")
@@ -183,7 +185,7 @@ object GamePage {
         sb.append("<section id=\"history\"><h2>Play history <span class=\"sub\">tracked days</span></h2>")
         if (d.days.isEmpty()) {
             sb.append("<p class=\"muted\">No tracked play yet.")
-            if (total > 0) sb.append(" The ").append(esc(Fmt.minutes(total))).append(" in the total was played before tracking began, so it has no dates.")
+            if (total > 0) sb.append(" The ").append(esc(Fmt.lifetime(d.totals))).append(" in the total was played before tracking began, so it has no dates.")
             sb.append("</p></section>")
             return
         }
@@ -254,7 +256,8 @@ object GamePage {
             val rows = StringBuilder()
             for (f in facts) {
                 val time = when {
-                    f.minutes != null -> esc(Fmt.minutes(f.minutes))
+                    f.minutes != null -> esc(Fmt.minutes(f.minutes, f.atLeast)) + if (f.atLeast) " <span class=\"muted\">or more</span>" else ""
+                    f.atLeast -> "<span class=\"muted\">${esc(Fmt.LITTLE_WHILE)}</span>"
                     f.source == "xbox" -> "<span class=\"muted\">not reported for this title</span>"
                     else -> "<span class=\"muted\">not reported</span>"
                 }
@@ -282,7 +285,9 @@ object GamePage {
             shown++
             sb.append("<div class=\"card\"><h3>").append(esc(Fmt.source(key.source)))
             val at = facts.map { it.observedAt }.maxOrNull()?.let(Html::parseInstant)
-            if (at != null) sb.append(" <span class=\"sub\">as of ").append(esc(Fmt.dateTime(at, zone))).append("</span>")
+            if (key.source.startsWith("import:")) {
+                if (at != null) sb.append(" <span class=\"sub\">(imported ").append(esc(Fmt.dateLabel(at.atZone(zone).toLocalDate()))).append(")</span>")
+            } else if (at != null) sb.append(" <span class=\"sub\">as of ").append(esc(Fmt.dateTime(at, zone))).append("</span>")
             sb.append("</h3>")
             val title = facts.firstNotNullOfOrNull { it.title }
             if (title != null && title != d.game.name) sb.append("<p class=\"muted small\">Listed as ").append(esc(title)).append("</p>")

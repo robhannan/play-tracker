@@ -46,14 +46,23 @@ data class Observation(
         put("dedupe_key", dedupeKey ?: JSONObject.NULL)
     }
 
-    /** The extra rules for what the receiver accepts: source `mac` or `tv`, and a dedupe key. */
+    /**
+     * The extra rules for what the receiver accepts: source `mac` or `tv`, or `import:<name>` (name `[a-z0-9-]{1,32}`) with kind `total`
+     * only (an import is a lifetime total, never dated play); and a dedupe key.
+     */
     fun validateForReceiver() {
-        if (source !in RECEIVER_SOURCES) throw InvalidObservation("source must be mac or tv")
+        if (isImportSource(source)) {
+            if (kind != Kind.TOTAL) throw InvalidObservation("an import source accepts only kind total")
+        } else if (source !in RECEIVER_SOURCES) throw InvalidObservation("source must be mac, tv or import:<name>")
         if (dedupeKey.isNullOrEmpty()) throw InvalidObservation("dedupe_key is required")
     }
 
     companion object {
         val RECEIVER_SOURCES = setOf("mac", "tv")
+        private val IMPORT_SOURCE = Regex("import:[a-z0-9-]{1,32}")
+
+        /** `import:<name>`: a one-off import of a personal-data export or screen (4.2); the receiver accepts these as lifetime totals. */
+        fun isImportSource(source: String): Boolean = IMPORT_SOURCE.matches(source)
         const val MAX_FIELD = 512
         const val MAX_KEY = 256
         const val MAX_PAYLOAD = 8 * 1024

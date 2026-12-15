@@ -17,7 +17,7 @@ class RunRow(
     val error: String?, val count: Int?, val cpuMs: Long?, val rxBytes: Long? = null, val txBytes: Long? = null,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes). */
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least). */
 class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -123,7 +123,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -189,12 +189,12 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                     }
                     db.execSQL(sql.toString())
                 }
-                db.compileStatement("INSERT INTO lifetime_totals(game_id, platform, minutes, first_played, as_of) VALUES(?, ?, ?, ?, ?)").use { st ->
+                db.compileStatement("INSERT INTO lifetime_totals(game_id, platform, minutes, first_played, as_of, at_least) VALUES(?, ?, ?, ?, ?, ?)").use { st ->
                     for (l in r.lifetime) {
                         st.bindLong(1, l.gameId.toLong()); st.bindString(2, l.platform)
                         if (l.minutes == null) st.bindNull(3) else st.bindLong(3, l.minutes.toLong())
                         if (l.firstPlayed == null) st.bindNull(4) else st.bindString(4, l.firstPlayed)
-                        st.bindString(5, l.asOf); st.executeInsert()
+                        st.bindString(5, l.asOf); st.bindLong(6, if (l.atLeast) 1 else 0); st.executeInsert()
                     }
                 }
                 db.execSQL(
@@ -225,9 +225,16 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             "ALTER TABLE runs ADD COLUMN tx_bytes INTEGER",
         )
 
+        /** Version 4: lifetime_totals.at_least (a lower bound, for imports); forgets the derive signature so the derived tables are rebuilt. */
+        val MIGRATION_V4_SQL = listOf(
+            "ALTER TABLE lifetime_totals ADD COLUMN at_least INTEGER NOT NULL DEFAULT 0",
+            "DELETE FROM source_state WHERE source = 'derive'",
+        )
+
         val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = mapOf(
             2 to { db -> MIGRATION_V2_SQL.forEach(db::execSQL) },
             3 to { db -> MIGRATION_V3_SQL.forEach(db::execSQL) },
+            4 to { db -> MIGRATION_V4_SQL.forEach(db::execSQL) },
         )
 
         val SCHEMA_V1 = listOf(
