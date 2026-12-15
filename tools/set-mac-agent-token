@@ -1,0 +1,9 @@
+#!/bin/sh
+# Put the SHIELD receiver token into the Mac Keychain (service play-tracker, account receiver.token) for the Mac agent.
+# The token goes from tools/get-receiver-token straight into tools/keychain.swift's stdin: it is never in argv, never
+# in a file, never printed. Needs the SHIELD (adb, debug build). ANDROID_SERIAL selects the device as usual.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+set -o pipefail 2>/dev/null || true
+"$here/get-receiver-token" --stdout | swift "$here/keychain.swift" set receiver.token
+echo "set-mac-agent-token: stored in the Keychain (service play-tracker, account receiver.token)" >&2
