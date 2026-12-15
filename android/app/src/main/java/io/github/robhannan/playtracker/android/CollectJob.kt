@@ -133,7 +133,10 @@ class CollectJob : JobService() {
                 var count: Int? = null
                 val pool = Executors.newSingleThreadExecutor { r -> Thread(r, "source-${source.name}").apply { isDaemon = true } }
                 try {
-                    val state = db.getState(source.name)
+                    // Debug builds only: files/debug-force-psn (made with run-as) makes this run fetch the PSN titles now ("force_next"); one-shot.
+                    val forcePsn = source.name == "psn" && BuildConfig.DEBUG &&
+                        java.io.File(c.filesDir, "debug-force-psn").let { f -> f.exists().also { if (it) f.delete() } }
+                    val state = db.getState(source.name).let { if (forcePsn) io.github.robhannan.playtracker.core.sources.PsnSchedule.withForceNext(it) else it }
                     val future = pool.submit(Callable { source.collect(sctx, state) })
                     val (obs, newState) = try {
                         future.get(minOf(SOURCE_TIMEOUT_MS, left), TimeUnit.MILLISECONDS)
