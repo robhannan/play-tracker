@@ -7,11 +7,13 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import android.media.AudioManager
+import android.net.TrafficStats
 import android.os.Process
 import android.os.SystemClock
 import io.github.robhannan.playtracker.BuildConfig
 import io.github.robhannan.playtracker.core.SourceContext
 import io.github.robhannan.playtracker.core.SourceException
+import io.github.robhannan.playtracker.core.byteDelta
 import io.github.robhannan.playtracker.core.iso
 import java.time.Instant
 import java.util.concurrent.Callable
@@ -116,12 +118,15 @@ class CollectJob : JobService() {
 
             val db = Db.get(c)
             val sctx = SourceContext(UrlHttp(), secrets, { Journal.log(it) }, { Instant.now() })
+            val uid = Process.myUid()
             val wallStart = SystemClock.elapsedRealtime()
             for (source in Sources.enabled(c)) {
                 val left = WALL_CAP_MS - (SystemClock.elapsedRealtime() - wallStart)
                 if (left <= 0) { Journal.log("60 s cap reached; ${source.name} skipped"); continue }
                 val started = Instant.now()
                 val cpu0 = Process.getElapsedCpuTime()
+                val rx0 = TrafficStats.getUidRxBytes(uid)
+                val tx0 = TrafficStats.getUidTxBytes(uid)
                 var ok = false
                 var error: String? = null
                 var count: Int? = null
@@ -151,7 +156,9 @@ class CollectJob : JobService() {
                     pool.shutdownNow()
                 }
                 val cpu = Process.getElapsedCpuTime() - cpu0
-                db.recordRun(source.name, started.iso(), Instant.now().iso(), ok, error, count, cpu)
+                val rx = byteDelta(rx0, TrafficStats.getUidRxBytes(uid))
+                val tx = byteDelta(tx0, TrafficStats.getUidTxBytes(uid))
+                db.recordRun(source.name, started.iso(), Instant.now().iso(), ok, error, count, cpu, rx, tx)
                 Journal.log("${source.name}: ${if (ok) "ok, $count new" else "failed ($error)"}, cpu ${cpu} ms")
                 if (Thread.currentThread().isInterrupted) break
             }

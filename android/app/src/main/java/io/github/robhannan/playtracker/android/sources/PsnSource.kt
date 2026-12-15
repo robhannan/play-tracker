@@ -108,7 +108,7 @@ class PsnSource : RemoteSource {
             val q = form("categories" to CATEGORIES, "limit" to PAGE.toString(), "offset" to offset.toString())
             val req = HttpRequest("$GAMES_BASE?$q", headers = mapOf("Authorization" to "Bearer $access", "Content-Type" to "application/json"))
             val body = when (val r = call(ctx, req)) {
-                is HttpResult.Ok -> r.body
+                is HttpResult.Ok -> { if (page == 0) ctx.log("psn: titles page: content-encoding=${r.headers["content-encoding"] ?: "none"}, ${r.body.length} chars"); r.body }
                 is HttpResult.Failure -> if ((r.status == 401 || r.status == 403) && page == 0) return null else fail(r)
                 else -> fail(r)
             }

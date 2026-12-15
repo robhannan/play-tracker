@@ -59,10 +59,14 @@ adb exec-out run-as "$PKG" cat databases/play.db-wal > "$tmp/play.db-wal" 2>/dev
 echo "  size_mb=$(sqlite3 "$tmp/play.db" 'select round(page_count*page_size/1048576.0,3) from pragma_page_count, pragma_page_size') (budget <= 50 after a year)"
 echo "  observations=$(sqlite3 "$tmp/play.db" 'select count(*) from observations')"
 
-echo "== runs (budget: cpu_ms <= 5000, wall <= 60 s)"
+echo "== runs per source (budget: cpu_ms <= 5000, wall <= 60 s, network <= 1 MB/run average; rx/tx in KB from runs.rx_bytes/tx_bytes, empty before schema v3)"
 sqlite3 -header -column "$tmp/play.db" "
-  select source, count(*) as runs, sum(ok=0) as failed, max(cpu_ms) as max_cpu_ms, round(avg(cpu_ms),1) as avg_cpu_ms,
-         max(cast(round((julianday(finished_at)-julianday(started_at))*86400) as integer)) as max_wall_s,
+  select source, count(*) as runs, sum(ok) as ok,
+         round(avg(cpu_ms)) as avg_cpu_ms, max(cpu_ms) as max_cpu_ms,
+         round(avg(w),1) as avg_wall_s, max(w) as max_wall_s,
+         round(avg(rx_bytes)/1024.0,1) as avg_rx_kb, round(max(rx_bytes)/1024.0,1) as max_rx_kb,
+         round(avg(tx_bytes)/1024.0,1) as avg_tx_kb, round(max(tx_bytes)/1024.0,1) as max_tx_kb,
          max(started_at) as last_run
-  from runs group by source" | sed 's/^/  /'
+  from (select *, cast(round((julianday(finished_at)-julianday(started_at))*86400) as integer) as w from runs)
+  group by source" | sed 's/^/  /'
 echo "== done (temporary db copy removed)"

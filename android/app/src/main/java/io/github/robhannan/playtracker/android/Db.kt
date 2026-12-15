@@ -14,14 +14,15 @@ import org.json.JSONObject
 
 class RunRow(
     val source: String, val startedAt: String, val finishedAt: String?, val ok: Boolean,
-    val error: String?, val count: Int?, val cpuMs: Long?,
+    val error: String?, val count: Int?, val cpuMs: Long?, val rxBytes: Long? = null, val txBytes: Long? = null,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup). */
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes). */
 class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
         SCHEMA_V1.forEach(db::execSQL)
+        onUpgrade(db, 1, VERSION)  // a fresh database gets the later additive changes too (v2 deletes nothing on an empty db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -83,13 +84,15 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             if (it.moveToFirst()) runCatching { JSONObject(it.getString(0)) }.getOrNull() else null
         }
 
-    fun recordRun(source: String, startedAt: String, finishedAt: String, ok: Boolean, error: String?, count: Int?, cpuMs: Long?) {
+    fun recordRun(source: String, startedAt: String, finishedAt: String, ok: Boolean, error: String?, count: Int?, cpuMs: Long?, rxBytes: Long? = null, txBytes: Long? = null) {
         val cv = ContentValues().apply {
             put("source", source); put("started_at", startedAt); put("finished_at", finishedAt)
             put("ok", if (ok) 1 else 0)
             if (error == null) putNull("error") else put("error", error)
             if (count == null) putNull("count") else put("count", count)
             if (cpuMs == null) putNull("cpu_ms") else put("cpu_ms", cpuMs)
+            if (rxBytes == null) putNull("rx_bytes") else put("rx_bytes", rxBytes)
+            if (txBytes == null) putNull("tx_bytes") else put("tx_bytes", txBytes)
         }
         writableDatabase.insert("runs", null, cv)
     }
@@ -120,7 +123,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -216,7 +219,16 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             "DELETE FROM source_state WHERE source IN ('fake', 'derive')",
         )
 
-        val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = mapOf(2 to { db -> MIGRATION_V2_SQL.forEach(db::execSQL) })
+        /** Version 3: bytes received and sent by the app's uid during each run (additive; null for older runs). */
+        val MIGRATION_V3_SQL = listOf(
+            "ALTER TABLE runs ADD COLUMN rx_bytes INTEGER",
+            "ALTER TABLE runs ADD COLUMN tx_bytes INTEGER",
+        )
+
+        val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = mapOf(
+            2 to { db -> MIGRATION_V2_SQL.forEach(db::execSQL) },
+            3 to { db -> MIGRATION_V3_SQL.forEach(db::execSQL) },
+        )
 
         val SCHEMA_V1 = listOf(
             """CREATE TABLE observations (

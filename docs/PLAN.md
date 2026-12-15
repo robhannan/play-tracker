@@ -242,7 +242,8 @@ CREATE TABLE sessions (
 
 -- operational, not derived
 CREATE TABLE runs (source TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, ok INTEGER NOT NULL,
-                   error TEXT, count INTEGER, cpu_ms INTEGER);
+                   error TEXT, count INTEGER, cpu_ms INTEGER,
+                   rx_bytes INTEGER, tx_bytes INTEGER);  -- rx/tx: bytes the app's uid received/sent during the run (TrafficStats), null before v3 (added in WP12, schema v3)
 CREATE TABLE source_state (source TEXT PRIMARY KEY, state TEXT NOT NULL);  -- JSON: cursors, last totals seen
 ```
 
@@ -668,6 +669,27 @@ baseline, not the WP12 acceptance: that needs the real sources and a week of use
 - **Pending (can't be done now):** a week of normal use (hourly runs, wake-up counts over days, database growth, PSS after many runs); a
   re-run after WP1 to WP4 and WP9 land, when runs make real HTTPS requests (CPU, wall and network will change); the manual 4K video and
   GeForce NOW check at a job's scheduled time (needs the user). The audio deferral was verified later the same day (forced run while the user watched YouTube; see the table); the cap of 8 is covered only by reading the code.
+
+### WP12 · Performance check, after sources and report (2026-12-15) — PARTIAL, interrupted
+
+Stopped early at the user's request (the SHIELD was needed); only 3 forced runs were done. Everything below is a first reading, not the acceptance.
+
+**Added:** `runs.rx_bytes` / `tx_bytes` (schema v3, additive; `CollectJob` takes `TrafficStats.getUidRxBytes/TxBytes(myUid)` deltas around each source, `core/NetBytes.kt` `byteDelta` returns null for unsupported or reset counters; a fresh database now also runs the migrations after v1); `tools/perf-check` prints per-source runs, ok, avg/max cpu_ms, wall, rx KB, tx KB; `PsnSource` logs `content-encoding` and size of the first titles page. The counters are the whole uid, so LAN requests to the receiver during a run would count too (none were made).
+
+| Budget line | Limit | Measured (3 forced runs, 4 sources + derive) | Result |
+|---|---|---|---|
+| Job CPU, per source | <= 5 s | steam 0.17 to 0.35 s, psn 0.65 to 0.71 s (avg 0.47 over history), nintendo 0.16 s, xbox 0.15 to 0.23 s, derive up to 0.73 s | pass |
+| Job wall | <= 60 s | whole job about 7 s (steam 0.3, psn 2 to 5 incl. 1.1 s gaps, nintendo 3 to 4, xbox 5 to 20 while backfilling) | pass |
+| Network per run | <= 1 MB avg | psn rx 692 KB / tx 11 KB; nintendo 17 / 5.8 KB; xbox 17 / 1.8 KB; steam 6 / 1.5 KB; total about 0.73 MB rx, 0.02 MB tx | pass, 70% of budget, all PSN |
+| PSN gzip | n/a | UrlHttp sends `Accept-Encoding: gzip`; Sony answers `content-encoding=none` (655,695 chars, about 692 KB on the wire). Sony does not compress this endpoint | no gain available |
+| Receiver PSS, idle | <= 40 MB | 22.8 to 26.8 MB | pass |
+| PSS just after a run | (transient) | 28.5, 31.7, 41.3 MB (+7 to 9 s; the 41.3 MB reading is just over 40 transiently) | transient over, as in WP7 |
+| PSS +60 s / +180 s | <= 40 MB | run 1: 26.9 / 26.9; run 2: 26.8 / 26.8; run 3: 28.2 / 19.9 | pass |
+| PSS after 5 page loads, receiver idle CPU, threads, wake-ups/alarms, database size, page render time | | NOT MEASURED (stopped); threads 16 at idle | pending |
+
+**Not changed:** nothing is over the steady-state budgets, so no fix was made. Candidates if wanted: fetch PSN titles every 3 hours unless a cheap check shows change (saves about 0.6 MB per hourly average), since Sony will not gzip and the 41 MB in-run peak is the PSN body plus its parse.
+
+**Pending:** the remaining measurements above, a week of normal use, and the manual check (4K video / GeForce NOW at a job's time; user). Device state left behind: `files/debug-ignore-audio` in the app's files dir (remove it), debug APK with schema v3 installed.
 
 ### WP1 · Steam (2026-12-15)
 
