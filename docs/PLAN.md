@@ -1,0 +1,577 @@
+# Play tracker: plan
+
+A personal record of video game play across PS5, Switch 2, Xbox Series S, Mac and Steam Deck, kept in one place: what was
+played, on which platform, on which day, for how long, and (where it can be known) when each session started and stopped.
+Trakt does this for TV; nothing does it for games across all five platforms, so this repo builds it.
+
+**Where it runs.** The user's Mac is off most of the day, so the always-on part runs on the NVIDIA SHIELD (Android TV
+11, 4 cores, 3 GB RAM, set to stay awake while plugged in; reached with adb over the network at `192.168.1.40:5555`). It
+must not noticeably affect the SHIELD: see the performance budget in section 3.
+
+This plan is written to be handed out in pieces. Each work package (WP) below says what it needs, what it must produce,
+how to check it, and what it must not do. **Read section 3 (Shared rules) and section 4 (Contracts) before any WP**:
+every package depends on them. Record findings and decisions in this file (your WP's part of section 8), not only in a
+reply.
+
+## Contents
+
+1. Goal and non-goals
+2. How it works
+3. Shared rules (all WPs), including the SHIELD performance budget
+4. Contracts: repo layout, data model, source interface, receiver API, secrets
+5. Work packages
+6. Order of work and what can run in parallel
+7. Decisions from the user
+8. Findings (filled in by WPs)
+
+---
+
+## 1. Goal and non-goals
+
+**Goal.** A daily diary of play, per game and platform, built automatically from the platforms' own records, plus exact
+session times wherever a device can tell us when play started and stopped.
+
+What the user should be able to answer from it:
+- What did I play this week, and for how long, on each platform?
+- When did I last play X, and how much in total?
+- The same game on two platforms (Steam Deck and Mac, or PS5 and Switch 2) counts as one game. Merges made only on a
+  name match are applied automatically but tagged, so the user can see and undo them (decided 2026-12-15).
+
+**Non-goals (for now).**
+- No ratings, reviews, completion status or backlog. (Can come later; don't design them out.)
+- No public sharing or social features. All data stays on the user's devices and home network.
+- No writing to any platform; every source is read-only.
+- Only the user's own accounts.
+
+## 2. How it works
+
+```
+ remote sources (read-only)              SHIELD app "Play Tracker" (Kotlin)                 viewers
+ ──────────────────────────              ──────────────────────────────────                 ───────
+ Steam Web API         ── totals ─┐
+ PSN played games      ── totals ─┤ hourly job ─▶ observations (raw, append-only, SQLite)
+ Xbox titles + stats   ── totals ─┤                     │
+ Nintendo Parental Ctl ── daily ──┘                     ▼
+                                                 derive ─▶ play_days, sessions, games
+ home-network senders                                   │
+ ────────────────────                                   ▼
+ Mac agent (Swift)  ── sessions ──▶ receiver (LAN HTTP) ─▶ report page  ──▶ phone / Mac browser
+ TV watcher (webOS) ── console-on ─▶   same receiver                     ──▶ (later) TV Home card
+```
+
+Three kinds of source data, and how each becomes play:
+
+| Kind | Sources | What we get | How it becomes play |
+|---|---|---|---|
+| **Cumulative totals** | PSN, Xbox, Steam | Per game: total minutes so far, last played time | Snapshot hourly; the difference between snapshots is play in that window, dated by "last played" |
+| **Daily totals** | Nintendo Parental Controls | Per game per day: minutes | Used as is |
+| **Sessions** | Mac agent; TV watcher | Start and stop times | Mac: per game directly. TV: which console was on screen when, no game named; combined with the console account's per-game minutes to place sessions in time |
+
+Pieces and where they run:
+
+| Piece | Runs on | Language | Role |
+|---|---|---|---|
+| Play Tracker app | SHIELD | Kotlin, no dependencies | Hourly collection, database, derive, receiver, report |
+| Mac agent | Mac | Swift, no packages | Records Mac game sessions; sends them to the SHIELD when it can; pulls a backup |
+| TV watcher | LG TV (rooted webOS 5) | JavaScript for Node 8 | Records which console is on screen; sends intervals to the SHIELD |
+| Auth helpers | Mac, run by hand | TypeScript (Node 26) | One-time sign-ins (Nintendo, PSN, Xbox) whose results are pushed to the SHIELD |
+
+The TV watcher is what turns "Saturday: 2 h 10 m of a PS5 game" into "Saturday 19:40–21:50". It is optional and comes
+late; everything else works without it.
+
+## 3. Shared rules (all WPs)
+
+### Performance budget on the SHIELD (hard limits; WP12 measures them)
+
+| Measure | Limit |
+|---|---|
+| Hourly job, CPU time | ≤ 5 s per run (expected well under 1 s: ~10 HTTPS requests and a few SQLite writes) |
+| Hourly job, wall time | ≤ 60 s, then it gives up and retries next hour |
+| Network | ≤ 1 MB per run on average (cache anything static: titles, images) |
+| Receiver idle | 0 % CPU (blocked in `accept`), no timers, no wake locks |
+| App memory (PSS, idle, receiver running) | ≤ 40 MB |
+| Database | ≤ 50 MB after a year; observations trimmed of everything not in 4.2 |
+| Wake-ups | Only the hourly job and incoming requests. No `AlarmManager` repeating alarms, no polling loops, no `WakeLock` held outside a job |
+
+And it should defer to the user: when the job starts while audio is playing (`AudioManager.isMusicActive()`, which needs
+no permission, true during video or game audio), it reschedules itself 15 minutes later, at most 8 times in a row; the
+data sources are cumulative, so nothing is lost by waiting.
+
+### Code
+
+- **SHIELD app.** Kotlin, **no third-party libraries** (Android's own SQLite, `org.json`, `HttpURLConnection`,
+  `JobScheduler`, Keystore). Same build as `~/dev/tv-scrobbler/android`, copied from it: Gradle 9.9.1 wrapper, AGP
+  9.5.1 with built-in Kotlin, Kotlin plugin 2.4.21, compileSdk 36, minSdk 28, targetSdk 36, Java 17. Unit tests: JUnit
+  4.13.2 and `org.json:json:20240303` (test-only), run on the Mac with `./gradlew --console=plain -q testDebugUnitTest`.
+  Package `io.github.robhannan.playtracker`. A separate app from the scrobbler.
+- **Keep logic off Android.** Parsing, derive and merge code live in plain Kotlin files that don't import `android.*`,
+  so they're unit-tested on the Mac. Android-specific code (jobs, database, receiver, keystore) stays thin.
+- **Mac agent.** Swift 6.4, no third-party packages.
+- **TV watcher.** Plain JavaScript for webOS 5's Node 8 (no TypeScript, nothing newer than Node 8 supports).
+- **Auth helpers.** TypeScript run with Node 26 on the Mac, no npm dependencies unless one is justified here.
+- **Event-driven on devices.** The Mac agent and TV watcher listen for events (NSWorkspace notifications, luna
+  subscriptions); never poll the device. The SHIELD app's only timer is the hourly `JobScheduler` job.
+
+### Data and secrets
+
+- **Secrets** live only in the SHIELD app's private storage, encrypted with an Android Keystore key (4.5), and, for the
+  Mac agent's receiver token, in the Mac Keychain. Never in the repo, logs, test fixtures, commit messages or replies.
+  If you need a credential from the user, stop and ask the coordinator (it uses a secret prompt). Never ask the user to
+  paste a token into chat. Don't pass secrets on an `adb shell` command line (it can show in the process list); push
+  them through stdin as 4.5 describes.
+- **Personal data.** Real API responses contain account IDs and play history. Fixtures committed to the repo must be
+  trimmed and anonymised (replace account IDs, online IDs, gamertags and avatar URLs). Raw captures go in `data/`
+  (gitignored).
+- **Read-only.** Never call an endpoint that changes anything on an account.
+- **Rate limits.** At most one request a second to any unofficial API; on 429, honour `Retry-After` or give up until the
+  next run.
+- **Unofficial APIs break.** PSN and Nintendo routes are reverse-engineered. Each source fails alone: one broken source
+  records an error and the others still run. A failure never writes zero-minute or negative play.
+
+### Devices
+
+- **SHIELD.** adb over the network (`ANDROID_SERIAL=192.168.1.40:5555`); adb and Gradle need the Bash sandbox off. The
+  SHIELD also runs the tv-scrobbler app and back-to-tv; don't touch their settings, files or accessibility entries.
+- **TV.** Root SSH (`TV_HOST`, optional `TV_KEY`). Never call `luna://com.webos.service.eim/getHDMISignalInfo` (it
+  leaks memory in LG's `eim` and rebooted the TV; see `~/dev/input-home/README.md`). Never grab input devices
+  (`EVIOCGRAB`). Follow the foreground app and `luna://com.webos.service.videooutput/getStatus` by subscription, as
+  `~/dev/input-home/input-home.js` does.
+
+### Process
+
+- **Tests.** Every parser and derive rule gets unit tests from fixtures; no test calls a real API.
+- **Commits** only when the coordinator asks.
+- **Done means verified.** Each WP lists acceptance checks; run them and put the evidence (commands and output, secrets
+  removed) in your WP's Findings.
+
+## 4. Contracts
+
+Fixed by WP0. Later WPs may add (columns, tables, endpoints) but must not change existing meanings without recording it
+here.
+
+### 4.1 Repo layout
+
+```
+play-tracker/
+  docs/PLAN.md              this file
+  README.md  CLAUDE.md
+  android/                  the SHIELD app (Gradle project, copied setup from tv-scrobbler/android)
+    app/src/main/java/io/github/robhannan/playtracker/
+      core/                 plain Kotlin, no android.* imports — unit-tested on the Mac
+        Model.kt            Observation, Source, Kind, payload types (4.3)
+        sources/            SteamParse.kt, PsnParse.kt, XboxParse.kt, NintendoParse.kt (pure parsing/diffing)
+        derive/             Totals.kt, Games.kt, Sessions.kt
+        report/             Html.kt (renders the page from query results)
+      android/              Android glue
+        Db.kt               SQLiteOpenHelper, schema 4.2, migrations
+        Http.kt             HttpURLConnection wrapper: timeouts, 429, gzip
+        Secrets.kt          Keystore-encrypted store (4.5)
+        CollectJob.kt       JobService: runs sources, then derive
+        sources/            SteamSource.kt, PsnSource.kt, … (call Http, hand JSON to core parsers)
+        Receiver.kt         LAN HTTP server (4.4) in a foreground service
+        MainActivity.kt     status screen on the TV: sources, last run, receiver address
+        Journal.kt          log (as in tv-scrobbler)
+    app/src/test/…          unit tests for core/
+  mac-agent/                Swift package (WP5)
+  tv/                       webOS watcher + install.sh (WP6)
+  tools/                    Mac-side TypeScript: auth helpers, push-secret, backup pull
+  data/                     gitignored: captures, backups
+```
+
+### 4.2 Data model (SQLite in the app's private storage, `databases/play.db`)
+
+All times are stored as UTC ISO-8601 strings. A "date" is the local calendar date in `Europe/London`, computed when
+deriving (a session after midnight belongs to the day it started).
+
+```sql
+-- what a source reported, trimmed to these fields, append-only: the only source of truth
+CREATE TABLE observations (
+  id          INTEGER PRIMARY KEY,
+  source      TEXT NOT NULL,      -- 'psn' | 'xbox' | 'steam' | 'nintendo' | 'mac' | 'tv' | 'manual' | 'import:<name>'
+  kind        TEXT NOT NULL,      -- 'total' | 'daily' | 'session' | 'console_on' | 'alias' | 'assign'
+  observed_at TEXT NOT NULL,      -- when fetched or received
+  source_game_id TEXT,            -- platform's ID: PSN titleId, Xbox titleId, Steam appid, Nintendo applicationId, Mac bundle id
+  title       TEXT,               -- name as the source gives it
+  platform    TEXT,               -- 'ps5' | 'ps4' | 'switch2' | 'xbox' | 'steam' | 'mac' | 'deck'
+  payload     TEXT NOT NULL,      -- JSON, by kind (below)
+  dedupe_key  TEXT UNIQUE         -- set by senders/sources so a resend or re-fetch is a no-op
+);
+-- payload by kind:
+--   total:      { "minutes": 1234 | null, "last_played": "…Z", "first_played": "…Z" | null }
+--   daily:      { "date": "2026-12-14", "minutes": 95 }
+--   session:    { "start": "…Z", "end": "…Z" | null }
+--   console_on: { "device": "PS5", "input": "hdmi2", "start": "…Z", "end": "…Z" | null }
+--   alias / assign: user decisions from the report (WP9)
+
+-- derived: dropped and rebuilt from observations by derive
+CREATE TABLE games (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE game_aliases (
+  source TEXT NOT NULL, source_game_id TEXT NOT NULL, game_id INTEGER NOT NULL,
+  how TEXT NOT NULL,              -- 'exact' (same platform ID) | 'name' (merged automatically on a name match: tagged) |
+                                  -- 'user' (the user merged or kept it); only 'name' shows the "merged by name" tag
+  PRIMARY KEY (source, source_game_id)
+);
+CREATE TABLE play_days (
+  game_id INTEGER NOT NULL, platform TEXT NOT NULL, date TEXT NOT NULL,
+  minutes INTEGER NOT NULL,
+  minutes_known INTEGER NOT NULL, -- 0 when the source said "played" but not how long (some Xbox titles)
+  basis TEXT NOT NULL,            -- 'daily' | 'delta' | 'sessions'
+  PRIMARY KEY (game_id, platform, date)
+);
+CREATE TABLE lifetime_totals (    -- the first total seen for a game: play from before tracking began, undated
+  game_id INTEGER NOT NULL, platform TEXT NOT NULL, minutes INTEGER, first_played TEXT, as_of TEXT NOT NULL,
+  PRIMARY KEY (game_id, platform)
+);
+CREATE TABLE sessions (
+  id INTEGER PRIMARY KEY, game_id INTEGER, platform TEXT NOT NULL, start TEXT NOT NULL, end TEXT,
+  basis TEXT NOT NULL             -- 'exact' (Mac agent) | 'inferred' (TV interval + per-game minutes) | 'unknown_game'
+);
+
+-- operational, not derived
+CREATE TABLE runs (source TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, ok INTEGER NOT NULL,
+                   error TEXT, count INTEGER, cpu_ms INTEGER);
+CREATE TABLE source_state (source TEXT PRIMARY KEY, state TEXT NOT NULL);  -- JSON: cursors, last totals seen
+```
+
+### 4.3 Source interface (`core/Model.kt`, `android/CollectJob.kt`)
+
+```kotlin
+enum class Kind { TOTAL, DAILY, SESSION, CONSOLE_ON, ALIAS, ASSIGN }
+data class Observation(
+    val source: String, val kind: Kind, val observedAt: String,
+    val sourceGameId: String?, val title: String?, val platform: String?,
+    val payload: JSONObject, val dedupeKey: String?,
+)
+interface RemoteSource {
+    val name: String                         // "steam", "psn", …
+    /** Fetch and return new observations, and the state to keep for next time. Must not touch the database. */
+    fun collect(ctx: SourceContext, state: JSONObject?): Pair<List<Observation>, JSONObject>
+}
+class SourceContext(val http: Http, val secrets: Secrets, val log: (String) -> Unit, val now: () -> Instant)
+```
+
+`CollectJob` runs each enabled source in turn with a 20 s timeout, writes its observations and new state in one
+transaction, records a `runs` row (including CPU time from `Process.getElapsedCpuTime()` deltas), then runs derive.
+The diffing that turns "the current totals" into "totals that changed" happens in `core/sources/*` against `state`, so
+it's unit-testable.
+
+### 4.4 Receiver API (LAN only)
+
+A tiny HTTP/1.1 server on port **8473**, in a foreground service started at boot (`RECEIVE_BOOT_COMPLETED`). One thread
+blocked in `ServerSocket.accept()`; each request handled on a short-lived thread; requests over 1 MB refused.
+
+| Method, path | Auth | Body / result |
+|---|---|---|
+| `POST /v1/observations` | `Authorization: Bearer <receiver token>` | JSON array of observations (4.3 shape, `source` `mac` or `tv`, each with a `dedupe_key`). Returns `{ "stored": n, "duplicates": m }`. Senders delete from their spool only after a 200 |
+| `GET /` | token as `?t=` or a cookie set from it | The report page (WP9) |
+| `POST /v1/resolve` | token | A user decision from the report (confirm a merge, name a game) → an `alias`/`assign` observation |
+| `GET /v1/export?since=<id>` | token | Observations after an id, as JSON lines (WP10 backup) |
+| `GET /v1/health` | none | `{ "ok": true }` only, no data |
+
+The receiver token is a random 32-byte value generated by the app on first start, stored like other secrets, and read
+once by the coordinator (via `run-as`) to configure the Mac agent and TV watcher. Plain HTTP on the home network is
+accepted; the token keeps other devices on the LAN out.
+
+### 4.5 Secrets on the SHIELD (`android/Secrets.kt`)
+
+- An AES-GCM key in the Android Keystore (alias `play-tracker`), non-exportable.
+- Each secret is a file `files/secrets/<key>.enc` holding IV + ciphertext.
+- **Setting one:** the value is pushed through stdin into an inbox the app ingests on its next start or job:
+  `tools/push-secret <key>` (reads the value from the Mac's stdin without echo, then
+  `adb shell "run-as io.github.robhannan.playtracker sh -c 'umask 077; cat > files/inbox/<key>'"`); the app encrypts
+  each inbox file into `secrets/` and deletes it.
+- Keys:
+
+| Key | Holds | Set by |
+|---|---|---|
+| `steam.apikey` | Steam Web API key | user → push-secret |
+| `psn.npsso` | PSN NPSSO value (from a signed-in browser) | user → push-secret |
+| `psn.refresh` | PSN refresh token (rotates) | the app |
+| `xbox.openxbl` | OpenXBL API key (from xbl.io, signed in with the user's Xbox account) | user → push-secret |
+| `nintendo.session` | Nintendo Account session token for Parental Controls | `tools/auth-nintendo` on the Mac → push |
+| `receiver.token` | token for 4.4 | the app, on first start |
+
+---
+
+## 5. Work packages
+
+Each: **Needs** · **Do** · **Produces** · **Accept when** · **Don't** · **Findings** (in section 8).
+
+### WP0 · SHIELD app skeleton and contracts
+
+- **Needs:** nothing. Read `~/dev/tv-scrobbler/android` (build files, `Journal.kt`, `MainActivity.kt`) and copy its
+  setup.
+- **Do:** the Gradle project in `android/`; `Db.kt` with schema 4.2 and versioned migrations; `Model.kt` (4.3);
+  `Secrets.kt` with the inbox (4.5); `Http.kt`; `CollectJob.kt` scheduled with `JobScheduler` (periodic 1 h, flex 15
+  min, requires network, persisted across reboot), including the audio-playing deferral (section 3); `Receiver.kt` with
+  `/v1/health` and `/v1/observations`; `MainActivity` showing receiver address, each source's last run, and the job's
+  next time; a fake source that emits one observation; `tools/push-secret`. `.gitignore`: `data/`, build outputs,
+  `local.properties`.
+- **Produces:** an installable debug APK; unit tests for `Model` and the inbox file format.
+- **Accept when:** installed on the SHIELD, the fake source writes one observation per job run (`adb shell cmd jobscheduler
+  run -f io.github.robhannan.playtracker <id>` forces one); a `curl` POST from the Mac with the token stores an
+  observation, a resend is counted as a duplicate, a wrong token gets 401; after `adb reboot` the receiver and the job
+  come back by themselves; `tools/push-secret test.key` round-trips (a debug-only screen shows its first 2 characters)
+  and no plaintext remains in `files/inbox/`.
+- **Don't:** add real sources.
+
+### WP1 · Steam (Steam Deck, Steam on Mac)
+
+- **Needs:** WP0. A Steam Web API key (`steam.apikey`) and the user's SteamID64 (not secret; a build or config value).
+  The Steam profile's "Game details" must be readable by the key's owner; if the API returns no games, ask the
+  coordinator to have the user change it.
+- **Do:**
+  1. Spike (from the Mac, with `curl` or a tool script, key from the coordinator): `IPlayerService/GetOwnedGames/v1`
+     (`include_appinfo=1&include_played_free_games=1`) and `IPlayerService/GetRecentlyPlayedGames/v1`. Record which
+     fields exist on real data (expected: `playtime_forever`, `playtime_2weeks`, `rtime_last_played`, and per-OS splits
+     like `playtime_mac_forever`, `playtime_linux_forever`, `playtime_deck_forever`).
+  2. `core/sources/SteamParse.kt`: from a response and the previous state, the `total` observations for games whose
+     total or last-played changed. Separate totals per platform from the per-OS fields (`deck`, `mac`), remainder as
+     `steam`.
+  3. `android/sources/SteamSource.kt`: one or two requests per run. Use `GetRecentlyPlayedGames` each hour and
+     `GetOwnedGames` once a day (it's large), to keep within the network budget.
+  4. Note in Findings: non-Steam games on the Deck (emulators, shortcuts) aren't visible here.
+- **Accept when:** with fixtures, a played game produces exactly one new total and unplayed games none; live, after the
+  user plays on the Deck, the per-OS split matches the Deck's own playtime for that game.
+- **Don't:** use Steam store or community HTML pages.
+
+### WP2 · PlayStation (PS5)
+
+- **Needs:** WP0. The user's NPSSO: signed in at playstation.com, the `npsso` value from
+  `https://ca.account.sony.com/api/v1/ssocookie`, collected by the coordinator with a secret prompt and pushed as
+  `psn.npsso`.
+- **Do:**
+  1. Spike: the community-documented flow (the `psn-api` npm package's source is the reference; read it, don't depend
+     on it): NPSSO → authorization code → access and refresh tokens; then the played-games list for `me`
+     (`gamelist/v2/users/me/titles`, categories `ps4_game,ps5_native_game`). Expected per title: `titleId`, `name`,
+     `category`, `playCount`, `firstPlayedDateTime`, `lastPlayedDateTime`, `playDuration` (ISO-8601 duration). Confirm
+     each on real data; record token lifetimes seen.
+  2. `PsnSource`: keep the refresh token in `psn.refresh`, refresh before expiry, fall back to NPSSO when it's
+     rejected; when both fail, record the run error `PSN needs a new NPSSO` and write nothing.
+  3. `PsnParse`: one `total` per title whose `playDuration` or `lastPlayedDateTime` changed. Platform from `category`
+     (`ps5_native_game` → `ps5`, `ps4_game` → `ps4`, keeping the category in the payload).
+- **Accept when:** after the user plays a PS5 game for a known time, the next run's delta is within a few minutes; a
+  deliberately broken refresh token recovers through NPSSO.
+- **Don't:** call trophy, friends or presence endpoints. Don't log tokens or `accountId`.
+
+### WP3 · Xbox (Series S)
+
+- **Needs:** WP0. The user's OpenXBL API key (`xbox.openxbl`): the user signs in at `xbl.io` with their Xbox account
+  and creates a key; the coordinator collects it with a secret prompt. **Route decided by the user (2026-12-15):
+  OpenXBL.**
+- **Do:**
+  1. Spike with OpenXBL: title history (`/api/v2/player/titleHistory`, with `lastTimePlayed`) and per-title
+     `MinutesPlayed` from its stats endpoint. Record the exact endpoints, response fields and the free tier's request
+     limits, and fit the schedule to them (e.g. title history hourly, stats only for titles whose `lastTimePlayed`
+     moved). Only if OpenXBL can't give usable data, write up the direct Xbox Live route (Microsoft OAuth → XSTS →
+     `titlehub`/`userstats`) as a fallback and ask the coordinator before building it.
+  2. `XboxSource`/`XboxParse`: `total` observations as in WP1/WP2. Requests go to `xbl.io` with the key in the
+     `X-Authorization` header (confirm in the spike). Titles without `MinutesPlayed` give
+     `minutes: null` with `last_played`, so derive can still mark the day as played.
+- **Accept when:** a known Series S session appears with sensible minutes, or is clearly marked minutes-unknown.
+- **Don't:** use achievements or social endpoints.
+
+### WP4 · Nintendo (Switch 2) via Parental Controls
+
+The riskiest source: unofficial, and Switch 2 support is unverified. Do the spike first and stop if it fails.
+
+- **Needs:** WP0. The user installs the **Nintendo Switch Parental Controls** phone app and links the Switch 2 with no
+  restrictions set (agreed by the user, 2026-12-15). A one-time Nintendo Account sign-in in a browser on the Mac.
+- **Do:**
+  1. Spike from the Mac (`tools/`, TypeScript): the reverse-engineered Parental Controls API, with `nxapi` (its `pctl`
+     commands: auth, devices, daily and monthly summaries) as the reference. Find out:
+     - whether a **Switch 2** appears as a device and returns daily summaries (crucial unknown),
+     - what a daily summary holds per game (expected: application ID, title, minutes that day) and how far back it goes,
+     - how the session token is obtained (sign-in, a redirect URL the user copies back once) and how long it lasts.
+     **If the Switch 2 isn't supported, stop, write it up, and tell the coordinator.** The fallback is the TV watcher
+     (WP6) giving "Switch 2 on, game unknown" intervals that the user names in the report (WP9).
+  2. `tools/auth-nintendo`: the one-time sign-in on the Mac; pushes `nintendo.session` to the SHIELD.
+  3. `NintendoSource`/`NintendoParse` in the app: token exchange and daily summaries (reimplemented in Kotlin; record the
+     endpoints in Findings). One `daily` observation per (game, date), re-emitted when a day's minutes grow
+     (`dedupe_key` includes the minutes). On first run, fetch as many past days as the API gives.
+- **Accept when:** after a known Switch 2 session, that day's minutes match the Parental Controls app.
+- **Don't:** change any parental-control setting; only read summaries.
+
+### WP5 · Mac agent (games on the Mac, exact sessions)
+
+- **Needs:** WP0 (receiver API and token).
+- **Do:**
+  1. A Swift command-line agent run by launchd at login (`~/Library/LaunchAgents/io.github.robhannan.play-tracker.plist`,
+     `KeepAlive`). It listens to `NSWorkspace` notifications (launch, terminate, activate, deactivate, `willSleep`,
+     `didWake`, screen lock and unlock). No polling.
+  2. "Is it a game": the app's `LSApplicationCategoryType` is `public.app-category.games` or a
+     `public.app-category.*-games` subtype, plus allow/deny lists in a config file (Steam itself isn't a game; a game
+     run through Steam or CrossOver is).
+  3. A session is the time a game is running **and** frontmost, with the Mac awake and unlocked; switching away for
+     under 2 minutes doesn't split it. Sessions go to a spool file
+     (`~/Library/Application Support/play-tracker/spool.jsonl`), the open one written at start with `end: null`.
+  4. Sending: on session end, on wake, and at agent start, POST the spool to the SHIELD receiver; remove entries only
+     after a 200. If the SHIELD is unreachable, try again at the next of those events (no timer).
+  5. Steam games on the Mac also show in WP1's `mac` totals. Mark sessions whose app is inside a Steam library
+     (`payload.via: "steam"`) so derive (WP7) uses these exact sessions and drops Steam's `mac` delta for those days.
+- **Produces:** `mac-agent/` with `make install`/`make uninstall`; the receiver token in the Mac Keychain (service
+  `play-tracker`, account `receiver.token`).
+- **Accept when:** playing a game 5 minutes, switching away 1 minute and back, then quitting gives one ~6-minute session
+  on the SHIELD; with the SHIELD unplugged the session waits in the spool and arrives after it's back and the Mac next
+  wakes or ends a session.
+- **Don't:** take screenshots, read other apps' windows, or need Screen Recording or Accessibility permission.
+
+### WP6 · TV console-on watcher (optional; exact times for console play)
+
+- **Needs:** WP0 (receiver). SSH to the TV. Read `~/dev/input-home/` first: it already follows the foreground HDMI app
+  and picture state by subscription.
+- **Do:**
+  1. Spike on the TV: which HDMI input each console uses, and whether the TV knows device names over HDMI-CEC from a
+     method that **isn't** `getHDMISignalInfo`. If names aren't available, a fixed map in config (`hdmi2: PS5`, …).
+  2. A watcher service installed like input-home (`/media/developer/play-tracker-tv`, init script in
+     `/var/lib/webosbrew/init.d/`): a `console_on` interval starts when a console's input is on screen **with a
+     picture** and the TV is on, and ends on picture loss, input change or TV off. Same dwell rules as input-home.
+  3. Sending: append intervals to a spool file on the TV and POST them to the SHIELD receiver when each interval ends
+     (and at start-up for anything left); remove only after a 200.
+  4. Ask the coordinator whether to add this to input-home or run separately with its own subscriptions. Either way
+     don't change input-home's behaviour.
+- **Accept when:** 10 minutes on the PS5, then back to TV, gives one ~10-minute PS5 interval on the SHIELD; turning
+  the console off ends the interval when the picture went.
+- **Don't:** poll `eim/getHDMISignalInfo`, grab input devices, or touch the scrobbler's or input-home's files.
+
+### WP7 · Derive: totals → days, one game across platforms
+
+- **Needs:** WP0; fixtures from WP1 and WP2 (live sources not required). All in `core/derive/`, tested on the Mac.
+- **Do:**
+  1. `Totals.kt`: for each (source, game), walk `total` observations in time order; minutes added between two
+     snapshots are play on the local date of the later `last_played`. If the window spans several days (the SHIELD was
+     off, the API was down), spread the delta evenly over the dates from the earlier `last_played` to the later one.
+     Ignore and log negative deltas. A game's first snapshot is a **lifetime total** (`lifetime_totals`), not play that
+     day.
+  2. `daily` observations map straight to `play_days`. `session` observations sum into `play_days`
+     (`basis = 'sessions'`); where a day has both sessions and a delta for the same game and platform, sessions win
+     (covers Steam-on-Mac, WP5 step 5).
+  3. Minutes-unknown totals give a `play_days` row with `minutes = 0`, `minutes_known = 0`.
+  4. `Games.kt`: canonical games. Exact rules first (same Steam appid across `deck`/`mac`/`steam`; PS4 and PS5 versions
+     when the API links them) → `how = 'exact'`. Then normalised names (case, punctuation, ™/®, suffixes like "Deluxe
+     Edition", "PS5", "Nintendo Switch 2 Edition", "Remastered" only when both sides have it): equal normalised names
+     **are merged automatically** with `how = 'name'`, which the report tags "merged by name" with a one-click split
+     (user decision, 2026-12-15). Only equal normalised names merge; similar-but-different names (edit distance,
+     subtitles) never do. `alias` observations (the user's merges and splits, `how = 'user'`) override both.
+  5. Derive drops and rebuilds all derived tables in one transaction. It runs after each job and after each receiver
+     write that changes data, debounced to once a minute.
+- **Accept when:** tests pass for: a normal hour, two days without runs, a total corrected downward, a first sighting,
+  one game on two platforms (exact ID), the same name on PS5 and Switch 2 (merged, tagged `name`), a user split that
+  survives a rebuild, a Steam `mac` delta superseded by Mac sessions; rebuilding twice gives identical tables; a
+  rebuild over a year of synthetic data takes under 2 s on the SHIELD.
+- **Don't:** make network calls.
+
+### WP8 · Console sessions (needs WP6)
+
+- **Needs:** WP6 data, WP7.
+- **Do:** `core/derive/Sessions.kt`: for each `console_on` interval, find the games played on that console that day
+  (WP7). One game: the interval is its session (`basis = 'inferred'`), trimmed toward the game's minutes when the
+  interval is more than 10 minutes longer (menus, store). Several games: split by their `last_played` times where the
+  source gives them (PSN, Xbox); otherwise leave the interval as `unknown_game` with the day's games as candidates.
+  Switch 2 without Nintendo data: `unknown_game` for the user to name. `assign` observations (user decisions) override.
+- **Accept when:** one PS5 game and one 2-hour interval → one 2-hour session; two games are split by last-played times
+  or left unassigned, never guessed.
+
+### WP9 · Report
+
+- **Needs:** WP7 (WP8 optional).
+- **Do:**
+  1. `GET /` on the receiver serves one self-contained page (`core/report/Html.kt`; no external requests): this week and
+     last week by day (game, platform, minutes, session times where known); per-game totals (lifetime plus tracked
+     since); last played per game; each source's status (last good run, error such as "PSN needs a new NPSSO", with
+     the fix); a "merged by name" tag on games merged with `how = 'name'`; items to resolve: unknown-game intervals.
+  2. Actions on the page: split a merged game, merge two games by hand, name an unknown interval's game. Each
+     `POST /v1/resolve` and is stored as an `alias`/`assign` observation so rebuilds keep it.
+  3. `MainActivity` on the SHIELD shows the page's address and a one-line summary of this week.
+- **Accept when:** a name-merged game shows its tag and splitting it survives a rebuild; the page loads on a phone on
+  the home network, works at phone width and desktop, in light and dark;
+  resolving an item survives a full rebuild; rendering a year of data takes under 300 ms on the SHIELD.
+- **Don't:** publish the page anywhere; it holds personal data.
+
+### WP10 · Operation, backup, failure notices
+
+- **Needs:** WP0, any real source.
+- **Do:**
+  1. Backup: the Mac agent, when the Mac wakes and at most once a day, pulls `GET /v1/export?since=<last id>` into
+     `~/Library/Application Support/play-tracker/backup/observations.jsonl`. (Observations are the source of truth, so
+     this file plus a reinstall restores everything: add `tools/restore` that POSTs it back.)
+  2. Failure notices: a source failing for 24 hours shows on the report and in `MainActivity`; the Mac agent also posts
+     one macOS notification per day per failing source when the Mac is on.
+  3. Log rotation for the app's journal (cap 256 KB, as in tv-scrobbler).
+  4. `README.md`: install the app, set secrets, install the Mac agent and TV watcher, restore from backup, uninstall.
+- **Accept when:** uninstalling and reinstalling the app, then `tools/restore`, gives an identical report; a revoked
+  key produces one notice a day, not one an hour.
+
+### WP11 · Backfill
+
+- **Needs:** WP1–WP4, WP7.
+- **Do:** Document what each source gives on first run: Steam, PSN and Xbox give lifetime totals and last-played dates
+  only (no history) → `lifetime_totals`; Nintendo gives daily history as far back as its API allows (record how far).
+  Optionally, importers for personal-data exports the user requests from Sony, Microsoft or Nintendo (check what play
+  history each holds, as was done for Disney+ in `~/dev/tv-scrobbler`): Mac-side scripts in `tools/` that POST
+  `import:<name>` observations with stable `dedupe_key`s.
+- **Accept when:** running a backfill or import twice adds nothing the second time.
+
+### WP12 · Performance check on the SHIELD
+
+- **Needs:** WP0, and again after WP1–WP4 and WP9 land.
+- **Do:** Measure against the budget in section 3, for a week of normal use:
+  - CPU and wall time per run from the `runs` table;
+  - `adb shell dumpsys meminfo io.github.robhannan.playtracker` (PSS) at idle and just after a run;
+  - `adb shell dumpsys batterystats` / `dumpsys jobscheduler` for wake-ups and job timing;
+  - network per run (`dumpsys netstats detail` for the app's uid);
+  - database size.
+  Also check by hand that a 4K video and a GeForce NOW session started at a job's scheduled time aren't affected (job
+  deferred, no stutter).
+- **Accept when:** every measure is inside the budget, with the numbers in Findings. If not, fix or report to the
+  coordinator before more sources are added.
+
+### WP13 · "Last played" card on the TV's Home (later; potential)
+
+- **Needs:** WP9. Read `~/dev/tv-scrobbler/cleanyourtv/` (the Trakt "last watched" card) first: the TV's Home is
+  CleanYourTV's launcher (theme Horizon), so a Home widget is a CleanYourTV add-on card, and card files must be inlined
+  into `card.html` (Chromium 68's sandboxed card frame refuses files beside it).
+- **Do:** add `GET /v1/card` to the receiver (token required): the last game played, platform, when, and this week's
+  minutes, as small JSON. A CleanYourTV add-on card that fetches it, styled like the Trakt card. Store the receiver
+  token where the Trakt card keeps its config.
+- **Accept when:** the card shows the latest game within an hour of play and stays blank (no error box) when the SHIELD
+  is off.
+- **Don't:** change the Trakt card or the scrobbler. Only start when the user asks for it.
+
+## 6. Order of work
+
+```
+WP0 ──┬─ WP1 Steam ─────┐
+      ├─ WP2 PSN ───────┤
+      ├─ WP3 Xbox ──────┼─ WP7 derive ─┬─ WP9 report ─ WP10 operation ─ WP11 backfill
+      ├─ WP4 Nintendo ──┤              │
+      ├─ WP5 Mac agent ─┘              │
+      └─ WP6 TV watcher ──────── WP8 console sessions
+WP12 performance: after WP0, and again after the sources and report
+WP13 TV Home card: later, only when the user asks
+```
+
+- WP0 first, alone: it fixes the contracts.
+- WP1–WP6 can run in parallel; each needs the user only for a credential or a short test session. Collect all
+  credentials in one round so the user isn't interrupted six times.
+- WP7 can start on fixtures as soon as WP1's and WP2's exist.
+- Only one agent at a time may install to the SHIELD or restart its app (they'd collide); others work in `core/` and
+  tests until it's their turn.
+- Suggested first milestone: WP0, WP12 (baseline), WP1, WP2, WP7, WP9: Steam and PS5 in a report on the SHIELD. Then
+  WP4 (the Switch 2 spike decides how much WP6 matters), WP5, WP3, WP10, WP6/WP8, WP11, WP12 again.
+
+What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
+Parental Controls app linked plus a Nintendo sign-in (WP4); a short test session per platform (WP1–WP6); whether the TV
+watcher joins input-home (WP6).
+
+## 7. Decisions from the user (2026-12-15)
+
+1. The Mac is off most of the day: the collector runs on the SHIELD.
+2. Linking the Switch 2 to the Parental Controls app (no restrictions) is fine.
+3. Xbox via OpenXBL.
+4. Games with the same normalised name are merged automatically, tagged "merged by name", and can be split.
+5. A "last played" card on the TV's Home: potentially, later (WP13, only on request).
+
+## 8. Findings
+
+(Each WP adds a subsection: date, what was verified, decisions and why, evidence.)
