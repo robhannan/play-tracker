@@ -47,12 +47,18 @@ class ItemResult(val cand: ItemCand, val status: String, val storyCandidate: Boo
 /** A game key that may need its items: what the achievement summary and the play days say about it. [lastPlayed] is `YYYY-MM-DD` or null. [extra] is source specific (PSN: `npCommunicationId|ps5`). */
 data class ItemCand(val source: String, val id: String, val lastPlayed: String?, val earned: Int, val total: Int?, val extra: String? = null) {
     val key: String get() = "$source:$id"
+
+    /** PSN: the trophy set ids of the title (`extra` is `np1,np2|platform`; one id for most titles). Empty for other sources or when there is none. */
+    val npSets: List<String> get() = if (source != "psn") emptyList() else extra?.substringBefore('|').orEmpty().split(',').filter { it.isNotEmpty() }
+    /** How many sets' items this key needs: [npSets] for PSN (at least 1), else 1. */
+    val setCount: Int get() = maxOf(1, npSets.size)
 }
 
 /**
  * Which keys to fetch items for (state: `source_state` row [STATE], `{"k": {"<source>:<id>": {"s","e","lp","t","f","r","c","p"}}}`):
  *  - `s` ok | none | err, `e` earned count at the fetch (the summary's figure), `lp` last played date at the fetch, `t` fetch epoch seconds,
- *    `f` failures in a row, `r` one re-check wanted (played within a day of the fetch), `c` a story candidate exists, `p` the Steam rarity list was fetched.
+ *    `f` failures in a row, `r` one re-check wanted (played within a day of the fetch), `c` a story candidate exists, `p` the Steam rarity list was fetched,
+ *    `ns` how many trophy sets the fetch covered (PSN titles with several; absent = 1).
  * Order: (1) dirty: played since or earned count changed, (2) the one re-check, three hours after, (3) failures under [MAX_FAILURES], (4) the fill: never
  * fetched, most recently played first. Nothing is fetched twice for no reason: an unchanged key costs nothing.
  */
@@ -74,6 +80,8 @@ object AchItemsPlan {
             val age = now.epochSecond - e.optLong("t", 0L)
             val playedSince = c.lastPlayed != null && c.lastPlayed > e.optString("lp", "")
             when {
+                // a title that gained trophy sets since its items were fetched (state `ns`, absent = 1) needs them all
+                e.optString("s") != "err" && c.setCount > e.optInt("ns", 1) && !(playedSince || c.earned != e.optInt("e", -1)) -> fill.add(c)
                 playedSince || c.earned != e.optInt("e", -1) -> dirty.add(c)
                 e.optInt("r", 0) == 1 && age >= RECHECK_AFTER.seconds -> recheck.add(c)
                 e.optString("s") == "err" && e.optInt("f", 0) < MAX_FAILURES && age >= RETRY_AFTER.seconds -> retry.add(c)
@@ -89,7 +97,10 @@ object AchItemsPlan {
      */
     fun unfilled(cands: List<ItemCand>, state: JSONObject?, source: String): Int {
         val k = entries(state)
-        return cands.count { c -> c.source == source && !(c.total == 0 && c.earned == 0) && k?.optJSONObject(c.key) == null }
+        return cands.count { c ->
+            c.source == source && !(c.total == 0 && c.earned == 0) &&
+                k?.optJSONObject(c.key).let { e -> e == null || (e.optString("s") != "err" && c.setCount > e.optInt("ns", 1)) }
+        }
     }
 
     /** Games whose Steam rarity list is wanted: items fetched, a story candidate exists, the list not fetched yet. */
@@ -108,6 +119,7 @@ object AchItemsPlan {
         val old = k.optJSONObject(c.key)
         val recent = c.lastPlayed != null && c.lastPlayed >= now.atZone(ZoneOffset.UTC).toLocalDate().minusDays(1).toString()
         val e = JSONObject().put("s", r.status).put("e", c.earned).put("lp", c.lastPlayed ?: "").put("t", now.epochSecond)
+        if (c.setCount > 1 && r.status != "err") e.put("ns", c.setCount)   // sets whose items were fetched
         if (r.status == "err") {
             e.put("f", (old?.optInt("f", 0) ?: 0) + 1)
             old?.let { o -> if (o.has("c")) e.put("c", o.optInt("c")); if (o.has("p")) e.put("p", o.optInt("p")) }

@@ -15,7 +15,11 @@ object AchView {
     private fun distinctLists(rows: List<AchRow>): List<AchRow> {
         if (rows.count { it.source == "psn" } < 2) return rows
         return rows.groupBy { row ->
-            if (row.source == "psn") row.detail?.optString("np")?.takeIf { it.isNotBlank() && it != "null" } else null
+            // a title with several trophy sets is one list by all its set ids (`nps`); one set by `np`
+            if (row.source != "psn") null else row.detail?.let { d ->
+                d.optJSONArray("nps")?.let { a -> (0 until a.length()).joinToString(",") { a.optString(it) } }?.takeIf { it.isNotBlank() }
+                    ?: d.optString("np").takeIf { it.isNotBlank() && it != "null" }
+            }
         }.flatMap { (id, snapshots) ->
             if (id == null) snapshots else listOf(snapshots.maxBy { it.fetchedAt })
         }

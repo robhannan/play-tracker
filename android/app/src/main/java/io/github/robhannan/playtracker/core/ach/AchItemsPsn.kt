@@ -42,7 +42,7 @@ object PsnItems {
     }
 
     /** Merges the two answers into items for the set of title key [titleId]. Definitions decide which trophies exist; a trophy only in the earned answer is kept too. */
-    fun merge(titleId: String, defs: List<JSONObject>, earned: List<JSONObject>, now: Instant): List<AchItem> {
+    fun merge(titleId: String, defs: List<JSONObject>, earned: List<JSONObject>, now: Instant, idPrefix: String = ""): List<AchItem> {
         val byId = LinkedHashMap<Int, JSONObject>()
         defs.forEach { byId[it.optInt("trophyId", -1)] = it }
         val userById = earned.associateBy { it.optInt("trophyId", -1) }
@@ -55,9 +55,9 @@ object PsnItems {
             val done = u?.optBoolean("earned", false) == true
             val grp = d.optString("trophyGroupId", "").takeIf { it.isNotEmpty() && it != "default" }
             val rarity = AchItems.percent(u?.opt("trophyEarnedRate")) ?: AchItems.percent(d.opt("trophyEarnedRate"))
-            AchItem("psn", titleId, id.toString(), name, detail, done, if (done) parseTime(u?.optString("earnedDateTime", "")) else null, rarity,
+            AchItem("psn", titleId, "$idPrefix$id", name, detail, done, if (done) parseTime(u?.optString("earnedDateTime", "")) else null, rarity,
                 d.optBoolean("trophyHidden", false) || u?.optBoolean("trophyHidden", false) == true, grp, at)
-        }.sortedBy { it.achId.toIntOrNull() ?: 0 }
+        }.sortedBy { it.achId.substringAfterLast(':').toIntOrNull() ?: 0 }
     }
 
     private sealed class Got {
@@ -67,7 +67,7 @@ object PsnItems {
     }
 
     /**
-     * Fetches the items of [picks] (PSN keys: titleId, [ItemCand.extra] = `npCommunicationId|platform`) with the bearer [access] token of the run that fetched the
+     * Fetches the items of [picks] (PSN keys: titleId, [ItemCand.extra] = `npCommunicationId[,npCommunicationId…]|platform`, one id per trophy set of the title) with the bearer [access] token of the run that fetched the
      * play list, within [limits] (each pick costs 2 requests, more when an answer is paged). A 404 for one set is `err`; a 401/403, 429 or a network error ends the run.
      */
     fun run(http: Http, access: String, picks: List<ItemCand>, limits: AchLimits, now: Instant, sleep: (Long) -> Unit = { Thread.sleep(it) }): ItemsOutcome {
@@ -98,18 +98,29 @@ object PsnItems {
             return Got.Trophies(acc, null)
         }
         for (c in picks) {
-            if (!limits.allows() || limits.requests + 2 > limits.maxRequests) { notes.add("budget reached"); break }
-            val np = c.extra?.substringBefore('|')?.takeIf { it.isNotEmpty() } ?: continue
-            val svc = serviceName(c.extra.substringAfter('|', ""))
+            // 2 requests per set; a title with several sets is only started when they all fit (the first pick of a run always goes ahead)
+            if (!limits.allows() || limits.requests + 2 > limits.maxRequests || (limits.requests > 0 && limits.requests + 2 * c.setCount > limits.maxRequests)) { notes.add("budget reached"); break }
+            val nps = c.npSets
+            if (nps.isEmpty()) continue
+            val svc = serviceName(c.extra!!.substringAfter('|', ""))
             val q = "?npServiceName=${URLEncoder.encode(svc, "UTF-8")}"
-            val enp = URLEncoder.encode(np, "UTF-8")
-            val defs = all("/npCommunicationIds/$enp/trophyGroups/all/trophies$q")
-            if (defs is Got.Stop) { error = defs.why; break }
-            if (defs is Got.Missing) { results.add(ItemResult(c, "err")); notes.add("trophy set not found"); continue }
-            val earned = all("/users/me/npCommunicationIds/$enp/trophyGroups/all/trophies$q")
-            if (earned is Got.Stop) { error = earned.why; break }
-            if (earned is Got.Missing) { results.add(ItemResult(c, "err")); notes.add("trophy set not found"); continue }
-            val list = merge(c.id, (defs as Got.Trophies).list, (earned as Got.Trophies).list, now)
+            // every set of the title; the title's items are stored only when all its sets were read (a failed one is retried as a whole)
+            val list = ArrayList<AchItem>()
+            var missing = false
+            var stopped = false
+            for ((idx, np) in nps.withIndex()) {
+                val enp = URLEncoder.encode(np, "UTF-8")
+                val defs = all("/npCommunicationIds/$enp/trophyGroups/all/trophies$q")
+                if (defs is Got.Stop) { error = defs.why; stopped = true; break }
+                if (defs is Got.Missing) { missing = true; break }
+                val earned = all("/users/me/npCommunicationIds/$enp/trophyGroups/all/trophies$q")
+                if (earned is Got.Stop) { error = earned.why; stopped = true; break }
+                if (earned is Got.Missing) { missing = true; break }
+                // trophy ids repeat from 1 in every set: the first set keeps the plain id, the others are "<npCommunicationId>:<trophyId>"
+                list.addAll(merge(c.id, (defs as Got.Trophies).list, (earned as Got.Trophies).list, now, if (idx == 0) "" else "$np:"))
+            }
+            if (stopped) break
+            if (missing) { results.add(ItemResult(c, "err")); notes.add("trophy set not found"); continue }
             items.addAll(list)
             results.add(if (list.isEmpty()) ItemResult(c, "none") else ItemResult(c, "ok", Story.hasCandidate(list)))
         }

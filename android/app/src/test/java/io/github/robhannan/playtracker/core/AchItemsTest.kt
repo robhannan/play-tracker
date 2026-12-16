@@ -350,4 +350,53 @@ class AchItemsTest {
         assertEquals(0, AchItemsPlan.unfilled(cands, st, "psn"))
         assertEquals(1, AchItemsPlan.unfilled(cands, st, "steam"))
     }
+
+    // ---- PSN titles with several trophy sets ----
+
+    @Test fun psnItemsOfSeveralSetsDoNotCollideAndTheFirstKeepsPlainIds() {
+        val body = { n: String -> ok(res(n)) }
+        val http = Script(mutableListOf(body("psn_defs.json"), body("psn_earned.json"), body("psn_defs.json"), body("psn_earned.json"), body("psn_defs.json"), body("psn_earned.json")))
+        val pick = ItemCand("psn", "CUSA20", null, 3, 12, "NPWR10_00,NPWR11_00,NPWR12_00|ps4")
+        val o = PsnItems.run(http, "T", listOf(pick), lim(12), now) { }
+        assertEquals(6, http.urls.size)
+        assertTrue(http.urls[2].contains("/npCommunicationIds/NPWR11_00/")); assertTrue(http.urls[4].contains("/npCommunicationIds/NPWR12_00/"))
+        assertEquals(1, o.results.size); assertEquals("ok", o.results[0].status)
+        assertEquals(o.items.size, o.items.map { it.achId }.toSet().size)            // unique within the title key
+        assertEquals(12, o.items.size)                                               // 4 per set
+        assertTrue(o.items.all { it.sourceGameId == "CUSA20" })
+        assertTrue(o.items.filter { !it.achId.contains(':') }.map { it.achId }.toSet().containsAll(setOf("0", "1", "2", "3")))          // first set: plain
+        assertTrue(o.items.any { it.achId == "NPWR11_00:1" } && o.items.any { it.achId == "NPWR12_00:1" })
+        // base-game trophies of later sets are not DLC; a real DLC group stays marked
+        assertTrue(o.items.filter { it.achId.startsWith("NPWR11_00:") && it.achId != "NPWR11_00:3" }.all { it.group == null })
+        assertEquals("001", o.items.first { it.achId == "NPWR11_00:3" }.group)
+        // a missing later set fails the whole title (nothing half stored), the run goes on
+        val h2 = Script(mutableListOf(body("psn_defs.json"), body("psn_earned.json"), HttpResult.Failure(404, "")))
+        val o2 = PsnItems.run(h2, "T", listOf(pick), lim(12), now) { }
+        assertTrue(o2.items.isEmpty()); assertEquals("err", o2.results.single().status)
+        // not started when its sets do not fit what is left of the run
+        val h3 = Script(mutableListOf(body("psn_defs.json"), body("psn_earned.json")))
+        val single = ItemCand("psn", "PPSA1", null, 1, 4, "NPWR1_00|ps5")
+        val o3 = PsnItems.run(h3, "T", listOf(single, pick), lim(6), now) { }
+        assertEquals(2, h3.urls.size); assertEquals(1, o3.results.size)
+    }
+
+    @Test fun planCountsATitleWithMoreSetsAsUnfilledUntilAllAreFetched() {
+        val one = ItemCand("psn", "CUSA20", "2026-12-10", 3, 12, "NPWR10_00|ps4")
+        val three = one.copy(extra = "NPWR10_00,NPWR11_00,NPWR12_00|ps4")
+        assertEquals(3, three.setCount)
+        val st = AchItemsPlan.record(null, ItemResult(one, "ok"), now)                  // fetched while it had one set
+        assertEquals(0, AchItemsPlan.unfilled(listOf(one), st, "psn"))
+        assertTrue(AchItemsPlan.plan(listOf(one), st, "psn", now, 5).isEmpty())
+        assertEquals(1, AchItemsPlan.unfilled(listOf(three), st, "psn"))                // the re-check found two more
+        assertEquals(listOf("CUSA20"), AchItemsPlan.plan(listOf(three), st, "psn", now, 5).map { it.id })
+        val done = AchItemsPlan.record(st, ItemResult(three, "ok"), now)
+        assertEquals(3, done.getJSONObject("k").getJSONObject("psn:CUSA20").getInt("ns"))
+        assertEquals(0, AchItemsPlan.unfilled(listOf(three), done, "psn"))
+        assertTrue(AchItemsPlan.plan(listOf(three), done, "psn", now, 5).isEmpty())
+        // a failure is handled by the failure rules, not endlessly as "more sets"
+        val failed = AchItemsPlan.record(st, ItemResult(three, "err"), now)
+        assertEquals(0, AchItemsPlan.unfilled(listOf(three), failed, "psn"))
+        // a stored `np|plat` (old rows) is one set
+        assertEquals(1, ItemCand("psn", "A", null, 1, 2, "NPWR1_00|ps5").setCount); assertEquals(1, ItemCand("psn", "A", null, 1, 2, null).setCount)
+    }
 }

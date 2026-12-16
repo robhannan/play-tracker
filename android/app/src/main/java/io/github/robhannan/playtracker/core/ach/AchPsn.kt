@@ -6,6 +6,7 @@ import io.github.robhannan.playtracker.core.HttpResult
 import io.github.robhannan.playtracker.core.derive.Games
 import io.github.robhannan.playtracker.core.iso
 import io.github.robhannan.playtracker.core.sources.PsnTitle
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -25,6 +26,20 @@ data class TrophyTitle(
 ) {
     /** What identifies this version of the data: unchanged means nothing to write. */
     val signature: String get() = "$lastUpdated|${earned.sum}|${defined.sum}"
+
+    /** The compact stored form of a set of a multi-set title (state `sm`): only what the summed row needs. */
+    fun toJson(): JSONObject = JSONObject().put("pl", platform ?: JSONObject.NULL).put("pr", progress).put("n", name ?: JSONObject.NULL).put("lu", lastUpdated ?: JSONObject.NULL)
+        .put("e", JSONArray(listOf(earned.bronze, earned.silver, earned.gold, earned.platinum))).put("d", JSONArray(listOf(defined.bronze, defined.silver, defined.gold, defined.platinum)))
+
+    companion object {
+        fun fromJson(np: String, o: JSONObject): TrophyTitle? {
+            fun c(a: JSONArray?) = if (a == null || a.length() != 4) null else TrophyCounts(a.optInt(0), a.optInt(1), a.optInt(2), a.optInt(3))
+            val e = c(o.optJSONArray("e")) ?: return null
+            val d = c(o.optJSONArray("d")) ?: return null
+            val pl = o.optString("pl", "").ifEmpty { null }
+            return TrophyTitle(np, if (pl == "ps5") "trophy2" else "trophy", o.optString("n", "").ifEmpty { null }, pl, o.optInt("pr", 0), e, d, o.optString("lu", "").ifEmpty { null })
+        }
+    }
 }
 
 class TrophyPage(val titles: List<TrophyTitle>, val nextOffset: Int?, val total: Int?)
@@ -123,6 +138,23 @@ object PsnAch {
         return AchRow(SOURCE, titleId, earned, total, null, null, t.progress >= 100 || earned >= total, if (earned > 0) t.lastUpdated else null, d, now.iso())
     }
 
+    /**
+     * The one row of a title that owns several trophy sets (Spyro Reignited Trilogy, Crash N. Sane Trilogy...): counts summed over [sets], `completed` only when
+     * every set is, the latest last unlock, `np` the first set and `nps` all of them (in [sets] order). One set gives exactly [toRow]'s row.
+     */
+    fun toRow(titleId: String, platform: String, sets: List<TrophyTitle>, now: Instant): AchRow {
+        if (sets.size == 1) return toRow(titleId, platform, sets[0], now)
+        val e = sets.map { it.earned }; val df = sets.map { it.defined }
+        val earned = e.sumOf { it.sum }; val total = df.sumOf { it.sum }
+        val pct = if (total > 0) (earned.toLong() * 100 / total).toInt().coerceIn(0, 100) else 0
+        val d = JSONObject().put("pct", pct).put("np", sets[0].npCommunicationId).put("nps", JSONArray(sets.map { it.npCommunicationId })).put("plat", platform)
+            .put("b", e.sumOf { it.bronze }).put("s", e.sumOf { it.silver }).put("g", e.sumOf { it.gold }).put("p", e.sumOf { it.platinum })
+            .put("db", df.sumOf { it.bronze }).put("ds", df.sumOf { it.silver }).put("dg", df.sumOf { it.gold }).put("dp", df.sumOf { it.platinum })
+        val done = sets.all { it.progress >= 100 || it.earned.sum >= it.defined.sum }
+        val last = if (earned > 0) sets.mapNotNull { it.lastUpdated }.maxOrNull() else null
+        return AchRow(SOURCE, titleId, earned, total, null, null, done, last, d, now.iso())
+    }
+
     // ---- requests ----
 
     sealed class Reply<out T> {
@@ -169,7 +201,14 @@ object PsnAch {
     /**
      * One trophy pass after a PSN titles fetch ([titles] is that run's play list). State (`source_state` row [STATE]):
      * `{"seeded": bool, "off": n?, "seen": iso, "full_at": iso, "backoff_until": iso?, "tm": {"<titleId>": {"c": npCommunicationId}}, "none": {"<titleId>": epoch},
-     * "solo": ["<titleId>"], "lu": {"<npCommunicationId>": signature}}`.
+     * "solo": ["<titleId>"], "lu": {"<npCommunicationId>": signature}, "sm": {"<npCommunicationId>": compact set}, "rcv": 1, "rq": ["<titleId>"]}`.
+     *
+     * A title can own several trophy sets (trilogies). `tm[titleId]` is `{"c": first set}` for one set (also what older state holds) and
+     * `{"c": first set, "cs": [every set]}` for several: the sets Sony returned for the title in the npTitleIds call (in Sony's order, those of the title's
+     * platform, or all of them when none match), except that on a re-check the already stored `c` stays first so the plain trophy ids of its items stay valid.
+     * `sm` keeps the counts of the sets of multi-set titles so their summed row can be rebuilt when only one of the sets moved. `rcv`/`rq`: the one-time
+     * re-check of titles mapped before several sets were kept; the first run on state without `rcv` queues every mapped title in `rq`, runs drain it
+     * (most recently played first, after the new-title mapping, within the same limits) and a title leaves `rq` once Sony answered for it.
      *
      *  1. The list: page 0, then more pages only while the page still holds sets updated after `seen` (the list is newest-first); the whole list for the
      *     seeding (until `seeded`) and once a week ([FULL_EVERY]). Up to [MAX_LIST_PAGES] pages a run; a seeding that did not finish resumes at `off`.
@@ -185,6 +224,9 @@ object PsnAch {
         val tm = st.optJSONObject("tm") ?: JSONObject().also { st.put("tm", it) }
         val none = st.optJSONObject("none") ?: JSONObject().also { st.put("none", it) }
         val lu = st.optJSONObject("lu") ?: JSONObject().also { st.put("lu", it) }
+        val sm = st.optJSONObject("sm") ?: JSONObject().also { st.put("sm", it) }
+        if (!st.has("rcv")) { st.put("rcv", 1); st.put("rq", JSONArray(tm.keys().asSequence().toList())) }
+        val rq = LinkedHashSet<String>().also { q -> st.optJSONArray("rq")?.let { a -> for (i in 0 until a.length()) q.add(a.optString(i)) } }
         val solo = HashSet<String>().also { s -> st.optJSONArray("solo")?.let { a -> for (i in 0 until a.length()) s.add(a.optString(i)) } }
         val seeded = st.optBoolean("seeded", false)
         val seen = ts(st.optString("seen", ""))
@@ -225,19 +267,31 @@ object PsnAch {
             if (fullDue) st.put("full_at", now.iso())
         }
 
-        // 2. rows for mapped titles whose set moved
-        val rev = HashMap<String, MutableList<String>>()
-        for (k in tm.keys()) tm.optJSONObject(k)?.optString("c")?.let { rev.getOrPut(it) { ArrayList() }.add(k) }
-        fun write(titleId: String, t: TrophyTitle) {
-            val plat = byId[titleId]?.platform ?: t.platform ?: return
-            rows[titleId] = toRow(titleId, plat, t, now)
+        // 2. rows for mapped titles whose set moved (a multi-set title is rebuilt from its sets, those just read or the stored `sm`)
+        fun setsOf(titleId: String): List<String> {
+            val e = tm.optJSONObject(titleId) ?: return emptyList()
+            val cs = e.optJSONArray("cs")
+            return if (cs != null && cs.length() > 1) (0 until cs.length()).map { cs.optString(it) } else listOf(e.optString("c"))
         }
+        val rev = HashMap<String, MutableList<String>>()
+        for (k in tm.keys()) setsOf(k).forEach { rev.getOrPut(it) { ArrayList() }.add(k) }
+        fun write(titleId: String) {
+            val nps = setsOf(titleId)
+            val list = nps.map { np -> sets[np] ?: sm.optJSONObject(np)?.let { TrophyTitle.fromJson(np, it) } }
+            if (list.isEmpty() || list.any { it == null }) return
+            val ts = list.filterNotNull()
+            val plat = byId[titleId]?.platform ?: ts[0].platform ?: return
+            rows[titleId] = toRow(titleId, plat, ts, now)
+        }
+        val dirty = LinkedHashSet<String>()
         for (t in sets.values) {
-            if (lu.optString(t.npCommunicationId) == t.signature) continue
             val ids = rev[t.npCommunicationId] ?: continue
-            ids.forEach { write(it, t) }
+            if (sm.has(t.npCommunicationId)) sm.put(t.npCommunicationId, t.toJson())
+            if (lu.optString(t.npCommunicationId) == t.signature) continue
+            dirty.addAll(ids)
             lu.put(t.npCommunicationId, t.signature)
         }
+        dirty.forEach(::write)
 
         // 3. mapping new titles
         fun played(t: PsnTitle) = ts(t.lastPlayed)
@@ -247,15 +301,22 @@ object PsnAch {
         }
         if (seeded) cands = cands.filter { t -> played(t)?.let { Duration.between(it, now) <= RECENT } == true }
         cands = cands.sortedWith(compareByDescending<PsnTitle> { played(it) ?: Instant.EPOCH }.thenBy { it.titleId })
-        fun map(t: PsnTitle, set: TrophyTitle) {
-            tm.put(t.titleId, JSONObject().put("c", set.npCommunicationId))
-            lu.put(set.npCommunicationId, set.signature)
-            rows[t.titleId] = toRow(t.titleId, t.platform, set, now)
+        fun map(t: PsnTitle, list: List<TrophyTitle>) {
+            val e = JSONObject().put("c", list[0].npCommunicationId)
+            if (list.size > 1) { e.put("cs", JSONArray(list.map { it.npCommunicationId })); list.forEach { sm.put(it.npCommunicationId, it.toJson()) } }
+            tm.put(t.titleId, e)
+            list.forEach { lu.put(it.npCommunicationId, it.signature) }
+            rows[t.titleId] = toRow(t.titleId, t.platform, list, now)
+        }
+        /** The sets Sony returned for [t]: those of its platform, else all of them (Sony's order, each set once). */
+        fun ownSets(t: PsnTitle, own: List<TrophyTitle>): List<TrophyTitle> {
+            val d = own.distinctBy { it.npCommunicationId }
+            return d.filter { it.platform == t.platform }.ifEmpty { d }
         }
         val left = ArrayList<PsnTitle>()
         for (t in cands) {
             val m = matchByName(t, sets.values)
-            if (m != null) map(t, m) else left.add(t)
+            if (m != null) map(t, listOf(m)) else left.add(t)
         }
         // the npTitleIds call: batches of 5, titles that failed in a batch one at a time
         val refused = st.has("backoff_until")
@@ -270,8 +331,8 @@ object PsnAch {
                     limits.spent(r.bytes)
                     for (t in batch) {
                         val own = r.value[t.titleId].orEmpty()
-                        val set = own.firstOrNull { it.platform == t.platform } ?: own.firstOrNull() ?: matchByName(t, sets.values)
-                        if (set != null) map(t, set) else none.put(t.titleId, now.epochSecond)
+                        val mine = ownSets(t, own).ifEmpty { listOfNotNull(matchByName(t, sets.values)) }
+                        if (mine.isNotEmpty()) map(t, mine) else none.put(t.titleId, now.epochSecond)
                     }
                 }
                 is Reply.NotFound -> {
@@ -288,6 +349,39 @@ object PsnAch {
 
         // seeded once the whole list was read and every title has been looked at
         if (!seeded && complete && error == null && !stoppedEarly && queue.isEmpty()) st.put("seeded", true)
+
+        // 4. the one-time re-check of titles mapped before several sets were kept: Sony's answer for the title, most recently played first. Only a title whose
+        // stored first set is among the answer's sets and which has more than one is upgraded (never guess); every answered title leaves `rq`.
+        if (rq.isNotEmpty() && error == null && !st.has("backoff_until")) {
+            val order = rq.mapNotNull { id -> byId[id]?.takeIf { tm.has(id) } }
+                .sortedWith(compareByDescending<PsnTitle> { played(it) ?: Instant.EPOCH }.thenBy { it.titleId })
+            rq.removeAll { !tm.has(it) }
+            val rcQueue = ArrayDeque<List<PsnTitle>>(order.chunked(BATCH))
+            var rcStopped = false
+            while (rcQueue.isNotEmpty()) {
+                if (!limits.allows()) { rcStopped = true; break }
+                val batch = rcQueue.removeFirst()
+                when (val r = api.mapping(batch.map { it.titleId })) {
+                    is Reply.Ok -> {
+                        limits.spent(r.bytes)
+                        for (t in batch) {
+                            val oldC = tm.optJSONObject(t.titleId)?.optString("c")
+                            val mine = ownSets(t, r.value[t.titleId].orEmpty())
+                            val first = mine.firstOrNull { it.npCommunicationId == oldC }
+                            if (mine.size > 1 && first != null) map(t, listOf(first) + mine.filter { it !== first })
+                            rq.remove(t.titleId)
+                        }
+                    }
+                    is Reply.NotFound -> {
+                        limits.spent(0)
+                        if (batch.size > 1) batch.reversed().forEach { rcQueue.addFirst(listOf(it)) } else rq.remove(batch[0].titleId)
+                    }
+                    is Reply.Stop -> { limits.spent(0); error = r.why; if (r.rejected) st.put("backoff_until", now.plus(BACKOFF).iso()); rcStopped = true; break }
+                }
+            }
+            if (rcStopped && error == null) notes.add("re-check continues next run (${rq.size} titles left)")
+        }
+        st.put("rq", JSONArray(rq.toList()))
         st.put("solo", org.json.JSONArray(solo.filter { !tm.has(it) && !none.has(it) }))
         return AchOutcome(rows.values.toList(), st, limits.requests, limits.bytes, error, notes)
     }
