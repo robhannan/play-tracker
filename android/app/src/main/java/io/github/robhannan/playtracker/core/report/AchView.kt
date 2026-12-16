@@ -68,7 +68,8 @@ object AchView {
     }
 
     private fun card(sb: StringBuilder, r: AchRow, zone: ZoneId, today: LocalDate) {
-        val name = label(r) + (r.detail?.optString("plat", "")?.takeIf { it.isNotEmpty() }?.let { " " + Fmt.platform(it) } ?: "")
+        // A list with a known platform (PSN: ps4 or ps5) is named by the platform alone ("PS4"), not "PlayStation PS4"; else by its source.
+        val name = r.detail?.optString("plat", "")?.takeIf { it.isNotEmpty() }?.let { Fmt.platform(it) } ?: label(r)
         sb.append("<div class=\"card achc").append(if (r.completed) " done" else "").append("\"><h3>").append(esc(name))
         if (r.completed) sb.append(" <span class=\"pill ok\">&#10003; completed</span>")
         sb.append("<span class=\"total\">").append(esc(counts(r))).append("</span></h3>")

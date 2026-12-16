@@ -400,7 +400,8 @@ class AchTest {
         val (g, t) = gameData(listOf(psnRow, steamRow, xboxRow))
         val html = GamePage.render(GameDetail(Instant.parse("2026-12-16T12:00:00Z"), g, listOf(t), emptyList(), emptyList(), 0, emptyList(), null, listOf(psnRow, steamRow, xboxRow)), "csrf")
         assertTrue(html.contains("<section id=\"achievements\">"))
-        assertTrue(html.indexOf("Steam") < html.indexOf("PlayStation PS5") && html.indexOf("PlayStation PS5") < html.indexOf(">Xbox"))
+        assertTrue(html.indexOf("Steam") < html.indexOf("<h3>PS5") && html.indexOf("<h3>PS5") < html.indexOf(">Xbox"))
+        assertFalse(html.contains("PlayStation PS"))   // a list with a platform is named by the platform alone
         assertTrue(html.contains("17 of 50")); assertTrue(html.contains("aria-valuenow=\"34\""))            // steam 17/50
         assertTrue(html.contains("16 of 36")); assertTrue(html.contains("Platinum <b>0/1</b>")); assertTrue(html.contains("Gold <b>2/5</b>")); assertTrue(html.contains("Bronze <b>10/20</b>"))
         assertTrue(html.contains("11 unlocked")); assertTrue(html.contains("Gamerscore 160 of 2345 G")); assertTrue(html.contains("aria-valuenow=\"6\""))
