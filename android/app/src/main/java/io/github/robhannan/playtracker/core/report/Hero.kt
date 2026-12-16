@@ -81,7 +81,7 @@ object Hero {
 .hb nav a{background:rgba(0,0,0,.4);color:#fff;border-color:rgba(255,255,255,.4)}.hb nav a:hover{color:#fff;border-color:#fff}
 .hbcap{align-self:flex-start;margin-top:auto;display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 8px;max-width:100%;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;text-decoration:none;font-size:.85rem}
 a.hbcap:hover{background:rgba(0,0,0,.65)}a.hbcap:focus-visible{outline-color:#fff}
-.hbcap .pi{width:18px;height:18px;flex:none}.hbcap .pi.pw{width:26px}.hbl{opacity:.8}.hbn{font-weight:600;min-width:0}.hbt{opacity:.85}
+.hbcap .pi{width:18px;height:18px;flex:none}.hbcap .pi.pw{width:33px}.hbl{opacity:.8}.hbn{font-weight:600;min-width:0}.hbt{opacity:.85}
 .hblogo{display:block;height:28px;width:auto;max-width:180px;object-fit:contain;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
 @media (min-width:900px){.hb{min-height:260px;padding:20px 24px}.hb h1{font-size:2rem}}
 """
