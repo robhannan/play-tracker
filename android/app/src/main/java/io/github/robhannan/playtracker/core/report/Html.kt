@@ -145,14 +145,16 @@ object Html {
             "On the Mac, run <code>tools/open-report</code>.</p></main></body></html>"
 
     /**
-     * The "Total playtime" tile: every game's time on every platform (lifetime before tracking plus tracked, as on the game cards), in whole hours, with a
-     * "+" when any figure is a lower bound; under it the same in days, and how many games have play of unknown length (they add nothing to the sum).
+     * The "Total playtime" tile: every game's time on every platform (lifetime before tracking plus tracked, as on the game cards), in whole hours ("Over …"
+     * when any figure is a lower bound); under it the same in days, and how many games have play of unknown length (they add nothing to the sum).
      */
     internal fun totalTile(sb: StringBuilder, totals: List<ReportTotal>) {
         val minutes = totals.sumOf { (it.lifetimeMinutes ?: 0) + it.trackedMinutes }
         val atLeast = totals.any { it.lifetimeAtLeast }
         val h = minutes / 60
-        val value = (if (h > 0) String.format(java.util.Locale.UK, "%,d h", h) else Fmt.minutes(minutes)) + if (atLeast) "+" else ""
+        // "Over 5,413 hours" when a figure is a lower bound, else "5,413 hours" (the user's wording; the cards keep the short "h+").
+        val hours = if (h == 1) "1 hour" else String.format(java.util.Locale.UK, "%,d hours", h)
+        val value = if (h > 0) (if (atLeast) "Over $hours" else hours) else Fmt.minutes(minutes, atLeast)
         val days = minutes / (60 * 24)
         val unk = totals.filter { it.unknown }.map { it.gameId }.toSet().size
         val sub = listOfNotNull(

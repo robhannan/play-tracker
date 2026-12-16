@@ -389,7 +389,7 @@ class HtmlTest {
         )
         val html = Html.render(data(games = (1..4).map { game(it, "g$it", key("steam", "$it")) }, totals = totals), "c")
         val tile = html.substringAfter("<span class=\"muted\">Total playtime</span>").substringBefore("</div>")
-        assertTrue(tile, tile.contains("<strong>1,552 h+</strong>"))         // 93,150 m = 1,552 h 30 m, whole hours, a lower bound because of the Switch figure
+        assertTrue(tile, tile.contains("<strong>Over 1,552 hours</strong>"))         // 93,150 m = 1,552 h 30 m, whole hours, a lower bound because of the Switch figure
         assertTrue(tile, tile.contains("about 64 days · plus 1 game of unknown length"))
         assertFalse(html.contains("<span class=\"muted\">Last week</span>"))
     }
