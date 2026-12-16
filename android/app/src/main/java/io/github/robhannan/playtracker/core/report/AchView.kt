@@ -7,10 +7,20 @@ import java.time.ZoneId
 
 /**
  * Achievements on the pages (pure HTML from [AchRow]s): a small progress mark on a game card and the "Achievements" section of the detail page, one card
- * per source key (progress bar, earned of total, per cent; PlayStation's four trophy grades; Xbox gamerscore; a completed badge; the last unlock).
+ * per distinct achievement list (progress bar, earned of total, per cent; PlayStation's four trophy grades; Xbox gamerscore; a completed badge; the last unlock).
  * Same tokens as the rest of the report, so light and dark follow the page.
  */
 object AchView {
+    /** Editions can share a PSN trophy list. Keep its newest snapshot, including its grade breakdown. */
+    private fun distinctLists(rows: List<AchRow>): List<AchRow> {
+        if (rows.count { it.source == "psn" } < 2) return rows
+        return rows.groupBy { row ->
+            if (row.source == "psn") row.detail?.optString("np")?.takeIf { it.isNotBlank() && it != "null" } else null
+        }.flatMap { (id, snapshots) ->
+            if (id == null) snapshots else listOf(snapshots.maxBy { it.fetchedAt })
+        }
+    }
+
     private fun label(r: AchRow) = when (r.source) { "psn" -> "PlayStation"; else -> Fmt.source(r.source) }
 
     private fun counts(r: AchRow): String =
@@ -40,8 +50,9 @@ object AchView {
 
     /** `<span class="ach">` for a game card, or nothing. */
     fun mark(sb: StringBuilder, rows: List<AchRow>?) {
-        val r = markRow(rows) ?: return
-        val title = rows.orEmpty().filter { it.completed || it.earned > 0 }.joinToString("; ") { label(it) + ": " + counts(it) + (if (it.completed) ", completed" else " (${it.percent}%)") }
+        val lists = distinctLists(rows.orEmpty())
+        val r = markRow(lists) ?: return
+        val title = lists.filter { it.completed || it.earned > 0 }.joinToString("; ") { label(it) + ": " + counts(it) + (if (it.completed) ", completed" else " (${it.percent}%)") }
         sb.append("<span class=\"ach").append(if (r.completed) " done" else "").append("\" title=\"").append(esc(title)).append("\">")
         if (r.completed) sb.append("&#10003; Completed") else sb.append("<i style=\"--p:").append(r.percent).append("%\"></i>").append(r.percent).append('%')
         sb.append("</span>")
@@ -50,7 +61,7 @@ object AchView {
     /** The detail page's section; nothing when the game has no rows. */
     fun section(sb: StringBuilder, rows: List<AchRow>, zone: ZoneId, today: LocalDate) {
         if (rows.isEmpty()) return
-        val ordered = rows.sortedWith(compareBy({ when (it.source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; else -> 9 } }, { it.sourceGameId }))
+        val ordered = distinctLists(rows).sortedWith(compareBy({ when (it.source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; else -> 9 } }, { it.sourceGameId }))
         sb.append("<section id=\"achievements\"><h2>Achievements <span class=\"sub\">").append(Fmt.achSummary(ordered)).append("</span></h2><div class=\"cards\">")
         for (r in ordered) card(sb, r, zone, today)
         sb.append("</div></section>")
