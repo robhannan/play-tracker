@@ -9,7 +9,7 @@ import java.time.Instant
 import java.util.UUID
 
 enum class StoryAction(val wire: String) {
-    /** "This achievement is the story one." Needs [StoryOverride.ach]. */
+    /** "This achievement is the story one." Needs [StoryOverride.ach]; [StoryOverride.also] adds other endings (earning any of them finishes the game). */
     STORY_ACH("story_ach"),
     /** "This game has no story." */
     NO_STORY("no_story"),
@@ -29,20 +29,27 @@ data class AchRef(val source: String, val sourceGameId: String, val achId: Strin
  * (source `manual`, no source_game_id, dedupe key `story:<uuid>`), so a backup holds it and a restore brings it back; derive never reads kind `story`. The
  * game is named by one of its keys (any key of the merged game); the latest decision (by `observed_at`, then id) among those that name a key of the game wins.
  *
- * Payload: `{"game": {"source","source_game_id"}, "action": "story_ach"|"no_story"|"finished"|"not_finished"|"reset", "ach"?: {"source","source_game_id","ach_id"}, "date"?: "YYYY-MM-DD"}`.
+ * Payload: `{"game": {"source","source_game_id"}, "action": "story_ach"|"no_story"|"finished"|"not_finished"|"reset", "ach"?: {"source","source_game_id","ach_id"},
+ * "also"?: [{"source","source_game_id","ach_id"}, …], "need"?: "all", "date"?: "YYYY-MM-DD"}` ("also": the other endings of an "any of" pick, story_ach only, at most
+ * [StoryOverrides.MAX_ALSO]; with "need": "all" every one of them must be earned instead, as for a collection of several games).
  */
-data class StoryOverride(val game: KeyRef, val action: StoryAction, val ach: AchRef? = null, val date: String? = null) {
+data class StoryOverride(val game: KeyRef, val action: StoryAction, val ach: AchRef? = null, val date: String? = null, val also: List<AchRef> = emptyList(), val needAll: Boolean = false) {
     fun payload(): JSONObject = JSONObject().put("game", game.toJson()).put("action", action.wire).also { o ->
-        ach?.let { o.put("ach", JSONObject().put("source", it.source).put("source_game_id", it.sourceGameId).put("ach_id", it.achId)) }
+        ach?.let { o.put("ach", it.toJson()) }
+        if (also.isNotEmpty()) o.put("also", org.json.JSONArray().also { a -> also.forEach { a.put(it.toJson()) } })
+        if (needAll && also.isNotEmpty()) o.put("need", "all")
         date?.let { o.put("date", it) }
     }
 }
+
+private fun AchRef.toJson(): JSONObject = JSONObject().put("source", source).put("source_game_id", sourceGameId).put("ach_id", achId)
 
 /** A stored decision with its row id and time (the same shape as the art pins). */
 class StoredStoryOverride(val id: Long, val observedAt: String, val override: StoryOverride)
 
 object StoryOverrides {
     private const val MAX_PART = 256
+    const val MAX_ALSO = 8
     private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
 
     fun parse(payload: JSONObject): StoryOverride? {
@@ -50,14 +57,18 @@ object StoryOverrides {
         val k = payload.optJSONObject("game") ?: return null
         val s = k.optString("source").takeIf { it.isNotEmpty() && it.length <= MAX_PART } ?: return null
         val g = k.optString("source_game_id").takeIf { it.isNotEmpty() && it.length <= MAX_PART } ?: return null
-        val ach = payload.optJSONObject("ach")?.let { a ->
+        fun ref(a: JSONObject): AchRef? {
             val as_ = a.optString("source"); val ag = a.optString("source_game_id"); val ai = a.optString("ach_id")
-            if (as_.isEmpty() || ag.isEmpty() || ai.isEmpty() || ai.length > MAX_PART) null else AchRef(as_, ag, ai)
+            return if (as_.isEmpty() || ag.isEmpty() || ai.isEmpty() || ai.length > MAX_PART) null else AchRef(as_, ag, ai)
         }
+        val ach = payload.optJSONObject("ach")?.let(::ref)
+        val also = payload.optJSONArray("also")?.let { a -> List(minOf(a.length(), MAX_ALSO)) { a.optJSONObject(it)?.let(::ref) }.filterNotNull() }.orEmpty()
         if (action == StoryAction.STORY_ACH && ach == null) return null
         val date = payload.optString("date", "").takeIf { it.isNotEmpty() }
         if (date != null && !DATE.matches(date)) return null
-        return StoryOverride(KeyRef(s, g), action, if (action == StoryAction.STORY_ACH) ach else null, if (action == StoryAction.FINISHED) date else null)
+        val pick = action == StoryAction.STORY_ACH
+        val more = if (pick) also.filter { it != ach }.distinct() else emptyList()
+        return StoryOverride(KeyRef(s, g), action, if (pick) ach else null, if (action == StoryAction.FINISHED) date else null, more, more.isNotEmpty() && payload.optString("need") == "all")
     }
 
     /** One observation, stamped [at] (a time after every stored `story` row, so the latest in time is the latest decision). */

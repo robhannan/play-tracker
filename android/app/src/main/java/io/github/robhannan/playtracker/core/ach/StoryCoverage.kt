@@ -57,7 +57,7 @@ object StoryCoverage {
                 perSource.getOrPut(src) { HashMap() }.merge(label(o, false), 1, Int::plus)
             }
             lines.add(when (outcome) {
-                is StoryOutcome.Story -> "$name | $lab | ${if (outcome.members.size > 1) "any of: " + outcome.members.joinToString(", ") { it.ref.name ?: it.ref.achId } else outcome.ref?.name ?: "(by hand)"} | ${if (outcome.earned) "earned" else "not earned"} | ${outcome.earnedAt ?: "-"}${if (outcome.manual) " | manual" else ""}"
+                is StoryOutcome.Story -> "$name | $lab | ${if (outcome.members.size > 1) (if (outcome.why.contains("all of")) "all of: " else "any of: ") + outcome.members.joinToString(", ") { it.ref.name ?: it.ref.achId } else outcome.ref?.name ?: "(by hand)"} | ${if (outcome.earned) "earned" else "not earned"} | ${outcome.earnedAt ?: "-"}${if (outcome.manual) " | manual" else ""}"
                 is StoryOutcome.NoStory -> "$name | $lab | ${outcome.why}"
                 is StoryOutcome.Unknown -> "$name | $lab | ${outcome.why}"
             })

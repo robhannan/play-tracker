@@ -61,7 +61,9 @@ object Story {
             """side[- ](story|quest|mission|content)|bonus (story|chapter|mission)|mini-?game|epilogue)""",
     )
     /** The start, a side ending or a challenge mode, not the story's end: origin stories, secrets, challenge playlists and skull runs (Halo MCC). */
-    private val NOT_END = Regex("""\borigin stor(y|ies)\b|\bsecrets?\b|\bplaylists?\b|\bskulls?\b""")
+    private val NOT_END = Regex("""\borigin stor(y|ies)\b|\bsecrets?\b|\bplaylists?\b|\bskulls?\b|\b(a|an|one|another)\s+(?:[a-z'-]+\s+){0,2}(story|campaign)\b""")
+    /** "Complete all chapters": the whole main sequence. Exempt from the all/count rules (which would otherwise drop it), still subject to the rest. */
+    private val ALL_UNITS = Regex("""\b(complete|completed|finish|finished|beat|clear|cleared)\s+all\s+(the\s+)?(main\s+|story\s+)?(chapters|acts|episodes)\b(?!\s+(on|in|with|without|at|under|of\s+(the\s+)?(dlc|expansion)))\s*\.?$""")
     /** A chapter inside an episode/act/part ("Chapter 5 of Episode 1"): only the last chapter of the last episode could count, so these never form a sequence. */
     private val INNER = Regex("""\b(chapter|act|part|mission|level|scene)\s+\S+\s+(of|in)\s+(the\s+)?(episode|act|part|season)\b""")
     private val EXPLICIT_STORY_UNIT = Regex("""\bstory\s+(mission|chapter|act|episode)\s""")
@@ -102,16 +104,17 @@ object Story {
     private val T3 = listOf(
         Regex("""\b($VERB)\s+$FILL(story|campaign|storyline|story\s?mode|main quest|main storyline)\b(?!\s+(missions?|chapters?|battles?|maps?|levels?|stages?|quests?|acts?|episodes?|parts?|objectives?|scenarios?|skirmish\w*))"""),
         Regex("""\b(story|campaign|storyline)\s+(complete|completed|finished|cleared)\b"""),
-        Regex("""\bend of the (story|campaign|storyline)\b"""),
+        Regex("""(?<!\bat the\s)(?<!\bat the very\s)\bend of the (story|campaign|storyline)\b"""),
     )
     private val T2 = listOf(
-        Regex("""\b($VERB)\s+(the\s+)?(whole\s+|entire\s+|full\s+|main\s+)?game\b"""),
-        Regex("""\bend of the game\b"""),
+        Regex("""\b($VERB)\s+(the\s+)?(whole\s+|entire\s+|full\s+|main\s+)?game\b(?!\s+(records?|sections?|logs?|books?|journals?|collections?|catalog(ue)?s?|encyclopedia|gallery|boards?|rooms?|centers?|centres?)\b)"""),
+        Regex("""(?<!\bat the\s)\bend of the game\b|\b(reach|reached|see|saw)\s+the\s+(very\s+)?end\b(?!\s*[-\w])"""),
         Regex("""\b(roll|see|watch|view|reach|sit through)\s+(the\s+)?(end\s+)?credits\b|\bcredits\s+roll\b"""),
         Regex("""\b($VERB)\s+$FILL(final|last)\s+(chapter|mission|level|act|episode|stage)\b"""),
         Regex("""\b(defeat|beat|kill|destroy|vanquish|slay|conquer)\s+$FILL(final|last)\s+(boss|opponent|villain)\b"""),
+        ALL_UNITS,
     )
-    private val NUMBERED = Regex("""\b(chapter|act|episode|mission)\s+(\d{1,3}|[ivxl]{1,5}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b""")
+    private val NUMBERED = Regex("""\b(chapter|act|episode|mission|sequence)\s+(\d{1,3}|[ivxl]{1,5}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b""")
     /** A numbered unit that belongs to a side track, not the main sequence. */
     private val SIDE_TRACK = Regex("""present[- ]day|\bside\b|optional|bonus|extra|co-?op|multiplayer|online|survival|challenge|special|training|contract""")
     private val WORD_NUMBERS = listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty")
@@ -141,7 +144,7 @@ object Story {
     private fun tierOf(t: String): Pair<Int, String> {
         if (T3.any { it.containsMatchIn(t) }) return 3 to "names the story or campaign"
         T2.forEachIndexed { k, r ->
-            if (r.containsMatchIn(t)) return 2 to listOf("finishes the game", "the end of the game", "the credits", "the final chapter or mission", "the final boss")[k]
+            if (r.containsMatchIn(t)) return 2 to listOf("finishes the game", "the end of the game", "the credits", "the final chapter or mission", "the final boss", "every chapter")[k]
         }
         return 0 to ""
     }
@@ -155,14 +158,31 @@ object Story {
 
     private class KeyResult(val story: StoryOutcome.Story?, val all: List<StoryCandidate>, val note: String, val victory: Boolean = false)
 
-    private fun phraseCandidates(items: List<AchItem>): List<Cand> {
+    /** Lower case, no trademark signs or bracketed suffix ("(2013)"), punctuation as spaces: for comparing a description with the game's name. */
+    private fun norm(s: String) = s.lowercase().replace(Regex("""[™®©]"""), "").replace(Regex("""\([^)]*\)"""), " ")
+        .replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
+
+    /** "Complete Alan Wake 2", "Complete FINAL FANTASY VII": the description is just "finish <the game's own name>". */
+    private fun finishesByName(desc: String, gameName: String?): Boolean {
+        val full = gameName?.let(::norm) ?: return false
+        // "the" before the name only when the name has it ("Complete The Outer Worlds"); "Completed The Maquette" is a chapter of "Maquette"
+        val n = full.removePrefix("the ").takeIf { it.length >= 3 } ?: return false
+        val the = if (full.startsWith("the ")) "(the\\s+)?" else ""
+        val d = norm(desc)
+        return Regex("""^(complete|completed|finish|finished|beat|beaten|clear|cleared)\s+(the\s+game\s+)?""" + the + Regex.escape(n) + """(\s+(on|in|at)\s+(any|[a-z]+)\s+(difficulty|mode|setting)(\s+level)?)?$""").matches(d)
+    }
+
+    private fun phraseCandidates(items: List<AchItem>, gameName: String? = null): List<Cand> {
         val out = ArrayList<Cand>()
         for (i in items) {
             val t = text(i)
             if (isDlc(i) || EARLY.containsMatchIn(t) || NOT_END.containsMatchIn(t)) continue
             val noAnyDiff = t.replace(ANY_DIFFICULTY, " ")
-            if (ALL_WORDS.containsMatchIn(noAnyDiff) || ANY_UNIT.containsMatchIn(noAnyDiff) || META_ACH.containsMatchIn(t) || COUNTED.containsMatchIn(noAnyDiff)) continue
-            val (tier, why) = tierOf(t)
+            val desc0 = (i.description ?: "").lowercase().replace('’', '\'').trim()
+            val allUnits = ALL_UNITS.containsMatchIn(desc0) || ALL_UNITS.containsMatchIn(i.name.lowercase().trim())
+            if (!allUnits && (ALL_WORDS.containsMatchIn(noAnyDiff) || ANY_UNIT.containsMatchIn(noAnyDiff) || META_ACH.containsMatchIn(t) || COUNTED.containsMatchIn(noAnyDiff))) continue
+            if (allUnits && (META_ACH.containsMatchIn(t) || ANY_UNIT.containsMatchIn(noAnyDiff))) continue
+            val (tier, why) = if (finishesByName(i.description ?: "", gameName)) 2 to "finishes the game (by its name)" else tierOf(t)
             if (tier == 0) continue
             val desc = (i.description ?: "").lowercase().replace('’', '\'')
             val src = if (tierOf(desc).first > 0) desc else i.name.lowercase()
@@ -181,7 +201,8 @@ object Story {
         items.filter { EARLY.containsMatchIn(text(it)) && !isDlc(it) && tierOf(text(it)).first == 0 }.mapNotNull { it.rarity }.maxOrNull()
 
     private fun hardestRarity(items: List<AchItem>): Double? =
-        items.filter { val t = text(it); HARD_ONLY.containsMatchIn(t) && diffSpecific(t) }.mapNotNull { it.rarity }.minOrNull()
+        // only completions on a hard setting ("Nightmare Territory: pick up a map" is a name, not a difficulty)
+        items.filter { val t = text(it); HARD_ONLY.containsMatchIn(t) && diffSpecific(t) && tierOf(t).first > 0 }.mapNotNull { it.rarity }.minOrNull()
 
     /** True when the rarity contradicts: the story commoner than the first chapter, or rarer than the hardest-difficulty achievement. Neutral (false) without data. */
     private fun insane(r: Double?, first: Double?, hardest: Double?): Boolean =
@@ -210,16 +231,18 @@ object Story {
         return KeyResult(StoryOutcome.Story(ref(rep.item), earned.isNotEmpty(), if (earned.isNotEmpty()) at else null, conf, why, false, cands, ms), cands, "", victory)
     }
 
-    private fun analyseKey(items: List<AchItem>): KeyResult {
+    private fun analyseKey(items: List<AchItem>, gameName: String? = null): KeyResult {
         val first = firstRarity(items)
         val hardest = hardestRarity(items)
-        val cs = phraseCandidates(items)
+        val cs = phraseCandidates(items, gameName)
         val numbered = numberedChapter(items)
         val allCands = (cs.map(::cand) + listOfNotNull(numbered?.let { StoryCandidate(it.item, 1, listOf(it.reason)) })).sortedByDescending { it.tier }
         fun bad(c: Cand) = insane(c.item.rarity, first, hardest)
         val plain = cs.filter { it.kind == Kind.PLAIN }
         if (plain.isNotEmpty()) {
-            val top = plain.maxOf { it.tier }
+            // the strongest tier, unless it is too crowded to be endings ("complete the story" of each of nine worlds) and a weaker one is not
+            val tiers = plain.map { it.tier }.distinct().sortedDescending()
+            val top = tiers.firstOrNull { t -> plain.count { it.tier == t } <= MAX_GROUP } ?: tiers.first()
             var pool = plain.filter { it.tier == top }
             var conf: Confidence
             var why: String
@@ -335,16 +358,30 @@ object Story {
             }
             StoryAction.STORY_ACH -> {
                 val r = o.ach ?: return auto
-                val i = g.items.firstOrNull { it.source == r.source && it.sourceGameId == r.sourceGameId && it.achId == r.achId }
-                    ?: return StoryOutcome.Unknown("the achievement chosen by hand is not in the fetched data yet")
-                StoryOutcome.Story(StoryRef(i.source, i.sourceGameId, i.achId, i.name), i.earned, i.earnedAt, Confidence.HIGH, "chosen by hand", true)
+                fun find(r: AchRef) = g.items.firstOrNull { it.source == r.source && it.sourceGameId == r.sourceGameId && it.achId == r.achId }
+                val i = find(r) ?: return StoryOutcome.Unknown("the achievement chosen by hand is not in the fetched data yet")
+                if (o.also.isEmpty()) return StoryOutcome.Story(ref(i), i.earned, i.earnedAt, Confidence.HIGH, "chosen by hand", true)
+                val all = (listOf(i) + o.also.mapNotNull(::find)).distinctBy { Triple(it.source, it.sourceGameId, it.achId) }
+                val earned = all.filter { it.earned }
+                val ms = all.map { StoryMember(ref(it), it.earned, if (it.earned) it.earnedAt else null) }
+                if (o.needAll) {
+                    // "all of" (a collection): finished when the last one is earned, on that date; one not fetched yet means not finished
+                    val done = earned.size == all.size && all.size == 1 + o.also.size
+                    val rep = if (done) earned.maxByOrNull { it.earnedAt ?: "" } ?: i else all.firstOrNull { !it.earned } ?: i
+                    val at = if (done && earned.all { it.earnedAt != null }) earned.mapNotNull { it.earnedAt }.maxOrNull() else null
+                    return StoryOutcome.Story(ref(rep), done, at, Confidence.HIGH, "chosen by hand (all of ${1 + o.also.size}, ${earned.size} earned)", true, members = ms)
+                }
+                // an "any of" pick: finished when any of them is earned, on the earliest date
+                val rep = earned.minByOrNull { it.earnedAt ?: "9999" } ?: i
+                StoryOutcome.Story(ref(rep), earned.isNotEmpty(), earned.mapNotNull { it.earnedAt }.minOrNull(), Confidence.HIGH, "chosen by hand (any of ${all.size})", true,
+                    members = ms)
             }
         }
     }
 
     fun classifyAuto(g: StoryGame): StoryOutcome {
         val byKey = g.items.groupBy { it.source to it.sourceGameId }
-        val results = byKey.entries.sortedWith(compareBy({ order(it.key.first) }, { it.key.second })).map { analyseKey(it.value) }
+        val results = byKey.entries.sortedWith(compareBy({ order(it.key.first) }, { it.key.second })).map { analyseKey(it.value, g.name) }
         val strategy = g.igdb?.genres.orEmpty().any { gn -> gn.lowercase().let { "strategy" in it || "4x" in it } }
         // a strategy game's victory types (win by science, by conquest...) are not a story
         val victoryOnly = strategy && results.any { it.story != null } && results.all { it.story == null || it.victory }
