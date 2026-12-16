@@ -60,7 +60,7 @@ object GamePage {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>").append(esc(g.name)).append(" - Playd</title><style>").append(Html.CSS).append(AchView.CSS).append(IgdbView.CSS).append(CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append("<main>")
+        sb.append("<title>").append(esc(g.name)).append(" - Playd</title><style>").append(Html.CSS).append(AchView.CSS).append(StoryView.CSS).append(IgdbView.CSS).append(CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append("<main>")
         sb.append("<nav class=\"crumbs\" aria-label=\"Back\"><a class=\"back\" href=\"/\">&larr; Back to report</a></nav>")
 
         // Header band.
@@ -120,6 +120,7 @@ object GamePage {
         sb.append("</div>")
 
         sb.append("<div class=\"cols\"><div class=\"col\">")
+        StoryView.section(sb, d.story, zone)
         AchView.section(sb, d.ach, zone, today)
         activity(sb, d, today)
         platformsSection(sb, d, perPlat, both, zone)
@@ -397,13 +398,14 @@ object GamePage {
     /** Everything about how this game was put together (keys, name merge, Split/Reset, art choice), collapsed at the bottom of the page. */
     private fun advanced(sb: StringBuilder, d: GameDetail, platforms: Map<Pair<String, String>, Set<String>>) {
         // Open when the warning badge is on: the box that fixes it is in here.
-        sb.append("<details class=\"adv\" id=\"advanced\"").append(if (d.art?.attention != null) " open" else "").append("><summary>Advanced: keys and merging</summary>")
+        sb.append("<details class=\"adv\" id=\"advanced\"").append(if (d.art?.attention != null) " open" else "").append("><summary>Advanced: keys, merging and story</summary>")
         val how = listOfNotNull(
             if (d.game.keys.any { it.how == "name" }) "<span class=\"pill name\">merged by name</span>" else null,
             if (d.game.keys.any { it.how == "user" }) "<span class=\"pill\">edited by you</span>" else null,
         )
         if (how.isNotEmpty()) sb.append("<p>").append(how.joinToString(" ")).append("</p>")
         keysSection(sb, d, platforms)
+        StoryView.controls(sb, d.game, d.story)
         IgdbView.box(sb, d.igdb, d.game.name, d.game.keys)
         artSection(sb, d)
         sb.append("</details>")

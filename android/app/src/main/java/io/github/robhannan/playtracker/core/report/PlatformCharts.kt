@@ -27,6 +27,8 @@ internal object PlatformCharts {
     fun gamesTile(sb: StringBuilder, data: ReportData) {
         val per = gamesPerPlatform(data)
         sb.append("<div class=\"stat plat\"><span class=\"muted\">Games tracked</span><strong>").append(data.games.size).append("</strong>")
+        val finished = data.story.values.count { it.state == io.github.robhannan.playtracker.core.ach.StoryState.FINISHED }
+        if (finished > 0) sb.append("<span class=\"muted\">").append(finished).append(" completed").append("</span>")
         if (per.isNotEmpty()) {
             val both = Fmt.pcBoth(per.keys)
             val ps = order(per.keys)

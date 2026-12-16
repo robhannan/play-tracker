@@ -105,6 +105,8 @@ class GameDetail(
     val importedDays: List<ReportDay> = emptyList(),
     /** IGDB details of this game (the match in use, its stored details, library links), or null. */
     val igdb: IgdbDetail? = null,
+    /** The stored story answer and the achievements to pick an ending from (stage 2 of story completion); null before anything is computed. */
+    val story: StoryDetail? = null,
 ) {
     companion object { const val MAX_SESSIONS = 200 }
 }
@@ -133,6 +135,8 @@ class ReportData(
     val dayGames: Map<java.time.LocalDate, List<HeatPlay>>? = null,
     /** Per local day (Europe/London) the games played that day with unknown time: earned achievements (`ach_items`) or a reported last-played time; the heatmap hatches such days that have no play. */
     val unknownDays: Map<java.time.LocalDate, List<HeatUnk>> = emptyMap(),
+    /** The stored story answer by game id (`story_result`): the finished chip on a card, the Story filter and the sort by finish date. A game without one has none of these. */
+    val story: Map<Int, StoryBrief> = emptyMap(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */
@@ -176,7 +180,7 @@ object Fmt {
     /** "3 of 4 completed" over a game's achievement rows, for a heading. */
     fun achSummary(rows: List<io.github.robhannan.playtracker.core.ach.AchRow>): String {
         val done = rows.count { it.completed }
-        return if (rows.size == 1) (if (done == 1) "completed" else "${rows[0].percent}%") else "$done of ${rows.size} completed"
+        return if (rows.size == 1) (if (done == 1) "100%" else "${rows[0].percent}%") else "$done of ${rows.size} at 100%"
     }
 
     /** Shown for a game or platform whose play time is unknown (never "0 m"). */

@@ -217,7 +217,7 @@ class GamePageTest {
         val rows = listOf("one", "two", null, null).mapIndexed { i, id -> AchRow("psn", "id$i", 3, 5, detail = JSONObject().put("np", id)) }
         val html = page(detail(keys = facts.map { key(it.source, it.sourceGameId) }, facts = facts, ach = rows))
         assertEquals(2, "Times played".toRegex().findAll(html).count())
-        assertTrue(html.contains("0 of 4 completed"))
+        assertTrue(html.contains("0 of 4 at 100%"))
     }
 
     @Test fun platformFactsShowOnlyStoredFields() {
@@ -282,7 +282,7 @@ class GamePageTest {
 
     @Test fun keysAndMergingSitCollapsedAtTheBottomOfTheDetailPage() {
         val html = page(detail(keys = listOf(key("steam", "1"), key("psn", "A", "name"), key("psn", "B", "user"))))
-        val adv = html.indexOf("<details class=\"adv\" id=\"advanced\"><summary>Advanced: keys and merging</summary>")
+        val adv = html.indexOf("<details class=\"adv\" id=\"advanced\"><summary>Advanced: keys, merging and story</summary>")
         assertTrue(adv > 0)
         assertFalse("collapsed by default", html.substring(adv, adv + 60).contains(" open"))
         for (s in listOf("merged by name", "edited by you", "data-act=\"split\"", "data-act=\"reset\"", "id=\"keys\""))

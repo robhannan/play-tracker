@@ -46,9 +46,8 @@ object StoryCoverage {
             val keys = List(g.getJSONArray("keys").length()) { g.getJSONArray("keys").getJSONArray(it) }.map { it.getString(0) to it.getString(1) }
             val gi_ = keys.flatMap { byKey[it].orEmpty() }
             val igdb = StoryIgdb.from(g.optString("igdb", "").ifEmpty { null })
-            val ov = StoryOverrides.latestFor(stored, keys.map { KeyRef(it.first, it.second) }.toSet())
             val name = g.optString("name")
-            val outcome = Story.classify(StoryGame(name, gi_, igdb, ov))
+            val outcome = StoryResults.outcomeFor(name, keys.map { KeyRef(it.first, it.second) }, byKey, g.optString("igdb", "").ifEmpty { null }, stored)
             val lab = label(outcome, gi_.isEmpty())
             overall.merge(lab, 1, Int::plus)
             if (outcome is StoryOutcome.Story && outcome.members.size > 1) groupCount++

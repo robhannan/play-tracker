@@ -414,10 +414,10 @@ class AchTest {
     @Test fun completedBadgeAndCardMark() {
         val (g, t) = gameData(listOf(doneRow, psnRow))
         val detail = GamePage.render(GameDetail(Instant.parse("2026-12-16T12:00:00Z"), g, listOf(t), emptyList(), emptyList(), 0, emptyList(), null, listOf(doneRow, psnRow)), "c")
-        assertTrue(detail.contains("&#10003; completed</span>")); assertTrue(detail.contains("card achc done"))
+        assertTrue(detail.contains("&#127942;</span> 100%</span>")); assertTrue(detail.contains("card achc done"))
         val data = ReportData(Instant.parse("2026-12-16T12:00:00Z"), listOf(g), emptyList(), emptyList(), listOf(t), emptyList(), emptyList(), emptyMap(), mapOf(1 to listOf(doneRow, psnRow)))
         val page = Html.render(data, "c")
-        assertTrue(page.contains("<span class=\"ach done\"") && page.contains("&#10003; Completed"))
+        assertTrue(page.contains("<span class=\"ach done\"") && page.contains("&#127942;</span> 100%"))
         val partial = Html.render(ReportData(data.now, data.games, emptyList(), emptyList(), data.totals, emptyList(), emptyList(), emptyMap(), mapOf(1 to listOf(steamRow))), "c")
         assertTrue(partial.contains("<i style=\"--p:34%\"></i>34%</span>"))
         // nothing earned and not completed: no mark; no rows at all: none either

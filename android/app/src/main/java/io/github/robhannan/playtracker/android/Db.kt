@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import io.github.robhannan.playtracker.core.ExportSource
 import io.github.robhannan.playtracker.core.IngestResult
+import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.RowSizes
 import io.github.robhannan.playtracker.core.StoredRow
 import io.github.robhannan.playtracker.core.Kind
@@ -52,7 +53,7 @@ class RunRow(
     val error: String?, val count: Int?, val cpuMs: Long?, val rxBytes: Long? = null, val txBytes: Long? = null,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations, 12: IGDB game details, `igdb_game` and `igdb_meta`, 13: `ach_items`, per-achievement items for story completion). */
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations, 12: IGDB game details, `igdb_game` and `igdb_meta`, 13: `ach_items`, per-achievement items for story completion, 14: `story_result`, the precomputed story answer per game). */
 class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION), ExportSource {
     private val appContext = context.applicationContext
 
@@ -146,6 +147,31 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             db.endTransaction()
         }
         return choice.keys.size
+    }
+
+    /**
+     * `POST /v1/story` (the report's story controls): checks the decision names this game's own keys, stores it as a `story` observation stamped after every
+     * earlier one (so it is the latest), and returns the id of the game it is about. Throws [InvalidObservation] for a key no game has or an achievement of
+     * another game. The caller recomputes that game's result.
+     */
+    fun storeStoryOverride(o: io.github.robhannan.playtracker.core.ach.StoryOverride, now: Instant = Instant.now()): Int {
+        val db = writableDatabase
+        val gameId = db.rawQuery("SELECT game_id FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(o.game.source, o.game.sourceGameId))
+            .use { if (it.moveToFirst()) it.getInt(0) else throw InvalidObservation("unknown game key") }
+        val own = HashSet<Pair<String, String>>()
+        db.rawQuery("SELECT source, source_game_id FROM game_aliases WHERE game_id = ?", arrayOf(gameId.toString())).use { while (it.moveToNext()) own.add(it.getString(0) to it.getString(1)) }
+        for (a in listOfNotNull(o.ach) + o.also) if ((a.source to a.sourceGameId) !in own) throw InvalidObservation("achievement is not one of this game's")
+        db.beginTransaction()
+        try {
+            val last = db.rawQuery("SELECT MAX(observed_at) FROM observations WHERE kind = 'story'", null).use { if (it.moveToFirst()) it.getString(0) else null }
+                ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+            val start = if (last != null && !last.isBefore(now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) last.plusSeconds(1) else now
+            insertIn(db, listOf(io.github.robhannan.playtracker.core.ach.StoryOverrides.toObservation(o, start)))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return gameId
     }
 
     /**
@@ -659,7 +685,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 13
+        const val VERSION = 14
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -915,6 +941,19 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             ) WITHOUT ROWID""",
         )
 
+        /**
+         * Version 14: `story_result`, one row per derived game id: the story answer precomputed from `ach_items`, IGDB details and the `story` observations (4.2). Not
+         * observations, not exported, not touched by derive; `sig` is the signature of the inputs the row was computed from (core/ach/StoryResults.kt), so a recompute
+         * only redoes the games whose inputs changed. Additive; the table starts empty and the first recompute fills it.
+         */
+        val MIGRATION_V14_SQL = listOf(
+            """CREATE TABLE IF NOT EXISTS story_result (
+              game_id INTEGER PRIMARY KEY,
+              state TEXT NOT NULL, confidence TEXT, manual INTEGER NOT NULL DEFAULT 0,
+              ach_name TEXT, finished_at TEXT, members TEXT, why TEXT NOT NULL DEFAULT '', sig TEXT NOT NULL
+            )""",
+        )
+
         /** The stored IGDB matches of every game (or of [gameId] only), through `game_aliases`. */
         fun igdbMatches(db: SQLiteDatabase, gameId: Int?): Map<Int, List<IgdbMatchInfo>> {
             val where = if (gameId == null) "" else " WHERE g.game_id = $gameId"   // an Int, never user text
@@ -1021,6 +1060,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             11 to { db -> migrateV11(db) },
             12 to { db -> MIGRATION_V12_SQL.forEach(db::execSQL) },
             13 to { db -> MIGRATION_V13_SQL.forEach(db::execSQL) },
+            14 to { db -> MIGRATION_V14_SQL.forEach(db::execSQL) },
         )
 
         val SCHEMA_V1 = listOf(
