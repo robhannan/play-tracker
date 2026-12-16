@@ -608,7 +608,10 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         ).use { c ->
             val out = ArrayList<io.github.robhannan.playtracker.core.ach.ItemCand>()
             while (c.moveToNext()) {
-                val extra = if (c.getString(0) == "psn") c.getString(4)?.let { d -> runCatching { JSONObject(d) }.getOrNull() }?.let { "${it.optString("np")}|${it.optString("plat")}" } else null
+                val extra = if (c.getString(0) == "psn") c.getString(4)?.let { d -> runCatching { JSONObject(d) }.getOrNull() }?.let { d ->
+                    val nps = d.optJSONArray("nps")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } }.orEmpty()
+                    "${nps.joinToString(",").ifEmpty { d.optString("np") }}|${d.optString("plat")}"
+                } else null
                 out.add(io.github.robhannan.playtracker.core.ach.ItemCand(c.getString(0), c.getString(1), c.getString(5), c.getInt(2), if (c.isNull(3)) null else c.getInt(3), extra))
             }
             out

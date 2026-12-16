@@ -10,6 +10,7 @@ import io.github.robhannan.playtracker.core.ach.TrophyCounts
 import io.github.robhannan.playtracker.core.ach.TrophyPage
 import io.github.robhannan.playtracker.core.ach.TrophyTitle
 import io.github.robhannan.playtracker.core.ach.XboxAch
+import io.github.robhannan.playtracker.core.ach.sameAs
 import io.github.robhannan.playtracker.core.art.SgdbLimits
 import io.github.robhannan.playtracker.core.report.AchView
 import io.github.robhannan.playtracker.core.report.GameArt
@@ -438,5 +439,105 @@ class AchTest {
         assertNull(AchView.markRow(listOf(steamRow.copy(earned = 0))))
         assertEquals(doneRow, AchView.markRow(listOf(steamRow, doneRow)))
         assertEquals(psnRow, AchView.markRow(listOf(steamRow.copy(earned = 5), psnRow)))   // 40% beats 10%
+    }
+
+    // ---- PlayStation titles with several trophy sets ----
+
+    private val spy1 = tt("NPWR10_00", "Spyro the Dragon", "ps4", 100, TrophyCounts(20, 10, 5, 1), TrophyCounts(20, 10, 5, 1), "2026-12-01T10:00:00Z")
+    private val spy2 = tt("NPWR11_00", "Spyro 2: Ripto's Rage", "ps4", 50, TrophyCounts(10, 5, 2, 0), TrophyCounts(20, 10, 5, 1), "2026-12-05T10:00:00Z")
+    private val spy3 = tt("NPWR12_00", "Spyro: Year of the Dragon", "ps4", 0, c0, TrophyCounts(20, 10, 5, 1), null)
+    private val trilogy = title("CUSA20", "Spyro Reignited Trilogy", "ps4", "2026-12-15T10:00:00Z")
+    private val spyroPage = TrophyPage(listOf(spy2, spy1), null, 2)
+
+    @Test fun psnKeepsEverySetTheMappingCallReturns() {
+        val api = FakeApi(listOf(spyroPage), mapFn = { PsnAch.Reply.Ok(mapOf("CUSA20" to listOf(spy1, spy2, spy3)), 500) })
+        val o = PsnAch.run(api, listOf(trilogy), null, now, limits())
+        val e = o.state!!.getJSONObject("tm").getJSONObject("CUSA20")
+        assertEquals("NPWR10_00", e.getString("c"))
+        assertEquals(listOf("NPWR10_00", "NPWR11_00", "NPWR12_00"), (0 until 3).map { e.getJSONArray("cs").getString(it) })
+        assertEquals(1, o.rows.size)
+        assertEquals("CUSA20", o.rows.single().sourceGameId); assertEquals(3, o.rows.single().detail!!.getJSONArray("nps").length())
+        assertEquals(1, api.mappingCalls.size)
+    }
+
+    @Test fun psnSummedRowCountsAllSets() {
+        val r = PsnAch.toRow("CUSA20", "ps4", listOf(spy1, spy2, spy3), now)
+        assertEquals(36 + 17, r.earned); assertEquals(108, r.total)
+        assertFalse(r.completed)
+        assertEquals("2026-12-05T10:00:00Z", r.lastUnlock)                       // the latest of the sets
+        val d = r.detail!!
+        assertEquals("NPWR10_00", d.getString("np")); assertEquals(3, d.getJSONArray("nps").length()); assertEquals("ps4", d.getString("plat"))
+        assertEquals(30, d.getInt("b")); assertEquals(15, d.getInt("s")); assertEquals(7, d.getInt("g")); assertEquals(1, d.getInt("p"))
+        assertEquals(60, d.getInt("db")); assertEquals(3, d.getInt("dp"))
+        assertEquals(49, d.getInt("pct"))
+        // complete only when every set is
+        val done = spy2.copy(progress = 100, earned = spy2.defined); val done3 = spy3.copy(progress = 100, earned = spy3.defined, lastUpdated = "2026-12-09T10:00:00Z")
+        val all = PsnAch.toRow("CUSA20", "ps4", listOf(spy1, done, done3), now)
+        assertTrue(all.completed); assertEquals(100, all.percent); assertEquals("2026-12-09T10:00:00Z", all.lastUnlock)
+        // one set: the old row, no `nps`
+        assertTrue(PsnAch.toRow("X", "ps4", spy1, now).sameAs(PsnAch.toRow("X", "ps4", listOf(spy1), now)))
+        assertFalse(PsnAch.toRow("X", "ps4", spy1, now).detail!!.has("nps"))
+    }
+
+    @Test fun psnMultiSetRowIsRebuiltWhenOnlyOneSetMoves() {
+        val api = FakeApi(listOf(spyroPage), mapFn = { PsnAch.Reply.Ok(mapOf("CUSA20" to listOf(spy1, spy2, spy3)), 500) })
+        val first = PsnAch.run(api, listOf(trilogy), null, now, limits())
+        // later only the third set moved and is the only one on the first page
+        val moved = spy3.copy(earned = TrophyCounts(5, 0, 0, 0), progress = 14, lastUpdated = "2026-12-15T10:00:00Z")
+        val api2 = FakeApi(listOf(TrophyPage(listOf(moved), null, 1)))
+        val o = PsnAch.run(api2, listOf(trilogy), first.state, now.plusSeconds(3 * 3600), limits())
+        assertTrue(api2.mappingCalls.isEmpty())
+        val r = o.rows.single()
+        assertEquals(36 + 17 + 5, r.earned); assertEquals("2026-12-15T10:00:00Z", r.lastUnlock); assertEquals(3, r.detail!!.getJSONArray("nps").length())
+    }
+
+    @Test fun psnNameMatchStaysSingleSetAndPlatformFiltersTheCallsSets() {
+        // a trophy set whose name matches uniquely: one set, no `cs`
+        val api = FakeApi(listOf(TrophyPage(listOf(spy1), null, 1)))
+        val o = PsnAch.run(api, listOf(title("CUSA21", "Spyro the Dragon", "ps4", "2026-12-15T10:00:00Z")), null, now, limits())
+        assertFalse(o.state!!.getJSONObject("tm").getJSONObject("CUSA21").has("cs"))
+        // the call returns a PS5 set and two PS4 sets for a PS4 title: the two PS4 sets
+        val ps5 = tt("NPWR13_00", "Spyro (PS5)", "ps5", 0, c0, TrophyCounts(5, 0, 0, 0), null)
+        val api2 = FakeApi(listOf(TrophyPage(emptyList(), null, 0)), mapFn = { PsnAch.Reply.Ok(mapOf("CUSA20" to listOf(ps5, spy1, spy2)), 100) })
+        val o2 = PsnAch.run(api2, listOf(trilogy), null, now, limits())
+        assertEquals(2, o2.state!!.getJSONObject("tm").getJSONObject("CUSA20").getJSONArray("cs").length())
+        // none of the sets match the platform: all of them are kept
+        val api3 = FakeApi(listOf(TrophyPage(emptyList(), null, 0)), mapFn = { PsnAch.Reply.Ok(mapOf("CUSA20" to listOf(ps5, tt("NPWR14_00", "x", "ps5", 0, c0, TrophyCounts(5, 0, 0, 0), null))), 100) })
+        assertEquals(2, PsnAch.run(api3, listOf(trilogy), null, now, limits()).state!!.getJSONObject("tm").getJSONObject("CUSA20").getJSONArray("cs").length())
+    }
+
+    private fun oldState(vararg e: Pair<String, String>): JSONObject {
+        val tm = JSONObject().also { m -> e.forEach { m.put(it.first, JSONObject().put("c", it.second)) } }
+        return JSONObject().put("seeded", true).put("seen", "2026-12-15T11:00:00Z").put("full_at", "2026-12-15T11:00:00Z").put("tm", tm)
+            .put("lu", JSONObject().also { l -> e.forEach { l.put(it.second, "x") } })
+    }
+
+    @Test fun psnReChecksAnOldSingleSetMappingOnceAndWithinLimits() {
+        val old = oldState("CUSA20" to "NPWR12_00")                       // only the third game's set, as before
+        val calls = ArrayList<List<String>>()
+        val answer: (List<String>) -> PsnAch.Reply<Map<String, List<TrophyTitle>>> = { ids -> calls.add(ids); PsnAch.Reply.Ok(mapOf("CUSA20" to listOf(spy1, spy2, spy3)), 600) }
+        val o = PsnAch.run(FakeApi(listOf(TrophyPage(emptyList(), null, 0)), answer), listOf(trilogy), old, now, limits())
+        assertEquals(listOf(listOf("CUSA20")), calls)
+        val e = o.state!!.getJSONObject("tm").getJSONObject("CUSA20")
+        assertEquals("NPWR12_00", e.getString("c"))                          // the stored first set stays first (its plain item ids stay valid)
+        assertEquals(listOf("NPWR12_00", "NPWR10_00", "NPWR11_00"), (0 until 3).map { e.getJSONArray("cs").getString(it) })
+        assertEquals(108, o.rows.single().total); assertEquals(0, o.state!!.getJSONArray("rq").length())
+        // second run: nothing is asked again
+        calls.clear()
+        val o2 = PsnAch.run(FakeApi(listOf(TrophyPage(emptyList(), null, 0)), answer), listOf(trilogy), o.state, now.plusSeconds(3 * 3600), limits())
+        assertTrue(calls.isEmpty()); assertTrue(o2.rows.isEmpty())
+        // a title whose answer has one set is checked once as well and left alone
+        val single = PsnAch.run(FakeApi(listOf(TrophyPage(emptyList(), null, 0)), { ids -> calls.add(ids); PsnAch.Reply.Ok(mapOf("CUSA20" to listOf(spy3)), 100) }), listOf(trilogy), old, now, limits())
+        assertFalse(single.state!!.getJSONObject("tm").getJSONObject("CUSA20").has("cs")); assertEquals(0, single.state!!.getJSONArray("rq").length())
+        // N titles: ceil(N/5) calls, most recently played first, spread over runs by the request limit
+        val ps = (1..12).map { title("CUSA%02d".format(it), "Game $it", "ps4", "2026-12-14T%02d:00:00Z".format(it)) }
+        val st = oldState(*ps.map { it.titleId to "NP_${it.titleId}" }.toTypedArray())
+        calls.clear()
+        val r1 = PsnAch.run(FakeApi(listOf(TrophyPage(emptyList(), null, 0)), { ids -> calls.add(ids); PsnAch.Reply.Ok(emptyMap(), 50) }), ps, st, now, limits(req = 3))   // the list page + 2 re-check calls
+        assertEquals(2, calls.size); assertEquals("CUSA12", calls[0][0]); assertEquals(5, calls[0].size)
+        assertEquals(2, r1.state!!.getJSONArray("rq").length()); assertEquals(3, r1.requests)
+        calls.clear()
+        val r2 = PsnAch.run(FakeApi(listOf(TrophyPage(emptyList(), null, 0)), { ids -> calls.add(ids); PsnAch.Reply.Ok(emptyMap(), 50) }), ps, r1.state, now.plusSeconds(3 * 3600), limits(req = 3))
+        assertEquals(listOf(listOf("CUSA02", "CUSA01")), calls); assertEquals(0, r2.state!!.getJSONArray("rq").length())
     }
 }
