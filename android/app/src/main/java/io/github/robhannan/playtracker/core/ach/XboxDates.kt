@@ -117,7 +117,6 @@ object XboxDates {
         return Triple(unlocks.min().iso(), unlocks.max().iso(), days)
     }
 
-    private fun is360Only(t: XboxTitle) = t.legacy360 && !t.modernDevices
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     class Outcome(val rows: List<DateRow>, val requests: Int, val bytes: Long, val remaining: Int?, val error: String? = null, val notes: List<String> = emptyList())
@@ -176,8 +175,16 @@ object XboxDates {
             val earned = t.ach?.current ?: 0
             val one = "/achievements/player/$xuid/${t.id}"
             val x360 = "/achievements/x360/$xuid/title/${t.id}"
-            var got = list(if (is360Only(t)) x360 else one)
-            if (!is360Only(t) && t.legacy360 && limits.allows() && (got is Got.Fail || (got is Got.Times && got.unlocks.isEmpty()))) got = list(x360)
+            // A title with a 360 version (also on One/Series by backward compatibility) keeps its unlocks in the 360 list: the One list comes back empty for
+            // it (seen for Halo: Reach and Halo 4), so ask the 360 list first and the other only as a fallback.
+            val first = if (t.legacy360) x360 else one
+            var got = list(first)
+            val empty = got is Got.Fail || (got is Got.Times && got.unlocks.isEmpty())
+            if (t.legacy360 && t.modernDevices && empty) {
+                // Out of budget before the fallback: no row, so the title is asked again next run instead of being stored as "none" for good.
+                if (!limits.allows()) { notes.add("budget reached"); break }
+                got = list(one)
+            }
             val at = now.iso()
             when (val g = got) {
                 is Got.Stop -> { error = g.why; break }

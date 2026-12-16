@@ -242,11 +242,23 @@ class XboxUnknownTest {
         assertEquals(2, o.requests); assertNull(o.error)
     }
 
-    @Test fun mixedTitleFallsBackTo360WhenTheOneListIsEmpty() {
-        val http = Script(mutableListOf(ok("""{"content":{"achievements":[]}}"""), ok(x360)))
+    @Test fun mixedTitleAsks360FirstAndFallsBackToTheOneList() {
+        val http = Script(mutableListOf(ok("""{"content":{"achievements":[]}}"""), ok(one)))
         val o = XboxDates.run(http, "K", "1", listOf(title("A", 2, 2, legacy = true, modern = true)), lim(), 100, now) { }
-        assertTrue(http.urls[0].contains("/achievements/player/1/A") && http.urls[1].contains("/achievements/x360/1/title/A"))
+        assertTrue(http.urls[0].contains("/achievements/x360/1/title/A") && http.urls[1].contains("/achievements/player/1/A"))
         assertEquals("ok", o.rows.single().status)
+        // the 360 list answers: one request
+        val h2 = Script(mutableListOf(ok(x360)))
+        assertEquals("ok", XboxDates.run(h2, "K", "1", listOf(title("A", 2, 2, legacy = true, modern = true)), lim(), 100, now) { }.rows.single().status)
+        assertEquals(1, h2.urls.size)
+    }
+
+    @Test fun budgetSpentBeforeTheFallbackLeavesNoRow() {
+        // B's 360 list is empty and the run's last request is gone: B gets no row (asked again next run), not "none"
+        val http = Script(mutableListOf(ok(x360), ok("""{"content":{"achievements":[]}}""")))
+        val o = XboxDates.run(http, "K", "1", listOf(title("A", 2, 2, legacy = true, modern = true), title("B", 1, 2, legacy = true, modern = true)), lim(2), 100, now) { }
+        assertEquals(listOf("A"), o.rows.map { it.titleId })
+        assertTrue(o.notes.contains("budget reached"))
     }
 
     @Test fun followsTheContinuationTokenAndCapsPages() {
@@ -297,7 +309,7 @@ class XboxUnknownTest {
         assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS ach_dates") && sql.contains("first_unlock TEXT, last_unlock TEXT, unlock_days INTEGER NOT NULL DEFAULT 0") && sql.contains("PRIMARY KEY (source, source_game_id)"))
         assertFalse(sql.contains("DROP") || sql.contains("DELETE") || sql.contains("ALTER"))
         val db = source("android/Db.kt")
-        assertTrue(db.contains("const val VERSION = 8") && db.contains("8 to { db -> MIGRATION_V8_SQL.forEach(db::execSQL) }"))
+        assertTrue(db.contains("const val VERSION = 9") && db.contains("8 to { db -> MIGRATION_V8_SQL.forEach(db::execSQL) }"))
         // not observations, not play days: the phase and the table never touch them
         val phase = source("android/AchPhase.kt")
         assertFalse(phase.contains("insertObservations") || phase.contains("play_days"))

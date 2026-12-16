@@ -33,7 +33,7 @@ class RunRow(
     val error: String?, val count: Int?, val cpuMs: Long?, val rxBytes: Long? = null, val txBytes: Long? = null,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`). */
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows). */
 class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION) {
     private val appContext = context.applicationContext
 
@@ -349,7 +349,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 8
+        const val VERSION = 9
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -557,6 +557,12 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             )""",
         )
 
+        /**
+         * Version 9: forget `ach_dates` rows with status "none". The first version stored "none" for a title whose 360 list it never got to ask (budget spent
+         * after an empty One list), and "none" is never asked again; the titles are asked once more, 360 list first. Personal data is untouched.
+         */
+        val MIGRATION_V9_SQL = listOf("DELETE FROM ach_dates WHERE status = 'none'")
+
         val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = mapOf(
             2 to { db -> MIGRATION_V2_SQL.forEach(db::execSQL) },
             3 to { db -> MIGRATION_V3_SQL.forEach(db::execSQL) },
@@ -565,6 +571,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             6 to { db -> MIGRATION_V6_SQL.forEach(db::execSQL) },
             7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) },
             8 to { db -> MIGRATION_V8_SQL.forEach(db::execSQL) },
+            9 to { db -> MIGRATION_V9_SQL.forEach(db::execSQL) },
         )
 
         val SCHEMA_V1 = listOf(
