@@ -72,7 +72,7 @@ object Html {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">")
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append("</style></head><body><main>")
+        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append("<main>")
 
         // "Updated" is the data's age: the latest successful run of any source (not the render time, which is always now); with no successful run yet
         // there is nothing to date.
@@ -167,7 +167,7 @@ object Html {
     internal fun pcls(p: String): String = if (p in PLATFORMS) p else "px"
 
     internal fun chip(sb: StringBuilder, p: String, both: Boolean) {
-        sb.append("<span class=\"chip ").append(pcls(p)).append("\">").append(esc(Fmt.platform(p, both))).append("</span>")
+        sb.append("<span class=\"chip ").append(pcls(p)).append("\">").append(PlatformIcons.use(p)).append(esc(Fmt.platform(p, both))).append("</span>")
     }
 
     /** Up to two initials, a stand-in for a poster. */
@@ -532,6 +532,7 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .tile.art b{display:none;font-weight:600}.tile.art.na b{display:inline}
 .tile{flex:none;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:1rem;letter-spacing:.02em;color:#fff;background:#586069}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
+.chip .ci{width:1.1em;height:1.1em;vertical-align:-.2em;margin:0 4px 0 -2px;fill:currentColor}.chip .ci.pw{width:1.6em}
 .steam{--pf:#2a475e;--pt:#fff}.deck{--pf:#66c0f4;--pt:#0f1115}.mac{--pf:#86868b;--pt:#0f1115}.ps5{--pf:#0070d1;--pt:#fff}.ps4{--pf:#003791;--pt:#fff}
 .switch2{--pf:#e60012;--pt:#fff}.switch{--pf:#ff3c28;--pt:#0f1115}.xbox{--pf:#107c10;--pt:#fff}.pc{--pf:#52b043;--pt:#0f1115}.px{--pf:#586069;--pt:#fff}
 .tile,.chip,.bar i,i.d{color:var(--pt,#fff);background:var(--pf,#586069)}

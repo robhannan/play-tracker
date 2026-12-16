@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.core
 
 import io.github.robhannan.playtracker.core.report.Fixes
+import io.github.robhannan.playtracker.core.report.PlatformIcons
 import io.github.robhannan.playtracker.core.report.Fmt
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.KeyRef
@@ -113,12 +114,12 @@ class HtmlTest {
             totals = listOf(ReportTotal(1, "steam", 10, 10, null, null, null), ReportTotal(1, "pc", 50, 0, null, null, null), ReportTotal(2, "steam", 10, 10, null, null, null), ReportTotal(3, "pc", 10, 10, null, null, null)),
         ), "c")
         // ids and classes unchanged, labels differ
-        assertTrue(html.contains("<span class=\"chip steam\">PC (Steam)</span>"))
-        assertTrue(html.contains("<span class=\"chip steam\">PC</span>"))
-        assertTrue(html.contains("<span class=\"chip pc\">PC</span>"))
+        assertTrue(html.contains("<span class=\"chip steam\">" + PlatformIcons.use("steam") + "PC (Steam)</span>"))
+        assertTrue(html.contains("<span class=\"chip steam\">" + PlatformIcons.use("steam") + "PC</span>"))
+        assertTrue(html.contains("<span class=\"chip pc\">" + PlatformIcons.use("pc") + "PC</span>"))
         assertTrue(html.contains("<i class=\"d steam\"></i>PC (Steam) "))
         assertTrue(html.contains("<i class=\"d pc\"></i>PC (Xbox) "))
-        assertFalse(html.contains("<span class=\"chip pc\">PC (Xbox)</span>"))  // no pc day for the game that has both
+        assertFalse(html.contains("<span class=\"chip pc\">" + PlatformIcons.use("pc") + "PC (Xbox)</span>"))  // no pc day for the game that has both
         assertFalse(html.contains(">Steam</span>")); assertFalse(html.contains("</i>Steam "))
         assertTrue(html.contains(".steam{--pf:#2a475e") && html.contains(".xbox{--pf:#107c10"))
     }
@@ -146,6 +147,7 @@ class HtmlTest {
         // an unknown platform id never reaches a class attribute
         val odd = Html.render(data(games = listOf(game(1, "X", key("steam", "1"))), days = listOf(ReportDay(1, "\"><i x=", "2026-12-16", 10, true))), "c")
         assertTrue(odd.contains("<span class=\"chip px\">"))
+        assertFalse(odd.contains("<span class=\"chip px\"><svg"))  // no icon for a platform without one
         assertFalse(odd.contains("class=\"chip \"><i"))
         assertFalse(odd.contains("<i x="))
     }

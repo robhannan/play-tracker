@@ -3,6 +3,7 @@ package io.github.robhannan.playtracker.core
 import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.derive.DeriveResult
 import io.github.robhannan.playtracker.core.report.GameDetail
+import io.github.robhannan.playtracker.core.report.PlatformIcons
 import io.github.robhannan.playtracker.core.report.GameKey
 import io.github.robhannan.playtracker.core.report.GamePage
 import io.github.robhannan.playtracker.core.report.KeyRef
@@ -167,11 +168,11 @@ class GamePageTest {
     @Test fun pcLabelsNameTheSourceOnlyWhenAGameHasBoth() {
         val t = listOf(ReportTotal(1, "steam", 100, 10, null, null, null), ReportTotal(1, "pc", 50, 5, null, null, null))
         val both = page(detail(totals = t, days = listOf(ReportDay(1, "steam", "2026-12-15", 10, true, "delta"), ReportDay(1, "pc", "2026-12-15", 5, true, "delta"))))
-        assertTrue(both.contains("<span class=\"chip steam\">PC (Steam)</span>") && both.contains("<span class=\"chip pc\">PC (Xbox)</span>"))
+        assertTrue(both.contains("<span class=\"chip steam\">" + PlatformIcons.use("steam") + "PC (Steam)</span>") && both.contains("<span class=\"chip pc\">" + PlatformIcons.use("pc") + "PC (Xbox)</span>"))
         val one = page(detail(totals = listOf(t[0]), days = listOf(ReportDay(1, "steam", "2026-12-15", 10, true, "delta"))))
-        assertTrue(one.contains("<span class=\"chip steam\">PC</span>")); assertFalse(one.contains("PC (Steam)"))
+        assertTrue(one.contains("<span class=\"chip steam\">" + PlatformIcons.use("steam") + "PC</span>")); assertFalse(one.contains("PC (Steam)"))
         val deck = page(detail(totals = listOf(ReportTotal(1, "deck", 5, 0, null, null, null))))
-        assertTrue(deck.contains("<span class=\"chip deck\">Steam Deck</span>"))
+        assertTrue(deck.contains("<span class=\"chip deck\">" + PlatformIcons.use("deck") + "Steam Deck</span>"))
         assertTrue("the band takes the main platform's colour", both.contains("<section class=\"band steam\">"))
     }
 
@@ -201,7 +202,7 @@ class GamePageTest {
         assertTrue(html.contains("ps5 native game") && html.contains("PlayStation concept") && html.contains("777"))
         assertTrue(html.contains("Listed as Game PS5"))
         assertTrue(html.contains("not reported for this title"))
-        assertTrue(html.contains("Steam Deck") && html.contains("<span class=\"chip mac\">Mac</span>"))
+        assertTrue(html.contains("Steam Deck") && html.contains("<span class=\"chip mac\">" + PlatformIcons.use("mac") + "Mac</span>"))
         assertTrue(html.contains("Days with play reported") && html.contains("<b>2</b>"))
         assertFalse(html.contains("account"))
     }

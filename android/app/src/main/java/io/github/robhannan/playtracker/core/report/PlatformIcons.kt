@@ -40,6 +40,22 @@ object PlatformIcons {
     /** Every platform id that has an icon (the ids [Fmt.platform] names). */
     val IDS: List<String> get() = ICONS.keys.toList()
 
+    /**
+     * The icons once per page as `<symbol id="pi-<platform>">`, for [use] to point at: a chip shows on every day row of a game page, and a few hundred copies
+     * of the paths would add hundreds of KB. Goes right after `<body>` on pages with chips.
+     */
+    fun sprite(): String {
+        val sb = StringBuilder("<svg width=\"0\" height=\"0\" style=\"position:absolute\" aria-hidden=\"true\" focusable=\"false\"><defs>")
+        for ((id, i) in ICONS) sb.append("<symbol id=\"pi-").append(id).append("\" viewBox=\"").append(i.box).append("\"><path fill-rule=\"evenodd\" d=\"").append(i.d).append("\"/></symbol>")
+        return sb.append("</defs></svg>").toString()
+    }
+
+    /** A decorative copy of [platform]'s icon from the page's [sprite] (the chip's text names the platform), or an empty string for an id with no icon. */
+    fun use(platform: String): String {
+        val i = ICONS[platform] ?: return ""
+        return "<svg class=\"ci" + (if (i.wide) " pw" else "") + "\" aria-hidden=\"true\" focusable=\"false\"><use href=\"#pi-" + platform + "\"/></svg>"
+    }
+
     /** The icon for [platform] named [label] (aria-label and `<title>`, which also shows on hover), or an empty string for an id with no icon. */
     fun svg(platform: String, label: String, cls: String = "pi"): String {
         val i = ICONS[platform] ?: return ""
