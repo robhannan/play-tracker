@@ -39,6 +39,7 @@ object StoryCoverage {
         val overall = HashMap<String, Int>()
         val perSource = HashMap<String, HashMap<String, Int>>()
         val lines = ArrayList<String>()
+        var groupCount = 0
         val detail = ArrayList<String>()
         for (gi in 0 until games.length()) {
             val g = games.getJSONObject(gi)
@@ -50,12 +51,13 @@ object StoryCoverage {
             val outcome = Story.classify(StoryGame(name, gi_, igdb, ov))
             val lab = label(outcome, gi_.isEmpty())
             overall.merge(lab, 1, Int::plus)
+            if (outcome is StoryOutcome.Story && outcome.members.size > 1) groupCount++
             for (src in gi_.map { it.source }.distinct()) {
                 val o = Story.classifyAuto(StoryGame(name, gi_.filter { it.source == src }, igdb))
                 perSource.getOrPut(src) { HashMap() }.merge(label(o, false), 1, Int::plus)
             }
             lines.add(when (outcome) {
-                is StoryOutcome.Story -> "$name | $lab | ${outcome.ref?.name ?: "(by hand)"} | ${if (outcome.earned) "earned" else "not earned"} | ${outcome.earnedAt ?: "-"}${if (outcome.manual) " | manual" else ""}"
+                is StoryOutcome.Story -> "$name | $lab | ${if (outcome.members.size > 1) "any of: " + outcome.members.joinToString(", ") { it.ref.name ?: it.ref.achId } else outcome.ref?.name ?: "(by hand)"} | ${if (outcome.earned) "earned" else "not earned"} | ${outcome.earnedAt ?: "-"}${if (outcome.manual) " | manual" else ""}"
                 is StoryOutcome.NoStory -> "$name | $lab | ${outcome.why}"
                 is StoryOutcome.Unknown -> "$name | $lab | ${outcome.why}"
             })
@@ -68,6 +70,7 @@ object StoryCoverage {
         fun counts(m: Map<String, Int>) = ORDER.filter { m.containsKey(it) }.joinToString(", ") { "$it ${m[it]}" }.ifEmpty { "none" }
         sb.append("Games: ${games.length()}  (with achievement items: ${lines.size - (overall["unknown (no data)"] ?: 0)})\n")
         sb.append("Overall: ${counts(overall)}\n")
+        if (groupCount > 0) sb.append("  of the story results, $groupCount are ending groups (any of several achievements)\n")
         for ((src, m) in perSource.toSortedMap()) sb.append("  $src: ${counts(m)}\n")
         sb.append("\nPer game (name | outcome | achievement | earned | date)\n")
         lines.sorted().forEach { sb.append(it).append('\n') }
