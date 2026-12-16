@@ -70,7 +70,7 @@ object Html {
         val sb = StringBuilder(64 * 1024)
         sb.append("<!DOCTYPE html>\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\">")
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
-        sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">")
+        sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
         sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append("<main>")
 
@@ -96,7 +96,7 @@ object Html {
         stat(sb, "This week", Fmt.minutes(thisTotal), listOf(if (thisGames == 1) "1 game" else "$thisGames games", deltaText).filter { it.isNotEmpty() }.joinToString(" · "), true)
         stat(sb, "Last week", Fmt.minutes(lastTotal), if (lastGames == 1) "1 game" else "$lastGames games", false)
         PlatformCharts.gamesTile(sb, data)
-        Heatmap.render(sb, data, today)
+        Heatmap.render(sb, data, today, both)
         sb.append("</div>")
         if (attention > 0) {
             sb.append("<p class=\"banner bad\" role=\"alert\">").append(if (attention == 1) "1 source needs attention" else "$attention sources need attention")
@@ -125,21 +125,21 @@ object Html {
         if (attention == 0) quietSources(sb, data, zone)
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB and the platforms' image servers; nothing else leaves your network.</footer>")
-        sb.append("</main><script>").append(JS).append("</script></body></html>")
+        sb.append("</main><script>").append(JS).append(Heatmap.JS).append("</script></body></html>")
         return sb.toString()
     }
 
     /** The page for a game that no longer exists, or an address that is not a game: no data, a way back. */
     fun notFound(): String =
         "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-            "<meta name=\"color-scheme\" content=\"light dark\"><title>Game not found - Playd</title><style>$CSS</style></head><body><main>" +
+            "<meta name=\"color-scheme\" content=\"light dark\">${Favicon.LINK}<title>Game not found - Playd</title><style>$CSS</style></head><body><main>" +
             "<header><div><h1>Game not found</h1></div></header><p class=\"banner\">There is no game at this address. Games can be merged or split, so an old link can stop working.</p>" +
             "<p><a class=\"back\" href=\"/\">&larr; Back to report</a></p></main></body></html>"
 
     /** The page for a request without a valid token: no data. */
     fun unauthorized(): String =
         "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-            "<meta name=\"color-scheme\" content=\"light dark\"><title>Playd</title><style>$CSS</style></head><body><main>" +
+            "<meta name=\"color-scheme\" content=\"light dark\">${Favicon.LINK}<title>Playd</title><style>$CSS</style></head><body><main>" +
             "<header><div><h1>Playd</h1></div></header><p class=\"banner bad\" role=\"alert\">This page needs an access link.</p>" +
             "<p>Open Playd on the SHIELD and scan the code from <strong>Show phone link</strong> for local access " +
             "or <strong>Show Tailscale link</strong> with Tailscale connected. " +
@@ -624,7 +624,6 @@ function ago(){var s=Math.floor((Date.now()-then)/1000),m=Math.floor(s/60),h=Mat
 return s<60?'just now':m<60?(m===1?'1 minute ago':m+' minutes ago'):h<24?(h===1?'1 hour ago':h+' hours ago'):d===1?'yesterday':d+' days ago';}
 setInterval(function(){t.textContent=ago();},60000);})();
 ${GameFilter.JS}
-${Heatmap.JS}
 })();
 """
 }

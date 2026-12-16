@@ -17,8 +17,8 @@ data class ReportGame(val id: Int, val name: String, val keys: List<ReportKey>)
 /** A `play_days` row. Only the last two weeks are needed by the page. */
 data class ReportDay(val gameId: Int, val platform: String, val date: String, val minutes: Int, val known: Boolean, val basis: String = "")
 
-/** One game's play on one heatmap day (all platforms summed): [minutes] with [known] false when only "played" is known; [imported]: from a dated import (Sony's data report), not tracked. */
-data class HeatPlay(val gameId: Int, val minutes: Int, val known: Boolean, val imported: Boolean = false)
+/** One game's play on one platform on one heatmap day: [minutes] with [known] false when only "played" is known; [imported]: from a dated import (Sony's data report), not tracked. */
+data class HeatPlay(val gameId: Int, val minutes: Int, val known: Boolean, val imported: Boolean = false, val platform: String = "")
 
 /**
  * Evidence that one game was played on one heatmap day without any time for it: [achievements] earned that day (achievements or trophies, `ach_items`) and/or

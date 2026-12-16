@@ -1,5 +1,7 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.ArtRef
+import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.GameDetail
 import io.github.robhannan.playtracker.core.report.HeatPlay
 import io.github.robhannan.playtracker.core.report.HeatUnk
@@ -124,15 +126,16 @@ class SampleReportTest {
         }
         // Per-game minutes for the heatmap's day texts: the real days above, and made-up games for the made-up days (a game-name table is `games`).
         val dayGames = HashMap<java.time.LocalDate, MutableList<HeatPlay>>()
-        for (x in days) dayGames.getOrPut(java.time.LocalDate.parse(x.date)) { ArrayList() }.add(HeatPlay(x.gameId, x.minutes, x.known))
+        for (x in days) dayGames.getOrPut(java.time.LocalDate.parse(x.date)) { ArrayList() }.add(HeatPlay(x.gameId, x.minutes, x.known, platform = x.platform))
         val pool = listOf(helldivers, destiny, hades, astro, balatro, mario, ck3, zelda, celeste, stardew) + extras.take(12)
+        val mainPlatform = totals.groupBy { it.gameId }.mapValues { e -> e.value.first().platform }
         val grnd = java.util.Random(23)
         for ((date, m) in daily) if (date !in dayGames) {
             val n = 1 + grnd.nextInt(if (m > 120) 3 else 2)
             val picks = pool.shuffled(grnd).take(n)
-            dayGames[date] = picks.mapIndexed { i, gid -> HeatPlay(gid, if (m == 0) 0 else if (i == 0) m - (m / 3) * (n - 1) else m / 3, m != 0) }.toMutableList()
+            dayGames[date] = picks.mapIndexed { i, gid -> HeatPlay(gid, if (m == 0) 0 else if (i == 0) m - (m / 3) * (n - 1) else m / 3, m != 0, platform = mainPlatform[gid] ?: "") }.toMutableList()
         }
-        for ((date, m) in imported) dayGames.getOrPut(date) { ArrayList() }.add(HeatPlay(pool[grnd.nextInt(pool.size)], m, true, true))
+        for ((date, m) in imported) dayGames.getOrPut(date) { ArrayList() }.add(pool[grnd.nextInt(pool.size)].let { gid -> HeatPlay(gid, m, true, true, "ps4") })
         // Time-unknown days: achievements earned or a last-played time, but no play data; some before tracking, some in gaps, a few on a day other games were played.
         val unknown = HashMap<java.time.LocalDate, MutableList<HeatUnk>>()
         val urnd = java.util.Random(31)
@@ -146,7 +149,16 @@ class SampleReportTest {
             }
             uday = uday.plusDays(1)
         }
-        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, ach = ach, daily = daily, trackedSince = "2026-03-10", importedDaily = imported, dayGames = dayGames, unknownDays = unknown), "sample-csrf")
+        // Made-up artwork: SteamGridDB icons (made-up addresses on the allow-listed host) for most of the pool, a poster only for a few (the card crops it), nothing for the rest (monogram).
+        val art = HashMap<Int, GameArt>()
+        // (REPORT_SAMPLE_NOART=1 leaves the artwork out, to compare the page's size with samples written before this data existed.)
+        if (System.getenv("REPORT_SAMPLE_NOART") == null) pool.forEachIndexed { i, gid ->
+            when (i % 4) {
+                0, 1 -> art[gid] = GameArt(icon = ArtRef("https://cdn2.steamgriddb.com/icon/sample-icon-$gid.png", 64, 64))
+                2 -> art[gid] = GameArt(poster = ArtRef("https://cdn2.steamgriddb.com/thumb/sample-poster-$gid.jpg", 267, 400))
+            }
+        }
+        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, art = art, ach = ach, daily = daily, trackedSince = "2026-03-10", importedDaily = imported, dayGames = dayGames, unknownDays = unknown), "sample-csrf")
         File(out).apply { parentFile?.mkdirs(); writeText(html) }
         writeGameSamples(File(out).parentFile ?: File("."), now)
     }

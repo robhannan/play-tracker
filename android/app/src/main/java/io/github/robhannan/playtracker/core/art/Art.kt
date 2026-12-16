@@ -15,7 +15,13 @@ enum class ArtRole(val wire: String, val maxWidth: Int) {
     BACKDROP("backdrop", 640),
 
     /** A transparent title logo (fanart.tv "clearlogo"). */
-    LOGO("logo", 400);
+    LOGO("logo", 400),
+
+    /**
+     * A small square icon (SteamGridDB `GET /icons/game/{id}`), shown beside the game's name in the heatmap's day card. SteamGridDB only: the platforms have
+     * no such image, so a game with none falls back to its tile art or monogram on the page.
+     */
+    ICON("icon", 64);
 
     companion object {
         fun parse(s: String): ArtRole? = entries.firstOrNull { it.wire == s }
@@ -41,6 +47,7 @@ enum class ArtShape(val wire: String) {
     /** A size for the page's width/height attributes when the real one is not known (platform hints carry no size). */
     fun defaultSize(role: ArtRole): Pair<Int, Int> = when {
         role == ArtRole.LOGO -> 300 to 100
+        role == ArtRole.ICON -> 64 to 64
         this == PORTRAIT -> 300 to 450
         this == SQUARE -> 300 to 300
         else -> 640 to 360

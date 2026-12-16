@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.art.ArtHint
 import io.github.robhannan.playtracker.core.art.ArtOrigin
 import io.github.robhannan.playtracker.core.art.ArtRole
@@ -317,7 +318,7 @@ class ArtTest {
             if (src.startsWith("https://www.steamgriddb.com/") || src.startsWith("https://www.igdb.com")) continue   // a plain link the user may follow, not loaded
             assertNotNull(src, ArtUrls.normalize(src))
         }
-        assertFalse(html.contains("<script src") || html.contains("<link ") || html.contains("@import") || html.contains("url(http"))
+        assertFalse(html.contains("<script src") || html.replace(Favicon.LINK, "").contains("<link ") || html.contains("@import") || html.contains("url(http"))
     }
 
     private fun detail(art: GameArt?) = GameDetail(

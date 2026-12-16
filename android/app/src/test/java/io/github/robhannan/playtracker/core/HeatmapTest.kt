@@ -1,18 +1,23 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.ArtRef
+import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.HeatPlay
 import io.github.robhannan.playtracker.core.report.HeatUnk
 import io.github.robhannan.playtracker.core.report.Heatmap
 import io.github.robhannan.playtracker.core.report.ReportGame
+import io.github.robhannan.playtracker.core.report.ReportKey
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.ReportData
 import io.github.robhannan.playtracker.core.report.ReportDay
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 class HeatmapTest {
     private fun d(s: String) = LocalDate.parse(s)
@@ -42,7 +47,7 @@ class HeatmapTest {
         assertTrue(html.contains("style=\"--w:53\""))
         val c = cells(html)
         assertEquals(53 * 7, c.size)
-        assertTrue(c.first().groupValues[2].contains("Mon 15 Dec: no data"))
+        assertEquals("<i class=\"n\"></i>", c.first().value)   // no title: the script writes "Mon 15 Dec: no data (before tracking began)" from the date
         assertEquals(5, c.count { it.groupValues[1] == " class=\"f\"" || it.value == "<i class=\"f\"></i>" })   // Wed 16 to Sun 20 Dec: spacers
     }
 
@@ -50,8 +55,10 @@ class HeatmapTest {
         val html = page("2026-12-14" to 125, "2026-12-15" to 20, since = "2026-12-09")
         assertTrue(html.contains("<i class=\"l3\" title=\"Mon 14 Dec: 2 h 5 m\"></i>"))
         assertTrue(html.contains("<i class=\"l1 tod\" title=\"Tue 15 Dec: 20 m\"></i>"))
-        assertTrue(html.contains("<i title=\"Fri 11 Dec: no play\"></i>"))
-        assertTrue(html.contains("<i class=\"n\" title=\"Tue 8 Dec: no data (before tracking began)\"></i>"))
+        val grid = html.substringAfter("id=\"hm\">").substringBefore("<div class=\"hm-tip\"")
+        assertTrue("empty days carry no title (the script adds it)", grid.contains("<i></i>") && !grid.contains("no play"))
+        assertTrue(grid.contains("<i class=\"n\"></i>") && !grid.contains("before tracking began"))
+        assertTrue(Heatmap.JS.contains("'no play'") && Heatmap.JS.contains("'no data (before tracking began)'"))
         assertTrue(html.contains("aria-label=\"Daily play, last 12 months. 2 days played in the last 12 months.\""))
         assertTrue(html.contains("<span class=\"muted\">Last 12 months</span>") && html.contains("no data</span>"))
     }
@@ -65,7 +72,7 @@ class HeatmapTest {
         val html = page()
         assertTrue(html.contains("0 days played"))
         assertFalse(html.contains("l1\" title"))
-        assertTrue(cells(html).filter { it.groupValues[2].isNotEmpty() }.all { it.groupValues[1].contains("n") || it.groupValues[2].contains("no data") })
+        assertTrue(cells(html).filter { it.groupValues[2].isNotEmpty() }.isEmpty())   // every day is "no data": no titles
     }
 
     @Test fun monthLabelsDoNotCrowd() {
@@ -79,16 +86,16 @@ class HeatmapTest {
 
     @Test fun oneScriptAndTapCaption() {
         val html = page("2026-12-14" to 60)
-        assertEquals(1, Regex("<script").findAll(html).count())
-        assertTrue(html.contains("id=\"hmd\"") && html.contains("getElementById('hmd')"))
+        assertEquals("the day data is a template, not a second script", 1, Regex("<script").findAll(html).count())
+        assertTrue("the caption is plain text now, not rewritten on hover", html.contains("id=\"hmd\"") && !Heatmap.JS.contains("hmd") && !html.contains("aria-live"))
     }
 
     @Test fun dayBoundaryFollowsLondonAcrossTheClockChange() {
         // 29 Mar 2027 00:30 BST is 28 Mar 23:30 UTC: today is the 29th, the cell for it carries the minutes and is today's.
         val html = Html.render(ReportData(Instant.parse("2027-03-28T23:30:00Z"), emptyList(),
             listOf("2027-03-27", "2027-03-28", "2027-03-29").map { ReportDay(1, "steam", it, 45, true) }, emptyList(), emptyList(), emptyList(), emptyList()), "c")
-        assertTrue(html.contains("<i class=\"l2 tod\" title=\"Mon 29 Mar: 45 m \u2014 Unknown game (45 m)\"></i>"))
-        assertTrue(html.contains("title=\"Sun 28 Mar: 45 m \u2014 Unknown game (45 m)\""))
+        assertTrue(html.contains("<i class=\"l2 tod\" title=\"Mon 29 Mar: 45 m, 1 game\"></i>"))
+        assertTrue(html.contains("title=\"Sun 28 Mar: 45 m, 1 game\""))
     }
 
     @Test fun yearRenderIsQuickAndSmall() {
@@ -112,7 +119,7 @@ class HeatmapTest {
         // an imported day can sit inside the tracked window too, when nothing was tracked that day
         assertTrue(html.contains("<i class=\"l2\" title=\"Thu 10 Dec: 45 m\"></i>"))
         // the rest of the time before tracking stays "no data"
-        assertTrue(html.contains("<i class=\"n\" title=\"Sun 12 Jul: no data (before tracking began)\"></i>"))
+        assertTrue(html.contains("<i class=\"n\"></i>"))
         assertFalse(html.contains("approx.")); assertFalse(html.contains("class=\"a\""))
     }
 
@@ -130,54 +137,155 @@ class HeatmapTest {
         assertTrue(pageImp(mapOf("2024-01-01" to 60), "2026-12-14" to 125).contains("1 day played in the last 12 months<"))
     }
 
-    // --- per-game breakdown, time-unknown days, cursor ---
+    // --- per-game day card (JSON + short titles), time-unknown days, cursor ---
 
-    private val games = listOf(ReportGame(1, "Destiny 2", emptyList()), ReportGame(2, "Balatro", emptyList()), ReportGame(3, "Halo 4", emptyList()), ReportGame(4, "Celeste <1> & \"co\"", emptyList()))
+    private val games = listOf(
+        ReportGame(1, "Destiny 2", listOf(ReportKey("steam", "1085660", "exact"))), ReportGame(2, "Balatro", emptyList()), ReportGame(3, "Halo 4", emptyList()),
+        ReportGame(4, "Celeste <1> & \"co\" </script><!--", emptyList()),
+    )
 
-    private fun page2(daily: Map<String, Int> = emptyMap(), imp: Map<String, Int> = emptyMap(), plays: Map<String, List<HeatPlay>> = emptyMap(), unk: Map<String, List<HeatUnk>> = emptyMap(), since: String? = "2026-12-01"): String =
-        Html.render(ReportData(Instant.parse("2026-12-15T21:10:00Z"), games, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+    private fun page2(
+        daily: Map<String, Int> = emptyMap(), imp: Map<String, Int> = emptyMap(), plays: Map<String, List<HeatPlay>> = emptyMap(), unk: Map<String, List<HeatUnk>> = emptyMap(),
+        since: String? = "2026-12-01", art: Map<Int, GameArt> = emptyMap(),
+    ): String =
+        Html.render(ReportData(Instant.parse("2026-12-15T21:10:00Z"), games, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), art = art,
             daily = daily.mapKeys { d(it.key) }, trackedSince = since, importedDaily = imp.mapKeys { d(it.key) }, dayGames = plays.mapKeys { d(it.key) }, unknownDays = unk.mapKeys { d(it.key) }), "c")
 
-    @Test fun captionBreaksADownByGameBusiestFirstUnknownLast() {
-        val html = page2(daily = mapOf("2026-12-14" to 161), plays = mapOf("2026-12-14" to listOf(HeatPlay(2, 31, true), HeatPlay(1, 130, true), HeatPlay(3, 0, false))), since = "2026-12-01")
-        assertTrue(html, html.contains("<i class=\"l3\" title=\"Mon 14 Dec: 2 h 41 m \u2014 Destiny 2 (2 h 10 m), Balatro (31 m), Halo 4 (time unknown)\"></i>"))
+    /** The embedded blob, parsed. */
+    private fun blob(html: String): JSONObject {
+        val m = Regex("<template id=\"hmj\">(.*?)</template>", RegexOption.DOT_MATCHES_ALL).find(html)!!
+        return JSONObject(m.groupValues[1])
+    }
+
+    private fun rowsOf(j: JSONObject, idx: String): List<List<Int>> = j.getJSONObject("d").getString(idx).split(';').map { r -> r.split(',').map { it.toInt() } }
+    private fun gameName(j: JSONObject, i: Int) = j.getJSONArray("g").getJSONArray(i).getString(0)
+
+    /** Cell index of a date: days since the grid's first Monday. */
+    private fun idx(date: String, today: String = "2026-12-15"): String {
+        val t = d(today); val first = t.minusDays(364).let { it.minusDays((it.dayOfWeek.value - 1).toLong()) }
+        return ChronoUnit.DAYS.between(first, d(date)).toString()
+    }
+
+    @Test fun titlesAreShortAndTheBreakdownIsOneJsonBlob() {
+        val html = page2(daily = mapOf("2026-12-14" to 161), plays = mapOf("2026-12-14" to listOf(HeatPlay(2, 31, true, platform = "steam"), HeatPlay(1, 130, true, platform = "ps5"), HeatPlay(3, 0, false, platform = "xbox"))))
+        assertTrue(html, html.contains("<i class=\"l3\" title=\"Mon 14 Dec: 2 h 41 m, 3 games\"></i>"))
+        assertFalse("no per-game text in the cell titles", html.contains("Destiny 2 (") || html.contains("2 h 10 m"))
+        val j = blob(html)
+        val rows = rowsOf(j, idx("2026-12-14"))
+        // busiest first, the unknown-length play last
+        assertEquals(listOf("Destiny 2", "Balatro", "Halo 4"), rows.map { gameName(j, it[0]) })
+        assertEquals("0,1,130;1,2,31;2,3,-1", j.getJSONObject("d").getString(idx("2026-12-14")))   // game, 1 + chip, minutes
+        assertEquals(listOf("ps5", "steam", "xbox"), (0 until 3).map { j.getJSONArray("p").getJSONArray(it).getString(0) })
+        assertEquals("/game/steam%7C1085660", "/game/" + j.getJSONArray("g").getJSONArray(0).getString(1))
+        assertEquals("PS5", j.getJSONArray("p").getJSONArray(0).getString(1))
+        assertTrue(html.contains("<div class=\"hm-tip\" id=\"hmt\" role=\"tooltip\" hidden></div>"))
+        assertTrue(html.contains("data-first=\"2025-12-15\""))
+        assertEquals(1, Regex("id=\"hmj\"").findAll(html).count())
+    }
+
+    @Test fun theSameGameOnTwoPlatformsGetsARowEachAndPcLabelsNameTheSource() {
+        val both = listOf(ReportDay(1, "steam", "2026-12-14", 30, true), ReportDay(1, "pc", "2026-12-14", 20, true))
+        val html = Html.render(ReportData(Instant.parse("2026-12-15T21:10:00Z"), games, both, emptyList(), listOf(io.github.robhannan.playtracker.core.report.ReportTotal(1, "steam", 1, 30, null, null, null), io.github.robhannan.playtracker.core.report.ReportTotal(1, "pc", 1, 20, null, null, null)), emptyList(), emptyList(), trackedSince = "2026-12-01"), "c")
+        val j = blob(html)
+        assertEquals(2, rowsOf(j, idx("2026-12-14")).size)
+        assertTrue(html.contains("Mon 14 Dec: 50 m, 1 game\""))
+        val labels = (0 until j.getJSONArray("p").length()).map { j.getJSONArray("p").getJSONArray(it).getString(1) }
+        assertEquals(setOf("PC (Steam)", "PC (Xbox)"), labels.toSet())
     }
 
     @Test fun importedDayBreakdownAndTrackedWinsOverImport() {
         val html = page2(imp = mapOf("2026-12-10" to 45, "2026-12-14" to 500), daily = mapOf("2026-12-14" to 20),
-            plays = mapOf("2026-12-10" to listOf(HeatPlay(1, 45, true, true)), "2026-12-14" to listOf(HeatPlay(2, 20, true), HeatPlay(1, 500, true, true))))
-        assertTrue(html.contains("title=\"Thu 10 Dec: 45 m \u2014 Destiny 2 (45 m)\""))
-        assertTrue(html.contains("title=\"Mon 14 Dec: 20 m \u2014 Balatro (20 m)\""))
+            plays = mapOf("2026-12-10" to listOf(HeatPlay(1, 45, true, true, "ps4")), "2026-12-14" to listOf(HeatPlay(2, 20, true, platform = "mac"), HeatPlay(1, 500, true, true, "ps4"))))
+        assertTrue(html.contains("title=\"Thu 10 Dec: 45 m, 1 game\""))
+        assertTrue(html.contains("title=\"Mon 14 Dec: 20 m, 1 game\""))
+        val j = blob(html)
+        assertEquals(1, rowsOf(j, idx("2026-12-14")).size)
+        assertEquals("ps4", j.getJSONArray("p").getJSONArray(rowsOf(j, idx("2026-12-10"))[0][1] - 1).getString(0))
     }
 
-    @Test fun timeUnknownDayIsHatchedAndListsGames() {
+    @Test fun timeUnknownDayIsHatchedAndItsCardRowsCarryTheEvidence() {
         val html = page2(unk = mapOf("2026-12-03" to listOf(HeatUnk(3, 3), HeatUnk(4, 0, true), HeatUnk(1, 1, true))), since = "2026-12-09")
-        // before tracking began, still hatched; achievements first, then by name
-        assertTrue(html, html.contains("<i class=\"a\" title=\"Thu 3 Dec: played, time unknown \u2014 Halo 4 (3 achievements), Destiny 2 (1 achievement, last played), Celeste &lt;1&gt; &amp; &quot;co&quot; (last played)\"></i>"))
+        // before tracking began, still hatched
+        assertTrue(html, html.contains("<i class=\"a\" title=\"Thu 3 Dec: played, time unknown, 3 games\"></i>"))
         assertTrue(html.contains("0 days played in the last 12 months, 1 more with time unknown<"))
         assertTrue(html.contains("<i class=\"a\"></i> played, time unknown"))
-        assertFalse(html.contains("Celeste <1>"))
+        val j = blob(html)
+        assertEquals("0,0,-1,3,0;1,0,-1,1,1;2,0,-1,0,1", j.getJSONObject("d").getString(idx("2026-12-03")))   // Halo 4 (3 achievements), Destiny 2 (1 + last played), Celeste (last played)
+        assertEquals(listOf("Halo 4", "Destiny 2", "Celeste <1> & \"co\" </script><!--"), (0..2).map { gameName(j, it) })
     }
 
-    @Test fun timeUnknownGameOnADayWithOtherPlayKeepsColourAndJoinsCaption() {
-        val html = page2(daily = mapOf("2026-12-14" to 95), plays = mapOf("2026-12-14" to listOf(HeatPlay(1, 95, true))),
+    @Test fun timeUnknownGameOnADayWithOtherPlayKeepsColourAndJoinsTheCard() {
+        val html = page2(daily = mapOf("2026-12-14" to 95), plays = mapOf("2026-12-14" to listOf(HeatPlay(1, 95, true, platform = "steam"))),
             unk = mapOf("2026-12-14" to listOf(HeatUnk(1, 0, true), HeatUnk(2, 0, true))))
-        assertTrue(html, html.contains("<i class=\"l3\" title=\"Mon 14 Dec: 1 h 35 m \u2014 Destiny 2 (1 h 35 m), Balatro (time unknown, last played)\"></i>"))
+        assertTrue(html, html.contains("<i class=\"l3\" title=\"Mon 14 Dec: 1 h 35 m, 2 games\"></i>"))
         assertFalse(html.contains("more with time unknown"))   // a played day is not counted as time-unknown-only
         assertFalse(html.contains("class=\"a\""))
+        assertEquals("0,1,95;1,0,-1,0,1", blob(html).getJSONObject("d").getString(idx("2026-12-14")))   // Destiny 2 is not listed twice; Balatro joins with its evidence
     }
 
-    @Test fun noEvidenceNoHatchNoLegendAndOldTextsUnchanged() {
+    @Test fun noEvidenceNoHatchNoLegendAndOldShortTextsUnchanged() {
         val html = page2(daily = mapOf("2026-12-14" to 125))
         assertFalse(html.contains("class=\"a\"")); assertFalse(html.contains("time unknown<"))
         assertTrue(html.contains("<i class=\"l3\" title=\"Mon 14 Dec: 2 h 5 m\"></i>"))
-        assertTrue(html.contains("<i title=\"Fri 11 Dec: no play\"></i>"))
+        assertTrue(html.contains("<i></i>"))
+        assertEquals(0, blob(html).getJSONObject("d").length())
     }
 
-    @Test fun longDayListIsCapped() {
-        val unk = (1..9).map { HeatUnk(it, it) }
-        val t = Heatmap.dayText(d("2026-12-03"), 'a', 0, unk = unk, names = (1..9).associateWith { "G$it" })
-        assertEquals("Thu 3 Dec: played, time unknown \u2014 G9 (9 achievements), G8 (8 achievements), G7 (7 achievements), G6 (6 achievements), G5 (5 achievements), G4 (4 achievements), +3 more", t)
+    @Test fun dayTitleTexts() {
+        val day = d("2026-12-03")
+        assertEquals("Thu 3 Dec: 2 h 41 m, 2 games", Heatmap.dayTitle(day, '3', 161, 2))
+        assertEquals("Thu 3 Dec: 20 m, 1 game", Heatmap.dayTitle(day, '1', 20, 1))
+        assertEquals("Thu 3 Dec: played, time unknown", Heatmap.dayTitle(day, '1', 0, 0))
+        assertEquals("Thu 3 Dec: played, time unknown, 2 games", Heatmap.dayTitle(day, 'a', 0, 2))
+        assertEquals("Thu 3 Dec: no play", Heatmap.dayTitle(day, '0', 0, 0))
+        assertEquals("Thu 3 Dec: no data (before tracking began)", Heatmap.dayTitle(day, 'n', 0, 0))
+    }
+
+    @Test fun cardRowsAreOrderedKnownThenUnknownLengthThenEvidenceWithTiesByName() {
+        val names = mapOf(1 to "B", 2 to "A", 3 to "C", 4 to "D")
+        val rows = Heatmap.tipRows(listOf(HeatPlay(1, 30, true, platform = "x"), HeatPlay(2, 30, true, platform = "x"), HeatPlay(3, 0, false, platform = "x")), listOf(HeatUnk(4, 2)), names::getValue)
+        assertEquals(listOf(2, 1, 3, 4), rows.map { it.gameId })
+        assertEquals(listOf(30, 30, -1, -1), rows.map { it.minutes })
+    }
+
+    @Test fun jsonCannotBreakOutOfTheScript() {
+        val html = page2(daily = mapOf("2026-12-14" to 10), plays = mapOf("2026-12-14" to listOf(HeatPlay(4, 10, true, platform = "steam"))))
+        val raw = html.substringAfter("id=\"hmj\">").substringBefore("</template>")
+        assertFalse(raw.contains("<") || raw.contains(">") || raw.contains("&") || raw.contains("\u2028"))
+        assertEquals("a name cannot close the template or the script", 1, Regex("</script>").findAll(html).count())
+        // and the name comes back intact
+        assertEquals("Celeste <1> & \"co\" </script><!--", blob(html).getJSONArray("g").getJSONArray(0).getString(0))
+        assertFalse(html.contains("Celeste <1>"))
+    }
+
+    @Test fun cardGameTableUsesIconThenTileThenNothing() {
+        val html = page2(
+            daily = mapOf("2026-12-14" to 60), plays = mapOf("2026-12-14" to listOf(HeatPlay(1, 20, true, platform = "steam"), HeatPlay(2, 20, true, platform = "steam"), HeatPlay(3, 20, true, platform = "steam"))),
+            art = mapOf(
+                1 to GameArt(poster = ArtRef("https://cdn2.steamgriddb.com/thumb/p1.jpg", 267, 400), icon = ArtRef("https://cdn2.steamgriddb.com/icon/i1.png", 64, 64)),
+                2 to GameArt(poster = ArtRef("https://cdn2.steamgriddb.com/thumb/p2.jpg", 267, 400)),
+            ),
+        )
+        val g = blob(html).getJSONArray("g")
+        fun row(name: String) = (0 until g.length()).map { g.getJSONArray(it) }.first { it.getString(0) == name }
+        assertEquals("steam%7C1085660", row("Destiny 2").getString(1))
+        assertEquals("/icon/i1.png", row("Destiny 2").getString(2)); assertEquals(0, row("Destiny 2").getInt(3)); assertEquals("D2", row("Destiny 2").getString(4))   // the CDN host is put back by the script
+        assertEquals("/thumb/p2.jpg", row("Balatro").getString(2)); assertEquals(1, row("Balatro").getInt(3))
+        assertEquals("", row("Halo 4").getString(2)); assertEquals("H4", row("Halo 4").getString(4))
+    }
+
+    @Test fun cardScriptAndStylesHandleHoverTapFocusAndEscape() {
+        val js = Heatmap.JS
+        for (s in listOf("mouseover", "mouseleave", "'click'", "focusin", "focusout", "'Escape'", "ArrowDown", "aria-describedby", "removeAttribute('title')", "textContent", "createElementNS")) assertTrue(s, js.contains(s))
+        assertTrue("rows are capped", js.contains("slice(0,${Heatmap.MAX_LISTED}") && js.contains("' more'"))
+        assertFalse("nothing from the data goes in as markup", js.contains("innerHTML") || js.contains("insertAdjacent") || js.contains("document.write"))
+        assertTrue(js.contains("https://cdn2.steamgriddb.com"))
+        assertFalse("no document-wide handler that traps the page", js.contains("preventDefault();return false") || js.contains("stopPropagation"))
+        assertTrue(js.contains("innerWidth<=640"))   // phone: the card takes the tile's width
+        val css = Heatmap.CSS
+        assertTrue(css.contains(".hm-tip{position:absolute") && css.contains("var(--raised)") && css.contains("var(--border)") && css.contains("var(--r)"))
+        assertTrue(css.contains(".hm-tip{") && css.contains("pointer-events:none") && css.contains(".hm-tip.pin{pointer-events:auto}"))
+        assertTrue(css.contains(".hm-y i[title]{cursor:pointer}") && css.contains(".hm-y i[role=button]{cursor:pointer}"))
     }
 
     @Test fun everyDayCellIsClickableCursor() {
@@ -205,11 +313,11 @@ class HeatmapTest {
         val ids = (1..40).associateWith { "Sample game $it" }
         val plays = HashMap<LocalDate, List<HeatPlay>>(); val daily = HashMap<LocalDate, Int>()
         for (i in 0 until Heatmap.WINDOW_DAYS) if (rnd.nextInt(100) < 65) {
-            val l = (0..rnd.nextInt(3)).map { HeatPlay(1 + rnd.nextInt(40), 10 + rnd.nextInt(200), true) }.distinctBy { it.gameId }
+            val l = (0..rnd.nextInt(3)).map { HeatPlay(1 + rnd.nextInt(40), 10 + rnd.nextInt(200), true, platform = listOf("steam", "ps5", "switch")[rnd.nextInt(3)]) }.distinctBy { it.gameId }
             plays[today.minusDays(i.toLong())] = l; daily[today.minusDays(i.toLong())] = l.sumOf { it.minutes }
         }
         val mk = { withPlays: Boolean -> StringBuilder().also { Heatmap.render(it, ReportData(Instant.parse("2026-12-15T21:10:00Z"), ids.map { ReportGame(it.key, it.value, emptyList()) }, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), daily = daily, dayGames = if (withPlays) plays else emptyMap()), today) }.length }
         System.err.println("heatmap chars without/with breakdown: ${mk(false)} / ${mk(true)}")
-        assertTrue(mk(true) < 45_000)
+        assertTrue(mk(true) < 30_000)   // 40 games over a year (the 0bb6c06 per-title breakdown was 28.9 KB for the same data)
     }
 }

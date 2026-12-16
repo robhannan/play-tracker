@@ -33,7 +33,7 @@ enum class SgdbAttention(val label: String) {
 }
 
 /** The artwork chosen for one game. Any part may be missing; the page falls back to the coloured monogram. */
-data class GameArt(val poster: ArtRef? = null, val backdrop: ArtRef? = null, val logo: ArtRef? = null, val sgdb: SgdbInfo? = null, val match: SgdbMatchInfo? = null, val attention: SgdbAttention? = null) {
+data class GameArt(val poster: ArtRef? = null, val backdrop: ArtRef? = null, val logo: ArtRef? = null, val sgdb: SgdbInfo? = null, val match: SgdbMatchInfo? = null, val attention: SgdbAttention? = null, val icon: ArtRef? = null) {
     /** What a small tile shows: the poster, else the wide image cropped. */
     val tile: ArtRef? get() = poster ?: backdrop
 }
@@ -77,6 +77,7 @@ object ArtPick {
             poster = best(ArtRole.POSTER, compareBy<ArtRow> { shapeRank(it.shape) }.then(tie)),
             backdrop = best(ArtRole.BACKDROP, compareBy<ArtRow> { backdropRank(it.shape) }.then(tie)),
             logo = best(ArtRole.LOGO, tie),
+            icon = sg.firstOrNull { it.role == ArtRole.ICON }?.let(::ref),   // SteamGridDB only; the platforms have no icon (the day card falls back to the tile)
             // The row the page's Artwork section describes: the one in use, else a user's pin that failed, else any other (ambiguous, none, ...).
             // A badge only while nothing is in use and the user has not chosen the platform art: a pin that came back 404, else an ambiguous name.
             attention = if (sel != null || cleared) null else when {

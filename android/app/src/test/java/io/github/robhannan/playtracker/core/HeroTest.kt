@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.art.ArtOrigin
 import io.github.robhannan.playtracker.core.art.ArtRole
 import io.github.robhannan.playtracker.core.art.ArtShape
@@ -129,7 +130,7 @@ class HeroTest {
     @Test fun cspAndImageHostsUnchanged() {
         val html = page()
         for (m in Regex("""src="(https?://[^"]+)"""").findAll(html)) assertNotNull(m.groupValues[1], ArtUrls.normalize(m.groupValues[1]))
-        assertFalse(html.contains("<link ") || html.contains("url(http") || html.contains("@import"))
+        assertFalse(html.replace(Favicon.LINK, "").contains("<link ") || html.contains("url(http") || html.contains("@import"))
     }
 
     // ---- icons ----

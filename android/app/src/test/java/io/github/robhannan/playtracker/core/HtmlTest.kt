@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.report.Fixes
 import io.github.robhannan.playtracker.core.report.PlatformIcons
 import io.github.robhannan.playtracker.core.report.Fmt
@@ -92,7 +93,7 @@ class HtmlTest {
         assertFalse(Regex("(src|href|action)=\"(https?:)?//", RegexOption.IGNORE_CASE).containsMatchIn(html))
         assertFalse(html.contains("url("))
         assertFalse(html.contains("@import"))
-        assertFalse(html.contains("<link"))
+        assertFalse("only the page's own icon is a link", html.replace(Favicon.LINK, "").contains("<link"))
         assertFalse(html.contains("<img"))
         assertTrue(html.contains("prefers-color-scheme:dark"))
         assertTrue(html.contains("max-width:640px"))

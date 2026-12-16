@@ -1,0 +1,42 @@
+{
+ "success": true,
+ "page": 0,
+ "total": 2,
+ "limit": 8,
+ "data": [
+  {
+   "id": 900011,
+   "score": 0,
+   "style": "custom",
+   "width": 0,
+   "height": 0,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/vnd.microsoft.icon",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/icon/bbbb0000bbbb0000bbbb0000bbbb0001.ico",
+   "lock": false,
+   "epilepsy": false,
+   "upvotes": 0,
+   "downvotes": 0,
+   "thumb": "https://cdn2.steamgriddb.com/icon/bbbb0000bbbb0000bbbb0000bbbb0001/32/256x256.png"
+  },
+  {
+   "id": 900012,
+   "score": 0,
+   "style": "custom",
+   "width": 512,
+   "height": 512,
+   "nsfw": false,
+   "humor": false,
+   "mime": "image/png",
+   "language": "en",
+   "url": "https://cdn2.steamgriddb.com/icon/bbbb0000bbbb0000bbbb0000bbbb0002.png",
+   "lock": false,
+   "epilepsy": false,
+   "upvotes": 0,
+   "downvotes": 0,
+   "thumb": "https://cdn2.steamgriddb.com/icon_thumb/bbbb0000bbbb0000bbbb0000bbbb0002.png"
+  }
+ ]
+}

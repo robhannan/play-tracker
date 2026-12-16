@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.derive.DeriveResult
 import io.github.robhannan.playtracker.core.report.GameDetail
@@ -242,7 +243,7 @@ class GamePageTest {
         val html = page(d)
         assertFalse(Regex("(src|action)=\"(https?:)?//", RegexOption.IGNORE_CASE).containsMatchIn(html))
         assertTrue("the only outside links are plain steamgriddb.com and igdb.com links that open in a new tab", Regex("href=\"((?:https?:)?//[^\"]*)\"").findAll(html).all { it.groupValues[1].startsWith("https://www.steamgriddb.com/") || it.groupValues[1].startsWith("https://www.igdb.com") })
-        assertFalse(html.contains("url(") || html.contains("@import") || html.contains("<link") || html.contains("<img"))
+        assertFalse(html.contains("url(") || html.contains("@import") || html.replace(Favicon.LINK, "").contains("<link") || html.contains("<img"))
         assertTrue(html.contains("prefers-color-scheme:dark") && html.contains("max-width:640px"))
         assertTrue(html.contains("data-act=\"split\"") && html.contains("choose keys") && html.contains("psn|A"))
         assertFalse("the anchor key is not offered for splitting", html.contains("data-k=\"steam|1\""))

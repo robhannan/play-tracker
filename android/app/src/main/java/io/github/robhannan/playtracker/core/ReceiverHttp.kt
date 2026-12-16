@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.core
 
 import io.github.robhannan.playtracker.core.art.ArtUrls
+import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.report.GameKey
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.KeyRef
@@ -176,8 +177,18 @@ object ReceiverLogic {
     }
 
     private val HTML_HEADERS = listOf(
-        "Content-Security-Policy" to "default-src 'none'; ${ArtUrls.CSP_IMG_SRC}; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "Content-Security-Policy" to "default-src 'none'; ${ArtUrls.CSP_IMG_SRC} 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         "X-Content-Type-Options" to "nosniff", "Referrer-Policy" to "no-referrer", "X-Frame-Options" to "DENY",
+    )
+
+    /**
+     * `GET /favicon.svg`: the page icon, with no login (browsers fetch it without the page's cookie in some cases, and it is one constant string with no
+     * data in it). Its own tight policy: it may style itself and nothing else.
+     */
+    private fun favicon(): Response = Response(
+        200, Favicon.SVG, "image/svg+xml",
+        listOf("Content-Security-Policy" to "default-src 'none'; style-src 'unsafe-inline'", "X-Content-Type-Options" to "nosniff", "Referrer-Policy" to "no-referrer"),
+        cacheControl = Favicon.CACHE_CONTROL,
     )
 
     private fun page(head: RequestHead, tok: String?, web: WebHooks): Response {
@@ -312,6 +323,7 @@ object ReceiverLogic {
         } ?: return Response(400, """{"error":"bad request"}""")
 
         if (head.method == "GET" && head.path == "/v1/health") return Response(200, """{"ok":true}""")
+        if (web != null && head.method == "GET" && head.path == Favicon.PATH) return favicon()
         if (web != null && head.method == "GET" && head.path == "/") return page(head, token(), web)
         if (web != null && head.method == "GET" && head.path.startsWith(GameKey.PREFIX)) return gamePage(head, token(), web)
         if (web != null && head.method == "POST" && head.path == "/v1/resolve") return resolve(head, input, token(), web)

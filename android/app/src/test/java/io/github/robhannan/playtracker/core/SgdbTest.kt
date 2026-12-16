@@ -18,7 +18,11 @@ import io.github.robhannan.playtracker.core.art.SgdbRoleRow
 import io.github.robhannan.playtracker.core.art.SgdbRun
 import io.github.robhannan.playtracker.core.art.SgdbTask
 import io.github.robhannan.playtracker.core.art.SgdbWrite
+import io.github.robhannan.playtracker.core.art.ArtOrigin
+import io.github.robhannan.playtracker.core.report.ArtPick
+import io.github.robhannan.playtracker.core.report.ArtRow
 import io.github.robhannan.playtracker.core.report.KeyRef
+import io.github.robhannan.playtracker.core.report.SgdbMatchInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -168,7 +172,8 @@ class SgdbTest {
                 "resolve:a", "poster:a", "resolve:b", "poster:b",                 // played in the last 30 days: posters first,
                 "logo:a", "logo:b", "backdrop:a", "backdrop:b",                   // then their logos and backdrops,
                 "resolve:quiet", "poster:quiet", "resolve:ancient", "poster:ancient", "resolve:never", "poster:never",   // then the older games' posters, most recently played first,
-                "logo:quiet", "backdrop:quiet",                                   // and last the logos and backdrops of games played within a year.
+                "logo:quiet", "backdrop:quiet",                                   // and the logos and backdrops of games played within a year;
+                "icon:a", "icon:b", "icon:quiet",                                 // icons come after all of that (the same year limit), so back-filling them never delays a new game.
             ),
             desc(SgdbPlanner.plan(games, now)),
         )
@@ -184,7 +189,10 @@ class SgdbTest {
             game("failed-wait", "2026-12-14", SgdbMatchRow(ArtStatus.FAILED, null, null, 2, future)),
         )
         // resolved: poster done, logo waiting (none), only the due backdrop, and matched games' images come before any matching work; cleared and waiting games: nothing; none-due: looked up again.
-        assertEquals(listOf("backdrop:resolved", "resolve:none-due", "poster:none-due", "logo:none-due", "backdrop:none-due"), desc(SgdbPlanner.plan(games, now)))
+        assertEquals(
+            listOf("backdrop:resolved", "resolve:none-due", "poster:none-due", "logo:none-due", "backdrop:none-due", "icon:none-due", "icon:resolved"),   // icons last, most recently played first, ties by key
+            desc(SgdbPlanner.plan(games, now)),
+        )
     }
 
     @Test fun backoffDoublesIsCappedAndNoneWaitsAMonth() {
@@ -219,26 +227,27 @@ class SgdbTest {
         url.contains("autocomplete/Astro%20Bot") -> ok(res("search-astro.json"))
         url.contains("autocomplete/") -> ok(res("search-none.json"))
         url.contains("/grids/game/17830") -> ok(res("grids-portal2.json")); url.contains("/heroes/game/17830") -> ok(res("heroes-portal2.json")); url.contains("/logos/game/17830") -> ok(res("logos-portal2.json"))
+        url.contains("/icons/game/17830") -> ok(res("icons-portal2.json")); url.contains("/icons/game/5454475") -> ok(res("icons-astro.json"))
         url.contains("/grids/game/5454475") -> ok(res("grids-astro.json")); url.contains("/heroes/game/5454475") -> ok(res("heroes-astro.json")); url.contains("/logos/game/5454475") -> ok(res("logos-astro.json"))
         else -> notFound
     }
 
     private fun named(id: String, name: String, last: String? = "2026-12-14", src: String = "psn", steam: String? = null) = SgdbGameIn(KeyRef(src, id), name, steam, last, null)
 
-    @Test fun aSteamGameIsResolvedByAppIdThenItsThreeImagesAreStored() {
+    @Test fun aSteamGameIsResolvedByAppIdThenItsFourImagesAreStored() {
         val http = Fake(::answers)
         val plan = SgdbPlanner.plan(listOf(named("620", "Portal 2", src = "steam", steam = "620")), now)
         val out = SgdbRun.run(http, "KEY", plan, now)
-        assertEquals(listOf("/games/steam/620", "/grids/game/17830", "/logos/game/17830", "/heroes/game/17830"), http.urls.map { it.substringAfter("/api/v2").substringBefore('?') })
+        assertEquals(listOf("/games/steam/620", "/grids/game/17830", "/logos/game/17830", "/heroes/game/17830", "/icons/game/17830"), http.urls.map { it.substringAfter("/api/v2").substringBefore('?') })
         assertTrue(http.headers.all { it["Authorization"] == "Bearer KEY" } && http.urls.none { it.contains("KEY") })
         assertTrue("requests are spaced (the Http layer sleeps)", http.spacing.all { it >= 250 })
         val m = out.writes.filterIsInstance<SgdbWrite.Match>().single()
         assertEquals(SgdbWrite.Match(KeyRef("steam", "620"), ArtStatus.OK, 17830, "Portal 2", "steam", 0, null, "2026-12-15T21:00:00Z"), m)
         val arts = out.writes.filterIsInstance<SgdbWrite.Art>().associateBy { it.role }
-        assertEquals(setOf(ArtRole.POSTER, ArtRole.LOGO, ArtRole.BACKDROP), arts.keys)
+        assertEquals(setOf(ArtRole.POSTER, ArtRole.LOGO, ArtRole.BACKDROP, ArtRole.ICON), arts.keys)
         assertTrue(arts.values.all { it.status == ArtStatus.OK && it.stored!!.url.startsWith("https://cdn2.steamgriddb.com/") })
-        assertEquals(3, out.images); assertEquals(1, out.matched); assertNull(out.error); assertNull(out.blockUntil)
-        assertTrue(out.bytes > 0 && out.requests == 4)
+        assertEquals(4, out.images); assertEquals(1, out.matched); assertNull(out.error); assertNull(out.blockUntil)
+        assertTrue(out.bytes > 0 && out.requests == 5)
     }
 
     @Test fun otherGamesAreSearchedByNameAndOnlyConfidentMatchesAreKept() {
@@ -328,5 +337,85 @@ class SgdbTest {
     @Test fun theKeyNeverReachesTheJournalOrTheErrors() {
         val out = SgdbRun.run(Fake { HttpResult.Failure(401, "Bearer SECRETKEY") }, "SECRETKEY", SgdbPlanner.plan(listOf(named("P1", "G")), now), now)
         assertFalse(out.error!!.contains("SECRETKEY") || out.notes.any { it.contains("SECRETKEY") })
+    }
+
+    // ---- icons (role `icon`, GET /icons/game/{id}) ----
+
+    @Test fun iconRequestIsOneSmallStaticQuery() {
+        assertEquals("https://www.steamgriddb.com/api/v2/icons/game/17830?types=static&nsfw=false&humor=false&limit=8", SgdbApi.icons(17830))
+        assertEquals(SgdbApi.icons(5), SgdbApi.images(ArtRole.ICON, 5))
+        assertEquals("icon", ArtRole.ICON.wire); assertEquals(ArtRole.ICON, ArtRole.parse("icon"))
+        assertEquals(64 to 64, ArtShape.SQUARE.defaultSize(ArtRole.ICON))
+    }
+
+    @Test fun iconsPreferTheOfficialOneThenPngAndAlwaysStoreAPngThumb() {
+        // fixtures in the shape of a real answer: ICOs report 0 x 0 with a PNG thumb, PNGs are 512 to 1024 px with an icon_thumb
+        val imgs = SgdbParse.images(res("icons-portal2.json"))!!
+        assertEquals(4, imgs.size)
+        val s = SgdbPick.icon(imgs)!!
+        assertEquals("https://cdn2.steamgriddb.com/icon/aaaa0000aaaa0000aaaa0000aaaa0003/32/256x256.png", s.url)   // the official ICO's PNG thumb
+        assertEquals(ArtShape.SQUARE, s.shape); assertEquals(256, s.width)
+        assertEquals(s, SgdbPick.pick(ArtRole.ICON, imgs))
+        // no official icon: a PNG before an ICO
+        val png = SgdbPick.icon(SgdbParse.images(res("icons-astro.json"))!!)!!
+        assertEquals("https://cdn2.steamgriddb.com/icon_thumb/bbbb0000bbbb0000bbbb0000bbbb0002.png", png.url)
+        // an ICO without a PNG thumb is never stored (a browser may not show it)
+        assertNull(SgdbPick.icon(listOf(img(0, 0, "official", mime = "image/vnd.microsoft.icon", thumb = null, url = "https://cdn2.steamgriddb.com/icon/x.ico"))))
+    }
+
+    @Test fun unsuitableIconsAreNeverPicked() {
+        assertNull(SgdbPick.icon(emptyList()))
+        assertNull(SgdbPick.icon(listOf(img(300, 100, "custom"))))                     // not square
+        assertNull(SgdbPick.icon(listOf(img(16, 16, "custom"))))                        // too small to be worth it
+        assertNull(SgdbPick.icon(listOf(img(64, 64, "custom", epilepsy = true), img(64, 64, "custom", nsfw = true), img(64, 64, "custom", humor = true))))
+        assertNull(SgdbPick.icon(listOf(img(64, 64, "custom", thumb = null, url = "https://evil.example/i.png"))))   // off the allow-listed hosts
+        assertEquals("https://cdn2.steamgriddb.com/grid/x.png", SgdbPick.icon(listOf(img(64, 64, "custom", thumb = null)))!!.url)   // no thumb: the image itself
+    }
+
+    @Test fun matchedGamesAreBackFilledWithOnlyTheirIcon() {
+        val done = mapOf(ArtRole.POSTER to SgdbRoleRow(ArtStatus.OK), ArtRole.LOGO to SgdbRoleRow(ArtStatus.OK), ArtRole.BACKDROP to SgdbRoleRow(ArtStatus.OK))
+        val games = listOf(
+            game("old-done", "2026-12-14", ok(17830), done),
+            game("fresh", "2026-12-13", null),                                       // not matched yet: its own work comes first
+            game("stale", "2024-01-01", ok(5454475), mapOf(ArtRole.POSTER to SgdbRoleRow(ArtStatus.OK))),   // not played within a year: poster only, no icon
+            game("has-icon", "2026-12-12", ok(5), done + (ArtRole.ICON to SgdbRoleRow(ArtStatus.OK))),
+            game("icon-waits", "2026-12-12", ok(6), done + (ArtRole.ICON to SgdbRoleRow(ArtStatus.NONE, 0, "2027-01-01T00:00:00Z"))),
+        )
+        assertEquals(listOf("resolve:fresh", "poster:fresh", "logo:fresh", "backdrop:fresh", "icon:old-done", "icon:fresh"), desc(SgdbPlanner.plan(games, now)))
+        val http = Fake(::answers)
+        val out = SgdbRun.run(http, "KEY", SgdbPlanner.plan(listOf(game("old-done", "2026-12-14", ok(17830), done)), now), now)
+        assertEquals("one request, for the icon only; nothing else is fetched again", listOf("/icons/game/17830"), http.urls.map { it.substringAfter("/api/v2").substringBefore('?') })
+        val w = out.writes.single() as SgdbWrite.Art
+        assertEquals(ArtRole.ICON, w.role); assertEquals(ArtStatus.OK, w.status); assertEquals(KeyRef("steam", "old-done"), w.key)
+        assertEquals(ArtShape.SQUARE, w.stored!!.shape); assertEquals(1, out.requests)
+    }
+
+    @Test fun anIconRequestIsWithinTheRunsCaps() {
+        // 40 matched games with every image but the icon: 40 requests (the cap), each ~1 KB of JSON here, a real answer with limit=8 is about 4.5 KB (0.8 KB gzipped)
+        val done = mapOf(ArtRole.POSTER to SgdbRoleRow(ArtStatus.OK), ArtRole.LOGO to SgdbRoleRow(ArtStatus.OK), ArtRole.BACKDROP to SgdbRoleRow(ArtStatus.OK))
+        val games = (1..60).map { game("g$it", "2026-12-14", ok(17830), done) }
+        val http = Fake(::answers)
+        val out = SgdbRun.run(http, "KEY", SgdbPlanner.plan(games, now), now)
+        assertEquals(40, out.requests); assertEquals(40, out.images)
+        assertTrue(out.bytes < SgdbLimits().maxBytes)
+    }
+
+    @Test fun anIconRoleWithNothingIsRecordedAsNoneForAMonth() {
+        val http = Fake { u -> if (u.contains("/icons/")) ok("""{"success":true,"page":0,"total":0,"limit":8,"data":[]}""") else answers(u) }
+        val done = mapOf(ArtRole.POSTER to SgdbRoleRow(ArtStatus.OK), ArtRole.LOGO to SgdbRoleRow(ArtStatus.OK), ArtRole.BACKDROP to SgdbRoleRow(ArtStatus.OK))
+        val out = SgdbRun.run(http, "KEY", SgdbPlanner.plan(listOf(game("x", "2026-12-14", ok(17830), done)), now), now)
+        val w = out.writes.single() as SgdbWrite.Art
+        assertEquals(ArtStatus.NONE, w.status); assertEquals("2027-01-14T21:00:00Z", w.nextTry)
+    }
+
+    @Test fun theIconInUseIsTheSteamGridDbOneOfTheGamesMatchAndNeverAPlatformImage() {
+        val sg = ArtRow("steam", "1", ArtRole.ICON, ArtOrigin.SGDB, "https://cdn2.steamgriddb.com/icon_thumb/i.png", ArtShape.SQUARE, 64, 64)
+        val plat = ArtRow("psn", "P", ArtRole.POSTER, ArtOrigin.PLATFORM, "https://image.api.playstation.com/p.png", ArtShape.SQUARE)
+        val match = SgdbMatchInfo("steam", "1", ArtStatus.OK, 5, "Game", "steam")
+        assertEquals("https://cdn2.steamgriddb.com/icon_thumb/i.png", ArtPick.choose(listOf(sg, plat), listOf(match)).icon!!.src)
+        assertEquals(64, ArtPick.choose(listOf(sg), listOf(match)).icon!!.width)
+        assertNull("no icon from platform art", ArtPick.choose(listOf(plat), listOf(match)).icon)
+        assertNull("the user chose the platforms' art: no SteamGridDB icon either", ArtPick.choose(listOf(sg, plat), listOf(match, SgdbMatchInfo("psn", "P", ArtStatus.CLEARED, null, null, "user"))).icon)
+        assertEquals("a platform tile is still there for the card to fall back to", "https://image.api.playstation.com/p.png?w=300", ArtPick.choose(listOf(sg, plat), listOf(match.copy(status = ArtStatus.NONE))).tile!!.src)
     }
 }

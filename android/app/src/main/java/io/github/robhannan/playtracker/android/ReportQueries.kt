@@ -55,7 +55,7 @@ object ReportQueries {
     private class Heat(val daily: Map<java.time.LocalDate, Int>, val imported: Map<java.time.LocalDate, Int>, val games: Map<java.time.LocalDate, List<HeatPlay>>)
 
     /**
-     * The year heatmap's play data in one grouped query over the last [Heatmap.WINDOW_DAYS] days: minutes per game per day, tracked and imported (basis `import`,
+     * The year heatmap's play data in one grouped query over the last [Heatmap.WINDOW_DAYS] days: minutes per game, platform and day, tracked and imported (basis `import`,
      * Sony's data report) kept apart. From it: minutes per day with tracked play (key present = active), minutes per day of imported play (used only where
      * there is no tracked play), and the games of each day for its text.
      */
@@ -65,14 +65,14 @@ object ReportQueries {
         val imported = HashMap<java.time.LocalDate, Int>()
         val games = HashMap<java.time.LocalDate, MutableList<HeatPlay>>()
         db.rawQuery(
-            "SELECT date, game_id, basis = 'import', SUM(minutes), MAX(minutes_known) FROM play_days WHERE date >= ? GROUP BY date, game_id, basis = 'import'", arrayOf(since),
+            "SELECT date, game_id, basis = 'import', SUM(minutes), MAX(minutes_known), platform FROM play_days WHERE date >= ? GROUP BY date, game_id, platform, basis = 'import'", arrayOf(since),
         ).use { c ->
             while (c.moveToNext()) {
                 val date = Fmt.parseDate(c.getString(0)) ?: continue
                 val imp = c.getInt(2) == 1
                 val m = c.getInt(3)
                 (if (imp) imported else daily).merge(date, m, Int::plus)
-                games.getOrPut(date) { ArrayList() }.add(HeatPlay(c.getInt(1), m, c.getInt(4) == 1, imp))
+                games.getOrPut(date) { ArrayList() }.add(HeatPlay(c.getInt(1), m, c.getInt(4) == 1, imp, c.getString(5) ?: ""))
             }
         }
         return Heat(daily, imported, games)
