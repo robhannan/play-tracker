@@ -15,6 +15,8 @@ import io.github.robhannan.playtracker.core.report.ReportKey
 import io.github.robhannan.playtracker.core.report.ReportSession
 import io.github.robhannan.playtracker.core.report.ReportTotal
 import io.github.robhannan.playtracker.core.report.Resolve
+import io.github.robhannan.playtracker.core.ach.AchRow
+import io.github.robhannan.playtracker.core.report.AchView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,8 +32,8 @@ class GamePageTest {
     private fun detail(
         name: String = "Game", keys: List<ReportKey> = listOf(key("steam", "1")), totals: List<ReportTotal> = emptyList(), days: List<ReportDay> = emptyList(),
         sessions: List<ReportSession> = emptyList(), sessionCount: Int = sessions.size, facts: List<ReportFact> = emptyList(),
-        importedDays: List<ReportDay> = emptyList(),
-    ) = GameDetail(now, ReportGame(1, name, keys), totals, days, sessions, sessionCount, facts, importedDays = importedDays)
+        importedDays: List<ReportDay> = emptyList(), ach: List<AchRow> = emptyList(),
+    ) = GameDetail(now, ReportGame(1, name, keys), totals, days, sessions, sessionCount, facts, importedDays = importedDays, ach = ach)
     private fun page(d: GameDetail) = GamePage.render(d, "csrf-x")
     private fun fact(src: String, id: String, plat: String, minutes: Int?, lp: String? = null, title: String? = null, category: String? = null, plays: Int? = null, concept: Long? = null) =
         ReportFact(src, id, plat, title, "2026-12-16T10:00:00Z", minutes, lp, null, category, plays, concept)
@@ -188,6 +190,34 @@ class GamePageTest {
         assertTrue(html.contains("The newest 2 of 5 are shown."))
         assertTrue(html.contains("5 sessions"))
         assertTrue(page(detail()).contains("No session times for this game."))
+    }
+
+    @Test fun psnEditionsSharePlatformStatsAndOneTrophyList() {
+        val facts = listOf(
+            fact("psn", "A", "ps4", 4464, "2018-02-18T11:16:38Z", plays = 44, concept = 9).copy(firstPlayed = "2017-12-27T17:06:35Z"),
+            fact("psn", "B", "ps4", 310, "2022-04-01T15:50:33Z", plays = 7, concept = 9).copy(firstPlayed = "2022-03-07T21:53:25Z"),
+        )
+        val trophy = AchRow("psn", "B", 63, 79, detail = JSONObject("""{"np":"shared","plat":"ps4","pct":78,"db":65,"b":54}"""), fetchedAt = "2022-04-01T16:00:00Z")
+        val rows = listOf(trophy.copy(sourceGameId = "A", earned = 62, fetchedAt = "2022-03-01T16:00:00Z"), trophy)
+        val html = page(detail(keys = facts.map { key(it.source, it.sourceGameId) }, facts = facts, ach = rows))
+        val cards = html.substringAfter("id=\"platform-facts\"").substringBefore("</section>")
+        assertEquals(1, "Times played".toRegex().findAll(cards).count())
+        assertTrue(cards.contains("79 h 34 m") && cards.contains("<b>51</b>"))
+        assertTrue(cards.contains("27 Dec 2017") && cards.contains("1 Apr 2022"))
+        assertFalse(cards.contains("18 Feb 2018") || cards.contains("7 Mar 2022"))
+        assertEquals(1, "card achc".toRegex().findAll(html).count())
+        assertTrue(html.contains("63 of 79") && html.contains("54/65") && html.contains("78%"))
+        assertFalse(html.contains("0 of 2 completed"))
+        val mark = StringBuilder().also { AchView.mark(it, rows) }.toString()
+        assertTrue(mark.contains("63 of 79") && !mark.contains("62 of 79"))
+    }
+
+    @Test fun psnConsolesAndIndependentOrUnidentifiedTrophyListsStaySeparate() {
+        val facts = listOf(fact("psn", "A", "ps4", 60, plays = 2), fact("psn", "B", "ps5", 30, plays = 3))
+        val rows = listOf("one", "two", null, null).mapIndexed { i, id -> AchRow("psn", "id$i", 3, 5, detail = JSONObject().put("np", id)) }
+        val html = page(detail(keys = facts.map { key(it.source, it.sourceGameId) }, facts = facts, ach = rows))
+        assertEquals(2, "Times played".toRegex().findAll(html).count())
+        assertTrue(html.contains("0 of 4 completed"))
     }
 
     @Test fun platformFactsShowOnlyStoredFields() {

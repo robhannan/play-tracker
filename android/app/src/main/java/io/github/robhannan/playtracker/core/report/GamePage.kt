@@ -291,21 +291,28 @@ object GamePage {
     private fun factsSection(sb: StringBuilder, d: GameDetail, both: Boolean, zone: ZoneId, today: LocalDate) {
         sb.append("<section id=\"platform-facts\"><h2>From the platforms</h2><div class=\"cards\">")
         var shown = 0
-        for (key in d.game.keys.sortedWith(compareBy({ it.source }, { it.sourceGameId }))) {
-            val facts = d.facts.filter { it.source == key.source && it.sourceGameId == key.sourceGameId }.sortedBy { it.platform }
+        // PSN reports each edition separately. Other sources (e.g. Steam) can report several platforms per key.
+        val cards = d.facts.groupBy { it.source to if (it.source == "psn") it.platform else it.sourceGameId }.toMutableMap()
+        for (key in d.game.keys) {
+            if (key.source == "mac" || key.source == "nintendo") cards.putIfAbsent(key.source to key.sourceGameId, emptyList())
+        }
+        for ((key, facts) in cards.entries.sortedWith(compareBy({ it.key.first }, { it.key.second }))) {
+            val source = key.first
             val rows = StringBuilder()
-            for (f in facts) {
+            for ((platform, editions) in facts.groupBy { it.platform }.toSortedMap()) {
+                val minutes = editions.mapNotNull { it.minutes }.takeIf { it.isNotEmpty() }?.sum()
+                val atLeast = editions.any { it.atLeast } || (minutes != null && editions.any { it.minutes == null })
                 val time = when {
-                    f.minutes != null -> esc(Fmt.minutes(f.minutes, f.atLeast)) + if (f.atLeast) " <span class=\"muted\">or more</span>" else ""
-                    f.atLeast -> "<span class=\"muted\">${esc(Fmt.LITTLE_WHILE)}</span>"
-                    f.source == "xbox" -> "<span class=\"muted\">not reported for this title</span>"
+                    minutes != null -> esc(Fmt.minutes(minutes, atLeast)) + if (atLeast) " <span class=\"muted\">or more</span>" else ""
+                    atLeast -> "<span class=\"muted\">${esc(Fmt.LITTLE_WHILE)}</span>"
+                    source == "xbox" -> "<span class=\"muted\">not reported for this title</span>"
                     else -> "<span class=\"muted\">not reported</span>"
                 }
-                rows.append("<li><span class=\"k\">"); Html.chip(rows, f.platform, both); rows.append("</span><b>").append(time).append("</b></li>")
+                rows.append("<li><span class=\"k\">"); Html.chip(rows, platform, both); rows.append("</span><b>").append(time).append("</b></li>")
             }
-            val playCount = facts.firstNotNullOfOrNull { it.playCount }
-            val category = facts.firstNotNullOfOrNull { it.category }
-            val concept = facts.firstNotNullOfOrNull { it.conceptId }
+            val playCount = facts.mapNotNull { it.playCount }.takeIf { it.size == facts.size && it.isNotEmpty() }?.sum()
+            val category = facts.mapNotNull { it.category }.distinct().singleOrNull()
+            val concept = facts.mapNotNull { it.conceptId }.distinct().singleOrNull()
             if (playCount != null) kv(rows, "Times played (PlayStation's count)", playCount.toString())
             if (category != null) kv(rows, "Category", esc(pretty(category)))
             if (concept != null) kv(rows, "PlayStation concept", concept.toString())
@@ -313,23 +320,23 @@ object GamePage {
             val last = facts.mapNotNull { localDate(it.lastPlayed, zone) }.maxOrNull()
             if (first != null) kv(rows, "First played", esc(Fmt.dateLabel(first)))
             if (last != null) kv(rows, "Last played", Html.lastPlayed(last.toString(), today))
-            if (key.source == "nintendo") {
+            if (source == "nintendo") {
                 val nd = d.days.filter { it.basis == "daily" && (it.platform == "switch" || it.platform == "switch2") }
                 if (nd.isNotEmpty()) kv(rows, "Days with play reported", nd.map { it.date }.toSet().size.toString())
             }
-            if (key.source == "mac") {
+            if (source == "mac") {
                 val n = d.sessions.count { it.platform == "mac" }
                 if (n > 0) kv(rows, "Sessions recorded by the Mac agent", n.toString())
             }
             if (rows.isEmpty()) continue
             shown++
-            sb.append("<div class=\"card\"><h3>").append(esc(Fmt.source(key.source)))
+            sb.append("<div class=\"card\"><h3>").append(esc(Fmt.source(source)))
             val at = facts.map { it.observedAt }.maxOrNull()?.let(Html::parseInstant)
-            if (key.source.startsWith("import:")) {
+            if (source.startsWith("import:")) {
                 if (at != null) sb.append(" <span class=\"sub\">(imported ").append(esc(Fmt.dateLabel(at.atZone(zone).toLocalDate()))).append(")</span>")
             } else if (at != null) sb.append(" <span class=\"sub\">as of ").append(esc(Fmt.dateTime(at, zone))).append("</span>")
             sb.append("</h3>")
-            val title = facts.firstNotNullOfOrNull { it.title }
+            val title = facts.mapNotNull { it.title }.distinct().singleOrNull()
             if (title != null && title != d.game.name) sb.append("<p class=\"muted small\">Listed as ").append(esc(title)).append("</p>")
             sb.append("<ul class=\"kvs\">").append(rows).append("</ul></div>")
         }
