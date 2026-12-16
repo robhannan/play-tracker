@@ -354,7 +354,7 @@ object Html {
             GameFilter.attrs(sb, r.totals, data.ach[g.id], data.igdb[g.id])
             sb.append('>')
             tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile, attention = data.art[g.id]?.attention)
-            sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append(' '); AchView.mark(sb, data.ach[g.id]); sb.append("</span>")
+            sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append("</span>")
             val allUnk = Fmt.allUnknown(r.totals)
             val someUnk = Fmt.someUnknown(r.totals)
             if (allUnk) sb.append("<span class=\"gt unk\" title=\"").append(esc(Fmt.unknownWhy(r.totals.first().platform))).append("\">Time unknown</span></div>")
@@ -363,6 +363,9 @@ object Html {
                 if (someUnk) sb.append("<span class=\"unkm\" title=\"Play time on ").append(esc(r.totals.filter { it.unknown }.joinToString(" and ") { Fmt.platform(it.platform, g.id in both) })).append(" is unknown, so this is at least that much\"> + ?</span>")
                 sb.append("</span></div>")
             }
+            // The achievement badge on its own line under the title (never after it, where it wrapped differently card to card).
+            val badge = StringBuilder().also { AchView.mark(it, data.ach[g.id]) }
+            if (badge.isNotEmpty()) sb.append("<div class=\"gbadge\">").append(badge).append("</div>")
             sb.append("<div class=\"gm muted\">")
             if (r.last == null && r.span != null) sb.append("Played ").append(esc(r.span.years)).append(" <span title=\"From the dates of earned achievements\">(approx.)</span>")
             else sb.append("Last played ").append(lastPlayed(r.last, today))
@@ -567,7 +570,7 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .gc{display:flex;gap:12px;background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px;min-width:0}
 .gb{flex:1;min-width:0}
 .gh{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:10px}
-.gname .ach{margin-left:2px}
+.gbadge{margin-top:4px;line-height:1}
 .gname{font-weight:600}
 .gl{color:inherit;text-decoration:none}.gl:hover{color:var(--accent);text-decoration:underline}
 .gt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
