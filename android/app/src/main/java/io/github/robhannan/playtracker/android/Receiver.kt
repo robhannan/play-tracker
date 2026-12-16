@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import io.github.robhannan.playtracker.core.Export
 import io.github.robhannan.playtracker.core.ReceiverLogic
 import io.github.robhannan.playtracker.core.WebHooks
 import java.io.BufferedInputStream
@@ -88,13 +89,15 @@ class ReceiverService : Service() {
                         db.insertObservations(list).also { r ->
                             Journal.log("receiver: stored ${r.stored}, duplicates ${r.duplicates}")
                             if (r.stored > 0) DeriveRunner.request(this)
+                            if (r.stored > 0 && list.any { o -> o.kind == io.github.robhannan.playtracker.core.Kind.ART }) db.replayArt()  // a restore brings art choices back
                         }
                     },
                     web,
+                    { since, limit -> Export.page(db, since, limit).also { p -> Journal.log("export: ${p.count} row(s) after $since") } },
                 )
                 if (resp.isNone) return@use
                 if (resp.status == 401) Journal.log("receiver: 401 from ${it.inetAddress.hostAddress}")
-                it.getOutputStream().apply { write(resp.serialize()); flush() }
+                it.getOutputStream().apply { resp.writeTo(this); flush() }
             } catch (e: Exception) {
                 Journal.log("receiver request failed: ${e.javaClass.simpleName}")
             }

@@ -5,12 +5,19 @@ import android.content.Context
 import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import io.github.robhannan.playtracker.core.ExportSource
 import io.github.robhannan.playtracker.core.IngestResult
+import io.github.robhannan.playtracker.core.RowSizes
+import io.github.robhannan.playtracker.core.StoredRow
 import io.github.robhannan.playtracker.core.Kind
 import io.github.robhannan.playtracker.core.Observation
 import io.github.robhannan.playtracker.core.ach.AchRow
 import io.github.robhannan.playtracker.core.ach.XboxDates
+import io.github.robhannan.playtracker.core.art.ArtDecisions
 import io.github.robhannan.playtracker.core.art.ArtHint
+import io.github.robhannan.playtracker.core.art.SgdbUserRow
+import io.github.robhannan.playtracker.core.art.StoredArt
+import io.github.robhannan.playtracker.core.report.Resolve
 import io.github.robhannan.playtracker.core.art.ArtOrigin
 import io.github.robhannan.playtracker.core.art.ArtRole
 import io.github.robhannan.playtracker.core.art.ArtShape
@@ -33,8 +40,8 @@ class RunRow(
     val error: String?, val count: Int?, val cpuMs: Long?, val rxBytes: Long? = null, val txBytes: Long? = null,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session). */
-class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION) {
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations). */
+class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION), ExportSource {
     private val appContext = context.applicationContext
 
 
@@ -49,6 +56,32 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
         // Version 7: images are no longer downloaded; the cache directory of versions 5 and 6 goes (one cheap delete, nothing to do when it is absent).
         if (oldVersion < 7) runCatching { File(appContext.filesDir, "art").deleteRecursively() }
+    }
+
+    /** Backup (WP10): ids and byte sizes of the rows after [since]; only these two columns' worth of data is read. */
+    override fun sizes(since: Long, n: Int): RowSizes {
+        val ids = LongArray(n)
+        val bytes = IntArray(n)
+        var i = 0
+        readableDatabase.rawQuery(
+            "SELECT id, length(CAST(source AS BLOB)) + length(CAST(kind AS BLOB)) + length(CAST(observed_at AS BLOB)) + ifnull(length(CAST(source_game_id AS BLOB)), 0) + " +
+                "ifnull(length(CAST(title AS BLOB)), 0) + ifnull(length(CAST(platform AS BLOB)), 0) + length(CAST(payload AS BLOB)) + ifnull(length(CAST(dedupe_key AS BLOB)), 0) " +
+                "FROM observations WHERE id > ? ORDER BY id LIMIT ?",
+            arrayOf(since.toString(), n.toString()),
+        ).use { c -> while (c.moveToNext() && i < n) { ids[i] = c.getLong(0); bytes[i] = c.getInt(1); i++ } }
+        return RowSizes(ids.copyOf(i), bytes.copyOf(i))
+    }
+
+    /** Backup (WP10): streams the rows in the id range from a cursor, one row in memory at a time. */
+    override fun forEachRow(since: Long, upTo: Long, each: (StoredRow) -> Unit) {
+        readableDatabase.rawQuery(
+            "SELECT id, source, kind, observed_at, source_game_id, title, platform, payload, dedupe_key FROM observations WHERE id > ? AND id <= ? ORDER BY id",
+            arrayOf(since.toString(), upTo.toString()),
+        ).use { c ->
+            while (c.moveToNext()) {
+                each(StoredRow(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getString(6), c.getString(7), c.getString(8)))
+            }
+        }
     }
 
     /** INSERT OR IGNORE on dedupe_key; reports what was stored and what was already there. */
@@ -81,22 +114,58 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
     }
 
-    private fun insertIn(db: SQLiteDatabase, list: List<Observation>): IngestResult {
-        var stored = 0
-        for (o in list) {
-            val cv = ContentValues().apply {
-                put("source", o.source)
-                put("kind", o.kind.wire)
-                put("observed_at", o.observedAt)
-                if (o.sourceGameId == null) putNull("source_game_id") else put("source_game_id", o.sourceGameId)
-                if (o.title == null) putNull("title") else put("title", o.title)
-                if (o.platform == null) putNull("platform") else put("platform", o.platform)
-                put("payload", o.payload.toString())
-                if (o.dedupeKey == null) putNull("dedupe_key") else put("dedupe_key", o.dedupeKey)
-            }
-            if (db.insertWithOnConflict("observations", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L) stored++
+    private fun insertIn(db: SQLiteDatabase, list: List<Observation>): IngestResult = insertRows(db, list)
+
+    /**
+     * `POST /v1/art` (the report's artwork controls): stores the choice as `art` observations (one per key, stamped after every earlier one) and applies it
+     * to the tables, in one transaction. Returns the number of keys handled.
+     */
+    fun storeArtChoice(choice: Resolve.ArtChoice, now: Instant = Instant.now()): Int {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val last = db.rawQuery("SELECT MAX(observed_at) FROM observations WHERE kind = 'art'", null).use { if (it.moveToFirst()) it.getString(0) else null }
+                ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+            val start = if (last != null && !last.isBefore(now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) last.plusSeconds(1) else now
+            insertIn(db, ArtDecisions.toObservations(choice, start))
+            replayArt()
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
-        return IngestResult(stored, list.size - stored)
+        return choice.keys.size
+    }
+
+    /**
+     * Brings `sgdb_game` and the SteamGridDB `art` rows in line with the stored `art` observations: for each key whose latest decision is newer than what
+     * was applied (`source_state` `art_applied`, the highest observation id handled), the pin or art choice is applied as [pinSgdb] / [setArtChoice]
+     * do. Idempotent (a second call finds nothing newer and does nothing); a restore that brings the observations back is followed by a call. One cheap query when
+     * there is nothing to do. Returns how many keys it applied.
+     */
+    fun replayArt(): Int {
+        val db = writableDatabase
+        val applied = getState(ART_APPLIED)?.optLong("id", 0L) ?: 0L
+        val rows = ArrayList<StoredArt>()
+        db.rawQuery("SELECT id, observed_at, payload FROM observations WHERE kind = 'art' ORDER BY id", null).use { c ->
+            while (c.moveToNext()) {
+                val d = try { ArtDecisions.parse(JSONObject(c.getString(2))) } catch (e: org.json.JSONException) { null } ?: continue
+                rows.add(StoredArt(c.getLong(0), c.getString(1), d))
+            }
+        }
+        val top = rows.maxOfOrNull { it.id } ?: return 0
+        if (top <= applied) return 0
+        val todo = ArtDecisions.pending(rows, applied)
+        db.beginTransaction()
+        try {
+            for (d in todo) {
+                if (d.sgdbId != null) pinSgdb(listOf(d.key), d.sgdbId) else setArtChoice(listOf(d.key), d.usePlatform)
+            }
+            putState(ART_APPLIED, JSONObject().put("id", top))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return todo.size
     }
 
     fun getState(source: String): JSONObject? =
@@ -381,7 +450,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 10
+        const val VERSION = 11
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -604,6 +673,46 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             "DELETE FROM source_state WHERE source = 'derive'",
         )
 
+        /** INSERT OR IGNORE on dedupe_key, inside whatever transaction the caller has open. */
+        fun insertRows(db: SQLiteDatabase, list: List<Observation>): IngestResult {
+            var stored = 0
+            for (o in list) {
+                val cv = ContentValues().apply {
+                    put("source", o.source)
+                    put("kind", o.kind.wire)
+                    put("observed_at", o.observedAt)
+                    if (o.sourceGameId == null) putNull("source_game_id") else put("source_game_id", o.sourceGameId)
+                    if (o.title == null) putNull("title") else put("title", o.title)
+                    if (o.platform == null) putNull("platform") else put("platform", o.platform)
+                    put("payload", o.payload.toString())
+                    if (o.dedupeKey == null) putNull("dedupe_key") else put("dedupe_key", o.dedupeKey)
+                }
+                if (db.insertWithOnConflict("observations", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L) stored++
+            }
+            return IngestResult(stored, list.size - stored)
+        }
+
+        const val ART_APPLIED = "art_applied"
+
+        /**
+         * Version 11: every `sgdb_game` row the user decided (a hand pin, or "use the platforms' art") gets one `art` observation (core/art/ArtDecision.kt), so
+         * the backup holds them. The tables already reflect them, so the applied marker is set to the highest id: nothing is replayed (and no image refetched).
+         */
+        fun migrateV11(db: SQLiteDatabase) {
+            val rows = ArrayList<SgdbUserRow>()
+            db.rawQuery("SELECT source, source_game_id, sgdb_id, how, status FROM sgdb_game WHERE how = 'user' OR status = 'cleared'", null).use { c ->
+                while (c.moveToNext()) rows.add(SgdbUserRow(c.getString(0), c.getString(1), if (c.isNull(2)) null else c.getLong(2), c.getString(3), c.getString(4)))
+            }
+            if (rows.isEmpty()) return
+            val at = Instant.now()
+            insertRows(db, ArtDecisions.fromExistingRows(rows, at))
+            val max = db.rawQuery("SELECT MAX(id) FROM observations WHERE kind = 'art'", null).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+            db.execSQL(
+                "INSERT INTO source_state(source, state) VALUES(?, ?) ON CONFLICT(source) DO UPDATE SET state = excluded.state",
+                arrayOf(ART_APPLIED, JSONObject().put("id", max).toString()),
+            )
+        }
+
         val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = mapOf(
             2 to { db -> MIGRATION_V2_SQL.forEach(db::execSQL) },
             3 to { db -> MIGRATION_V3_SQL.forEach(db::execSQL) },
@@ -614,6 +723,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             8 to { db -> MIGRATION_V8_SQL.forEach(db::execSQL) },
             9 to { db -> MIGRATION_V9_SQL.forEach(db::execSQL) },
             10 to { db -> MIGRATION_V10_SQL.forEach(db::execSQL) },
+            11 to { db -> migrateV11(db) },
         )
 
         val SCHEMA_V1 = listOf(

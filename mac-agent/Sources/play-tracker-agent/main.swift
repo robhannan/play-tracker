@@ -61,8 +61,11 @@ func descriptor(_ app: NSRunningApplication) -> AppDescriptor? {
 MainActor.assumeIsolated {
     let tokens: TokenStore = testMode ? EnvTokenStore() : KeychainTokenStore()
     let sender = ReceiverSender(endpoint: { AgentConfig.load(from: configURL).receiverEndpoint }, tokens: tokens)
+    // WP10: once a day (at start and on wake) pull the SHIELD's observations into <support dir>/backup/observations.jsonl
+    let backup = FileBackupTask(dir: supportDir.appendingPathComponent("backup"), endpoint: { AgentConfig.load(from: configURL).receiverEndpoint },
+                                tokens: tokens, log: log)
     let tracker = Tracker(spool: FileSpool(url: supportDir.appendingPathComponent("spool.jsonl")),
-                          sender: sender, log: log)   // WP10: pass a BackupTask here (see BackupTask in Sender.swift)
+                          sender: sender, backup: backup, log: log)
 
     func game(_ app: NSRunningApplication?) -> GameInfo? {
         guard let app, let d = descriptor(app) else { return nil }

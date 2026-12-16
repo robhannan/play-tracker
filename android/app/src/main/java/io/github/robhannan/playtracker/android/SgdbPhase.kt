@@ -29,6 +29,7 @@ object SgdbPhase {
         val key = secrets.get("steamgriddb.apikey")?.trim().orEmpty()
         if (key.isEmpty()) return
         val db = Db.get(c)
+        runCatching { db.replayArt() }  // art choices restored from a backup, if any, before the plan reads sgdb_game
         val blocked = db.getState(STATE)?.optString("block_until")?.takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
         if (blocked != null && blocked.isAfter(now)) return
         val bytes = SgdbLimits.bytesFor(rxSoFar)

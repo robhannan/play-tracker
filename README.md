@@ -5,3 +5,25 @@ own records, plus exact session times where a device can tell. It runs on the NV
 Mac and the LG TV.
 
 Not built yet: see [docs/PLAN.md](docs/PLAN.md) for the design and the work packages.
+
+## Backup and restore
+
+The SHIELD's observations (every play figure and every merge/split decision; they are the source of truth, the report is rebuilt from them)
+are copied to the Mac. The Mac agent does it when the Mac wakes and when the agent starts, at most once a day, by reading the app's
+`GET /v1/export` and appending to:
+
+    ~/Library/Application Support/play-tracker/backup/observations.jsonl      (folder 0700, files 0600; state.json beside it)
+
+One observation a line; it only grows. If the agent finds the SHIELD has been reinstalled (it no longer has the rows the backup ends with) it
+renames the old file `observations-<date>.jsonl` and starts a new one; keep those files. The log is `~/Library/Logs/play-tracker-agent.log`
+("backup: N new observation(s)"). Copy the `backup/` folder somewhere safe now and then (Time Machine covers it).
+
+**Restore after a reinstall** (the new app must be running, with its debug token pushed to the Keychain as for the Mac agent, `tools/set-mac-agent-token`):
+
+    tools/restore --dry-run          # reads the backup, says what would be sent, sends nothing
+    tools/restore                    # sends it to the app; run it twice if you like, it stores each row once
+    # with rotated files, oldest first, then the current one:
+    tools/restore ~/Library/"Application Support"/play-tracker/backup/observations-*.jsonl ~/Library/"Application Support"/play-tracker/backup/observations.jsonl
+
+The app rebuilds the report within a minute. Artwork and achievements are fetched again by the hourly job. The report's "use platform
+art" and SteamGridDB pin choices are in the backup too (as observations) and are applied again by the app after a restore.

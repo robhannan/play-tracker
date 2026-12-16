@@ -8,7 +8,10 @@ import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 
 enum class Kind {
-    TOTAL, DAILY, SESSION, CONSOLE_ON, ALIAS, ASSIGN;
+    TOTAL, DAILY, SESSION, CONSOLE_ON, ALIAS, ASSIGN,
+
+    /** A user's artwork choice (`POST /v1/art`), kept so a backup holds it; derive never reads it (see core/art/ArtDecision.kt). */
+    ART;
 
     /** The lowercase name used in the database and on the wire. */
     val wire: String get() = name.lowercase()
@@ -102,6 +105,20 @@ data class Observation(
                 }
             }
         }
+
+        /** Every source the app stores (4.2); `POST /v1/restore` accepts these and `import:<name>` with any kind, as a backup holds them. */
+        val RESTORE_SOURCES = setOf("psn", "xbox", "steam", "nintendo", "mac", "tv", "manual")
+
+        /**
+         * A backup chunk for `POST /v1/restore`: a JSON array of rows as `GET /v1/export` writes them (the `id` is ignored: rows get new ids in the
+         * order given). Same field validation as the receiver, any stored kind, any stored source; a row without a dedupe_key gets
+         * [Export.restoreKey], so a repeated restore stays a no-op.
+         */
+        fun parseRestore(text: String): List<Observation> =
+            parseArray(text, forReceiver = false).mapIndexed { i, o ->
+                if (o.source !in RESTORE_SOURCES && !isImportSource(o.source)) throw InvalidObservation("observation $i: source is not recognised")
+                if (o.dedupeKey == null) o.copy(dedupeKey = Export.restoreKey(o)) else o
+            }
 
         fun toJsonArray(list: List<Observation>): JSONArray = JSONArray().also { a -> list.forEach { a.put(it.toJson()) } }
 

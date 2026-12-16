@@ -13,6 +13,10 @@ final class StubServer: @unchecked Sendable {
     private var running = true
     private(set) var port: UInt16 = 0
 
+    struct Reply: Sendable { var status = 200; var headers: [String: String] = [:]; var body = "" }
+    private var _handler: (@Sendable (Request) -> Reply)?
+    /// When set, answers every request (status, extra headers, body) instead of the fixed `respond` answer.
+    func handler(_ h: (@Sendable (Request) -> Reply)?) { lock.lock(); _handler = h; lock.unlock() }
     var requests: [Request] { lock.lock(); defer { lock.unlock() }; return _requests }
     func respond(status: Int, body: String = "{}") { lock.lock(); _status = status; _body = body; lock.unlock() }
     var url: URL { URL(string: "http://127.0.0.1:\(port)")! }
@@ -58,10 +62,14 @@ final class StubServer: @unchecked Sendable {
         while data.count - r.upperBound < want { if !readMore() { break } }
         let body = data[r.upperBound...]
         lock.lock()
-        _requests.append(Request(method: String(first[0]), path: String(first[1]), headers: headers, body: Data(body)))
-        let status = _status, out = _body
+        let req = Request(method: String(first[0]), path: String(first[1]), headers: headers, body: Data(body))
+        _requests.append(req)
+        var status = _status, out = _body
+        var extra = ""
+        let h = _handler
         lock.unlock()
-        let resp = "HTTP/1.1 \(status) X\r\nContent-Type: application/json\r\nContent-Length: \(out.utf8.count)\r\nConnection: close\r\n\r\n\(out)"
+        if let h { let r = h(req); status = r.status; out = r.body; for (k, v) in r.headers { extra += "\(k): \(v)\r\n" } }
+        let resp = "HTTP/1.1 \(status) X\r\nContent-Type: application/json\r\n\(extra)Content-Length: \(out.utf8.count)\r\nConnection: close\r\n\r\n\(out)"
         _ = resp.withCString { write(c, $0, strlen($0)) }
     }
 }

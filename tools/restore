@@ -1,0 +1,4 @@
+#!/bin/sh
+# Restore the Mac's backup of the SHIELD's observations after a reinstall. See tools/restore.ts for the details.
+#   tools/restore [FILE...] [--dry-run]
+exec node "$(cd "$(dirname "$0")" && pwd)/restore.ts" "$@"

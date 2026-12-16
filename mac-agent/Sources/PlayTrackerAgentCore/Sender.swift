@@ -58,10 +58,8 @@ public struct ReceiverSender: ObservationSender {
     }
 }
 
-/// WP10 step 1 seam: "when the Mac wakes and at most once a day, pull GET /v1/export?since=<last id> into
-/// ~/Library/Application Support/play-tracker/backup/observations.jsonl". The Tracker calls `runIfDue` right after a
-/// wake's send attempt; implement this protocol (own once-a-day bookkeeping, same token store and endpoint) and pass
-/// it to `Tracker.init(backup:)`. Nothing is built here.
+/// WP10 backup (`FileBackupTask` in Backup.swift): the Tracker calls `runIfDue` at agent start and right after a wake's send attempt; the task
+/// keeps its own once-a-day bookkeeping.
 public protocol BackupTask: Sendable {
     func runIfDue(now: Date) async
 }

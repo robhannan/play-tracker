@@ -9,6 +9,7 @@ import io.github.robhannan.playtracker.core.report.ResolveAction
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.URLDecoder
 import java.security.MessageDigest
 
@@ -24,6 +25,8 @@ class Response(
     /** A binary body (an image) instead of [body]. */
     val bytes: ByteArray? = null,
     val cacheControl: String = "no-store",
+    /** A streamed body (the backup export): written after the head, with no Content-Length (the connection closes at the end). */
+    val stream: ((OutputStream) -> Unit)? = null,
 ) {
     /** True for [NONE]: the client sent nothing (a browser's idle preconnect), so the connection is closed without a reply. */
     val isNone: Boolean get() = this === NONE
@@ -33,13 +36,29 @@ class Response(
         val NONE = Response(0, "")
     }
 
-    fun serialize(): ByteArray {
-        val bytes = this.bytes ?: body.toByteArray(Charsets.UTF_8)
+    private fun head(length: Int?): ByteArray {
         val head = StringBuilder("HTTP/1.1 $status ${reason(status)}\r\nContent-Type: $contentType\r\n")
-        head.append("Content-Length: ${bytes.size}\r\nCache-Control: $cacheControl\r\nConnection: close\r\n")
+        if (length != null) head.append("Content-Length: $length\r\n")
+        head.append("Cache-Control: $cacheControl\r\nConnection: close\r\n")
         for ((k, v) in headers) head.append(k).append(": ").append(v).append("\r\n")
         head.append("\r\n")
-        return head.toString().toByteArray(Charsets.US_ASCII) + bytes
+        return head.toString().toByteArray(Charsets.US_ASCII)
+    }
+
+    /** The whole response in memory (a streamed body is collected, with its length). */
+    fun serialize(): ByteArray {
+        val bytes = this.bytes ?: stream?.let { s -> ByteArrayOutputStream().also(s).toByteArray() } ?: body.toByteArray(Charsets.UTF_8)
+        return head(bytes.size) + bytes
+    }
+
+    /** Writes the response to [out]; a streamed body goes out as it is produced, never held whole. */
+    fun writeTo(out: OutputStream) {
+        val s = stream
+        if (s == null) { out.write(serialize()); return }
+        out.write(head(null))
+        val buffered = java.io.BufferedOutputStream(out, 8192)
+        s(buffered)
+        buffered.flush()
     }
 
     private fun reason(s: Int) = when (s) {
@@ -257,12 +276,33 @@ object ReceiverLogic {
         }
     }
 
+    /** `GET /v1/export?since=<id>&limit=<n>`: bearer token only (no cookie), JSON Lines; `X-Last-Id` and `X-More` say where the next page starts. */
+    private fun exportRoute(head: RequestHead, tok: String?, export: (Long, Int) -> ExportPage): Response {
+        if (!tokenMatches(tok, bearer(head.headers["authorization"]))) return Response(401, """{"error":"unauthorized"}""")
+        val since = queryParam(head.target, "since")?.let { it.toLongOrNull()?.takeIf { v -> v >= 0 } ?: return Response(400, """{"error":"bad since"}""") } ?: 0L
+        val limit = queryParam(head.target, "limit")?.let { it.toIntOrNull()?.takeIf { v -> v >= 1 } ?: return Response(400, """{"error":"bad limit"}""") } ?: Export.MAX_ROWS
+        return try {
+            val p = export(since, limit)
+            Response(
+                200, "", "application/x-ndjson; charset=utf-8",
+                listOf("X-Last-Id" to p.lastId.toString(), "X-More" to if (p.more) "1" else "0", "X-Count" to p.count.toString()),
+                stream = p.write,
+            )
+        } catch (e: Exception) {
+            Response(500, """{"error":"export failed"}""")
+        }
+    }
+
     /**
      * Handles one request. [token] supplies the current receiver token (null if none yet); [sink] stores observations; [web]
      * (the report page and `POST /v1/resolve`) is null where the report isn't wired in. Anything unknown is 404; auth is
      * checked before the body is read.
      */
-    fun handle(input: InputStream, token: () -> String?, sink: (List<Observation>) -> IngestResult, web: WebHooks? = null): Response {
+    fun handle(
+        input: InputStream, token: () -> String?, sink: (List<Observation>) -> IngestResult, web: WebHooks? = null,
+        /** `GET /v1/export` (null where the backup is not wired in): `since`, a row limit -> the page. */
+        export: ((since: Long, limit: Int) -> ExportPage)? = null,
+    ): Response {
         val head = try {
             readHead(input)
         } catch (e: EmptyConnection) {
@@ -276,7 +316,9 @@ object ReceiverLogic {
         if (web != null && head.method == "GET" && head.path.startsWith(GameKey.PREFIX)) return gamePage(head, token(), web)
         if (web != null && head.method == "POST" && head.path == "/v1/resolve") return resolve(head, input, token(), web)
         if (web?.artChoice != null && head.method == "POST" && head.path == "/v1/art") return artChoice(head, input, token(), web)
-        if (!(head.method == "POST" && head.path == "/v1/observations")) return Response(404, """{"error":"not found"}""")
+        if (export != null && head.method == "GET" && head.path == "/v1/export") return exportRoute(head, token(), export)
+        val restore = head.method == "POST" && head.path == "/v1/restore"
+        if (!restore && !(head.method == "POST" && head.path == "/v1/observations")) return Response(404, """{"error":"not found"}""")
 
         if (!tokenMatches(token(), bearer(head.headers["authorization"]))) {
             return Response(401, """{"error":"unauthorized"}""")
@@ -289,7 +331,7 @@ object ReceiverLogic {
         val (body, err) = readBody(input, length.toInt())
         if (body == null) return err!!
         val list = try {
-            Observation.parseArray(String(body, Charsets.UTF_8), forReceiver = true)
+            if (restore) Observation.parseRestore(String(body, Charsets.UTF_8)) else Observation.parseArray(String(body, Charsets.UTF_8), forReceiver = true)
         } catch (e: InvalidObservation) {
             return Response(400, org.json.JSONObject().put("error", e.message).toString())
         }

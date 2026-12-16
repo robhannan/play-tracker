@@ -34,6 +34,7 @@ public final class Tracker {
         recoverDanglingSessions()
         handle(.frontmostChanged(frontmost), at: now(), flush: false)
         await flush()
+        await backup.runIfDue(now: now())   // WP10: also at agent start (the task itself limits it to once a day)
     }
 
     /// A session left open (crash, kill -9, power cut) is closed at its last recorded activity: the time it lost focus
