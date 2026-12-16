@@ -30,7 +30,7 @@ object GamePage {
     }
 
     private fun basisLabel(b: String) = when (b) {
-        "daily" -> "daily report"; "delta" -> "from total change"; "sessions" -> "from sessions"; "import" -> "Sony data report, approx."; else -> ""
+        "daily" -> "daily report"; "delta" -> "from total change"; "sessions" -> "from sessions"; "import" -> "Sony data report"; else -> ""
     }
 
     fun render(d: GameDetail, csrf: String, zone: ZoneId = Totals.LONDON): String {
@@ -107,7 +107,7 @@ object GamePage {
             "at least; " + d.totals.filter { it.unknown }.joinToString(" and ") { Fmt.platform(it.platform, both) } + " time is unknown", true)
         else Html.stat(sb, "Total", if (anyMinutes) Fmt.total(lifetime, tracked, anyAtLeast) else "–", if (anyMinutes) (if (anyAtLeast) "at least; imported figures are lower bounds" else "") else "time not reported", true)
         Html.stat(sb, "Before tracking", if (allUnk) Fmt.UNKNOWN else if (d.totals.any { it.lifetimeMinutes != null || it.lifetimeAtLeast }) Fmt.lifetime(d.totals) else "–",
-            if (allUnk) "" else if (d.importedDays.isNotEmpty()) "${Fmt.minutes(d.importedDays.sumOf { it.minutes })} dated, approx." else "undated", false)
+            if (allUnk) "" else if (d.importedDays.isNotEmpty()) "${Fmt.minutes(d.importedDays.sumOf { it.minutes })} dated" else "undated", false)
         Html.stat(sb, "Tracked", if (allUnk && dayDates.isNotEmpty()) Fmt.UNKNOWN else Fmt.minutes(tracked), if (knownTrackedSince != null) "since " + Fmt.dateLabel(knownTrackedSince) else "no tracked play yet", false)
         Html.stat(sb, if (daysPlayed == 1) "Day played" else "Days played", daysPlayed.toString(),
             if (d.sessionCount > 0) (if (d.sessionCount == 1) "1 session" else "${d.sessionCount} sessions") else "", false)
@@ -219,7 +219,7 @@ object GamePage {
     private fun history(sb: StringBuilder, d: GameDetail, both: Boolean, today: LocalDate) {
         val total = d.totals.sumOf { it.lifetimeMinutes ?: 0 }
         val all = d.days + d.importedDays
-        sb.append("<section id=\"history\"><h2>Play history <span class=\"sub\">").append(if (d.importedDays.isEmpty()) "tracked days" else "tracked days and approximate days from the Sony data report").append("</span></h2>")
+        sb.append("<section id=\"history\"><h2>Play history <span class=\"sub\">").append(if (d.importedDays.isEmpty()) "tracked days" else "tracked days and days from the Sony data report").append("</span></h2>")
         if (all.isEmpty()) {
             sb.append("<p class=\"muted\">No tracked play yet.")
             if (total > 0) sb.append(" The ").append(esc(Fmt.lifetime(d.totals))).append(" in the total was played before tracking began, so it has no dates.")

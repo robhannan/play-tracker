@@ -154,11 +154,11 @@ class GamePageTest {
         assertTrue(html.contains("<summary><span>December 2026</span><span class=\"sub\">2 days</span><span class=\"total\">2 h</span>"))
     }
 
-    @Test fun importedDaysAreMarkedApproximateAndStayOutOfTracked() {
+    @Test fun importedDaysAreAttributedAndStayOutOfTracked() {
         val imported = listOf(ReportDay(1, "ps5", "2024-03-02", 90, true, "import"), ReportDay(1, "ps5", "2024-03-01", 30, true, "import"))
         val html = page(detail(totals = listOf(ReportTotal(1, "ps5", 600, 0, null, null, null)), importedDays = imported))
-        assertTrue(html.contains("Sony data report, approx."))
-        assertTrue(html.contains("2 h dated, approx."))                       // the "Before tracking" stat says how much of it is dated
+        assertTrue(html.contains("Sony data report") && !html.contains("approx."))
+        assertTrue(html.contains("2 h dated<") || html.contains("2 h dated\""))                       // the "Before tracking" stat says how much of it is dated
         assertTrue(html.contains("<summary><span>March 2024</span><span class=\"sub\">2 days</span><span class=\"total\">2 h</span>"))
         assertTrue(html.contains("10 h"))                                      // the total is the lifetime alone: imports add nothing on top
         assertTrue(!html.contains("No tracked play yet"))
