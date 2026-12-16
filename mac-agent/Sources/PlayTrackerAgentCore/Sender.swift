@@ -13,6 +13,12 @@ public protocol ObservationSender: Sendable {
 /// The receiver token: Keychain service `play-tracker`, account `receiver.token` in the real agent; faked in tests.
 public protocol TokenStore: Sendable {
     func token() -> String?
+    /// The receiver said 401: forget any cached token so the next `token()` reads the source again.
+    func invalidate()
+}
+
+public extension TokenStore {
+    func invalidate() {}
 }
 
 /// POST /v1/observations with a Bearer token (plan 4.4). Short timeouts; the token and the URL's query are never
@@ -48,6 +54,7 @@ public struct ReceiverSender: ObservationSender {
         do {
             let (data, resp) = try await session.data(for: req)
             guard let http = resp as? HTTPURLResponse else { return .failed("not an HTTP response") }
+            if http.statusCode == 401 { tokens.invalidate() }
             guard http.statusCode == 200 else { return .failed("HTTP \(http.statusCode)") }
             struct Ack: Decodable { var stored: Int; var duplicates: Int }
             guard let ack = try? JSONDecoder().decode(Ack.self, from: data) else { return .failed("HTTP 200 without a stored/duplicates answer") }

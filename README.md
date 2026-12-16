@@ -6,6 +6,18 @@ Mac and the LG TV.
 
 Not built yet: see [docs/PLAN.md](docs/PLAN.md) for the design and the work packages.
 
+## Mac agent: install and the receiver token
+
+    cd mac-agent && make install          # builds, signs ad hoc, installs the LaunchAgent
+    tools/set-mac-agent-token             # first time: token from the SHIELD (debug build running; touches the SHIELD)
+    tools/set-mac-agent-token --from-keychain   # no SHIELD: re-own the token already in the Keychain
+
+The token is a Keychain item (service `play-tracker`, account `receiver.token`) that the agent creates itself
+(`play-tracker-agent --store-token`, token on stdin), so only the agent can read it without a macOS prompt; it reads it once per start
+and again only after a 401. An ad-hoc signature is tied to the exact binary, so **every rebuild needs the item re-owned**: `make install`
+does that for you (`--from-keychain`, before the agent starts) and macOS may ask to allow the old item to be read and deleted, once.
+`tools/restore` reads the token with `keychain.swift`, which is not on the item's list: it prompts once per run.
+
 ## Backup and restore
 
 The SHIELD's observations (every play figure and every merge/split decision; they are the source of truth, the report is rebuilt from them)

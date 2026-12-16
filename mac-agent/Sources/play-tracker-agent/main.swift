@@ -4,6 +4,8 @@
 //   play-tracker-agent                          run (launchd does this at login)
 //   play-tracker-agent --support-dir DIR        keep spool/config in DIR (default ~/Library/Application Support/play-tracker)
 //   play-tracker-agent --config FILE            config path (default DIR/config.json)
+//   play-tracker-agent --store-token            read the receiver token from stdin and (re)create the Keychain item
+//                                               from this process, so this binary is in the item's access list
 //
 // Test mode: with --support-dir the token is taken from the environment variable PLAY_TRACKER_TEST_TOKEN instead of the
 // Keychain, so a run against a local stub receiver never touches the real Keychain.
@@ -16,8 +18,8 @@ struct KeychainTokenStore: TokenStore {
     func token() -> String? {
         let q: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "play-tracker",
-            kSecAttrAccount as String: "receiver.token",
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
@@ -26,6 +28,40 @@ struct KeychainTokenStore: TokenStore {
         return String(data: d, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
+
+let keychainService = "play-tracker"
+let keychainAccount = "receiver.token"
+
+/// `--store-token`: the agent itself creates the item, so it is in the item's access list and reads it without a prompt.
+/// Deleting an item another program created may prompt once. The token is never printed.
+func storeToken() -> Never {
+    func fail(_ msg: String) -> Never { FileHandle.standardError.write(Data(("play-tracker-agent: " + msg + "\n").utf8)); exit(1) }
+    var saved = termios()
+    let tty = isatty(STDIN_FILENO) != 0
+    if tty {
+        FileHandle.standardError.write(Data("Receiver token (not echoed): ".utf8))
+        tcgetattr(STDIN_FILENO, &saved)
+        var raw = saved; raw.c_lflag &= ~tcflag_t(ECHO); tcsetattr(STDIN_FILENO, TCSANOW, &raw)
+    }
+    let data = FileHandle.standardInput.readDataToEndOfFile()
+    if tty { tcsetattr(STDIN_FILENO, TCSANOW, &saved); FileHandle.standardError.write(Data("\n".utf8)) }
+    guard let token = TokenInput.parse(data) else { fail("the token on stdin is empty or has characters that are not printable ASCII") }
+    let base: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: keychainService,
+        kSecAttrAccount as String: keychainAccount,
+    ]
+    let del = SecItemDelete(base as CFDictionary)
+    guard del == errSecSuccess || del == errSecItemNotFound else { fail("could not delete the old Keychain item (OSStatus \(del))") }
+    var add = base
+    add[kSecValueData as String] = Data(token.utf8)
+    let st = SecItemAdd(add as CFDictionary, nil)
+    guard st == errSecSuccess else { fail("could not add the Keychain item (OSStatus \(st))") }
+    FileHandle.standardError.write(Data("play-tracker-agent: token stored in the Keychain (service \(keychainService), account \(keychainAccount)), owned by this binary\n".utf8))
+    exit(0)
+}
+
+if CommandLine.arguments.contains("--store-token") { storeToken() }
 
 struct EnvTokenStore: TokenStore {
     func token() -> String? { ProcessInfo.processInfo.environment["PLAY_TRACKER_TEST_TOKEN"] }
@@ -59,7 +95,7 @@ func descriptor(_ app: NSRunningApplication) -> AppDescriptor? {
 }
 
 MainActor.assumeIsolated {
-    let tokens: TokenStore = testMode ? EnvTokenStore() : KeychainTokenStore()
+    let tokens: TokenStore = CachedTokenStore(testMode ? EnvTokenStore() : KeychainTokenStore())
     let sender = ReceiverSender(endpoint: { AgentConfig.load(from: configURL).receiverEndpoint }, tokens: tokens)
     // WP10: once a day (at start and on wake) pull the SHIELD's observations into <support dir>/backup/observations.jsonl
     let backup = FileBackupTask(dir: supportDir.appendingPathComponent("backup"), endpoint: { AgentConfig.load(from: configURL).receiverEndpoint },

@@ -1,9 +1,22 @@
 #!/bin/sh
-# Put the SHIELD receiver token into the Mac Keychain (service play-tracker, account receiver.token) for the Mac agent.
-# The token goes from tools/get-receiver-token straight into tools/keychain.swift's stdin: it is never in argv, never
-# in a file, never printed. Needs the SHIELD (adb, debug build). ANDROID_SERIAL selects the device as usual.
+# Put the receiver token into the Mac Keychain (service play-tracker, account receiver.token) as an item OWNED BY THE MAC
+# AGENT, so the agent reads it without a prompt. The token goes over stdin into `play-tracker-agent --store-token`; it is
+# never in argv, never in a file, never printed.
+#   tools/set-mac-agent-token                 token from the SHIELD (tools/get-receiver-token; needs adb, debug build;
+#                                             ANDROID_SERIAL selects the device)
+#   tools/set-mac-agent-token --from-keychain re-own the existing Keychain item (no SHIELD): read it with keychain.swift,
+#                                             store it again through the agent. Run this after every `make install`:
+#                                             a rebuilt ad-hoc binary is a new identity to the Keychain.
+# Environment: PLAY_TRACKER_AGENT overrides the agent binary path.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 set -o pipefail 2>/dev/null || true
-"$here/get-receiver-token" --stdout | swift "$here/keychain.swift" set receiver.token
-echo "set-mac-agent-token: stored in the Keychain (service play-tracker, account receiver.token)" >&2
+agent=${PLAY_TRACKER_AGENT:-"$HOME/Library/Application Support/play-tracker/bin/play-tracker-agent"}
+[ -x "$agent" ] || { echo "set-mac-agent-token: no agent binary at $agent (make install first)" >&2; exit 1; }
+case ${1:-} in
+  "") "$here/get-receiver-token" --stdout | "$agent" --store-token ;;
+  --from-keychain) [ $# -eq 1 ] || { echo "usage: set-mac-agent-token [--from-keychain]" >&2; exit 2; }
+                   swift "$here/keychain.swift" get receiver.token | "$agent" --store-token ;;
+  *) echo "usage: set-mac-agent-token [--from-keychain]" >&2; exit 2 ;;
+esac
+echo "set-mac-agent-token: stored in the Keychain (service play-tracker, account receiver.token), owned by the agent" >&2

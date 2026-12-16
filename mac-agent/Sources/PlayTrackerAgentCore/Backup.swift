@@ -135,6 +135,7 @@ public final class FileBackupTask: BackupTask, @unchecked Sendable {
             throw BackupError(message: "the SHIELD is not reachable (network \((error as? URLError)?.code.rawValue.description ?? "error"))")
         }
         guard let http = resp as? HTTPURLResponse else { throw BackupError(message: "not an HTTP response") }
+        if http.statusCode == 401 { tokens.invalidate() }
         guard http.statusCode == 200 else { throw BackupError(message: "the export answered HTTP \(http.statusCode)") }
         guard let lastId = http.value(forHTTPHeaderField: "X-Last-Id").flatMap({ Int64($0) }) else { throw BackupError(message: "the export sent no X-Last-Id") }
         let more = http.value(forHTTPHeaderField: "X-More") == "1"
