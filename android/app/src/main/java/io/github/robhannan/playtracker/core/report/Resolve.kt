@@ -3,6 +3,7 @@ package io.github.robhannan.playtracker.core.report
 import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.Kind
 import io.github.robhannan.playtracker.core.Observation
+import io.github.robhannan.playtracker.core.art.SgdbId
 import io.github.robhannan.playtracker.core.iso
 import org.json.JSONArray
 import org.json.JSONException
@@ -89,13 +90,27 @@ object Resolve {
      * `POST /v1/art`: `{"use":"platform"|"sgdb","keys":[KEY,...]}`. "platform" makes the game (all those keys) use the platforms' images instead of the
      * SteamGridDB match; "sgdb" undoes that. Not an observation (artwork is not play data), so it has its own small parser.
      */
-    data class ArtChoice(val keys: List<KeyRef>, val usePlatform: Boolean)
+    data class ArtChoice(val keys: List<KeyRef>, val usePlatform: Boolean, val sgdbId: Long? = null)
 
+    /**
+     * `use: "sgdb"` may carry `sgdbId`: the SteamGridDB game the user says this game is (a positive integer of at most 10 digits; a string of digits or a
+     * steamgriddb.com/game/ID address is accepted too and parsed by [SgdbId]). Anything else, or an id together with `use: "platform"`, is a 400.
+     */
     fun parseArt(text: String): ArtChoice {
         val o = try { JSONObject(text.trim()) } catch (e: JSONException) { throw InvalidObservation("body is not JSON") }
         val use = o.opt("use") as? String
         if (use != "platform" && use != "sgdb") throw InvalidObservation("use must be platform or sgdb")
-        return ArtChoice(keys(o), use == "platform")
+        var id: Long? = null
+        if (o.has("sgdbId")) {
+            if (use != "sgdb") throw InvalidObservation("sgdbId needs use sgdb")
+            id = when (val v = o.opt("sgdbId")) {
+                is Int -> SgdbId.fromLong(v.toLong())
+                is Long -> SgdbId.fromLong(v)
+                is String -> SgdbId.parse(v)
+                else -> null
+            } ?: throw InvalidObservation("sgdbId must be a positive whole number of at most ${SgdbId.MAX_DIGITS} digits")
+        }
+        return ArtChoice(keys(o), use == "platform", id)
     }
 
     private fun keys(o: JSONObject): List<KeyRef> {

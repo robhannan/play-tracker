@@ -177,9 +177,9 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             while (c.moveToNext()) games[c.getInt(0)]?.keys?.add(KeyRef(c.getString(1), c.getString(2)))
         }
         val matches = HashMap<KeyRef, Triple<ArtStatus, SgdbMatchRow, String?>>()
-        db.rawQuery("SELECT source, source_game_id, status, sgdb_id, name, tries, next_try FROM sgdb_game", null).use { c ->
+        db.rawQuery("SELECT source, source_game_id, status, sgdb_id, name, tries, next_try, how FROM sgdb_game", null).use { c ->
             while (c.moveToNext()) matches[KeyRef(c.getString(0), c.getString(1))] = Triple(
-                ArtStatus.parse(c.getString(2)), SgdbMatchRow(ArtStatus.parse(c.getString(2)), if (c.isNull(3)) null else c.getLong(3), c.getString(4), c.getInt(5), c.getString(6)), null,
+                ArtStatus.parse(c.getString(2)), SgdbMatchRow(ArtStatus.parse(c.getString(2)), if (c.isNull(3)) null else c.getLong(3), c.getString(4), c.getInt(5), c.getString(6), c.getString(7)), null,
             )
         }
         val roles = HashMap<KeyRef, HashMap<ArtRole, SgdbRoleRow>>()
@@ -195,6 +195,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             val ks = g.keys.sortedWith(keyOrder)
             val withMatch = ks.filter { matches.containsKey(it) }
             val matchKey = withMatch.firstOrNull { matches[it]!!.first == ArtStatus.CLEARED }
+                ?: withMatch.firstOrNull { matches[it]!!.first == ArtStatus.OK && matches[it]!!.second.byUser }
                 ?: withMatch.firstOrNull { matches[it]!!.first == ArtStatus.OK } ?: withMatch.firstOrNull()
             val key = matchKey ?: ks.first()
             val steam = ks.firstOrNull { it.source == "steam" && it.sourceGameId.isNotEmpty() && it.sourceGameId.all(Char::isDigit) }?.sourceGameId
@@ -210,7 +211,9 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         try {
             for (w in writes) when (w) {
                 is SgdbWrite.Match -> {
-                    val old = db.rawQuery("SELECT sgdb_id FROM sgdb_game WHERE source = ? AND source_game_id = ?", arrayOf(w.key.source, w.key.sourceGameId)).use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+                    val (old, oldHow) = db.rawQuery("SELECT sgdb_id, how FROM sgdb_game WHERE source = ? AND source_game_id = ?", arrayOf(w.key.source, w.key.sourceGameId))
+                        .use { if (it.moveToFirst()) (if (it.isNull(0)) null else it.getLong(0)) to it.getString(1) else null to null }
+                    if (oldHow == "user" && w.how != "user") continue   // the user's choice (a pin, or "use platform art") is never overwritten by automatic matching
                     if (old != null && old != w.sgdbId) db.execSQL("DELETE FROM art WHERE origin = 'sgdb' AND source = ? AND source_game_id = ?", arrayOf(w.key.source, w.key.sourceGameId))
                     db.execSQL(
                         "INSERT INTO sgdb_game(source, source_game_id, sgdb_id, name, how, status, tries, next_try, checked_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) " +
@@ -233,6 +236,35 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         } finally {
             db.endTransaction()
         }
+    }
+
+    /**
+     * The user says the game of [keys] is SteamGridDB game [sgdbId]. For each key: the match row becomes `ok`, how `user` (replacing any earlier match or "use
+     * platform art" choice), tries 0 and due now, and the key's SteamGridDB images are deleted so the old match's pictures do not linger; the next
+     * SteamGridDB run fetches the new ones (core/art/Sgdb.kt puts pins first). Returns the number of keys handled.
+     */
+    fun pinSgdb(keys: List<KeyRef>, sgdbId: Long): Int {
+        val db = writableDatabase
+        var n = 0
+        db.beginTransaction()
+        try {
+            for (k in keys) {
+                val a = arrayOf<Any?>(k.source, k.sourceGameId)
+                db.execSQL("DELETE FROM art WHERE origin = 'sgdb' AND source = ? AND source_game_id = ?", a)
+                db.execSQL(
+                    "INSERT INTO sgdb_game(source, source_game_id, sgdb_id, name, how, status, tries, next_try, checked_at) " +
+                        "VALUES(?, ?, ?, NULL, 'user', 'ok', 0, strftime('%Y-%m-%dT%H:%M:%SZ','now'), strftime('%Y-%m-%dT%H:%M:%SZ','now')) " +
+                        "ON CONFLICT(source, source_game_id) DO UPDATE SET sgdb_id = excluded.sgdb_id, name = NULL, how = 'user', status = 'ok', tries = 0, " +
+                        "next_try = excluded.next_try, checked_at = excluded.checked_at",
+                    arrayOf<Any?>(k.source, k.sourceGameId, sgdbId),
+                )
+                n++
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return n
     }
 
     /**
@@ -528,13 +560,13 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             }
             val matches = HashMap<Int, MutableList<SgdbMatchInfo>>()
             db.rawQuery(
-                "SELECT g.game_id, m.source, m.source_game_id, m.status, m.sgdb_id, m.name FROM sgdb_game m " +
+                "SELECT g.game_id, m.source, m.source_game_id, m.status, m.sgdb_id, m.name, m.how FROM sgdb_game m " +
                     "JOIN game_aliases g ON g.source = m.source AND g.source_game_id = m.source_game_id$where",
                 null,
             ).use { c ->
                 while (c.moveToNext()) {
                     matches.getOrPut(c.getInt(0)) { ArrayList() }.add(
-                        SgdbMatchInfo(c.getString(1), c.getString(2), ArtStatus.parse(c.getString(3)), if (c.isNull(4)) null else c.getLong(4), c.getString(5)),
+                        SgdbMatchInfo(c.getString(1), c.getString(2), ArtStatus.parse(c.getString(3)), if (c.isNull(4)) null else c.getLong(4), c.getString(5), c.getString(6)),
                     )
                 }
             }

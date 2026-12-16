@@ -226,7 +226,10 @@ object ReportWeb {
             page = { csrf -> Html.render(ReportQueries.load(Db.get(app).readableDatabase, Instant.now(), Sources.enabled(app).map { it.name } + "derive"), csrf) },
             resolve = { actions -> resolve(app, actions) },
             game = { key, csrf -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { GamePage.render(it, csrf) } },
-            artChoice = { c -> Db.get(app).setArtChoice(c.keys, c.usePlatform).also { Journal.log("art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for ${c.keys.size} key(s)") } },
+            artChoice = { c ->
+                if (c.sgdbId != null) Db.get(app).pinSgdb(c.keys, c.sgdbId).also { Journal.log("art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)") }
+                else Db.get(app).setArtChoice(c.keys, c.usePlatform).also { Journal.log("art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for ${c.keys.size} key(s)") }
+            },
         )
     }
 

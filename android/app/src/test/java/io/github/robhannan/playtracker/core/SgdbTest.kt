@@ -183,8 +183,8 @@ class SgdbTest {
             game("none-due", "2026-12-14", SgdbMatchRow(ArtStatus.NONE, null, null, 0, past)),
             game("failed-wait", "2026-12-14", SgdbMatchRow(ArtStatus.FAILED, null, null, 2, future)),
         )
-        // resolved: poster done, logo waiting (none), only the due backdrop; cleared and waiting games: nothing; none-due: looked up again.
-        assertEquals(listOf("resolve:none-due", "poster:none-due", "logo:none-due", "backdrop:none-due", "backdrop:resolved"), desc(SgdbPlanner.plan(games, now)))
+        // resolved: poster done, logo waiting (none), only the due backdrop, and matched games' images come before any matching work; cleared and waiting games: nothing; none-due: looked up again.
+        assertEquals(listOf("backdrop:resolved", "resolve:none-due", "poster:none-due", "logo:none-due", "backdrop:none-due"), desc(SgdbPlanner.plan(games, now)))
     }
 
     @Test fun backoffDoublesIsCappedAndNoneWaitsAMonth() {

@@ -1,5 +1,7 @@
 package io.github.robhannan.playtracker.core.report
 
+import io.github.robhannan.playtracker.core.art.ArtStatus
+import io.github.robhannan.playtracker.core.art.SgdbId
 import io.github.robhannan.playtracker.core.derive.Totals
 import io.github.robhannan.playtracker.core.report.Html.esc
 import java.time.Duration
@@ -72,7 +74,7 @@ object GamePage {
             sb.append("<img class=\"bdimg\" src=\"").append(esc(bd.src)).append("\" width=\"").append(bd.width).append("\" height=\"").append(bd.height)
                 .append("\" alt=\"\" aria-hidden=\"true\"").append(Html.imgAttrs(Html.ON_ERROR_DROP)).append(">")
         }
-        Html.tile(sb, g.name, mainPlatform, big = true, art = art?.poster ?: art?.tile)
+        Html.tile(sb, g.name, mainPlatform, big = true, art = art?.poster ?: art?.tile, attention = art?.attention)
         sb.append("<div class=\"bt\">")
         if (logo != null) {
             // Logos are wide and transparent: shown at most 280 px wide and 90 px high, at their own shape.
@@ -332,27 +334,50 @@ object GamePage {
 
     // ---- keys ----
 
+    /** How the stored SteamGridDB match came about, in the words of the Artwork section. */
+    internal fun matchNote(m: SgdbMatchInfo?): String = when {
+        m == null -> "no SteamGridDB match yet"
+        m.how == "user" && m.status == ArtStatus.FAILED -> "set by you, but SteamGridDB has no game with this id"
+        m.how == "user" -> "set by you"
+        m.status == ArtStatus.NONE || m.status == ArtStatus.FAILED -> when (m.how) {
+            "ambiguous" -> "ambiguous: several SteamGridDB entries have this name"
+            "failed" -> "lookup failed, will retry"
+            else -> "no SteamGridDB match"
+        }
+        else -> when (m.how) {
+            "exact" -> "matched by name"; "near" -> "matched by a close name"; "steam" -> "matched by Steam id"; else -> "matched"
+        }
+    }
+
     /**
-     * Where the artwork came from, when there is any: "Art: SteamGridDB · name" linking to the matched game (so a wrong match is easy to spot) with a button to
-     * use the platforms' images instead, or "Art: the platforms' images" with a button to go back to SteamGridDB's when the user chose that. Games with no
-     * match and no art show nothing.
+     * Where the artwork came from: "Art: SteamGridDB" linking to the matched game (so a wrong match is easy to spot) with a button to use the platforms'
+     * images instead, or "Art: the platforms' images" with a button to go back to SteamGridDB's when the user chose that. Always: the current SteamGridDB id
+     * with how it was matched, a link to search SteamGridDB for the game's name, and a form to set the id by hand (an id or a steamgriddb.com/game/ address).
      */
     private fun artSection(sb: StringBuilder, d: GameDetail) {
-        val a = d.art ?: return
+        val a = d.art ?: GameArt()
         val sg = a.sgdb
-        if (sg == null && a.poster == null && a.backdrop == null && a.logo == null) return
+        val m = a.match
         val keys = esc(Html.keysJson(d.game.keys))
         sb.append("<section id=\"art\"><h2>Artwork</h2><p class=\"small\">")
         if (sg != null && !sg.cleared && sg.id != null) {
-            sb.append("Art: <a href=\"https://www.steamgriddb.com/game/").append(sg.id).append("\" rel=\"noreferrer noopener\" referrerpolicy=\"no-referrer\">SteamGridDB</a> · ").append(esc(sg.name ?: ""))
+            sb.append("Art: SteamGridDB")
             sb.append("</p><div class=\"edit\"><button type=\"button\" class=\"quiet\" data-act=\"artplat\" data-keys=\"").append(keys).append("\">Use platform art</button><span class=\"msg\" role=\"status\"></span></div>")
-            sb.append("<p class=\"muted small\">Wrong game? Use the platforms' own images for this game.</p>")
+            sb.append("<p class=\"muted small\">Wrong game? Use the platforms' own images for this game, or set the SteamGridDB game below.</p>")
         } else if (sg != null && sg.cleared) {
             sb.append("Art: the platforms' images (you chose these)")
             sb.append("</p><div class=\"edit\"><button type=\"button\" class=\"quiet\" data-act=\"artsgdb\" data-keys=\"").append(keys).append("\">Use SteamGridDB art</button><span class=\"msg\" role=\"status\"></span></div>")
         } else {
-            sb.append("Art: the platforms' images (no SteamGridDB match)</p>")
+            sb.append("Art: the platforms' images (no SteamGridDB art)</p>")
         }
+        val id = m?.sgdbId
+        sb.append("<p class=\"small\" id=\"sgnow\">SteamGridDB game: ")
+        if (id != null) sb.append("<a href=\"").append(SgdbId.gameUrl(id)).append("\" target=\"_blank\" rel=\"noopener noreferrer\" referrerpolicy=\"no-referrer\">").append(id).append("</a>")
+        if (id != null && !m.name.isNullOrEmpty()) sb.append(" · ").append(esc(m.name))
+        if (id != null) sb.append(" · ")
+        sb.append(esc(matchNote(m))).append(" · <a href=\"").append(esc(SgdbId.searchUrl(d.game.name))).append("\" target=\"_blank\" rel=\"noopener noreferrer\" referrerpolicy=\"no-referrer\">Search on SteamGridDB</a></p>")
+        sb.append("<div class=\"edit sgform\"><label for=\"sgid\">SteamGridDB game</label><input id=\"sgid\" type=\"text\" maxlength=\"200\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"ID or steamgriddb.com/game/...\">")
+        sb.append("<button type=\"button\" data-act=\"sgpin\" data-keys=\"").append(keys).append("\">Use this</button><span class=\"msg\" role=\"status\"></span></div>")
         sb.append("</section>")
     }
 

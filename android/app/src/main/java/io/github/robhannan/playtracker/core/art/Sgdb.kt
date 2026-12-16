@@ -42,6 +42,30 @@ object SgdbApi {
         name.replace(Regex("[™®©/\\\\?#%]"), " ").replace(Regex("\\s+"), " ").trim().take(100)
 }
 
+/**
+ * A SteamGridDB game id as the user gives it: digits, or an address like https://www.steamgriddb.com/game/5532594 (optionally with a slug, query or
+ * fragment after the id). [JS] is the same rule for the page, so the form can say "not an id" without a round trip; the server parses again.
+ */
+object SgdbId {
+    const val MAX_DIGITS = 10
+    private val DIGITS = Regex("\\d{1,$MAX_DIGITS}")
+    private val URL = Regex("(?i)(?:https?://)?(?:www\\.)?steamgriddb\\.com/game/(\\d{1,$MAX_DIGITS})(?:[/?#].*)?")
+
+    fun fromLong(v: Long): Long? = v.takeIf { it in 1..9_999_999_999L }
+
+    fun parse(text: String): Long? {
+        val t = text.trim()
+        val digits = if (DIGITS.matches(t)) t else URL.matchEntire(t)?.groupValues?.get(1) ?: return null
+        return digits.toLongOrNull()?.let(::fromLong)
+    }
+
+    /** `function sgid(s)` returning the id as a number, or 0. Kept in step with [parse] (SgdbTest checks the pattern text). */
+    const val JS = """function sgid(s){s=s.trim();var m=/^\d{1,10}$/.test(s)?[0,s]:/^(?:https?:\/\/)?(?:www\.)?steamgriddb\.com\/game\/(\d{1,10})(?:[\/?#].*)?$/i.exec(s);var n=m?parseInt(m[1],10):0;return n>0?n:0;}"""
+
+    fun searchUrl(name: String) = "https://www.steamgriddb.com/search/grids?term=" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+    fun gameUrl(id: Long) = "https://www.steamgriddb.com/game/$id"
+}
+
 data class SgdbGame(val id: Long, val name: String, val year: Int?, val verified: Boolean)
 
 /** One grid, hero or logo of the API (author, notes, votes and ids are left out). [thumb] is the small copy on the same CDN. */
@@ -173,7 +197,10 @@ object SgdbPick {
 }
 
 /** The stored match for a game's key (`sgdb_game`), as the planner sees it. */
-data class SgdbMatchRow(val status: ArtStatus, val sgdbId: Long?, val name: String?, val tries: Int = 0, val nextTry: String? = null)
+data class SgdbMatchRow(val status: ArtStatus, val sgdbId: Long?, val name: String?, val tries: Int = 0, val nextTry: String? = null, val how: String? = null) {
+    /** Set by the user on the game page: never matched again or overwritten by the automatic matching. */
+    val byUser: Boolean get() = how == "user"
+}
 
 /** The stored SteamGridDB image state for one role (`art`, origin sgdb). */
 data class SgdbRoleRow(val status: ArtStatus, val tries: Int = 0, val nextTry: String? = null)
@@ -224,26 +251,30 @@ object SgdbPlanner {
      * The runner stops at its own caps, so the list is not cut here beyond [max].
      */
     fun plan(games: List<SgdbGameIn>, now: Instant, max: Int = 200): List<SgdbTask> {
-        data class Item(val tier: Int, val last: String, val order: Int, val task: SgdbTask)
+        data class Item(val group: Int, val tier: Int, val last: String, val order: Int, val task: SgdbTask)
         val items = ArrayList<Item>()
         for (g in games) {
             val m = g.match
             if (m?.status == ArtStatus.CLEARED) continue
             val resolved = m?.status == ArtStatus.OK && m.sgdbId != null
-            if (!resolved && m != null && !waitOver(m.nextTry, now)) continue
-            val age = daysSince(g.lastPlayed, now)
+            // The user's own match is never looked up again: a failed one (SteamGridDB said 404) waits for the user to pick another.
+            if (!resolved && m != null && (m.byUser || !waitOver(m.nextTry, now))) continue
+            val pinned = resolved && m!!.byUser
+            // Games with a match and missing images come before any matching work (the user's pins first), so a pin is fetched on the very next run.
+            val group = if (pinned) 0 else if (resolved) 1 else 2
+            val age = if (pinned) 0L else daysSince(g.lastPlayed, now)
             var firstTier: Int? = null
             for (role in ArtRole.entries) {
                 val t = tier(role, age) ?: continue
                 val r = g.roles[role]
                 if (r != null && (r.status == ArtStatus.OK || (r.status != ArtStatus.CLEARED && !waitOver(r.nextTry, now)))) continue
-                items.add(Item(t, g.lastPlayed ?: "", 1, SgdbTask.Fetch(g, role)))
+                items.add(Item(group, t, g.lastPlayed ?: "", 1, SgdbTask.Fetch(g, role)))
                 firstTier = minOf(firstTier ?: t, t)
             }
-            if (!resolved && firstTier != null) items.add(Item(firstTier, g.lastPlayed ?: "", 0, SgdbTask.Resolve(g)))
+            if (!resolved && firstTier != null) items.add(Item(group, firstTier, g.lastPlayed ?: "", 0, SgdbTask.Resolve(g)))
         }
         return items.sortedWith(
-            compareBy<Item> { it.tier }.thenByDescending { it.last }.thenBy { it.task.game.key.source }.thenBy { it.task.game.key.sourceGameId }.thenBy { it.order }
+            compareBy<Item> { it.group }.thenBy { it.tier }.thenByDescending { it.last }.thenBy { it.task.game.key.source }.thenBy { it.task.game.key.sourceGameId }.thenBy { it.order }
                 .thenBy { (it.task as? SgdbTask.Fetch)?.role?.ordinal ?: -1 },
         ).take(max).map { it.task }
     }
@@ -382,6 +413,10 @@ object SgdbRun {
                         val tries = (g.roles[t.role]?.tries ?: 0) + 1
                         val list = (r as? Reply.Body)?.let { SgdbParse.images(it.text) }
                         when {
+                            r is Reply.NotFound && g.match?.byUser == true -> {
+                                // The id the user gave does not exist: say so once and stop asking (only the user can change it).
+                                writes.add(SgdbWrite.Match(g.key, ArtStatus.FAILED, id, g.match.name, "user", (g.match.tries) + 1, null, at)); ids[g.key] = null
+                            }
                             r is Reply.NotFound -> writes.add(SgdbWrite.Art(g.key, t.role, ArtStatus.NONE, null, 0, now.plus(SgdbPlanner.NONE_RETRY).toString(), at))
                             list == null -> writes.add(SgdbWrite.Art(g.key, t.role, ArtStatus.FAILED, null, tries, now.plus(SgdbPlanner.backoff(tries)).toString(), at))
                             else -> {

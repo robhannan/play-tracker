@@ -15,8 +15,14 @@ data class ArtRef(val src: String, val width: Int, val height: Int)
  */
 data class SgdbInfo(val id: Long?, val name: String?, val cleared: Boolean)
 
+/** Why a game's SteamGridDB match needs the user: several entries share its name, or the id the user gave does not exist. */
+enum class SgdbAttention(val label: String) {
+    AMBIGUOUS("SteamGridDB has more than one match: pick one on the game page"),
+    FAILED_PIN("SteamGridDB doesn't know that ID"),
+}
+
 /** The artwork chosen for one game. Any part may be missing; the page falls back to the coloured monogram. */
-data class GameArt(val poster: ArtRef? = null, val backdrop: ArtRef? = null, val logo: ArtRef? = null, val sgdb: SgdbInfo? = null) {
+data class GameArt(val poster: ArtRef? = null, val backdrop: ArtRef? = null, val logo: ArtRef? = null, val sgdb: SgdbInfo? = null, val match: SgdbMatchInfo? = null, val attention: SgdbAttention? = null) {
     /** What a small tile shows: the poster, else the wide image cropped. */
     val tile: ArtRef? get() = poster ?: backdrop
 }
@@ -27,7 +33,7 @@ data class ArtRow(
 )
 
 /** A stored SteamGridDB match (`sgdb_game`) of one of a game's keys. */
-data class SgdbMatchInfo(val source: String, val sourceGameId: String, val status: ArtStatus, val sgdbId: Long?, val name: String?)
+data class SgdbMatchInfo(val source: String, val sourceGameId: String, val status: ArtStatus, val sgdbId: Long?, val name: String?, val how: String? = null)
 
 /**
  * Which of a game's stored images to show: per role SteamGridDB first (the images stored under the game's best matched key), then the platform
@@ -49,7 +55,9 @@ object ArtPick {
     fun choose(rows: List<ArtRow>, matches: List<SgdbMatchInfo> = emptyList()): GameArt {
         val cleared = matches.any { it.status == ArtStatus.CLEARED }
         val tie = compareBy<ArtRow>({ sourceRank(it.source) }, { it.source }, { it.sourceGameId })
-        val sel = if (cleared) null else matches.filter { it.status == ArtStatus.OK && it.sgdbId != null }.minWithOrNull(compareBy({ sourceRank(it.source) }, { it.source }, { it.sourceGameId }))
+        // A match the user set (how "user") wins over automatic ones on the game's other keys.
+        val sel = if (cleared) null else matches.filter { it.status == ArtStatus.OK && it.sgdbId != null }
+            .minWithOrNull(compareBy({ if (it.how == "user") 0 else 1 }, { sourceRank(it.source) }, { it.source }, { it.sourceGameId }))
         val sg = if (sel == null) emptyList() else rows.filter { it.origin == ArtOrigin.SGDB && it.source == sel.source && it.sourceGameId == sel.sourceGameId }
         val plat = rows.filter { it.origin == ArtOrigin.PLATFORM && ArtUrls.normalize(it.url) != null }
         fun best(role: ArtRole, order: Comparator<ArtRow>): ArtRef? =
@@ -58,6 +66,14 @@ object ArtPick {
             poster = best(ArtRole.POSTER, compareBy<ArtRow> { shapeRank(it.shape) }.then(tie)),
             backdrop = best(ArtRole.BACKDROP, compareBy<ArtRow> { backdropRank(it.shape) }.then(tie)),
             logo = best(ArtRole.LOGO, tie),
+            // The row the page's Artwork section describes: the one in use, else a user's pin that failed, else any other (ambiguous, none, ...).
+            // A badge only while nothing is in use and the user has not chosen the platform art: a pin that came back 404, else an ambiguous name.
+            attention = if (sel != null || cleared) null else when {
+                matches.any { it.how == "user" && it.status == ArtStatus.FAILED } -> SgdbAttention.FAILED_PIN
+                matches.any { it.how == "ambiguous" && it.status != ArtStatus.OK } -> SgdbAttention.AMBIGUOUS
+                else -> null
+            },
+            match = sel ?: matches.minWithOrNull(compareBy({ if (it.how == "user" && it.sgdbId != null) 0 else 1 }, { sourceRank(it.source) }, { it.source }, { it.sourceGameId })),
             sgdb = when {
                 cleared -> SgdbInfo(matches.firstOrNull { it.status == ArtStatus.CLEARED && it.sgdbId != null }?.sgdbId, matches.firstOrNull { it.status == ArtStatus.CLEARED && it.name != null }?.name, true)
                 sel != null -> SgdbInfo(sel.sgdbId, sel.name, false)

@@ -314,7 +314,7 @@ class ArtTest {
         // Whatever the pages load from outside is an image from an allow-listed host: no script, style, font or frame source, no link tag.
         val html = GamePage.render(detail(GameArt(posterRef, ArtRef("https://cdn2.steamgriddb.com/hero_thumb/b.jpg", 1920, 620), ArtRef("https://cdn2.steamgriddb.com/logo_thumb/l.png", 500, 150))), "c")
         for (src in Regex("(?:src|href)=\"(https?://[^\"]+)\"").findAll(html).map { it.groupValues[1] }) {
-            if (src.startsWith("https://www.steamgriddb.com/game/")) continue   // a plain link the user may follow, not loaded
+            if (src.startsWith("https://www.steamgriddb.com/")) continue   // a plain link the user may follow, not loaded
             assertNotNull(src, ArtUrls.normalize(src))
         }
         assertFalse(html.contains("<script src") || html.contains("<link ") || html.contains("@import") || html.contains("url(http"))
@@ -338,7 +338,7 @@ class ArtTest {
         // No art at all: text title and monogram, no image.
         val none = GamePage.render(detail(null), "c")
         assertTrue(none.contains("<h1>Hades II</h1>") && none.contains("class=\"tile big steam\" aria-hidden=\"true\">H"))
-        assertFalse(none.contains("<img")); assertFalse(none.contains("class=\"band steam hasbd\"")); assertFalse(none.contains("id=\"art\""))
+        assertFalse(none.contains("<img")); assertFalse(none.contains("class=\"band steam hasbd\""))
         // A logo without a backdrop still gets the dark band; the poster falls back to the monogram.
         val logoOnly = GamePage.render(detail(GameArt(logo = ArtRef("https://cdn2.steamgriddb.com/logo_thumb/l.png", 500, 150))), "c")
         assertTrue(logoOnly.contains("class=\"band steam hasbd\"") && !logoOnly.contains("bdimg\" src") && logoOnly.contains("aria-hidden=\"true\">H"))
@@ -349,12 +349,12 @@ class ArtTest {
 
     @Test fun detailPageSaysWhereTheArtCameFromAndOffersTheWayBack() {
         val matched = GamePage.render(detail(GameArt(posterRef, sgdb = SgdbInfo(17830, "Portal <2>", false))), "c")
-        assertTrue(matched, matched.contains("Art: <a href=\"https://www.steamgriddb.com/game/17830\" rel=\"noreferrer noopener\" referrerpolicy=\"no-referrer\">SteamGridDB</a> · Portal &lt;2&gt;"))
+        assertTrue(matched, matched.contains("Art: SteamGridDB</p>"))
         assertTrue(matched.contains("data-act=\"artplat\"") && matched.contains("Use platform art") && matched.contains("data-keys=\"[&quot;steam|1&quot;]\""))
         val cleared = GamePage.render(detail(GameArt(posterRef, sgdb = SgdbInfo(17830, "Portal 2", true))), "c")
         assertTrue(cleared.contains("the platforms' images (you chose these)") && cleared.contains("data-act=\"artsgdb\"") && cleared.contains("Use SteamGridDB art"))
         val noMatch = GamePage.render(detail(GameArt(posterRef)), "c")
-        assertTrue(noMatch.contains("no SteamGridDB match") && !noMatch.contains("data-act=\"art"))
+        assertTrue(noMatch.contains("no SteamGridDB art") && !noMatch.contains("data-act=\"artplat") && !noMatch.contains("data-act=\"artsgdb"))
         assertTrue("the page script posts to /v1/art", Html.JS.contains("'/v1/art'") && Html.JS.contains("a==='artplat'"))
     }
 

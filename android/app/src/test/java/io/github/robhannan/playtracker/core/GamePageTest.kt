@@ -228,11 +228,12 @@ class GamePageTest {
     @Test fun theDetailPageIsSelfContainedAndHasTheEditActions() {
         val d = detail(keys = listOf(key("steam", "1"), key("psn", "A", "name"), key("psn", "B", "name")), days = listOf(ReportDay(1, "steam", "2026-12-15", 10, true, "delta")))
         val html = page(d)
-        assertFalse(Regex("(src|href|action)=\"(https?:)?//", RegexOption.IGNORE_CASE).containsMatchIn(html))
+        assertFalse(Regex("(src|action)=\"(https?:)?//", RegexOption.IGNORE_CASE).containsMatchIn(html))
+        assertTrue("the only outside links are plain steamgriddb.com links that open in a new tab", Regex("href=\"((?:https?:)?//[^\"]*)\"").findAll(html).all { it.groupValues[1].startsWith("https://www.steamgriddb.com/") })
         assertFalse(html.contains("url(") || html.contains("@import") || html.contains("<link") || html.contains("<img"))
         assertTrue(html.contains("prefers-color-scheme:dark") && html.contains("max-width:640px"))
         assertTrue(html.contains("data-act=\"split\"") && html.contains("choose keys") && html.contains("psn|A"))
-        assertFalse("the anchor key is not offered for splitting", html.contains("steam|1&quot;"))
+        assertFalse("the anchor key is not offered for splitting", html.contains("data-k=\"steam|1\""))
         assertTrue(page(detail()).contains("not merged by name"))
     }
 

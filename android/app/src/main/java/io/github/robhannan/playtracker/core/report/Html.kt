@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core.report
 
+import io.github.robhannan.playtracker.core.art.SgdbId
 import io.github.robhannan.playtracker.core.derive.Totals
 import org.json.JSONArray
 import java.time.Instant
@@ -195,7 +196,7 @@ object Html {
      * The game's tile: its poster (loaded from the art host, lazy, its size set so nothing shifts, alt text the game's name) over the platform colour and the
      * monogram, which shows when the image fails; else the plain monogram tile. [big] is the detail page's larger poster.
      */
-    internal fun tile(sb: StringBuilder, name: String, platform: String, big: Boolean = false, art: ArtRef? = null) {
+    internal fun tile(sb: StringBuilder, name: String, platform: String, big: Boolean = false, art: ArtRef? = null, attention: SgdbAttention? = null) {
         if (art != null) {
             var w = 42; var h = 62
             if (big) {
@@ -204,11 +205,19 @@ object Html {
             }
             sb.append("<span class=\"tile art ").append(if (big) "big " else "").append(pcls(platform)).append("\" style=\"--w:").append(w).append("px;--h:").append(h).append("px\">")
                 .append("<img src=\"").append(esc(art.src)).append("\" width=\"").append(w).append("\" height=\"").append(h).append("\"").append(imgAttrs(ON_ERROR_TILE))
-                .append(" alt=\"").append(esc(name)).append("\"><b aria-hidden=\"true\">").append(esc(monogram(name))).append("</b></span>")
+                .append(" alt=\"").append(esc(name)).append("\"><b aria-hidden=\"true\">").append(esc(monogram(name))).append("</b>").append(badge(attention)).append("</span>")
+            return
+        }
+        if (attention != null) {
+            sb.append("<span class=\"tile ").append(if (big) "big " else "").append(pcls(platform)).append("\"><span aria-hidden=\"true\">").append(esc(monogram(name))).append("</span>").append(badge(attention)).append("</span>")
             return
         }
         sb.append("<span class=\"tile ").append(if (big) "big " else "").append(pcls(platform)).append("\" aria-hidden=\"true\">").append(esc(monogram(name))).append("</span>")
     }
+
+    /** The small warning mark in a tile's corner when the game's SteamGridDB match needs the user (see [SgdbAttention]); nothing otherwise. */
+    internal fun badge(a: SgdbAttention?): String =
+        if (a == null) "" else "<i class=\"warn\" role=\"img\" title=\"${esc(a.label)}\" aria-label=\"${esc(a.label)}\">\u26A0\uFE0F</i>"
 
     // ---- weeks ----
 
@@ -240,7 +249,7 @@ object Html {
                     val g = games[r.gameId]
                     val name = g?.name ?: "Unknown game"
                     sb.append("<li class=\"row\">")
-                    tile(sb, name, r.platform, art = art[r.gameId]?.tile)
+                    tile(sb, name, r.platform, art = art[r.gameId]?.tile, attention = art[r.gameId]?.attention)
                     sb.append("<div class=\"rb\"><div class=\"rn\">"); nameLink(sb, g, name)
                     sb.append("</div><div class=\"rm\">")
                     chip(sb, r.platform, r.gameId in both)
@@ -321,7 +330,7 @@ object Html {
             sb.append("<article class=\"gc").append(if (r !in shown) " more" else "").append("\" data-n=\"").append(esc(g.name.lowercase())).append('"')
             GameFilter.attrs(sb, r.totals, data.ach[g.id])
             sb.append('>')
-            tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile)
+            tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile, attention = data.art[g.id]?.attention)
             sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append("</span>")
             sb.append(' '); AchView.mark(sb, data.ach[g.id])
             val allUnk = Fmt.allUnknown(r.totals)
@@ -509,6 +518,9 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .rm{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:.82rem;margin-top:2px}
 .rt{font-variant-numeric:tabular-nums;font-weight:600;text-align:right;max-width:40%}
 .rt .muted{font-weight:400;font-size:.8rem}
+.tile{position:relative}
+.tile i.warn{position:absolute;right:1px;top:1px;font-style:normal;font-size:.7rem;line-height:1;pointer-events:auto}
+.tile.big i.warn{font-size:.95rem;right:3px;top:3px}
 .tile.art{position:relative;overflow:hidden;width:var(--w,42px);height:var(--h,62px)}
 .tile.art.big{width:var(--w);height:var(--h)}
 .tile.art img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
@@ -539,7 +551,7 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .lg{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .d{display:inline-block;width:8px;height:8px;border-radius:50%}
 .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
-select,input[type=search]{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-width:0;max-width:100%;flex:1 1 200px}
+select,input[type=search],input[type=text]{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-width:0;max-width:100%;flex:1 1 200px}
 button{font:inherit;font-size:.88rem;font-weight:600;color:var(--btnfg);background:var(--btn);border:1px solid var(--btn);border-radius:10px;padding:6px 14px;cursor:pointer}
 button.quiet{background:transparent;color:var(--accent);border-color:var(--border)}
 button:disabled{opacity:.6;cursor:default}
@@ -547,6 +559,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 .edit{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px}
 .edit details{flex-basis:100%}
 .edit label{display:block;font-size:.85rem;padding:2px 0}
+.edit.sgform label{display:inline;padding:0}
+.edit.sgform input{flex:1 1 220px;padding:6px 10px}
 .keys ul{margin:4px 0;padding-left:20px;font-size:.82rem}
 summary{cursor:pointer;color:var(--accent);font-size:.85rem}
 details.merge{margin-top:14px}
@@ -579,6 +593,7 @@ code{font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:v
 (function(){
 var gfx;
 var csrf=document.querySelector('meta[name=csrf]').content;
+${SgdbId.JS}
 function key(s){var i=s.indexOf('|');return {source:s.slice(0,i),source_game_id:s.slice(i+1)};}
 function say(el,t,cls){var m=el.closest('.edit,.item,details.merge,section').querySelector('.msg');if(m){m.textContent=t;m.className='msg '+cls;}}
 function post(body,url){return fetch(url||'/v1/resolve',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF':csrf},body:JSON.stringify(body)}).then(function(r){return r.json().catch(function(){return {};}).then(function(j){return {ok:r.ok,j:j};});});}
@@ -590,6 +605,7 @@ else if(a==='splitsel'){var ks=[].map.call(b.parentNode.querySelectorAll('input[
 else if(a==='merge'){var A=document.getElementById('ma'),B=document.getElementById('mb');if(A.selectedOptions[0].dataset.g===B.selectedOptions[0].dataset.g){say(b,'Pick two different games','bad');return;}send(b,{action:'merge',a:key(A.value),b:key(B.value)});}
 else if(a==='assign'){var it=b.closest('.item');send(b,{action:'assign',interval:{device:it.dataset.device,start:it.dataset.start},game:key(it.querySelector('select').value)});}
 else if(a==='artplat'||a==='artsgdb'){send(b,{use:a==='artplat'?'platform':'sgdb',keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
+else if(a==='sgpin'){var n=sgid(document.getElementById('sgid').value);if(!n){say(b,'Enter a SteamGridDB id or a steamgriddb.com/game/... address','bad');return;}send(b,{use:'sgdb',sgdbId:n,keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
 else if(a==='showall'){b.textContent=b.textContent==='Show all'?'Show fewer':'Show all';if(gfx)gfx();else document.getElementById('totals').classList.toggle('all');}
 });
 var A=document.getElementById('ma'),B=document.getElementById('mb');if(A&&B){B.innerHTML=A.innerHTML;if(B.options.length>1)B.selectedIndex=1;}
