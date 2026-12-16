@@ -3,7 +3,10 @@ package io.github.robhannan.playtracker.core.ach
 import io.github.robhannan.playtracker.core.Http
 import io.github.robhannan.playtracker.core.HttpRequest
 import io.github.robhannan.playtracker.core.HttpResult
+import io.github.robhannan.playtracker.core.Secrets
 import io.github.robhannan.playtracker.core.iso
+import io.github.robhannan.playtracker.core.sources.PsnAuth
+import io.github.robhannan.playtracker.core.sources.PsnTokenCall
 import org.json.JSONException
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -112,4 +115,67 @@ object PsnItems {
         }
         return ItemsOutcome(items, results, limits.requests, limits.bytes, error, notes)
     }
+}
+
+/**
+ * Trophy items on a run that did not fetch the PSN titles list (so there is no [PsnHandoff]): the planner reads the trophy set ids from the stored summaries
+ * (`achievements.detail_json` carries `np` and `plat`, written by [PsnAch]), and the access token comes from one small refresh-token request, made only when
+ * there is pending work and PSN auth is not known to be broken. Nothing here needs `android.*`.
+ */
+object PsnItemsAuth {
+    /** `source_state` row: `{"rej": iso time}` when Sony rejected the stored refresh token for this phase. Cleared by being older than the psn row's `titles_at`. */
+    const val STATE = "ach:psnauth"
+
+    /** Pending PSN work without a handoff: keys with a stored trophy set id (a key without one could never be fetched and would be picked forever). */
+    fun plan(cands: List<ItemCand>, itemState: JSONObject?, now: Instant, maxGames: Int): List<ItemCand> =
+        AchItemsPlan.plan(cands.filter { it.source != "psn" || !it.extra?.substringBefore('|').isNullOrEmpty() }, itemState, "psn", now, maxGames)
+
+    /**
+     * Why no token may be asked for now, or null when it may. [lastPsnOk]/[lastPsnError]: the PSN source's last run (null when it never ran). The source records
+     * "PSN needs a new NPSSO" as a failed run; its next success (and the next titles fetch, which also tries the NPSSO) lifts it. A refresh token that Sony
+     * rejected here, or that is known to be expired, is left alone until the psn row has a newer successful titles fetch.
+     */
+    fun blockedReason(lastPsnOk: Boolean?, lastPsnError: String?, hasRefresh: Boolean, psnState: JSONObject?, authState: JSONObject?, now: Instant): String? {
+        if (lastPsnOk == false && lastPsnError == PsnAuth.NEEDS_NPSSO) return "psn needs a new NPSSO"
+        if (!hasRefresh) return "no refresh token"
+        val exp = psnState?.optString("refresh_exp", "")?.ifEmpty { null }?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        if (PsnAuth.plan(now, null, exp, true, false).isEmpty()) return "refresh token expired"
+        val rej = authState?.optString("rej", "")?.ifEmpty { null }
+        if (rej != null && rej > (psnState?.optString("titles_at", "") ?: "")) return "refresh token rejected"
+        return null
+    }
+
+    /** [access] is null when not obtained; [rotatedRefreshExp] is set when Sony issued a new refresh token (already stored through the secrets); [rejected]: the refresh grant was refused. */
+    class Token(val access: String?, val rotatedRefreshExp: String?, val rejected: Boolean, val error: String?) {
+        override fun toString() = "PsnItemsAuth.Token(${if (access != null) "access" else "none"})"   // never the token
+    }
+
+    /**
+     * One refresh-token request (the same call as the PSN source's), then [gapMs] of quiet so the first trophy request is at least a second later. A rotated refresh
+     * token is stored under [REFRESH_KEY] exactly as the source does. Never logs or returns a token in an error.
+     */
+    fun fetch(http: Http, secrets: Secrets, refresh: String, now: Instant, sleep: (Long) -> Unit = { Thread.sleep(it) }): Token {
+        val r = PsnTokenCall.interpret(http.request(PsnTokenCall.request(PsnTokenCall.refreshBody(refresh))))
+        return when (r) {
+            is PsnTokenCall.Reply.Tokens -> {
+                var exp: String? = null
+                r.tokens.refresh?.let {
+                    secrets.put(REFRESH_KEY, it)
+                    exp = r.tokens.refreshExpiresInSeconds?.let { s -> now.plusSeconds(s).iso() }
+                }
+                sleep(PsnItems.GAP_MS)
+                Token(r.tokens.access, exp, false, null)
+            }
+            PsnTokenCall.Reply.Rejected -> Token(null, null, true, "psn token refresh rejected")
+            PsnTokenCall.Reply.NotUnderstood -> Token(null, null, false, "psn token response not understood")
+            is PsnTokenCall.Reply.Failed -> Token(null, null, false, when (val f = r.result) {
+                is HttpResult.RateLimited -> "psn token refresh rate limited (429)"
+                is HttpResult.Failure -> "psn token refresh HTTP ${f.status}"
+                is HttpResult.NetworkError -> "psn token refresh network error (${f.what})"
+                is HttpResult.Ok -> "psn token refresh unexpected response"
+            })
+        }
+    }
+
+    const val REFRESH_KEY = PsnAuth.REFRESH_KEY
 }

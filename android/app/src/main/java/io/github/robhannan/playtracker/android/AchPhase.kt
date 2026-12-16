@@ -14,6 +14,7 @@ import io.github.robhannan.playtracker.core.ach.AchItemsPlan
 import io.github.robhannan.playtracker.core.ach.ItemCand
 import io.github.robhannan.playtracker.core.ach.ItemResult
 import io.github.robhannan.playtracker.core.ach.PsnItems
+import io.github.robhannan.playtracker.core.ach.PsnItemsAuth
 import io.github.robhannan.playtracker.core.ach.SteamItems
 import io.github.robhannan.playtracker.core.ach.Story
 import io.github.robhannan.playtracker.core.ach.AchLimits
@@ -33,7 +34,8 @@ import java.time.Instant
  * The achievements phase of the hourly job: after the sources (their play data is committed) and before derive and artwork, so what it receives is
  * counted in the run's network total before artwork looks at what is left. Each provider is independent and its failure only ends its own part:
  *  - Steam: [SteamAch.plan] picks at most [AchBudget.steamRequests] games (seed, then only games whose play changed, plus one re-check).
- *  - PlayStation: only on a run that fetched the titles list (every 3 h or forced); it reuses that run's access token ([PsnHandoff]).
+ *  - PlayStation trophy summaries: only on a run that fetched the titles list (every 3 h or forced); it reuses that run's access token ([PsnHandoff]).
+ *    PSN trophy items run on any hourly run: with that token on a titles run, otherwise with one refresh-token request ([PsnItemsAuth]) when work is pending.
  * Xbox: its achievement counts come with the title history (stored by the job after the Xbox commit); this phase adds, for Xbox titles of unknown play
  * time with earned achievements, the first/last unlock and unlock days ([XboxDates], table `ach_dates`): at most [XboxDates.MAX_REQUESTS] requests, only
  * with 20 or more of the hourly 150 left.
@@ -61,11 +63,21 @@ object AchPhase {
         var itemState: JSONObject? = db.getState(AchItemsPlan.STATE)
         val steamItemPicks = if (steamOn) AchItemsPlan.plan(cands, itemState, "steam", now, budget.steamRequests) else emptyList()
         val steamRarityPicks = if (steamOn) AchItemsPlan.rarityPlan(itemState, "steam", 3) else emptyList()
-        val psnItemPicks = if (psn != null) AchItemsPlan.plan(cands, itemState, "psn", now, budget.psnItemRequests / 2) else emptyList()
+        // PSN items: with the run's handoff (titles fetched) as before; without it, from the stored trophy set ids and one small refresh-token request, only when
+        // something is pending and PSN auth is not known to be broken.
+        var psnItemPicks = if (psn != null) AchItemsPlan.plan(cands, itemState, "psn", now, budget.psnItemRequests / 2)
+            else PsnItemsAuth.plan(cands, itemState, now, budget.psnItemRequests / 2)
+        var psnRefresh = ""
+        if (psn == null && psnItemPicks.isNotEmpty()) {
+            psnRefresh = secrets.get(PsnItemsAuth.REFRESH_KEY)?.trim().orEmpty()
+            val last = db.lastRuns().firstOrNull { it.source == "psn" }
+            val why = PsnItemsAuth.blockedReason(last?.ok, last?.error, psnRefresh.isNotEmpty(), db.getState("psn"), db.getState(PsnItemsAuth.STATE), now)
+            if (why != null) { Journal.log("psn trophy items: ${psnItemPicks.size} game(s) waiting, no token request ($why)"); psnItemPicks = emptyList() }
+        }
         val xboxOk = xbox != null && xboxKey.isNotEmpty() && xbox.remaining != null && xbox.remaining >= XboxDates.MIN_REMAINING
         val xboxTitleIds = xbox?.titles?.map { it.id }?.toSet().orEmpty()
         val xboxItemPicks = if (xboxOk) AchItemsPlan.plan(cands.filter { it.id in xboxTitleIds }, itemState, "xbox", now, budget.xboxItemRequests) else emptyList()
-        if (steamPlan.isEmpty() && psn == null && xboxPicks.isEmpty() && steamItemPicks.isEmpty() && steamRarityPicks.isEmpty() && xboxItemPicks.isEmpty()) return   // nothing to ask this run: no request, no run row
+        if (steamPlan.isEmpty() && psn == null && psnItemPicks.isEmpty() && xboxPicks.isEmpty() && steamItemPicks.isEmpty() && steamRarityPicks.isEmpty() && xboxItemPicks.isEmpty()) return   // nothing to ask this run: no request, no run row
 
         val uid = Process.myUid()
         val startedAt = Instant.now()
@@ -88,12 +100,12 @@ object AchPhase {
             spent += o.bytes
             Journal.log("$name: ${o.requests} request(s), ${o.rows.size} row(s), ${o.bytes} bytes${o.error?.let { ", stopped: $it" } ?: ""}${if (o.notes.isEmpty()) "" else " (" + o.notes.joinToString("; ") + ")"}")
         }
-        fun noteItems(name: String, o: io.github.robhannan.playtracker.core.ach.ItemsOutcome) {
+        fun noteItems(name: String, o: io.github.robhannan.playtracker.core.ach.ItemsOutcome, via: String? = null) {
             items.addAll(o.items)
             for (r in o.results) itemState = AchItemsPlan.record(itemState, r, now)
             o.error?.let { errors.add(it) }
             spent += o.bytes
-            Journal.log("$name: ${o.requests} request(s), ${o.items.size} item(s) of ${o.results.size} game(s), ${o.bytes} bytes${o.error?.let { ", stopped: $it" } ?: ""}${if (o.notes.isEmpty()) "" else " (" + o.notes.joinToString("; ") + ")"}")
+            Journal.log("$name: ${o.requests} request(s), ${o.items.size} item(s) of ${o.results.size} game(s), ${o.bytes} bytes${o.error?.let { ", stopped: $it" } ?: ""}${if (o.notes.isEmpty()) "" else " (" + o.notes.joinToString("; ") + ")"}${via?.let { " ($it)" } ?: ""}")
         }
 
         // Steam: one request cap for the summary fetch, the item fill and the rarity lists.
@@ -144,11 +156,28 @@ object AchPhase {
                 .onSuccess { take("psn trophies", it, PsnAch.STATE) }
                 .onFailure { errors.add("psn trophies: ${it.javaClass.simpleName}") }
         }
-        if (psn != null && psnItemPicks.isNotEmpty() && left() > 6_000L && bytesLeft - spent > 0) {
-            val limits = AchLimits(budget.psnItemRequests, minOf(budget.psnItemBytes, bytesLeft - spent), minOf(budget.psnItemMs, left()), clock)
-            runCatching { PsnItems.run(http, psn.access, psnItemPicks, limits, now) }
-                .onSuccess { noteItems("psn trophy items", it) }
-                .onFailure { errors.add("psn trophy items: ${it.javaClass.simpleName}") }
+        if (psnItemPicks.isNotEmpty() && left() > 6_000L && bytesLeft - spent > 0) {
+            var access = psn?.access
+            var how = "titles run"
+            if (access == null) {
+                // One auth request, the same refresh grant as the PSN source; a rotated refresh token is stored the same way.
+                how = "refresh"
+                runCatching { PsnItemsAuth.fetch(http, secrets, psnRefresh, now) }
+                    .onSuccess { t ->
+                        access = t.access
+                        t.rotatedRefreshExp?.let { exp -> db.getState("psn")?.let { st -> runCatching { db.putState("psn", st.put("refresh_exp", exp)) } } }
+                        if (t.rejected) runCatching { db.putState(PsnItemsAuth.STATE, JSONObject().put("rej", now.iso())) }
+                        t.error?.let { errors.add(it); Journal.log("psn trophy items: $it") }
+                    }
+                    .onFailure { errors.add("psn token refresh: ${it.javaClass.simpleName}") }
+            }
+            val token = access
+            if (token != null) {
+                val limits = AchLimits(budget.psnItemRequests, minOf(budget.psnItemBytes, bytesLeft - spent), minOf(budget.psnItemMs, left()), clock)
+                runCatching { PsnItems.run(http, token, psnItemPicks, limits, now) }
+                    .onSuccess { noteItems("psn trophy items", it, "token via $how") }
+                    .onFailure { errors.add("psn trophy items: ${it.javaClass.simpleName}") }
+            }
         }
         // Xbox: one fetch per title serves both the unlock dates (unknown-time titles) and the items.
         var xboxItemCount = 0

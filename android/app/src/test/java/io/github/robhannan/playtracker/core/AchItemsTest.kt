@@ -259,4 +259,84 @@ class AchItemsTest {
         val t = f.readText()
         assertTrue(t.contains("AchItemsPlan.plan") && t.contains("PsnItems.run") && t.contains("SteamItems.run") && t.contains("XboxDates.run(") && t.contains("noDates"))
     }
+
+    // ---- PSN trophy items without the titles list ----
+
+    private class MemSecrets(val m: MutableMap<String, String> = mutableMapOf()) : Secrets {
+        override fun get(key: String) = m[key]
+        override fun put(key: String, value: String) { m[key] = value }
+    }
+    private fun psnCand(id: String, np: String?, last: String? = "2026-12-01") = ItemCand("psn", id, last, 3, 10, if (np == null) "|" else "$np|ps5")
+    private fun tokenBody(refresh: String? = "NEWREFRESH") =
+        """{"access_token":"ACC","expires_in":3600${if (refresh != null) ""","refresh_token":"$refresh","refresh_token_expires_in":5184000""" else ""}}"""
+
+    @Test fun psnPlanWithoutHandoffUsesStoredSetIdsAndSkipsKeysWithoutOne() {
+        val cands = listOf(psnCand("A", "NPWR1_00"), psnCand("B", null), psnCand("C", "NPWR3_00", "2026-12-10"), ItemCand("steam", "1", null, 1, 2))
+        val picks = io.github.robhannan.playtracker.core.ach.PsnItemsAuth.plan(cands, null, now, 6)
+        assertEquals(listOf("C", "A"), picks.map { it.id })        // newest play first, B (no set id) never, no Steam
+        assertEquals("NPWR3_00|ps5", picks.first().extra)
+        assertEquals(1, io.github.robhannan.playtracker.core.ach.PsnItemsAuth.plan(cands, null, now, 1).size)   // the per-run cap
+        // nothing pending once every key has a fresh result
+        var st: JSONObject? = null
+        for (c in cands.take(3)) st = AchItemsPlan.record(st, ItemResult(c, "ok", false), now)
+        assertTrue(io.github.robhannan.playtracker.core.ach.PsnItemsAuth.plan(cands, st, now, 6).isEmpty())
+    }
+
+    @Test fun noTokenRequestWhenAuthIsKnownBroken() {
+        val a = io.github.robhannan.playtracker.core.ach.PsnItemsAuth
+        val okState = JSONObject().put("titles_at", "2026-12-16T09:00:00Z")
+        assertNull(a.blockedReason(true, null, true, okState, null, now))
+        assertNull("another failure does not block", a.blockedReason(false, "psn HTTP 500", true, okState, null, now))
+        assertEquals("psn needs a new NPSSO", a.blockedReason(false, "PSN needs a new NPSSO", true, okState, null, now))
+        assertEquals("no refresh token", a.blockedReason(true, null, false, okState, null, now))
+        assertEquals("refresh token expired", a.blockedReason(true, null, true, JSONObject().put("refresh_exp", "2026-12-01T00:00:00Z"), null, now))
+        // a rejection here holds until a newer titles fetch
+        val rej = JSONObject().put("rej", "2026-12-16T11:00:00Z")
+        assertEquals("refresh token rejected", a.blockedReason(true, null, true, okState, rej, now))
+        assertNull(a.blockedReason(true, null, true, JSONObject().put("titles_at", "2026-12-16T11:30:00Z"), rej, now))
+    }
+
+    @Test fun refreshTokenRequestRotationAndRejection() {
+        val a = io.github.robhannan.playtracker.core.ach.PsnItemsAuth
+        val secrets = MemSecrets(mutableMapOf("psn.refresh" to "OLDREFRESH"))
+        val gaps = ArrayList<Long>()
+        val http = Script(mutableListOf(ok(tokenBody())))
+        val t = a.fetch(http, secrets, "OLDREFRESH", now) { gaps.add(it) }
+        assertEquals("ACC", t.access); assertEquals("NEWREFRESH", secrets.get("psn.refresh"))
+        assertEquals("2027-02-14T12:00:00Z", Instant.parse(t.rotatedRefreshExp!!).toString().replace(".000Z", "Z"))
+        assertEquals(1, http.urls.size); assertTrue(http.urls.single().endsWith("/oauth/token")); assertEquals(listOf(PsnItems.GAP_MS), gaps)
+        assertFalse(t.toString().contains("ACC"))
+        // no rotation: the stored token stays
+        val s2 = MemSecrets(mutableMapOf("psn.refresh" to "OLDREFRESH"))
+        val t2 = a.fetch(Script(mutableListOf(ok(tokenBody(null)))), s2, "OLDREFRESH", now) { }
+        assertEquals("ACC", t2.access); assertNull(t2.rotatedRefreshExp); assertEquals("OLDREFRESH", s2.get("psn.refresh"))
+        // rejected or failing: no token, nothing stored
+        val t3 = a.fetch(Script(mutableListOf(HttpResult.Failure(400, "{}"))), s2, "OLDREFRESH", now) { }
+        assertNull(t3.access); assertTrue(t3.rejected); assertEquals("OLDREFRESH", s2.get("psn.refresh"))
+        val t4 = a.fetch(Script(mutableListOf(HttpResult.RateLimited(3))), s2, "OLDREFRESH", now) { }
+        assertNull(t4.access); assertFalse(t4.rejected); assertTrue(t4.error!!.contains("429"))
+    }
+
+    @Test fun tokenlessRunKeepsTheCapsAndTheRate() {
+        val cands = (1..9).map { psnCand("G$it", "NPWR${it}_00") }
+        val picks = io.github.robhannan.playtracker.core.ach.PsnItemsAuth.plan(cands, null, now, io.github.robhannan.playtracker.core.ach.AchBudget().psnItemRequests / 2)
+        assertEquals(6, picks.size)
+        val answers = (1..6).flatMap { listOf<HttpResult>(ok(res("psn_defs.json")), ok(res("psn_earned.json"))) }.toMutableList()
+        val http = Script(answers)
+        val gaps = ArrayList<Long>()
+        val o = PsnItems.run(http, "ACC", picks, lim(12), now) { gaps.add(it) }
+        assertEquals(12, o.requests); assertEquals(6, o.results.size)
+        assertTrue("every request after the first is spaced by 1.1 s", gaps.size == 11 && gaps.all { it >= 1100L })
+        // a smaller request cap stops earlier
+        val o2 = PsnItems.run(Script((1..6).flatMap { listOf<HttpResult>(ok(res("psn_defs.json")), ok(res("psn_earned.json"))) }.toMutableList()), "ACC", picks, lim(5), now) { }
+        assertEquals(2, o2.results.size)
+    }
+
+    @Test fun phaseWiringAsksForATokenOnlyWhenWorkIsPending() {
+        val f = listOf("src/main/java", "app/src/main/java").map { File("$it/io/github/robhannan/playtracker/android/AchPhase.kt") }.firstOrNull { it.exists() }!!
+        val t = f.readText()
+        assertTrue(t.contains("PsnItemsAuth.plan") && t.contains("PsnItemsAuth.blockedReason") && t.contains("PsnItemsAuth.fetch"))
+        assertTrue("the auth request sits behind the pending-work and blocked checks", t.indexOf("PsnItemsAuth.blockedReason") < t.indexOf("PsnItemsAuth.fetch") && t.contains("psnItemPicks.isNotEmpty()"))
+        assertTrue(t.contains("token via"))
+    }
 }

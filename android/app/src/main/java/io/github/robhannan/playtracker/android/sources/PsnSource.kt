@@ -12,9 +12,9 @@ import io.github.robhannan.playtracker.core.sources.PsnAuthStep
 import io.github.robhannan.playtracker.core.sources.PsnParse
 import io.github.robhannan.playtracker.core.sources.PsnSchedule
 import io.github.robhannan.playtracker.core.sources.PsnTitle
+import io.github.robhannan.playtracker.core.sources.PsnTokenCall
 import io.github.robhannan.playtracker.core.sources.PsnTokens
 import org.json.JSONObject
-import java.net.URLEncoder
 import java.time.Instant
 
 /**
@@ -78,10 +78,7 @@ class PsnSource : RemoteSource {
     }
 
     /** Tokens, or null when Sony rejected the refresh token. Other failures end the run. */
-    private fun refreshGrant(ctx: SourceContext, refresh: String): PsnTokens? {
-        val body = form("refresh_token" to refresh, "grant_type" to "refresh_token", "token_format" to "jwt", "scope" to SCOPE)
-        return tokenCall(ctx, body)
-    }
+    private fun refreshGrant(ctx: SourceContext, refresh: String): PsnTokens? = tokenCall(ctx, PsnTokenCall.refreshBody(refresh))
 
     /** NPSSO -> authorization code (302 Location) -> tokens. Null when the NPSSO is rejected. */
     private fun npssoGrant(ctx: SourceContext, npsso: String): PsnTokens? {
@@ -99,18 +96,13 @@ class PsnSource : RemoteSource {
         return tokenCall(ctx, body)
     }
 
-    private fun tokenCall(ctx: SourceContext, body: String): PsnTokens? {
-        val req = HttpRequest(
-            "$AUTH_BASE/token", method = "POST",
-            headers = mapOf("Content-Type" to "application/x-www-form-urlencoded", "Authorization" to BASIC),
-            body = body.toByteArray(Charsets.UTF_8),
-        )
-        return when (val r = call(ctx, req)) {
-            is HttpResult.Ok -> PsnAuth.parseTokens(r.body) ?: throw SourceException("psn token response not understood")
-            is HttpResult.Failure -> if (r.status in 400..403) null else fail(r)
-            else -> fail(r)
+    private fun tokenCall(ctx: SourceContext, body: String): PsnTokens? =
+        when (val r = PsnTokenCall.interpret(call(ctx, PsnTokenCall.request(body)))) {
+            is PsnTokenCall.Reply.Tokens -> r.tokens
+            PsnTokenCall.Reply.Rejected -> null
+            PsnTokenCall.Reply.NotUnderstood -> throw SourceException("psn token response not understood")
+            is PsnTokenCall.Reply.Failed -> fail(r.result)
         }
-    }
 
     /** All pages of played titles, or null when the first page says the access token is rejected (401/403). */
     private fun fetchTitles(ctx: SourceContext, access: String): List<PsnTitle>? {
@@ -148,22 +140,18 @@ class PsnSource : RemoteSource {
         },
     )
 
-    private fun form(vararg kv: Pair<String, String>) = kv.joinToString("&") { (k, v) -> "${enc(k)}=${enc(v)}" }
-
-    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+    private fun form(vararg kv: Pair<String, String>) = PsnTokenCall.form(*kv)
 
     companion object {
-        const val NEEDS_NPSSO = "PSN needs a new NPSSO"
-        const val REFRESH_KEY = "psn.refresh"
+        const val NEEDS_NPSSO = PsnAuth.NEEDS_NPSSO
+        const val REFRESH_KEY = PsnAuth.REFRESH_KEY
         const val NPSSO_KEY = "psn.npsso"
-        private const val AUTH_BASE = "https://ca.account.sony.com/api/authz/v3/oauth"
+        private const val AUTH_BASE = PsnTokenCall.AUTH_BASE
         private const val GAMES_BASE = "https://m.np.playstation.com/api/gamelist/v2/users/me/titles"
         private const val CLIENT_ID = "09515159-7237-4370-9b40-3806e67c0891"
         private const val REDIRECT_URI = "com.scee.psxandroid.scecompcall://redirect"
-        private const val SCOPE = "psn:mobile.v2.core psn:clientapp"
+        private const val SCOPE = PsnTokenCall.SCOPE
 
-        // Public client credentials of the PlayStation Android app (client_id:secret), the same for every user; not account secrets.
-        private const val BASIC = "Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A="
         private const val CATEGORIES = "ps4_game,ps5_native_game"
         private const val PAGE = 200
         private const val MAX_PAGES = 10
