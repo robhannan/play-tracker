@@ -14,9 +14,20 @@ set -o pipefail 2>/dev/null || true
 agent=${PLAY_TRACKER_AGENT:-"$HOME/Library/Application Support/play-tracker/bin/play-tracker-agent"}
 [ -x "$agent" ] || { echo "set-mac-agent-token: no agent binary at $agent (make install first)" >&2; exit 1; }
 case ${1:-} in
-  "") "$here/get-receiver-token" --stdout | "$agent" --store-token ;;
+  "") tok=$("$here/get-receiver-token" --stdout) ;;
   --from-keychain) [ $# -eq 1 ] || { echo "usage: set-mac-agent-token [--from-keychain]" >&2; exit 2; }
-                   swift "$here/keychain.swift" get receiver.token | "$agent" --store-token ;;
+                   tok=$(swift "$here/keychain.swift" get receiver.token) ;;
   *) echo "usage: set-mac-agent-token [--from-keychain]" >&2; exit 2 ;;
 esac
+[ -n "$tok" ] || { echo "set-mac-agent-token: no token read" >&2; exit 1; }
+# The agent cannot delete an item another program created (errSecInvalidOwnerEdit, -25244), and a rebuilt agent is another
+# program. Apple's `security` tool can, without a prompt; the token stays in this shell's memory meanwhile (printf is a
+# builtin, so it is never in argv). If the agent then fails to store it, put it back the old way so it is not lost.
+security delete-generic-password -s play-tracker -a receiver.token >/dev/null 2>&1 || true
+if ! printf '%s' "$tok" | "$agent" --store-token; then
+  printf '%s' "$tok" | swift "$here/keychain.swift" set receiver.token
+  echo "set-mac-agent-token: the agent could not store the token; restored the previous item (not agent-owned)" >&2
+  exit 1
+fi
+unset tok
 echo "set-mac-agent-token: stored in the Keychain (service play-tracker, account receiver.token), owned by the agent" >&2
