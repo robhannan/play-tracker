@@ -129,7 +129,7 @@ class XboxUnknownTest {
         assertTrue(h, h.contains("<strong>Unknown</strong>") && h.contains("Xbox doesn&#39;t report play time for this game") || h.contains("Xbox doesn't report play time for this game"))
         val total = h.substringAfter("<span class=\"muted\">Total</span>").substringBefore("</div>")
         assertFalse(total, total.contains("0 m"))
-        assertTrue(h, h.contains("First achievement 3 Mar 2010 · last 14 Aug 2012 · unlocks on 23 days"))
+        assertTrue(h, h.contains("First achievement 3 Mar 2010 · last 14 Aug 2012</p>")); assertFalse(h, h.contains("unlocks on"))
         assertTrue(h, h.contains("Played 2010–2012"))
         assertTrue(h, h.contains("<span class=\"total unkt\">Unknown</span>"))
     }
