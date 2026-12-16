@@ -64,7 +64,6 @@ object Html {
         val thisTotal = weekTotal(daysByDate, thisMonday)
         val lastTotal = weekTotal(daysByDate, lastMonday)
         val thisGames = weekGames(daysByDate, thisMonday)
-        val lastGames = weekGames(daysByDate, lastMonday)
         val attention = data.sources.count { it.lastRunOk == false }
 
         val sb = StringBuilder(64 * 1024)
@@ -94,7 +93,7 @@ object Html {
             else -> "same as last week"
         }
         stat(sb, "This week", Fmt.minutes(thisTotal), listOf(if (thisGames == 1) "1 game" else "$thisGames games", deltaText).filter { it.isNotEmpty() }.joinToString(" · "), true)
-        stat(sb, "Last week", Fmt.minutes(lastTotal), if (lastGames == 1) "1 game" else "$lastGames games", false)
+        totalTile(sb, data.totals)
         PlatformCharts.gamesTile(sb, data)
         Heatmap.render(sb, data, today, both)
         sb.append("</div>")
@@ -144,6 +143,24 @@ object Html {
             "<p>Open Playd on the SHIELD and scan the code from <strong>Show phone link</strong> for local access " +
             "or <strong>Show Tailscale link</strong> with Tailscale connected. " +
             "On the Mac, run <code>tools/open-report</code>.</p></main></body></html>"
+
+    /**
+     * The "Total playtime" tile: every game's time on every platform (lifetime before tracking plus tracked, as on the game cards), in whole hours, with a
+     * "+" when any figure is a lower bound; under it the same in days, and how many games have play of unknown length (they add nothing to the sum).
+     */
+    internal fun totalTile(sb: StringBuilder, totals: List<ReportTotal>) {
+        val minutes = totals.sumOf { (it.lifetimeMinutes ?: 0) + it.trackedMinutes }
+        val atLeast = totals.any { it.lifetimeAtLeast }
+        val h = minutes / 60
+        val value = (if (h > 0) String.format(java.util.Locale.UK, "%,d h", h) else Fmt.minutes(minutes)) + if (atLeast) "+" else ""
+        val days = minutes / (60 * 24)
+        val unk = totals.filter { it.unknown }.map { it.gameId }.toSet().size
+        val sub = listOfNotNull(
+            if (days > 0) "about " + (if (days == 1) "1 day" else String.format(java.util.Locale.UK, "%,d days", days)) else null,
+            if (unk > 0) "plus " + (if (unk == 1) "1 game" else "$unk games") + " of unknown length" else null,
+        ).joinToString(" · ")
+        stat(sb, "Total playtime", value, sub, false)
+    }
 
     internal fun stat(sb: StringBuilder, label: String, value: String, sub: String, lead: Boolean) {
         sb.append("<div class=\"stat").append(if (lead) " lead" else "").append("\"><span class=\"muted\">").append(esc(label)).append("</span><strong>").append(esc(value)).append("</strong>")

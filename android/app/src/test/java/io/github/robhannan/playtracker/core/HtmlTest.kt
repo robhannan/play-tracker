@@ -379,4 +379,18 @@ class HtmlTest {
         assertTrue("took $ms ms", ms < 1000)
         assertTrue(html.length < 600 * 1024)
     }
+
+    @Test fun totalPlaytimeTileSumsEveryGameAndReplacesLastWeek() {
+        val totals = listOf(
+            ReportTotal(1, "ps5", 90_000, 120, null, null, null),            // 1,502 h
+            ReportTotal(2, "steam", 600, 30, null, null, null),              // 10 h 30 m
+            ReportTotal(3, "switch", 2400, 0, null, null, null, lifetimeAtLeast = true),
+            ReportTotal(4, "xbox", null, 0, null, null, null),               // unknown length
+        )
+        val html = Html.render(data(games = (1..4).map { game(it, "g$it", key("steam", "$it")) }, totals = totals), "c")
+        val tile = html.substringAfter("<span class=\"muted\">Total playtime</span>").substringBefore("</div>")
+        assertTrue(tile, tile.contains("<strong>1,552 h+</strong>"))         // 93,150 m = 1,552 h 30 m, whole hours, a lower bound because of the Switch figure
+        assertTrue(tile, tile.contains("about 64 days · plus 1 game of unknown length"))
+        assertFalse(html.contains("<span class=\"muted\">Last week</span>"))
+    }
 }
