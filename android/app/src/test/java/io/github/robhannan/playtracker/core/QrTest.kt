@@ -1,7 +1,9 @@
 package io.github.robhannan.playtracker.core
 
 import io.github.robhannan.playtracker.core.report.Qr
+import io.github.robhannan.playtracker.core.report.ReportLink
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,7 +39,31 @@ class QrTest {
     @Test fun thePhoneLinkFitsVersion6() {
         val link = "http://192.168.1.40:8473/?t=" + "0123456789abcdef".repeat(4)
         assertEquals(92, link.length)
-        assertEquals(6, Qr.encode(link).version)
+        val code = ReportLink.qr("192.168.1.40", 8473, "0123456789abcdef".repeat(4))!!
+        assertEquals(6, code.version)
+        assertEquals(link, QrDecoder.decode(code))
+    }
+
+    @Test fun tailscaleLinkUsesTheFullMachineName() {
+        val host = ReportLink.tailscaleHost(" TV-Room.Example.ts.net. ")!!
+        val token = "ab".repeat(32)
+        val code = ReportLink.qr(host, 8473, token)!!
+        assertEquals("http://tv-room.example.ts.net:8473/?t=$token", QrDecoder.decode(code))
+    }
+
+    @Test fun rejectMissingOrMalformedTailscaleNames() {
+        for (value in listOf(null, "", "tv", "tv.ts.net", "tv..ts.net", "-tv.example.ts.net",
+            "tv.example-.ts.net", "tv.example.ts.net.evil.org", "tv.example.ts.net:8473",
+            "http://tv.example.ts.net", "evil.org@tv.example.ts.net", "evil.org/tv.example.ts.net",
+            "evil.org?tv.example.ts.net", "a".repeat(64) + ".example.ts.net")) {
+            assertNull(value, ReportLink.tailscaleHost(value))
+        }
+    }
+
+    @Test fun oversizedLinkDoesNotProduceACode() {
+        val label = "a".repeat(63)
+        val host = ReportLink.tailscaleHost("$label.$label.ts.net")!!
+        assertNull(ReportLink.qr(host, 8473, "ab".repeat(32)))
     }
 
     @Test fun structureIsRight() {

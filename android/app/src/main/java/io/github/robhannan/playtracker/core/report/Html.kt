@@ -141,7 +141,8 @@ object Html {
         "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
             "<meta name=\"color-scheme\" content=\"light dark\"><title>Playd</title><style>$CSS</style></head><body><main>" +
             "<header><div><h1>Playd</h1></div></header><p class=\"banner bad\" role=\"alert\">This page needs an access link.</p>" +
-            "<p>Open the link from the SHIELD: Playd, then <strong>Show phone link</strong>, and scan the code. " +
+            "<p>Open Playd on the SHIELD and scan the code from <strong>Show phone link</strong> for local access " +
+            "or <strong>Show Tailscale link</strong> with Tailscale connected. " +
             "On the Mac, run <code>tools/open-report</code>.</p></main></body></html>"
 
     internal fun stat(sb: StringBuilder, label: String, value: String, sub: String, lead: Boolean) {

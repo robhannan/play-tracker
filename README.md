@@ -18,6 +18,20 @@ and again only after a 401. An ad-hoc signature is tied to the exact binary, so 
 does that for you (`--from-keychain`, before the agent starts) and macOS may ask to allow the old item to be read and deleted, once.
 `tools/restore` reads the token with `keychain.swift`, which is not on the item's list: it prompts once per run.
 
+## Open the report over Tailscale
+
+Connect the SHIELD and phone to the same tailnet with [MagicDNS](https://tailscale.com/docs/features/magicdns)
+enabled. With the debug app installed and adb connected to the SHIELD, run this once from the Mac.
+
+    tools/push-secret tailscale.host
+
+At the hidden prompt, enter the SHIELD’s full machine name (for example, `shield.example.ts.net`).
+Copy it from Tailscale and omit the scheme, port and path. Repeat if the machine name changes.
+
+Open Playd on the SHIELD, choose **Show Tailscale link** and check the displayed hostname before scanning.
+Bookmark the clean address after sign-in. The browser keeps separate sessions for the Tailscale name and
+the local IP used by **Show phone link**. Keep both QR codes private because they contain the receiver token.
+
 ## Backup and restore
 
 The SHIELD's observations (every play figure and every merge/split decision; they are the source of truth, the report is rebuilt from them)
