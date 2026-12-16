@@ -568,7 +568,8 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .pill.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)}
 .glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
 .gc{display:flex;gap:12px;background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px;min-width:0}
-.gb{flex:1;min-width:0}
+.gb{flex:1;min-width:0;display:flex;flex-direction:column}
+.gb>.bar{margin-top:auto}.gb>.gm{margin-bottom:8px}   /* the bar sits at the card's foot, so bars line up across a row */
 .gh{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:10px}
 .gbadge{margin-top:4px;line-height:1}
 .gname{font-weight:600}
