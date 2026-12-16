@@ -56,9 +56,9 @@ object AchView {
     fun mark(sb: StringBuilder, rows: List<AchRow>?) {
         val lists = distinctLists(rows.orEmpty())
         val r = markRow(lists) ?: return
-        val title = lists.filter { it.completed || it.earned > 0 }.joinToString("; ") { label(it) + ": " + counts(it) + (if (it.completed) ", completed" else " (${it.percent}%)") }
+        val title = lists.filter { it.completed || it.earned > 0 }.joinToString("; ") { label(it) + ": " + counts(it) + (if (it.completed) ", 100%" else " (${it.percent}%)") }
         sb.append("<span class=\"ach").append(if (r.completed) " done" else "").append("\" title=\"").append(esc(title)).append("\">")
-        if (r.completed) sb.append("&#10003; Completed") else sb.append("<i style=\"--p:").append(r.percent).append("%\"></i>").append(r.percent).append('%')
+        if (r.completed) sb.append("&#127942; 100%") else sb.append("<i style=\"--p:").append(r.percent).append("%\"></i>").append(r.percent).append('%')
         sb.append("</span>")
     }
 
@@ -75,7 +75,7 @@ object AchView {
         // A list with a known platform (PSN: ps4 or ps5) is named by the platform alone ("PS4"), not "PlayStation PS4"; else by its source.
         val name = r.detail?.optString("plat", "")?.takeIf { it.isNotEmpty() }?.let { Fmt.platform(it) } ?: label(r)
         sb.append("<div class=\"card achc").append(if (r.completed) " done" else "").append("\"><h3>").append(esc(name))
-        if (r.completed) sb.append(" <span class=\"pill ok\">&#10003; completed</span>")
+        if (r.completed) sb.append(" <span class=\"pill ok\">&#127942; 100%</span>")
         sb.append("<span class=\"total\">").append(esc(counts(r))).append("</span></h3>")
         sb.append("<div class=\"meter\" role=\"progressbar\" aria-label=\"").append(esc(name)).append(" progress\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"")
             .append(r.percent).append("\"><i style=\"width:").append(r.percent).append("%\"></i></div>")
@@ -106,7 +106,7 @@ object AchView {
     const val CSS = """
 .ach{display:inline-flex;align-items:center;gap:5px;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);white-space:nowrap;font-weight:500;vertical-align:middle;font-variant-numeric:tabular-nums}
 .ach i{display:inline-block;width:26px;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--p,0%),var(--border) var(--p,0%))}
-.ach.done{border-color:var(--ok);color:var(--ok);background:var(--ok-bg)}
+.ach.done{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
 .meter{height:8px;border-radius:4px;background:var(--border);overflow:hidden;margin:8px 0 2px}.meter i{display:block;height:100%;background:var(--accent);border-radius:4px}
 .achc.done .meter i{background:var(--ok)}
 .achc h3{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;margin:0}.achc .total{margin-left:auto}

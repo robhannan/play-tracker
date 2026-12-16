@@ -80,12 +80,12 @@ internal object GameFilter {
     fun controls(sb: StringBuilder, platforms: Set<String>, genres: List<Pair<String, String>> = emptyList(), release: Boolean = false, story: Boolean = false) {
         sb.append("<div class=\"fx\" id=\"gfx\" hidden><details id=\"gfd\"><summary>Sort &amp; filter<span id=\"gfn\"></span></summary><div class=\"frow\">")
         select(sb, "gs", "Sort", listOf("last" to "Last played", "total" to "Total playtime", "tracked" to "Tracked playtime", "name" to "Name A–Z",
-            "ach" to "Achievement progress", "first" to "First played", "days" to "Days played") + (if (release) listOf("release" to "Release date") else emptyList()) + (if (story) listOf("story" to "Story finished") else emptyList()))
+            "ach" to "Achievement progress", "first" to "First played", "days" to "Days played") + (if (release) listOf("release" to "Release date") else emptyList()) + (if (story) listOf("story" to "Completed (story)") else emptyList()))
         sb.append("<button type=\"button\" id=\"gd\" class=\"quiet\"></button>")
-        select(sb, "gc", "Completion", listOf("" to "All", "done" to "Completed", "prog" to "In progress", "has" to "Has achievements", "none" to "No achievement data"))
+        select(sb, "gc", "Achievements", listOf("" to "All", "done" to "100%", "prog" to "In progress", "has" to "Has achievements", "none" to "No achievement data"))
         select(sb, "gt", "Playtime", listOf("" to "Any", "0-1" to "&lt; 1 h", "1-10" to "1–10 h", "10-50" to "10–50 h", "50-100" to "50–100 h", "100-" to "100 h+", "unk" to "Unknown"))
         select(sb, "gp", "Played", listOf("" to "Any time", "year" to "This year", "30d" to "Last 30 days", "never" to "Never tracked"))
-        if (story) select(sb, "gw", "Story", listOf("" to "All", "f" to "Finished", "n" to "Not finished", "x" to "No story", "u" to "Not known"))
+        if (story) select(sb, "gw", "Story", listOf("" to "All", "f" to "Completed", "n" to "Not completed", "x" to "No story", "u" to "Not known"))
         if (genres.isNotEmpty()) select(sb, "gg", "Genre", listOf("" to "All") + genres.map { it.first to esc(it.second) })
         sb.append("</div>")
         if (platforms.isNotEmpty()) chips(sb, platforms)

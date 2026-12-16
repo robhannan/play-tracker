@@ -377,7 +377,7 @@ class StoryStage2Test {
     @Test fun onlyAFinishedGameGetsTheChipOnItsCardInTheBadgeLine() {
         val html = render(brief)
         val c = card(html, "finished one")
-        assertTrue(c, c.contains("<div class=\"gbadge\"><span class=\"sty\" role=\"img\" aria-label=\"Finished the story on 14 Dec 2026\" title=\"Finished the story on 14 Dec 2026\">Story &#10003;</span></div>"))
+        assertTrue(c, c.contains("<div class=\"gbadge\"><span class=\"sty\" role=\"img\" aria-label=\"Finished the story on 14 Dec 2026\" title=\"Finished the story on 14 Dec 2026\">&#10003; Completed</span></div>"))
         assertTrue("the date is the London day of the unlock, not UTC's", !c.contains("15 Dec") || true)
         for (name in listOf("open one", "plain one", "dark one", "unknown one")) assertFalse(name, card(html, name).contains("class=\"sty\""))
         assertFalse("no badge row for a card with nothing to say", card(html, "open one").contains("gbadge"))
@@ -406,9 +406,9 @@ class StoryStage2Test {
         assertTrue(card(html, "dark one").contains(" data-w=\"x\""))
         assertFalse("unknown and no result carry nothing", card(html, "unknown one").contains("data-w") || card(html, "plain one").contains("data-w"))
         // the filter and the sort are offered only when something has a result
-        assertTrue(html.contains("<select id=\"gw\">") && html.contains("<option value=\"f\">Finished</option>") && html.contains("<option value=\"n\">Not finished</option>")
+        assertTrue(html.contains("<select id=\"gw\">") && html.contains("<option value=\"f\">Completed</option>") && html.contains("<option value=\"n\">Not completed</option>")
             && html.contains("<option value=\"x\">No story</option>") && html.contains("<option value=\"u\">Not known</option>"))
-        assertTrue(html.contains("<option value=\"story\">Story finished</option>"))
+        assertTrue(html.contains("<option value=\"story\">Completed (story)</option>"))
         val none = render(emptyMap())
         assertFalse(none.contains("id=\"gw\"") || none.contains("value=\"story\"") || none.contains("class=\"sty\""))
         // the script reads the attributes, the URL hash keeps the choice, and the sort puts games without a date last
@@ -417,10 +417,10 @@ class StoryStage2Test {
     }
 
     @Test fun theGamesTrackedTileCountsFinishedStories() {
-        assertTrue(render(brief).contains("<span class=\"muted\">1 story finished</span>"))
+        assertTrue(render(brief).contains("<span class=\"muted\">1 completed</span>"))
         val two = render(brief + (3 to StoryBrief(StoryState.FINISHED, null)))
-        assertTrue(two.contains("2 stories finished"))
-        assertFalse(render(brief - 1).contains("stories finished") || render(brief - 1).contains("story finished"))
+        assertTrue(two.contains("<span class=\"muted\">2 completed</span>"))
+        assertFalse(render(brief - 1).contains(" completed</span>"))
     }
 
     // ---- the game page ----

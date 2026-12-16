@@ -180,7 +180,7 @@ object Fmt {
     /** "3 of 4 completed" over a game's achievement rows, for a heading. */
     fun achSummary(rows: List<io.github.robhannan.playtracker.core.ach.AchRow>): String {
         val done = rows.count { it.completed }
-        return if (rows.size == 1) (if (done == 1) "completed" else "${rows[0].percent}%") else "$done of ${rows.size} completed"
+        return if (rows.size == 1) (if (done == 1) "100%" else "${rows[0].percent}%") else "$done of ${rows.size} at 100%"
     }
 
     /** Shown for a game or platform whose play time is unknown (never "0 m"). */

@@ -31,12 +31,12 @@ object StoryView {
         return if (i != null) i.atZone(zone).toLocalDate() else if (at.length >= 10) Fmt.parseDate(at.substring(0, 10)) else null
     }
 
-    /** `Story ✓` for a finished game's card, with the date in its tooltip and accessible name; nothing for any other state. */
+    /** `✓ Completed` (the story) for a finished game's card, with the date in its tooltip and accessible name; nothing for any other state. */
     fun chip(sb: StringBuilder, b: StoryBrief?, zone: ZoneId) {
         if (b == null || b.state != StoryState.FINISHED) return
         val d = day(b.finishedAt, zone)
         val label = "Finished the story" + (if (d != null) " on " + Fmt.dateLabel(d) else "") + (if (b.manual) " (set by hand)" else "")
-        sb.append("<span class=\"sty\" role=\"img\" aria-label=\"").append(esc(label)).append("\" title=\"").append(esc(label)).append("\">Story &#10003;</span>")
+        sb.append("<span class=\"sty\" role=\"img\" aria-label=\"").append(esc(label)).append("\" title=\"").append(esc(label)).append("\">&#10003; Completed</span>")
     }
 
     private fun member(sb: StringBuilder, m: StoryMemberRow, zone: ZoneId) {
@@ -112,7 +112,7 @@ object StoryView {
     }
 
     const val CSS = """
-.sty{display:inline-flex;align-items:center;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);background:var(--accent-bg);white-space:nowrap;font-weight:500;vertical-align:middle}
+.sty{display:inline-flex;align-items:center;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--ok);color:var(--ok);background:var(--ok-bg);white-space:nowrap;font-weight:500;vertical-align:middle}
 .gbadge>*+*{margin-left:6px}
 .storyc.done{border-color:var(--ok)}.sthead{margin:0 0 4px}.sthead strong{font-size:1.05rem}
 .stm{margin-top:4px}.stm li{align-items:baseline}

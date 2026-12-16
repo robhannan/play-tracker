@@ -320,7 +320,7 @@ CREATE TABLE achievements (       -- achievements / trophies (schema v6, "Achiev
   fetched_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ok',   -- 'ok' | 'none' (the game has none; hidden)
   PRIMARY KEY (source, source_game_id)
 );
-```
+``` **Chips (user decision, 2026-12-16):** "✓ Completed" (green) now means the story is finished; all achievements is "🏆 100%" (accent colour) on cards and the game page ("N of M at 100%"); the achievement filter is "Achievements: 100%", the story filter "Completed / Not completed", the sort "Completed (story)", and the Games tracked tile says "N completed".
 
 ### 4.3 Source interface (`core/Model.kt`, `android/CollectJob.kt`)
 
