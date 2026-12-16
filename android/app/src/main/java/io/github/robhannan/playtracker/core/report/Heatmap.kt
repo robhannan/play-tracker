@@ -6,7 +6,7 @@ import java.time.temporal.ChronoUnit
 /**
  * The year heatmap (docs/PLAN.md, "Report: heatmap"): one cell per local day (Europe/London, the derive day boundary) for the last 12 months, Monday to
  * Sunday rows and a column per week, coloured by the day's minutes on any platform. An *active day* has a `play_days` row; dated imports (Sony's data report)
- * only fill a day with no tracked play, in one lighter hatched "approx." shade ([IMPORT_SOURCE]), so days before tracking that the import knows are not "no data". A day with a row but unknown minutes is active (level 1). The levels are fixed ([level]) so colours stay comparable
+ * only fill a day with no tracked play, coloured by their minutes like tracked play (the user treats the export as authoritative here), so days before tracking that the import knows are not "no data". A day with a row but unknown minutes is active (level 1). The levels are fixed ([level]) so colours stay comparable
  * over time. Server-rendered (no script needed to see it). No `android.*`, no I/O.
  */
 object Heatmap {
@@ -42,7 +42,6 @@ object Heatmap {
 
     /** What a day says about itself (the cell's title, and the line under the grid when a cell is tapped). */
     fun dayText(d: LocalDate, kind: Char, minutes: Int): String = Fmt.dayLabel(d) + ": " + when (kind) {
-        'a' -> Fmt.minutes(minutes) + " ($IMPORT_SOURCE, approx.)"
         'n' -> "no data (before tracking began)"
         '0' -> "no play"
         else -> if (minutes > 0) Fmt.minutes(minutes) else "played, time unknown"
@@ -51,7 +50,7 @@ object Heatmap {
     /** One day: 'n' before tracking, else the level digit. */
     private fun kind(d: LocalDate, since: LocalDate?, daily: Map<LocalDate, Int>, imported: Map<LocalDate, Int>): Char = when {
         d in daily && (since == null || !d.isBefore(since)) -> '0' + level(daily[d] ?: 0, true)
-        (imported[d] ?: 0) > 0 && d !in daily -> 'a'                  // imported play only: approximate, and also the answer for days before tracking
+        (imported[d] ?: 0) > 0 && d !in daily -> '0' + level(imported[d] ?: 0, true)   // imported play only (Sony's data report): shown like tracked play, by the user's choice
         since == null || d.isBefore(since) -> 'n'
         else -> '0' + level(0, false)
     }
@@ -70,8 +69,7 @@ object Heatmap {
         val played = daily.keys.count { !it.isBefore(first) && !it.isAfter(today) }
         val imported = data.importedDaily.filter { (d, m) -> m > 0 && d !in daily && !d.isBefore(first) && !d.isAfter(today) }
         val total = played + imported.size
-        val summary = (if (total == 1) "1 day played" else "$total days played") + " in the last 12 months" +
-            (if (imported.isEmpty()) "" else " (${imported.size} from Sony data, approx.)")
+        val summary = (if (total == 1) "1 day played" else "$total days played") + " in the last 12 months"
 
         sb.append("<div class=\"stat heat\" id=\"heat\" role=\"group\" aria-label=\"Daily play, last 12 months. ").append(summary).append(".\"><span class=\"muted\">Last 12 months</span>")
         sb.append("<div class=\"hm\" style=\"--w:").append(weeks).append("\"><div class=\"hm-m\" aria-hidden=\"true\">")
@@ -90,14 +88,13 @@ object Heatmap {
             val d = first.plusDays(w * 7L + r)
             if (d.isAfter(today)) { sb.append("<i class=\"f\"></i>"); continue }
             val k = kind(d, since, daily, data.importedDaily)
-            val text = Html.esc(dayText(d, k, if (k == 'a') data.importedDaily[d] ?: 0 else daily[d] ?: 0))
-            sb.append("<i").append(if (k == '0' && d != today) "" else " class=\"" + (if (k == 'n') "n" else if (k == 'a') "a" else "l$k") + (if (d == today) " tod" else "") + "\"")
+            val text = Html.esc(dayText(d, k, daily[d] ?: data.importedDaily[d] ?: 0))
+            sb.append("<i").append(if (k == '0' && d != today) "" else " class=\"" + (if (k == 'n') "n" else "l$k") + (if (d == today) " tod" else "") + "\"")
                 .append(" title=\"").append(text).append("\"></i>")
         }
         sb.append("</div></div><div class=\"hm-f\"><span class=\"muted\" id=\"hmd\" aria-live=\"polite\">").append(summary).append("</span>")
         sb.append("<span class=\"hm-leg muted\" aria-hidden=\"true\">Less <i></i><i class=\"l1\"></i><i class=\"l2\"></i><i class=\"l3\"></i><i class=\"l4\"></i> More")
         if (since != null && since.isAfter(first)) sb.append(" <i class=\"n\"></i> no data")
-        if (imported.isNotEmpty()) sb.append(" <i class=\"a\"></i> Sony data, approx.")
         sb.append("</span></div></div>")
     }
 
@@ -112,7 +109,6 @@ object Heatmap {
 .hm-y{grid-template-rows:repeat(7,auto);grid-auto-flow:column}
 .hm-y i,.hm-leg i{display:block;aspect-ratio:1;border-radius:1px;background:var(--l0)}
 .hm-y i.l1,.hm-leg i.l1{background:var(--l1)}.hm-y i.l2,.hm-leg i.l2{background:var(--l2)}.hm-y i.l3,.hm-leg i.l3{background:var(--l3)}.hm-y i.l4,.hm-leg i.l4{background:var(--l4)}
-.hm-y i.a,.hm-leg i.a{background:repeating-linear-gradient(45deg,var(--l2) 0 1.5px,var(--l0) 1.5px 3px);opacity:.75}
 .hm-y i.n,.hm-leg i.n{background:transparent;box-shadow:inset 0 0 0 1px var(--border)}
 .hm-y i.f{visibility:hidden}.hm-y i.tod{outline:1.5px solid var(--accent);outline-offset:0}
 .hm-f{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;font-size:.8rem}

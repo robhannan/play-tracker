@@ -103,13 +103,14 @@ class HeatmapTest {
         Html.render(ReportData(Instant.parse("2026-12-15T21:10:00Z"), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
             daily = ds.associate { d(it.first) to it.second }, trackedSince = since, importedDaily = imp.mapKeys { d(it.key) }), "c")
 
-    @Test fun importOnlyDaysGetTheApproxStyleAndTitle() {
+    @Test fun importOnlyDaysLookLikeTrackedPlay() {
         val html = pageImp(mapOf("2026-07-11" to 130, "2026-12-10" to 45), "2026-12-14" to 125)
-        assertTrue(html.contains("<i class=\"a\" title=\"Sat 11 Jul: 2 h 10 m (Sony data report, approx.)\"></i>"))
+        assertTrue(html.contains("<i class=\"l3\" title=\"Sat 11 Jul: 2 h 10 m\"></i>"))
         // an imported day can sit inside the tracked window too, when nothing was tracked that day
-        assertTrue(html.contains("<i class=\"a\" title=\"Thu 10 Dec: 45 m (Sony data report, approx.)\"></i>"))
+        assertTrue(html.contains("<i class=\"l2\" title=\"Thu 10 Dec: 45 m\"></i>"))
         // the rest of the time before tracking stays "no data"
         assertTrue(html.contains("<i class=\"n\" title=\"Sun 12 Jul: no data (before tracking began)\"></i>"))
+        assertFalse(html.contains("approx.")); assertFalse(html.contains("class=\"a\""))
     }
 
     @Test fun aDayWithTrackedAndImportedPlayCountsAsTracked() {
@@ -118,14 +119,11 @@ class HeatmapTest {
         assertFalse(html.contains("approx."))
     }
 
-    @Test fun captionAndLegendMentionImportedDaysOnlyWhenThereAreSome() {
+    @Test fun captionCountsImportedDaysWithoutMarkingThem() {
         val withImp = pageImp(mapOf("2026-07-11" to 130, "2026-07-12" to 60, "2026-12-14" to 9), "2026-12-14" to 125, "2026-12-15" to 20)
-        assertTrue(withImp.contains("4 days played in the last 12 months (2 from Sony data, approx.)"))
-        assertTrue(withImp.contains("<i class=\"a\"></i> Sony data, approx."))
-        val without = pageImp(emptyMap(), "2026-12-14" to 125)
-        assertFalse(without.contains("approx.")); assertFalse(without.contains("<i class=\"a\""))
-        // imported days outside the 12-month window are not counted or shown in the legend
-        val old = pageImp(mapOf("2024-01-01" to 60), "2026-12-14" to 125)
-        assertFalse(old.contains("approx."))
+        assertTrue(withImp.contains("4 days played in the last 12 months<"))
+        assertFalse(withImp.contains("Sony data"))
+        // imported days outside the 12-month window are not counted
+        assertTrue(pageImp(mapOf("2024-01-01" to 60), "2026-12-14" to 125).contains("1 day played in the last 12 months<"))
     }
 }
