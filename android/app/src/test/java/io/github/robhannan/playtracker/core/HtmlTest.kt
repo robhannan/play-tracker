@@ -120,7 +120,8 @@ class HtmlTest {
         assertTrue(html.contains("<span class=\"chip pc\">" + PlatformIcons.use("pc") + "PC</span>"))
         assertTrue(html.contains("<i class=\"d steam\"></i>PC (Steam) "))
         assertTrue(html.contains("<i class=\"d pc\"></i>PC (Xbox) "))
-        assertFalse(html.contains("<span class=\"chip pc\">" + PlatformIcons.use("pc") + "PC (Xbox)</span>"))  // no pc day for the game that has both
+        val rows = html.replace(Regex("<template class=\"ptt\">.*?</template>"), "")   // the Games tracked tooltips label platforms library-wide
+        assertFalse(rows.contains("<span class=\"chip pc\">" + PlatformIcons.use("pc") + "PC (Xbox)</span>"))  // no pc day for the game that has both
         assertFalse(html.contains(">Steam</span>")); assertFalse(html.contains("</i>Steam "))
         assertTrue(html.contains(".steam{--pf:#2a475e") && html.contains(".xbox{--pf:#107c10"))
     }

@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.core
 
 import io.github.robhannan.playtracker.core.report.Html
+import io.github.robhannan.playtracker.core.report.PlatformCharts
 import io.github.robhannan.playtracker.core.report.ReportData
 import io.github.robhannan.playtracker.core.report.ReportDay
 import io.github.robhannan.playtracker.core.report.ReportGame
@@ -22,16 +23,16 @@ class PlatformChartsTest {
 
     private fun tile(html: String): String {
         val a = html.indexOf("<div class=\"stat plat\">")
-        val end = html.indexOf("</details></div>", a)
-        return if (end >= 0) html.substring(a, end + 16) else html.substring(a, html.indexOf("</div></div>", a) + 12)
+        val end = html.indexOf("</template></div>", a)
+        return if (end >= 0) html.substring(a, end + 17) else html.substring(a, html.indexOf("</div></div>", a) + 12)
     }
 
     @Test fun gamesAreCountedOncePerPlatform() {
         val html = page(listOf(g(1), g(2), g(3)), listOf(t(1, "ps5"), t(1, "ps4"), t(2, "ps5"), t(3, "switch2")))
         val s = tile(html)
-        assertTrue(s.contains("title=\"PS5: 2 games\""))
+        assertTrue(s.contains("aria-label=\"PS5: 2 games\""))
         assertTrue(s.contains("aria-label=\"PS4: 1 game\""))
-        assertTrue(s.contains("title=\"Switch 2: 1 game\""))
+        assertTrue(s.contains("aria-label=\"Switch 2: 1 game\""))
         assertTrue(s.contains("add up to more than 3"))
         assertTrue(s.indexOf("PS5: 2") < s.indexOf("PS4: 1") && s.indexOf("PS4: 1") < s.indexOf("Switch 2: 1"))
     }
@@ -40,21 +41,24 @@ class PlatformChartsTest {
         val s = tile(page(listOf(g(1), g(2)), listOf(t(1, "steam"), t(2, "pc"))))
         assertTrue(s.contains("PC (Steam): 1 game")); assertTrue(s.contains("PC (Xbox): 1 game"))
         val one = tile(page(listOf(g(1)), listOf(t(1, "steam"))))
-        assertTrue(one.contains("title=\"PC: 1 game\""))
+        assertTrue(one.contains("aria-label=\"PC: 1 game\""))
     }
 
-    @Test fun legendHasNamesButNoCounts() {
+    @Test fun segmentsCarryATooltipTemplateInsteadOfALegend() {
         val s = tile(page(listOf(g(1), g(2)), listOf(t(1, "ps5"), t(2, "ps5"), t(2, "xbox"))))
-        val legend = s.substring(s.indexOf("<div class=\"plats\""))
-        assertTrue(legend.contains("</i>PS5</span>")); assertTrue(legend.contains("</i>Xbox</span>"))
-        assertFalse(Regex("[0-9]").containsMatchIn(legend.replace(Regex("<[^>]*>"), "").replace("PS5", "")))
-        assertTrue(legend.contains("aria-hidden"))
-        assertTrue(s.contains("<details class=\"pkey\"><summary>Platforms</summary>")); assertFalse(s.contains("<details class=\"pkey\" open"))
+        assertFalse(s.contains("class=\"plats\"")); assertFalse(s.contains("<details"))
+        assertTrue(s.contains("data-pt=\"0\"") && s.contains("data-pt=\"1\"") && s.contains("tabindex=\"0\""))
+        assertTrue(s.contains("<div class=\"ptip\" role=\"tooltip\" hidden></div>"))
+        val tpl = Regex("<template class=\"ptt\">(.*?)</template>").findAll(s).map { it.groupValues[1] }.toList()
+        assertEquals(2, tpl.size)   // in segment order: PS5 then Xbox
+        assertTrue(tpl[0].startsWith("<span class=\"chip ps5\">") && tpl[0].endsWith("<span>2 games</span>"))
+        assertTrue(tpl[1].startsWith("<span class=\"chip xbox\">") && tpl[1].endsWith("<span>1 game</span>"))
+        assertTrue(page(listOf(g(1)), listOf(t(1, "ps5"))).contains(PlatformCharts.JS.trim().take(40)))
     }
 
     @Test fun noGamesNoBar() {
         val s = page(emptyList(), emptyList())
-        assertTrue(s.contains("Games tracked")); assertFalse(s.contains("class=\"plats\""))
+        assertTrue(s.contains("Games tracked")); assertFalse(s.contains("class=\"ptip\""))
     }
 
     private fun sparkOf(html: String): String { val a = html.indexOf("<div class=\"spark\""); return html.substring(a, html.indexOf("<div class=\"day", a)) }

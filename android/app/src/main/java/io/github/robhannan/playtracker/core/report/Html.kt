@@ -125,7 +125,7 @@ object Html {
         if (attention == 0) quietSources(sb, data, zone)
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB and the platforms' image servers; nothing else leaves your network.</footer>")
-        sb.append("</main><script>").append(JS).append(Heatmap.JS).append("</script></body></html>")
+        sb.append("</main><script>").append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append("</script></body></html>")
         return sb.toString()
     }
 
@@ -554,7 +554,6 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .bar i.unk,i.d.unk{background:repeating-linear-gradient(135deg,var(--border) 0 3px,transparent 3px 6px);color:var(--muted)}
 .unkm,.unkt,.gt.unk{color:var(--muted);font-weight:500}.gt.unk{font-size:.8rem}
 .plats{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:.78rem;color:var(--muted)}
-.pkey{margin-top:6px}.pkey summary{font-size:.78rem}.pkey[open] summary{margin-bottom:4px}
 .lg{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .d{display:inline-block;width:8px;height:8px;border-radius:50%}
 .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
