@@ -84,9 +84,7 @@ object AchView {
         sb.append("</p>")
         val sp = span(listOf(r), zone)
         if (sp != null) {
-            sb.append("<p class=\"muted small\">First achievement ").append(esc(Fmt.dateLabel(sp.first))).append(" · last ").append(esc(Fmt.dateLabel(sp.last)))
-                .append(" · unlocks on ").append(sp.days).append(if (sp.days == 1) " day" else " days")
-                .append(" <span title=\"Dates come from the unlock times of the earned achievements; Xbox does not report play time for this game\">(rough guide to when it was played)</span></p>")
+            sb.append("<p class=\"muted small\">First achievement ").append(esc(Fmt.dateLabel(sp.first))).append(" · last ").append(esc(Fmt.dateLabel(sp.last))).append("</p>")
         }
         if (r.source == "psn" && d != null && d.has("db")) {
             sb.append("<ul class=\"trophies\">")
