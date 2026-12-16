@@ -60,7 +60,7 @@ object GamePage {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">")
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>").append(esc(g.name)).append(" - Play Tracker</title><style>").append(Html.CSS).append(AchView.CSS).append(IgdbView.CSS).append(CSS).append("</style></head><body><main>")
+        sb.append("<title>").append(esc(g.name)).append(" - Playd</title><style>").append(Html.CSS).append(AchView.CSS).append(IgdbView.CSS).append(CSS).append("</style></head><body><main>")
         sb.append("<nav class=\"crumbs\" aria-label=\"Back\"><a class=\"back\" href=\"/\">&larr; Back to report</a></nav>")
 
         // Header band.

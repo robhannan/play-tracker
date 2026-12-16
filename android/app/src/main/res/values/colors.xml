@@ -1,0 +1,6 @@
+<resources>
+    <color name="report_bg">#f1eff4</color>
+    <color name="report_text">#201e23</color>
+    <color name="report_accent">#5135a4</color>
+    <color name="report_btnfg">#fff</color>
+</resources>

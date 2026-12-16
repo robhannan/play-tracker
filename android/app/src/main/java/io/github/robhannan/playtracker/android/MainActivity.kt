@@ -110,7 +110,7 @@ class MainActivity : Activity() {
     private fun show() {
         val db = Db.get(this)
         val sb = StringBuilder()
-        sb.append("Play Tracker\n\n")
+        sb.append("Playd\n\n")
         sb.append("Report: http://${lanIp() ?: "no network"}:${ReceiverService.PORT}/  (open with the phone link)\n")
         sb.append(runCatching { Summary.thisWeek(ReportQueries.loadWeek(db.readableDatabase, Instant.now())) }.getOrDefault("This week: unavailable")).append("\n")
         sb.append("Observations stored: ${db.observationCount()}\n\n")

@@ -1,4 +1,4 @@
-# Play tracker: plan
+# Playd: plan
 
 A personal record of video game play across PS5, Switch 2, Xbox Series S, Mac and Steam Deck, kept in one place: what was
 played, on which platform, on which day, for how long, and (where it can be known) when each session started and stopped.
@@ -46,8 +46,8 @@ What the user should be able to answer from it:
 ## 2. How it works
 
 ```
- remote sources (read-only)              SHIELD app "Play Tracker" (Kotlin)                 viewers
- ──────────────────────────              ──────────────────────────────────                 ───────
+ remote sources (read-only)              SHIELD app "Playd" (Kotlin)                        viewers
+ ──────────────────────────              ───────────────────────────                        ───────
  Steam Web API         ── totals ─┐
  PSN played games      ── totals ─┤ hourly job ─▶ observations (raw, append-only, SQLite)
  Xbox titles + stats   ── totals ─┤                     │
@@ -71,7 +71,7 @@ Pieces and where they run:
 
 | Piece | Runs on | Language | Role |
 |---|---|---|---|
-| Play Tracker app | SHIELD | Kotlin, no dependencies | Hourly collection, database, derive, receiver, report |
+| Playd app | SHIELD | Kotlin, no dependencies | Hourly collection, database, derive, receiver, report |
 | Mac agent | Mac | Swift, no packages | Records Mac game sessions; sends them to the SHIELD when it can; pulls a backup |
 | TV watcher | LG TV (rooted webOS 5) | JavaScript for Node 8 | Records which console is on screen; sends intervals to the SHIELD |
 | Auth helpers | Mac, run by hand | TypeScript (Node 26) | One-time sign-ins (Nintendo, PSN, Xbox) whose results are pushed to the SHIELD |
