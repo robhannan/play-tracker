@@ -289,7 +289,7 @@ object GamePage {
     private fun pretty(s: String) = s.replace('_', ' ')
 
     private fun factsSection(sb: StringBuilder, d: GameDetail, both: Boolean, zone: ZoneId, today: LocalDate) {
-        sb.append("<section id=\"platform-facts\"><h2>From the platforms</h2>")
+        sb.append("<section id=\"platform-facts\"><h2>From the platforms</h2><div class=\"cards\">")
         var shown = 0
         for (key in d.game.keys.sortedWith(compareBy({ it.source }, { it.sourceGameId }))) {
             val facts = d.facts.filter { it.source == key.source && it.sourceGameId == key.sourceGameId }.sortedBy { it.platform }
@@ -333,6 +333,7 @@ object GamePage {
             if (title != null && title != d.game.name) sb.append("<p class=\"muted small\">Listed as ").append(esc(title)).append("</p>")
             sb.append("<ul class=\"kvs\">").append(rows).append("</ul></div>")
         }
+        sb.append("</div>")
         if (shown == 0) sb.append("<p class=\"muted\">Nothing stored from the platforms for this game yet.</p>")
         sb.append("</section>")
     }
