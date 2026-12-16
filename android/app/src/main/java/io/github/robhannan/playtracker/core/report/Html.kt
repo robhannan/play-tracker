@@ -508,8 +508,8 @@ object Html {
     // Nintendo red and switch #FF3C28 is the Switch's neon red Joy-Con; xbox #107C10 is Xbox green and pc #52B043 the lighter
     // Xbox-brand green (the Xbox PC app); px is neutral for unknown ids. a platform is always also named in text, so colour is never the only cue.
     internal const val CSS = """
-:root{--bg:${BuildConfig.LIGHT_BG};--surface:#fcfbfe;--raised:#f6f4f9;--text:${BuildConfig.LIGHT_TEXT};--muted:#5c5961;--border:#dddbe2;--accent:${BuildConfig.LIGHT_ACCENT};--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:${BuildConfig.LIGHT_BTNFG};--ok:#0d6f4a;--ok-bg:#e3faed;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
-@media (prefers-color-scheme:dark){:root{--bg:${BuildConfig.DARK_BG};--surface:#0f0e11;--raised:#1b1a1f;--text:${BuildConfig.DARK_TEXT};--muted:#a3a1a9;--border:#2f2d33;--accent:${BuildConfig.DARK_ACCENT};--accent-bg:#241a4a;--btn:#a08efe;--btnfg:${BuildConfig.DARK_BTNFG};--ok:#64c094;--ok-bg:#0f2a1e;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
+:root{--bg:${BuildConfig.LIGHT_BG};--surface:#fcfbfe;--raised:#f6f4f9;--text:${BuildConfig.LIGHT_TEXT};--muted:#5c5961;--border:#dddbe2;--accent:${BuildConfig.LIGHT_ACCENT};--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:${BuildConfig.LIGHT_BTNFG};--ok:#0d6f4a;--ok-bg:#e3faed;--gold:#8a6100;--gold-bg:#fdf3d4;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
+@media (prefers-color-scheme:dark){:root{--bg:${BuildConfig.DARK_BG};--surface:#0f0e11;--raised:#1b1a1f;--text:${BuildConfig.DARK_TEXT};--muted:#a3a1a9;--border:#2f2d33;--accent:${BuildConfig.DARK_ACCENT};--accent-bg:#241a4a;--btn:#a08efe;--btnfg:${BuildConfig.DARK_BTNFG};--ok:#64c094;--ok-bg:#0f2a1e;--gold:#f2c14e;--gold-bg:#2e2410;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Roboto,system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;overflow-wrap:anywhere}
@@ -565,6 +565,7 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .pill.name{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
 .pill.today{border-color:var(--accent);background:var(--accent);color:var(--btnfg)}
 .pill.ok{border-color:var(--ok);color:var(--ok);background:var(--ok-bg)}
+.pill.gold{border-color:var(--gold);color:var(--gold);background:var(--gold-bg)}
 .pill.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)}
 .glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
 .gc{display:flex;gap:12px;background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px;min-width:0}
