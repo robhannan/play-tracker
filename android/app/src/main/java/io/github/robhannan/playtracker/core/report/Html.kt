@@ -335,8 +335,7 @@ object Html {
             GameFilter.attrs(sb, r.totals, data.ach[g.id], data.igdb[g.id])
             sb.append('>')
             tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile, attention = data.art[g.id]?.attention)
-            sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append("</span>")
-            sb.append(' '); AchView.mark(sb, data.ach[g.id])
+            sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append(' '); AchView.mark(sb, data.ach[g.id]); sb.append("</span>")
             val allUnk = Fmt.allUnknown(r.totals)
             val someUnk = Fmt.someUnknown(r.totals)
             if (allUnk) sb.append("<span class=\"gt unk\" title=\"").append(esc(Fmt.unknownWhy(r.totals.first().platform))).append("\">Time unknown</span></div>")
@@ -544,11 +543,12 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
 .gc{display:flex;gap:12px;background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px;min-width:0}
 .gb{flex:1;min-width:0}
-.gh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+.gh{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:10px}
+.gname .ach{margin-left:2px}
 .gname{font-weight:600}
 .gl{color:inherit;text-decoration:none}.gl:hover{color:var(--accent);text-decoration:underline}
-.gt{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
-.gm{font-size:.8rem;margin-top:2px}
+.gt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.gm{font-size:.8rem;margin-top:4px}
 .bar{display:flex;gap:2px;height:6px;border-radius:3px;overflow:hidden;margin:8px 0 6px}
 .bar i{display:block;min-width:3px}
 .bar i.unk,i.d.unk{background:repeating-linear-gradient(135deg,var(--border) 0 3px,transparent 3px 6px);color:var(--muted)}
