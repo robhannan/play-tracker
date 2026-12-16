@@ -8,6 +8,14 @@ import io.github.robhannan.playtracker.BuildConfig
 import io.github.robhannan.playtracker.core.Http
 import io.github.robhannan.playtracker.core.Secrets
 import io.github.robhannan.playtracker.core.ach.AchBudget
+import io.github.robhannan.playtracker.core.ach.AchItem
+import io.github.robhannan.playtracker.core.ach.AchItems
+import io.github.robhannan.playtracker.core.ach.AchItemsPlan
+import io.github.robhannan.playtracker.core.ach.ItemCand
+import io.github.robhannan.playtracker.core.ach.ItemResult
+import io.github.robhannan.playtracker.core.ach.PsnItems
+import io.github.robhannan.playtracker.core.ach.SteamItems
+import io.github.robhannan.playtracker.core.ach.Story
 import io.github.robhannan.playtracker.core.ach.AchLimits
 import io.github.robhannan.playtracker.core.ach.AchOutcome
 import io.github.robhannan.playtracker.core.ach.AchRow
@@ -29,6 +37,9 @@ import java.time.Instant
  * Xbox: its achievement counts come with the title history (stored by the job after the Xbox commit); this phase adds, for Xbox titles of unknown play
  * time with earned achievements, the first/last unlock and unlock days ([XboxDates], table `ach_dates`): at most [XboxDates.MAX_REQUESTS] requests, only
  * with 20 or more of the hourly 150 left.
+ * Stage 1 of story completion adds per-achievement items (`ach_items`, see core/ach/AchItems.kt): Steam from the same request as the summary or its own (shared
+ * request cap), the Steam rarity list for games with a story candidate, PSN trophy definitions and earned state on runs that hold the PSN token, and Xbox
+ * lists through the same fetch as the unlock dates (a title is never fetched twice).
  * Recorded as an `achievements` row in `runs` (count = rows written). Nothing here touches observations.
  */
 object AchPhase {
@@ -40,10 +51,21 @@ object AchPhase {
         val started = clock()
         val bytesLeft = budget.left(rxSoFar)
         val steamKey = secrets.get("steam.apikey")?.trim().orEmpty()
-        val steamPlan = if (steamKey.isNotEmpty() && BuildConfig.STEAM_ID.isNotEmpty()) SteamAch.plan(db.getState("steam"), db.getState(SteamAch.STATE), budget.steamRequests) else emptyList()
+        val steamOn = steamKey.isNotEmpty() && BuildConfig.STEAM_ID.isNotEmpty()
+        val steamPlan = if (steamOn) SteamAch.plan(db.getState("steam"), db.getState(SteamAch.STATE), budget.steamRequests) else emptyList()
         val xboxKey = if (xbox != null) secrets.get("xbox.openxbl")?.trim().orEmpty() else ""
-        val xboxPicks = if (xbox != null && xboxKey.isNotEmpty()) XboxDates.plan(xbox.titles, db.getState("xbox"), db.achDatesStored(), xbox.remaining, now) else emptyList()
-        if (steamPlan.isEmpty() && psn == null && xboxPicks.isEmpty()) return   // nothing to ask this run: no request, no run row
+        val xboxPicks = if (xbox != null && xboxKey.isNotEmpty()) XboxDates.plan(xbox.titles, db.getState("xbox"), db.achDatesStored(), xbox.remaining, now, budget.xboxItemRequests) else emptyList()
+        // Items (stage 1 of story completion): what each key still needs, by the plan in core/ach/AchItems.kt.
+        val cands = db.achItemCands()
+        val candByKey = cands.associateBy { it.key }
+        var itemState: JSONObject? = db.getState(AchItemsPlan.STATE)
+        val steamItemPicks = if (steamOn) AchItemsPlan.plan(cands, itemState, "steam", now, budget.steamRequests) else emptyList()
+        val steamRarityPicks = if (steamOn) AchItemsPlan.rarityPlan(itemState, "steam", 3) else emptyList()
+        val psnItemPicks = if (psn != null) AchItemsPlan.plan(cands, itemState, "psn", now, budget.psnItemRequests / 2) else emptyList()
+        val xboxOk = xbox != null && xboxKey.isNotEmpty() && xbox.remaining != null && xbox.remaining >= XboxDates.MIN_REMAINING
+        val xboxTitleIds = xbox?.titles?.map { it.id }?.toSet().orEmpty()
+        val xboxItemPicks = if (xboxOk) AchItemsPlan.plan(cands.filter { it.id in xboxTitleIds }, itemState, "xbox", now, budget.xboxItemRequests) else emptyList()
+        if (steamPlan.isEmpty() && psn == null && xboxPicks.isEmpty() && steamItemPicks.isEmpty() && steamRarityPicks.isEmpty() && xboxItemPicks.isEmpty()) return   // nothing to ask this run: no request, no run row
 
         val uid = Process.myUid()
         val startedAt = Instant.now()
@@ -51,11 +73,12 @@ object AchPhase {
         val rx0 = TrafficStats.getUidRxBytes(uid)
         val tx0 = TrafficStats.getUidTxBytes(uid)
         val rows = ArrayList<AchRow>()
+        val items = ArrayList<AchItem>()
         val states = LinkedHashMap<String, JSONObject>()
         val errors = ArrayList<String>()
         var spent = 0L
         var dateRows = 0
-        val deadline = started + minOf(30_000L, wallLeftMs - 8_000L)   // a request already started may still take its own timeout
+        val deadline = started + minOf(36_000L, wallLeftMs - 8_000L)   // a request already started may still take its own timeout
 
         fun left() = deadline - clock() - 8_000L
         fun take(name: String, o: AchOutcome, state: String) {
@@ -65,12 +88,55 @@ object AchPhase {
             spent += o.bytes
             Journal.log("$name: ${o.requests} request(s), ${o.rows.size} row(s), ${o.bytes} bytes${o.error?.let { ", stopped: $it" } ?: ""}${if (o.notes.isEmpty()) "" else " (" + o.notes.joinToString("; ") + ")"}")
         }
+        fun noteItems(name: String, o: io.github.robhannan.playtracker.core.ach.ItemsOutcome) {
+            items.addAll(o.items)
+            for (r in o.results) itemState = AchItemsPlan.record(itemState, r, now)
+            o.error?.let { errors.add(it) }
+            spent += o.bytes
+            Journal.log("$name: ${o.requests} request(s), ${o.items.size} item(s) of ${o.results.size} game(s), ${o.bytes} bytes${o.error?.let { ", stopped: $it" } ?: ""}${if (o.notes.isEmpty()) "" else " (" + o.notes.joinToString("; ") + ")"}")
+        }
 
-        if (steamPlan.isNotEmpty() && left() > 3_000L && bytesLeft > 0) {
+        // Steam: one request cap for the summary fetch, the item fill and the rarity lists.
+        if ((steamPlan.isNotEmpty() || steamItemPicks.isNotEmpty() || steamRarityPicks.isNotEmpty()) && left() > 3_000L && bytesLeft > 0) {
             val limits = AchLimits(budget.steamRequests, minOf(budget.steamBytes, bytesLeft), minOf(budget.steamMs, left()), clock)
-            runCatching { SteamAch.run(http, steamKey, BuildConfig.STEAM_ID, db.getState("steam"), db.getState(SteamAch.STATE), limits, now) }
-                .onSuccess { take("steam achievements", it, SteamAch.STATE) }
-                .onFailure { errors.add("steam achievements: ${it.javaClass.simpleName}") }
+            if (steamPlan.isNotEmpty()) {
+                runCatching { SteamAch.run(http, steamKey, BuildConfig.STEAM_ID, db.getState("steam"), db.getState(SteamAch.STATE), limits, now) }
+                    .onSuccess { o ->
+                        take("steam achievements", o, SteamAch.STATE)
+                        items.addAll(o.items)
+                        // the summary request already carried the items: record them as fetched
+                        val bySummary = o.rows.filter { it.status == "ok" }.associateBy { it.sourceGameId }
+                        for ((id, row) in bySummary) {
+                            val old = candByKey["steam:$id"]
+                            val mine = o.items.filter { it.sourceGameId == id }
+                            val cand = ItemCand("steam", id, old?.lastPlayed, row.earned, row.total, null)
+                            itemState = AchItemsPlan.record(itemState, ItemResult(cand, if (mine.isEmpty()) "none" else "ok", Story.hasCandidate(mine)), now)
+                        }
+                    }
+                    .onFailure { errors.add("steam achievements: ${it.javaClass.simpleName}") }
+            }
+            val fetchedNow = items.filter { it.source == "steam" }.map { it.sourceGameId }.toSet()
+            val reserve = minOf(2, steamRarityPicks.size)
+            val itemPicks = steamItemPicks.filter { it.id !in fetchedNow }.take(maxOf(0, limits.maxRequests - limits.requests - reserve))
+            if (itemPicks.isNotEmpty()) {
+                runCatching { SteamItems.run(http, steamKey, BuildConfig.STEAM_ID, itemPicks, limits, now) }
+                    .onSuccess { noteItems("steam items", it) }
+                    .onFailure { errors.add("steam items: ${it.javaClass.simpleName}") }
+            }
+            val wanted = AchItemsPlan.rarityPlan(itemState, "steam", 3)
+            if (wanted.isNotEmpty() && limits.allows()) {
+                runCatching { SteamItems.runRarity(http, wanted, limits) }
+                    .onSuccess { o ->
+                        spent += o.bytes
+                        o.error?.let { errors.add(it) }
+                        for ((id, m) in o.byApp) {
+                            itemState = AchItemsPlan.markRarity(itemState, "steam", id)
+                            runCatching { db.commitRarity("steam", id, m, itemState) }.onFailure { errors.add("rarity not stored: ${it.javaClass.simpleName}") }
+                        }
+                        Journal.log("steam rarity: ${o.requests} request(s), ${o.byApp.size} game(s), ${o.bytes} bytes")
+                    }
+                    .onFailure { errors.add("steam rarity: ${it.javaClass.simpleName}") }
+            }
         }
         if (psn != null && left() > 3_000L && bytesLeft - spent > 0) {
             val limits = AchLimits(budget.psnRequests, minOf(budget.psnBytes, bytesLeft - spent), minOf(budget.psnMs, left()), clock)
@@ -78,22 +144,42 @@ object AchPhase {
                 .onSuccess { take("psn trophies", it, PsnAch.STATE) }
                 .onFailure { errors.add("psn trophies: ${it.javaClass.simpleName}") }
         }
-        if (xbox != null && xboxPicks.isNotEmpty() && left() > 8_000L && bytesLeft - spent > 0) {
-            val limits = AchLimits(XboxDates.MAX_REQUESTS, minOf(100_000L, bytesLeft - spent), minOf(15_000L, left()), clock)
-            runCatching { XboxDates.run(http, xboxKey, xbox.xuid, xboxPicks, limits, xbox.remaining, now) }
+        if (psn != null && psnItemPicks.isNotEmpty() && left() > 6_000L && bytesLeft - spent > 0) {
+            val limits = AchLimits(budget.psnItemRequests, minOf(budget.psnItemBytes, bytesLeft - spent), minOf(budget.psnItemMs, left()), clock)
+            runCatching { PsnItems.run(http, psn.access, psnItemPicks, limits, now) }
+                .onSuccess { noteItems("psn trophy items", it) }
+                .onFailure { errors.add("psn trophy items: ${it.javaClass.simpleName}") }
+        }
+        // Xbox: one fetch per title serves both the unlock dates (unknown-time titles) and the items.
+        var xboxItemCount = 0
+        if (xbox != null && xboxOk && (xboxPicks.isNotEmpty() || xboxItemPicks.isNotEmpty()) && left() > 8_000L && bytesLeft - spent > 0) {
+            val byId = xbox.titles.associateBy { it.id }
+            val picks = (xboxPicks + xboxItemPicks.mapNotNull { byId[it.id] }).distinctBy { it.id }.take(budget.xboxItemRequests)
+            val noDates = picks.map { it.id }.toSet() - xboxPicks.map { it.id }.toSet()
+            val limits = AchLimits(budget.xboxItemRequests, minOf(budget.xboxItemBytes, bytesLeft - spent), minOf(budget.xboxItemMs, left()), clock)
+            runCatching { XboxDates.run(http, xboxKey, xbox.xuid, picks, limits, xbox.remaining, now, noDates = noDates) }
                 .onSuccess { o ->
                     spent += o.bytes
                     o.error?.let { errors.add(it) }
                     runCatching { db.commitAchDates(o.rows) }.onFailure { errors.add("achievement dates not stored: ${it.javaClass.simpleName}") }
                     dateRows = o.rows.size
-                    Journal.log("xbox achievement dates: ${o.requests} request(s), ${o.rows.size} title(s), ${o.bytes} bytes, ${o.remaining ?: "?"} requests left this hour${o.error?.let { ", stopped: $it" } ?: ""}${if (o.notes.isEmpty()) "" else " (" + o.notes.joinToString("; ") + ")"}")
+                    val at = now.iso()
+                    for ((id, list) in o.items) {
+                        val mine = list.map { AchItem("xbox", id, it.id, it.name, it.description, it.earned, it.time?.iso(), it.rarity, it.hidden, null, at) }
+                        items.addAll(mine); xboxItemCount += mine.size
+                        val cand = candByKey["xbox:$id"] ?: ItemCand("xbox", id, null, byId[id]?.ach?.current ?: 0, byId[id]?.ach?.total)
+                        itemState = AchItemsPlan.record(itemState, ItemResult(cand, if (mine.isEmpty()) "none" else "ok", Story.hasCandidate(mine)), now)
+                    }
+                    for (id in o.failed) candByKey["xbox:$id"]?.let { itemState = AchItemsPlan.record(itemState, ItemResult(it, "err"), now) }
+                    Journal.log("xbox achievement dates and items: ${o.requests} request(s), ${o.rows.size} date row(s), ${o.items.size} title(s), ${o.bytes} bytes, ${o.remaining ?: "?"} requests left this hour${o.error?.let { ", stopped: $it" } ?: ""}${if (o.notes.isEmpty()) "" else " (" + o.notes.joinToString("; ") + ")"}")
                 }
                 .onFailure { errors.add("xbox achievement dates: ${it.javaClass.simpleName}") }
         }
         runCatching { db.commitAch(rows, states) }.onFailure { errors.add("achievements not stored: ${it.javaClass.simpleName}") }
+        runCatching { db.commitAchItems(items, itemState?.let { mapOf(AchItemsPlan.STATE to it) } ?: emptyMap()) }.onFailure { errors.add("achievement items not stored: ${it.javaClass.simpleName}") }
         val cpu = Process.getElapsedCpuTime() - cpu0
         db.recordRun(
-            "achievements", startedAt.iso(), Instant.now().iso(), errors.isEmpty(), errors.joinToString("; ").ifEmpty { null }, rows.size + dateRows, cpu,
+            "achievements", startedAt.iso(), Instant.now().iso(), errors.isEmpty(), errors.joinToString("; ").ifEmpty { null }, rows.size + dateRows + items.size, cpu,
             byteDelta(rx0, TrafficStats.getUidRxBytes(uid)), byteDelta(tx0, TrafficStats.getUidTxBytes(uid)),
         )
     }

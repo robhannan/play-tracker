@@ -52,7 +52,7 @@ class RunRow(
     val error: String?, val count: Int?, val cpuMs: Long?, val rxBytes: Long? = null, val txBytes: Long? = null,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations, 12: IGDB game details, `igdb_game` and `igdb_meta`). */
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations, 12: IGDB game details, `igdb_game` and `igdb_meta`, 13: `ach_items`, per-achievement items for story completion). */
 class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION), ExportSource {
     private val appContext = context.applicationContext
 
@@ -543,6 +543,77 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
     }
 
+    /**
+     * Stores achievement items (an upsert per item; a refetch keeps the stored rarity when the new answer has none) and the items state, in one transaction.
+     */
+    fun commitAchItems(items: List<io.github.robhannan.playtracker.core.ach.AchItem>, states: Map<String, JSONObject> = emptyMap()) {
+        if (items.isEmpty() && states.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            if (items.isNotEmpty()) db.compileStatement(
+                "INSERT INTO ach_items(source, source_game_id, ach_id, name, description, earned, earned_at, rarity, hidden, grp, fetched_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                    "ON CONFLICT(source, source_game_id, ach_id) DO UPDATE SET name = excluded.name, description = excluded.description, earned = excluded.earned, " +
+                    "earned_at = excluded.earned_at, rarity = COALESCE(excluded.rarity, ach_items.rarity), hidden = excluded.hidden, grp = excluded.grp, fetched_at = excluded.fetched_at",
+            ).use { st ->
+                for (i in items) {
+                    st.clearBindings()
+                    st.bindString(1, i.source); st.bindString(2, i.sourceGameId); st.bindString(3, i.achId); st.bindString(4, i.name)
+                    if (i.description == null) st.bindNull(5) else st.bindString(5, i.description)
+                    st.bindLong(6, if (i.earned) 1 else 0)
+                    if (i.earnedAt == null) st.bindNull(7) else st.bindString(7, i.earnedAt)
+                    if (i.rarity == null) st.bindNull(8) else st.bindDouble(8, i.rarity)
+                    st.bindLong(9, if (i.hidden) 1 else 0)
+                    if (i.group == null) st.bindNull(10) else st.bindString(10, i.group)
+                    st.bindString(11, i.fetchedAt)
+                    st.executeInsert()
+                }
+            }
+            for ((name, state) in states) db.execSQL(
+                "INSERT INTO source_state(source, state) VALUES(?, ?) ON CONFLICT(source) DO UPDATE SET state = excluded.state", arrayOf(name, state.toString()),
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** Sets the rarity of items of one key (Steam's global percentages), by `ach_id`. */
+    fun commitRarity(source: String, sourceGameId: String, byAchId: Map<String, Double>, state: JSONObject? = null) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.compileStatement("UPDATE ach_items SET rarity = ? WHERE source = ? AND source_game_id = ? AND ach_id = ?").use { st ->
+                for ((id, r) in byAchId) { st.clearBindings(); st.bindDouble(1, r); st.bindString(2, source); st.bindString(3, sourceGameId); st.bindString(4, id); st.executeUpdateDelete() }
+            }
+            if (state != null) db.execSQL(
+                "INSERT INTO source_state(source, state) VALUES(?, ?) ON CONFLICT(source) DO UPDATE SET state = excluded.state",
+                arrayOf(io.github.robhannan.playtracker.core.ach.AchItemsPlan.STATE, state.toString()),
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /**
+     * Every achievement summary row with achievements (status ok) as an item candidate: its earned count and total, the last day any game it belongs to was
+     * played (`play_days` through `game_aliases`; null when never), and for PSN `npCommunicationId|platform` from the summary's detail.
+     */
+    fun achItemCands(): List<io.github.robhannan.playtracker.core.ach.ItemCand> =
+        readableDatabase.rawQuery(
+            "SELECT a.source, a.source_game_id, a.earned, a.total, a.detail_json, " +
+                "(SELECT MAX(p.date) FROM game_aliases g JOIN play_days p ON p.game_id = g.game_id WHERE g.source = a.source AND g.source_game_id = a.source_game_id) " +
+                "FROM achievements a WHERE a.status = 'ok'", null,
+        ).use { c ->
+            val out = ArrayList<io.github.robhannan.playtracker.core.ach.ItemCand>()
+            while (c.moveToNext()) {
+                val extra = if (c.getString(0) == "psn") c.getString(4)?.let { d -> runCatching { JSONObject(d) }.getOrNull() }?.let { "${it.optString("np")}|${it.optString("plat")}" } else null
+                out.add(io.github.robhannan.playtracker.core.ach.ItemCand(c.getString(0), c.getString(1), c.getString(5), c.getInt(2), if (c.isNull(3)) null else c.getInt(3), extra))
+            }
+            out
+        }
+
     /** What `ach_dates` holds per Xbox title id, for the planner. */
     fun achDatesStored(): Map<String, XboxDates.Stored> =
         readableDatabase.rawQuery("SELECT source_game_id, earned, status, fetched_at FROM ach_dates WHERE source = 'xbox'", null).use { c ->
@@ -585,7 +656,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 12
+        const val VERSION = 13
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -827,6 +898,20 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             )""",
         )
 
+        /**
+         * Version 13: `ach_items`, one row per achievement or trophy of a source key (core/ach/AchItems.kt), the input of story completion (core/ach/Story.kt). Not
+         * observations, not exported (a restore refetches), not derived. `grp` is the PSN trophy group (NULL = base game). About 220 bytes a row. Additive.
+         */
+        val MIGRATION_V13_SQL = listOf(
+            """CREATE TABLE IF NOT EXISTS ach_items (
+              source TEXT NOT NULL, source_game_id TEXT NOT NULL, ach_id TEXT NOT NULL,
+              name TEXT NOT NULL, description TEXT,
+              earned INTEGER NOT NULL DEFAULT 0, earned_at TEXT, rarity REAL, hidden INTEGER NOT NULL DEFAULT 0,
+              grp TEXT, fetched_at TEXT NOT NULL,
+              PRIMARY KEY (source, source_game_id, ach_id)
+            ) WITHOUT ROWID""",
+        )
+
         /** The stored IGDB matches of every game (or of [gameId] only), through `game_aliases`. */
         fun igdbMatches(db: SQLiteDatabase, gameId: Int?): Map<Int, List<IgdbMatchInfo>> {
             val where = if (gameId == null) "" else " WHERE g.game_id = $gameId"   // an Int, never user text
@@ -932,6 +1017,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             10 to { db -> MIGRATION_V10_SQL.forEach(db::execSQL) },
             11 to { db -> migrateV11(db) },
             12 to { db -> MIGRATION_V12_SQL.forEach(db::execSQL) },
+            13 to { db -> MIGRATION_V13_SQL.forEach(db::execSQL) },
         )
 
         val SCHEMA_V1 = listOf(

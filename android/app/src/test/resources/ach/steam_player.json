@@ -1,0 +1,6 @@
+{"playerstats":{"steamID":"76561190000000000","gameName":"Made Up Quest","achievements":[
+{"apiname":"ACH_FIRST_STEPS","achieved":1,"unlocktime":1700000100,"name":"First Steps","description":"Complete the tutorial."},
+{"apiname":"ACH_STORY_END","achieved":1,"unlocktime":1700500000,"name":"The End","description":"Complete the campaign."},
+{"apiname":"ACH_SECRET","achieved":0,"unlocktime":0,"name":"Secret Thing","description":""},
+{"apiname":"ACH_HARD","achieved":0,"unlocktime":0,"name":"Hard Hero","description":"Finish the campaign on Hard."}
+],"success":true}}

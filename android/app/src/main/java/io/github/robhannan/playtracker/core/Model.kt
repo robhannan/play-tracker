@@ -11,7 +11,10 @@ enum class Kind {
     TOTAL, DAILY, SESSION, CONSOLE_ON, ALIAS, ASSIGN,
 
     /** A user's artwork choice (`POST /v1/art`), kept so a backup holds it; derive never reads it (see core/art/ArtDecision.kt). */
-    ART;
+    ART,
+
+    /** A manual story-completion decision (stage 1: data model only, see core/ach/StoryOverride.kt); derive never reads it. */
+    STORY;
 
     /** The lowercase name used in the database and on the wire. */
     val wire: String get() = name.lowercase()

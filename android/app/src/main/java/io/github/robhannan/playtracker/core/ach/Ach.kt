@@ -76,8 +76,11 @@ class PsnHandoff(val access: String, val titles: List<io.github.robhannan.playtr
  */
 data class AchBudget(
     val runCapBytes: Long = 950_000,
-    val steamRequests: Int = 10, val steamBytes: Long = 150_000, val steamMs: Long = 12_000,
+    val steamRequests: Int = 10, val steamBytes: Long = 220_000, val steamMs: Long = 14_000,
     val psnRequests: Int = 12, val psnBytes: Long = 250_000, val psnMs: Long = 22_000,
+    /** Stage 1 of story completion (per-achievement items, `ach_items`): its own caps on top of the above; the whole phase never passes [runCapBytes] together with the job. */
+    val psnItemRequests: Int = 12, val psnItemBytes: Long = 250_000, val psnItemMs: Long = 18_000,
+    val xboxItemRequests: Int = 8, val xboxItemBytes: Long = 300_000, val xboxItemMs: Long = 20_000,
 ) {
     /** Bytes the whole phase may still use after [rxSoFar] bytes received by the job. */
     fun left(rxSoFar: Long): Long = maxOf(0L, runCapBytes - maxOf(0L, rxSoFar))
@@ -93,7 +96,11 @@ class AchLimits(val maxRequests: Int, val maxBytes: Long, val maxMs: Long, priva
 }
 
 /** What an achievements run for one provider produced. [error] is a safe message (no keys, no URLs) or null; partial work is still returned. */
-class AchOutcome(val rows: List<AchRow>, val state: JSONObject?, val requests: Int, val bytes: Long, val error: String? = null, val notes: List<String> = emptyList())
+class AchOutcome(
+    val rows: List<AchRow>, val state: JSONObject?, val requests: Int, val bytes: Long, val error: String? = null, val notes: List<String> = emptyList(),
+    /** Steam only: the items of the games this run fetched (same answer as the summary, see [AchItem]). */
+    val items: List<AchItem> = emptyList(),
+)
 
 object XboxAch {
     const val SOURCE = "xbox"

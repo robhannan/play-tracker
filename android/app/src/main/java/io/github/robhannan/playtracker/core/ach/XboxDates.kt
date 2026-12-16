@@ -65,7 +65,13 @@ object XboxDates {
     }
 
     /** One page of an achievements answer: the unlock times it holds and the continuation token (null on the last page). */
-    class Page(val unlocks: List<Instant>, val next: String?)
+    class Page(val unlocks: List<Instant>, val next: String?, val items: List<XItem> = emptyList())
+
+    /**
+     * One achievement of the list, for `ach_items` (the same fetch serves the dates and the items, so a title is never fetched twice). [time] is null when the
+     * unlock time is unknown (year 0001 / 1753: Xbox 360 offline unlocks) although [earned] is true.
+     */
+    class XItem(val id: String, val name: String, val description: String?, val earned: Boolean, val time: Instant?, val rarity: Double?, val hidden: Boolean)
 
     /**
      * Reads either shape leniently: `content.achievements[]` (Xbox One and later: `progressState` "Achieved", `progression.timeUnlocked`) or the 360
@@ -80,16 +86,31 @@ object XboxDates {
         val arr: JSONArray = (content as? JSONArray) ?: holder.optJSONArray("achievements") ?: root.optJSONArray("achievements")
             ?: throw IllegalArgumentException("no achievements array")
         val out = ArrayList<Instant>()
+        val items = ArrayList<XItem>()
         for (i in 0 until arr.length()) {
             val a = arr.optJSONObject(i) ?: continue
-            if (explicitlyLocked(a)) continue
-            val time = time(a.optJSONObject("progression")?.opt("timeUnlocked")) ?: time(a.opt("timeUnlocked")) ?: time(a.opt("timeUnlockedOffline")) ?: continue
-            out.add(time)
+            val locked = explicitlyLocked(a)
+            val time = if (locked) null else time(a.optJSONObject("progression")?.opt("timeUnlocked")) ?: time(a.opt("timeUnlocked")) ?: time(a.opt("timeUnlockedOffline"))
+            if (time != null) out.add(time)
+            val name = AchItems.name(a.optString("name", "")) ?: continue
+            val earned = !locked && (earnedFlag(a) ?: (time != null))
+            val desc = AchItems.desc(a.optString("description", "")) ?: AchItems.desc(a.optString("lockedDescription", ""))
+            val id = a.opt("id")?.toString()?.takeIf { it.isNotEmpty() && it != "null" } ?: name
+            val rarity = AchItems.percent(a.optJSONObject("rarity")?.opt("currentPercentage"))
+            items.add(XItem(id, name, desc, earned, if (earned) time else null, rarity, a.optBoolean("isSecret", false)))
         }
         val paging = holder.optJSONObject("pagingInfo") ?: root.optJSONObject("pagingInfo")
         val token = listOf(paging?.opt("continuationToken"), holder.opt("continuationToken"), root.opt("continuationToken"))
             .firstNotNullOfOrNull { (it as? String)?.trim()?.takeIf { s -> s.isNotEmpty() && s != "null" } }
-        return Page(out, token)
+        return Page(out, token, items)
+    }
+
+    /** True / false when the item says so (`progressState` or an unlocked flag); null when it does not say. */
+    private fun earnedFlag(a: JSONObject): Boolean? {
+        val state = a.opt("progressState") as? String
+        if (state != null) return state.equals("Achieved", ignoreCase = true)
+        if (explicitlyLocked(a)) return false
+        return if (listOf("unlocked", "isUnlocked", "unlockedOnline").any { a.opt(it) == true }) true else null
     }
 
     private fun explicitlyLocked(a: JSONObject): Boolean {
@@ -119,10 +140,16 @@ object XboxDates {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    class Outcome(val rows: List<DateRow>, val requests: Int, val bytes: Long, val remaining: Int?, val error: String? = null, val notes: List<String> = emptyList())
+    class Outcome(
+        val rows: List<DateRow>, val requests: Int, val bytes: Long, val remaining: Int?, val error: String? = null, val notes: List<String> = emptyList(),
+        /** Title id -> its achievements, for every title whose list was answered (an empty list: answered, none). */
+        val items: Map<String, List<XItem>> = emptyMap(),
+        /** Title ids whose request failed (not a rate limit): counted as a failed try. */
+        val failed: Set<String> = emptySet(),
+    )
 
     private sealed class Got {
-        class Times(val unlocks: List<Instant>) : Got()
+        class Times(val unlocks: List<Instant>, val items: List<XItem> = emptyList()) : Got()
         class Fail(val why: String) : Got()
         class Stop(val why: String, val auth: Boolean = false) : Got()
     }
@@ -130,9 +157,13 @@ object XboxDates {
     /** Asks for the [picks] (see [plan]) within [limits]; [remaining] is the Xbox hourly count left, updated from every response header. [sleep] spaces the requests. */
     fun run(
         http: Http, key: String, xuid: String, picks: List<XboxTitle>, limits: AchLimits, remaining: Int?, now: Instant,
+        /** Titles fetched for their items only: no date row is written for them. */
+        noDates: Set<String> = emptySet(),
         sleep: (Long) -> Unit = { Thread.sleep(it) },
     ): Outcome {
         val rows = ArrayList<DateRow>()
+        val itemsOut = LinkedHashMap<String, List<XItem>>()
+        val failed = LinkedHashSet<String>()
         val notes = ArrayList<String>()
         var left = remaining
         var error: String? = null
@@ -150,6 +181,7 @@ object XboxDates {
 
         fun list(path: String): Got {
             val all = ArrayList<Instant>()
+            val allItems = ArrayList<XItem>()
             var token: String? = null
             for (page in 0 until MAX_PAGES) {
                 if (page > 0 && !limits.allows()) break
@@ -157,16 +189,16 @@ object XboxDates {
                 when (r) {
                     is HttpResult.Ok -> {
                         val p = try { parsePage(r.body) } catch (e: IllegalArgumentException) { return Got.Fail("response not understood") }
-                        all.addAll(p.unlocks)
+                        all.addAll(p.unlocks); allItems.addAll(p.items)
                         token = p.next
-                        if (token == null) return Got.Times(all)
+                        if (token == null) return Got.Times(all, allItems)
                     }
                     is HttpResult.RateLimited -> return Got.Stop("xbox achievements rate limited (429)")
                     is HttpResult.NetworkError -> return Got.Stop("xbox achievements network error (${r.what})")
                     is HttpResult.Failure -> return if (r.status == 401 || r.status == 403) Got.Stop("OpenXBL key rejected", true) else Got.Fail("HTTP ${r.status}")
                 }
             }
-            return Got.Times(all)   // a long list stopped at the page cap: the dates seen so far
+            return Got.Times(all, allItems)   // a long list stopped at the page cap: the dates seen so far
         }
 
         for (t in picks) {
@@ -179,7 +211,7 @@ object XboxDates {
             // it (seen for Halo: Reach and Halo 4), so ask the 360 list first and the other only as a fallback.
             val first = if (t.legacy360) x360 else one
             var got = list(first)
-            val empty = got is Got.Fail || (got is Got.Times && got.unlocks.isEmpty())
+            val empty = got is Got.Fail || (got is Got.Times && got.unlocks.isEmpty() && got.items.none { it.earned })
             if (t.legacy360 && t.modernDevices && empty) {
                 // Out of budget before the fallback: no row, so the title is asked again next run instead of being stored as "none" for good.
                 if (!limits.allows()) { notes.add("budget reached"); break }
@@ -188,14 +220,17 @@ object XboxDates {
             val at = now.iso()
             when (val g = got) {
                 is Got.Stop -> { error = g.why; break }
-                is Got.Fail -> { rows.add(DateRow(t.id, earned, "failed", null, null, 0, at)); notes.add(g.why + " for one title") }
+                is Got.Fail -> { failed.add(t.id); if (t.id !in noDates) rows.add(DateRow(t.id, earned, "failed", null, null, 0, at)); notes.add(g.why + " for one title") }
                 is Got.Times -> {
-                    val s = summarize(g.unlocks, now)
-                    rows.add(if (s == null) DateRow(t.id, earned, "none", null, null, 0, at) else DateRow(t.id, earned, "ok", s.first, s.second, s.third, at))
+                    itemsOut[t.id] = g.items
+                    if (t.id !in noDates) {
+                        val s = summarize(g.unlocks, now)
+                        rows.add(if (s == null) DateRow(t.id, earned, "none", null, null, 0, at) else DateRow(t.id, earned, "ok", s.first, s.second, s.third, at))
+                    }
                 }
             }
         }
-        return Outcome(rows, limits.requests, limits.bytes, left, error, notes)
+        return Outcome(rows, limits.requests, limits.bytes, left, error, notes, itemsOut, failed)
     }
 }
 

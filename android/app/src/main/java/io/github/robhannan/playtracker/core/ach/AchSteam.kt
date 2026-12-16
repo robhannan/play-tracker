@@ -29,14 +29,14 @@ object SteamAch {
     const val GAP_MS = 250L
 
     sealed class Reply {
-        class Ok(val earned: Int, val total: Int, val lastUnlock: Long?) : Reply()
+        class Ok(val earned: Int, val total: Int, val lastUnlock: Long?, val items: List<AchItem> = emptyList()) : Reply()
         object NoStats : Reply()
         object Private : Reply()
         class Failed(val status: Int) : Reply()
     }
 
     /** Reads a response. [status] is the HTTP status (the error answers are 4xx with a JSON body that still says why). */
-    fun parse(status: Int, body: String): Reply {
+    fun parse(status: Int, body: String, appId: String? = null, at: String = ""): Reply {
         val ps = try { JSONObject(body).optJSONObject("playerstats") } catch (e: JSONException) { null }
         val err = ps?.optString("error", "").orEmpty()
         if (err.contains("no stats", ignoreCase = true)) return Reply.NoStats
@@ -47,14 +47,23 @@ object SteamAch {
         if (arr.length() == 0) return Reply.NoStats
         var earned = 0
         var last = 0L
+        val items = ArrayList<AchItem>()
         for (i in 0 until arr.length()) {
             val a = arr.optJSONObject(i) ?: continue
-            if (a.optInt("achieved", 0) == 1) {
+            val done = a.optInt("achieved", 0) == 1
+            if (done) {
                 earned++
                 last = maxOf(last, a.optLong("unlocktime", 0L))
             }
+            if (appId != null) {
+                val id = a.optString("apiname", "").ifEmpty { continue }
+                val desc = AchItems.desc(a.optString("description", ""))
+                val t = a.optLong("unlocktime", 0L)
+                // Steam leaves the description empty for a hidden achievement until it is earned.
+                items.add(AchItem(SOURCE, appId, id, AchItems.name(a.optString("name", "")) ?: id, desc, done, if (done && t > 0) Instant.ofEpochSecond(t).iso() else null, null, desc == null, null, at))
+            }
         }
-        return Reply.Ok(earned, arr.length(), last.takeIf { it > 0 })
+        return Reply.Ok(earned, arr.length(), last.takeIf { it > 0 }, items)
     }
 
     private class Play(val appid: Long, val minutes: Int, val lp: Long)
@@ -93,6 +102,10 @@ object SteamAch {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
+    /** `l=english` makes the same answer carry each achievement's name and description (the item fetch of stage 1 of story completion). */
+    fun playerUrl(key: String, steamId: String, appId: Long) =
+        "https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/?key=${enc(key)}&steamid=${enc(steamId)}&appid=$appId&l=english&format=json"
+
     /**
      * Fetches for [plan] within [limits]. Returns rows (status `ok` or `none`) and the new state; [AchOutcome.error] names why it stopped early when that
      * was a problem (private profile, rate limit, network), never a key or URL. [sleep] spaces the requests ([GAP_MS]).
@@ -106,18 +119,19 @@ object SteamAch {
         val g = next.optJSONObject("g") ?: JSONObject().also { next.put("g", it) }
         val play = plays(playState).associateBy { it.appid }
         val rows = ArrayList<AchRow>()
+        val items = ArrayList<AchItem>()
         var error: String? = null
         val notes = ArrayList<String>()
         for (id in picks) {
             if (!limits.allows()) { notes.add("budget reached"); break }
             val p = play[id] ?: continue
             if (limits.requests > 0) sleep(GAP_MS)
-            val url = "https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/?key=${enc(key)}&steamid=${enc(steamId)}&appid=$id&format=json"
+            val url = playerUrl(key, steamId, id)
             val res = http.request(HttpRequest(url, timeoutMs = 8_000))
             val old = g.optJSONObject(id.toString())
             val dirty = old != null && (old.optInt("m", -1) != p.minutes || old.optLong("lp", -1L) != p.lp)
             val reply: AchReply = when (res) {
-                is HttpResult.Ok -> { limits.spent(res.body.length); AchReply.Got(parse(res.status, res.body)) }
+                is HttpResult.Ok -> { limits.spent(res.body.length); AchReply.Got(parse(res.status, res.body, id.toString(), now.iso())) }
                 is HttpResult.Failure -> { limits.spent(res.body.length); AchReply.Got(parse(res.status, res.body)) }
                 is HttpResult.RateLimited -> { limits.spent(0); AchReply.Stop("steam achievements rate limited (429)") }
                 is HttpResult.NetworkError -> { limits.spent(0); AchReply.Stop("steam achievements network error (${res.what})") }
@@ -129,6 +143,7 @@ object SteamAch {
                 is Reply.Ok -> {
                     g.put(id.toString(), entry("ok"))
                     rows.add(AchRow(SOURCE, id.toString(), r.earned, r.total, null, null, r.earned == r.total, r.lastUnlock?.let { Instant.ofEpochSecond(it).iso() }, null, at))
+                    items.addAll(r.items)
                 }
                 Reply.NoStats -> {
                     g.put(id.toString(), entry("none"))
@@ -142,7 +157,7 @@ object SteamAch {
                 }
             }
         }
-        return AchOutcome(rows, next, limits.requests, limits.bytes, error, notes)
+        return AchOutcome(rows, next, limits.requests, limits.bytes, error, notes, items)
     }
 
     private sealed class AchReply {

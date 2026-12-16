@@ -1,0 +1,6 @@
+{"trophySetVersion":"1.00","hasTrophyGroups":true,"totalItemCount":4,"trophies":[
+{"trophyId":0,"trophyHidden":false,"trophyType":"platinum","trophyName":"All Done","trophyDetail":"Earn all trophies.","trophyGroupId":"default","trophyIconUrl":"https://example.invalid/0.png"},
+{"trophyId":1,"trophyHidden":false,"trophyType":"gold","trophyName":"Roll Credits","trophyDetail":"Finish the story.","trophyGroupId":"default"},
+{"trophyId":2,"trophyHidden":true,"trophyType":"bronze","trophyName":"Hidden Bit","trophyDetail":"A secret.","trophyGroupId":"default"},
+{"trophyId":3,"trophyHidden":false,"trophyType":"silver","trophyName":"Frozen Finale","trophyDetail":"Finish the DLC story.","trophyGroupId":"001"}
+]}

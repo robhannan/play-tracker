@@ -1,0 +1,6 @@
+{"totalItemCount":4,"trophies":[
+{"trophyId":0,"trophyHidden":false,"earned":false,"trophyType":"platinum","trophyRare":0,"trophyEarnedRate":"1.5"},
+{"trophyId":1,"trophyHidden":false,"earned":true,"earnedDateTime":"2024-03-02T18:20:00Z","trophyType":"gold","trophyRare":2,"trophyEarnedRate":"37.8"},
+{"trophyId":2,"trophyHidden":true,"earned":false,"trophyType":"bronze","trophyRare":3,"trophyEarnedRate":12},
+{"trophyId":3,"trophyHidden":false,"earned":false,"trophyType":"silver","trophyEarnedRate":"8.0"}
+]}

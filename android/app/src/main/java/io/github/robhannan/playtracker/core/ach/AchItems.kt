@@ -1,0 +1,190 @@
+package io.github.robhannan.playtracker.core.ach
+
+import io.github.robhannan.playtracker.core.Http
+import io.github.robhannan.playtracker.core.HttpRequest
+import io.github.robhannan.playtracker.core.HttpResult
+import io.github.robhannan.playtracker.core.iso
+import org.json.JSONObject
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+
+/**
+ * One achievement or trophy of one source key (no `android.*`): a row of `ach_items` (schema v13). [earnedAt] is ISO UTC or null (not earned, or earned with a
+ * time the source does not know: Xbox 360 offline unlocks carry year 1753/0001). [rarity] is the percentage of players who earned it. [group] is the PSN trophy
+ * group (null for the base game; anything else is DLC). Not play data: never an observation, never exported (a restore refetches), never a play day.
+ */
+data class AchItem(
+    val source: String, val sourceGameId: String, val achId: String, val name: String, val description: String?,
+    val earned: Boolean, val earnedAt: String?, val rarity: Double?, val hidden: Boolean, val group: String? = null, val fetchedAt: String = "",
+)
+
+object AchItems {
+    const val MAX_DESC = 300
+    const val MAX_NAME = 120
+
+    private fun clip(s: String, n: Int): String = if (s.length <= n) s else s.take(n - 1).trimEnd() + "…"
+
+    /** Whitespace collapsed, at most [MAX_DESC] characters; null when empty. */
+    fun desc(s: String?): String? = s?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() }?.let { clip(it, MAX_DESC) }
+    fun name(s: String?): String? = s?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() }?.let { clip(it, MAX_NAME) }
+
+    /** A percentage given as a number or a string ("12.3"), 0 to 100, two decimals; null otherwise. */
+    fun percent(v: Any?): Double? {
+        val d = when (v) { is Number -> v.toDouble(); is String -> v.trim().toDoubleOrNull(); else -> null } ?: return null
+        return if (d.isNaN() || d < 0.0 || d > 100.0) null else Math.round(d * 100) / 100.0
+    }
+}
+
+/** What an items run produced: the items, which keys were answered (and how), and the usual accounting. [error] is safe text (no keys, no URLs). */
+class ItemsOutcome(
+    val items: List<AchItem>, val results: List<ItemResult>, val requests: Int, val bytes: Long, val error: String? = null, val notes: List<String> = emptyList(),
+)
+
+/** [status]: `ok` (items stored), `none` (answered, no items) or `err` (failed; counted). */
+class ItemResult(val cand: ItemCand, val status: String, val storyCandidate: Boolean = false)
+
+/** A game key that may need its items: what the achievement summary and the play days say about it. [lastPlayed] is `YYYY-MM-DD` or null. [extra] is source specific (PSN: `npCommunicationId|ps5`). */
+data class ItemCand(val source: String, val id: String, val lastPlayed: String?, val earned: Int, val total: Int?, val extra: String? = null) {
+    val key: String get() = "$source:$id"
+}
+
+/**
+ * Which keys to fetch items for (state: `source_state` row [STATE], `{"k": {"<source>:<id>": {"s","e","lp","t","f","r","c","p"}}}`):
+ *  - `s` ok | none | err, `e` earned count at the fetch (the summary's figure), `lp` last played date at the fetch, `t` fetch epoch seconds,
+ *    `f` failures in a row, `r` one re-check wanted (played within a day of the fetch), `c` a story candidate exists, `p` the Steam rarity list was fetched.
+ * Order: (1) dirty: played since or earned count changed, (2) the one re-check, three hours after, (3) failures under [MAX_FAILURES], (4) the fill: never
+ * fetched, most recently played first. Nothing is fetched twice for no reason: an unchanged key costs nothing.
+ */
+object AchItemsPlan {
+    const val STATE = "ach:items"
+    const val MAX_FAILURES = 3
+    val RECHECK_AFTER: Duration = Duration.ofHours(3)
+    val RETRY_AFTER: Duration = Duration.ofHours(1)
+
+    private fun entries(state: JSONObject?): JSONObject? = state?.optJSONObject("k")
+
+    fun plan(cands: List<ItemCand>, state: JSONObject?, source: String, now: Instant, max: Int): List<ItemCand> {
+        val k = entries(state)
+        val dirty = ArrayList<ItemCand>(); val recheck = ArrayList<ItemCand>(); val retry = ArrayList<ItemCand>(); val fill = ArrayList<ItemCand>()
+        for (c in cands) {
+            if (c.source != source || (c.total == 0 && c.earned == 0)) continue
+            val e = k?.optJSONObject(c.key)
+            if (e == null) { fill.add(c); continue }
+            val age = now.epochSecond - e.optLong("t", 0L)
+            val playedSince = c.lastPlayed != null && c.lastPlayed > e.optString("lp", "")
+            when {
+                playedSince || c.earned != e.optInt("e", -1) -> dirty.add(c)
+                e.optInt("r", 0) == 1 && age >= RECHECK_AFTER.seconds -> recheck.add(c)
+                e.optString("s") == "err" && e.optInt("f", 0) < MAX_FAILURES && age >= RETRY_AFTER.seconds -> retry.add(c)
+            }
+        }
+        val newest = compareByDescending<ItemCand> { it.lastPlayed ?: "" }.thenBy { it.id }
+        return (dirty.sortedWith(newest) + recheck.sortedWith(newest) + retry.sortedWith(newest) + fill.sortedWith(newest)).take(max)
+    }
+
+    /** Games whose Steam rarity list is wanted: items fetched, a story candidate exists, the list not fetched yet. */
+    fun rarityPlan(state: JSONObject?, source: String, max: Int): List<String> {
+        val k = entries(state) ?: return emptyList()
+        return k.keys().asSequence().filter { it.startsWith("$source:") }.filter { key ->
+            k.optJSONObject(key)?.let { it.optString("s") == "ok" && it.optInt("c", 0) == 1 && it.optInt("p", 0) != 1 } == true
+        }.map { it.substringAfter(':') }.sorted().take(max).toList()
+    }
+
+    /** A copy of [state] with [r] recorded. */
+    fun record(state: JSONObject?, r: ItemResult, now: Instant): JSONObject {
+        val next = JSONObject(state?.toString() ?: "{}")
+        val k = next.optJSONObject("k") ?: JSONObject().also { next.put("k", it) }
+        val c = r.cand
+        val old = k.optJSONObject(c.key)
+        val recent = c.lastPlayed != null && c.lastPlayed >= now.atZone(ZoneOffset.UTC).toLocalDate().minusDays(1).toString()
+        val e = JSONObject().put("s", r.status).put("e", c.earned).put("lp", c.lastPlayed ?: "").put("t", now.epochSecond)
+        if (r.status == "err") {
+            e.put("f", (old?.optInt("f", 0) ?: 0) + 1)
+            old?.let { o -> if (o.has("c")) e.put("c", o.optInt("c")); if (o.has("p")) e.put("p", o.optInt("p")) }
+        } else {
+            if (recent) e.put("r", 1)
+            if (r.storyCandidate) e.put("c", 1)
+            if (old?.optInt("p", 0) == 1) e.put("p", 1)
+        }
+        k.put(c.key, e)
+        return next
+    }
+
+    fun markRarity(state: JSONObject?, source: String, id: String): JSONObject {
+        val next = JSONObject(state?.toString() ?: "{}")
+        val k = next.optJSONObject("k") ?: JSONObject().also { next.put("k", it) }
+        k.optJSONObject("$source:$id")?.put("p", 1)
+        return next
+    }
+}
+
+/** Steam: items from the same `GetPlayerAchievements` answer the achievement summary uses (with `l=english`), and the global rarity list. */
+object SteamItems {
+    /** `ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2` (no key): `{"achievementpercentages":{"achievements":[{"name":"ACH_X","percent":12.3}]}}` (percent may be a string). */
+    fun parsePercentages(body: String): Map<String, Double> {
+        val arr = try { JSONObject(body).optJSONObject("achievementpercentages")?.optJSONArray("achievements") } catch (e: org.json.JSONException) { null } ?: return emptyMap()
+        val out = LinkedHashMap<String, Double>()
+        for (i in 0 until arr.length()) {
+            val a = arr.optJSONObject(i) ?: continue
+            val n = a.optString("name", "").ifEmpty { continue }
+            AchItems.percent(a.opt("percent"))?.let { out[n] = it }
+        }
+        return out
+    }
+
+    fun percentagesUrl(appId: String) = "https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?gameid=$appId&format=json"
+
+    const val GAP_MS = 250L
+
+    /**
+     * Fetches the player's achievements with names and descriptions for [picks] (Steam keys: the appid), within [limits] (shared with the summary fetch, so
+     * Steam stays at its per-run request cap). A game that answers "no stats" is `none`; a private profile or a rate limit ends the run.
+     */
+    fun run(
+        http: Http, key: String, steamId: String, picks: List<ItemCand>, limits: AchLimits, now: Instant,
+        sleep: (Long) -> Unit = { Thread.sleep(it) },
+    ): ItemsOutcome {
+        val items = ArrayList<AchItem>(); val results = ArrayList<ItemResult>(); val notes = ArrayList<String>()
+        var error: String? = null
+        for (c in picks) {
+            if (!limits.allows()) { notes.add("budget reached"); break }
+            val appId = c.id.toLongOrNull() ?: continue
+            if (limits.requests > 0) sleep(GAP_MS)
+            val res = http.request(HttpRequest(SteamAch.playerUrl(key, steamId, appId), timeoutMs = 8_000))
+            val reply = when (res) {
+                is HttpResult.Ok -> { limits.spent(res.body.length); SteamAch.parse(res.status, res.body, c.id, now.iso()) }
+                is HttpResult.Failure -> { limits.spent(res.body.length); SteamAch.parse(res.status, res.body, c.id, now.iso()) }
+                is HttpResult.RateLimited -> { limits.spent(0); error = "steam items rate limited (429)"; break }
+                is HttpResult.NetworkError -> { limits.spent(0); error = "steam items network error (${res.what})"; break }
+            }
+            when (reply) {
+                is SteamAch.Reply.Ok -> { items.addAll(reply.items); results.add(ItemResult(c, "ok", Story.hasCandidate(reply.items))) }
+                SteamAch.Reply.NoStats -> results.add(ItemResult(c, "none"))
+                SteamAch.Reply.Private -> { error = "steam items: profile game details are private"; break }
+                is SteamAch.Reply.Failed -> { results.add(ItemResult(c, "err")); notes.add("HTTP ${reply.status} for one game") }
+            }
+        }
+        return ItemsOutcome(items, results, limits.requests, limits.bytes, error, notes)
+    }
+
+    /** What the rarity fetch got: appid -> (apiname -> percent). A game that answered with nothing is present with an empty map (not asked again). */
+    class RarityOutcome(val byApp: Map<String, Map<String, Double>>, val requests: Int, val bytes: Long, val error: String? = null)
+
+    /** The global percentages for [appIds] (no key, one request each), within [limits]. */
+    fun runRarity(http: Http, appIds: List<String>, limits: AchLimits, sleep: (Long) -> Unit = { Thread.sleep(it) }): RarityOutcome {
+        val out = LinkedHashMap<String, Map<String, Double>>()
+        var error: String? = null
+        for (id in appIds) {
+            if (!limits.allows()) break
+            if (limits.requests > 0) sleep(GAP_MS)
+            when (val r = http.request(HttpRequest(percentagesUrl(id), timeoutMs = 8_000))) {
+                is HttpResult.Ok -> { limits.spent(r.body.length); out[id] = parsePercentages(r.body) }
+                is HttpResult.Failure -> { limits.spent(r.body.length); if (r.status in 400..499) out[id] = emptyMap() }   // no such list: do not ask again
+                is HttpResult.RateLimited -> { limits.spent(0); error = "steam rarity rate limited (429)"; break }
+                is HttpResult.NetworkError -> { limits.spent(0); error = "steam rarity network error (${r.what})"; break }
+            }
+        }
+        return RarityOutcome(out, limits.requests, limits.bytes, error)
+    }
+}
