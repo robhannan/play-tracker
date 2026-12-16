@@ -28,7 +28,7 @@ import java.util.concurrent.TimeoutException
  * playing it defers 15 minutes with a one-off job, at most 8 times in a row (the counter is persisted).
  *
  * Catch-up: while games still wait for their first achievement-item fetch, a run books a one-off run [CATCHUP_MS] later (job [CATCHUP_ID]); it stops by
- * itself once the fill is done. One-off jobs leave the periodic job's timing alone. A forced periodic run (`cmd jobscheduler run -f … 1`) does not: Android
+ * itself once the fill is done (ids 3 and 4 take turns, see [catchUp]). One-off jobs leave the periodic job's timing alone. A forced periodic run (`cmd jobscheduler run -f … 1`) does not: Android
  * moves the next window a whole period on for every run inside the current one, so a dozen forced runs put the next hourly run 38 h out (16 Dec 2026).
  * [ensureScheduled] repairs that: a periodic job with no start for [STALE_MS] is cancelled and scheduled again.
  */
@@ -60,6 +60,7 @@ class CollectJob : JobService() {
         const val PERIODIC_ID = 1
         const val DEFER_ID = 2
         const val CATCHUP_ID = 3
+        const val CATCHUP_ID_2 = 4
         const val CATCHUP_MS = 10 * 60_000L
         const val STALE_MS = 2 * 60 * 60_000L
         const val PERIOD_MS = 60 * 60_000L
@@ -88,11 +89,16 @@ class CollectJob : JobService() {
             Journal.log("collect job scheduled: ${if (r == JobScheduler.RESULT_SUCCESS) "ok" else "FAILED"}")
         }
 
-        /** Books one catch-up run [CATCHUP_MS] from now unless one is already pending. */
-        private fun catchUp(c: Context, waiting: Int) {
+        /**
+         * Books one catch-up run [CATCHUP_MS] from now unless one is already booked. The two ids take turns: a running job still counts as pending until it
+         * finishes, and scheduling its own id again would stop it, so catch-up run 3 books 4 and 4 books 3.
+         */
+        private fun catchUp(c: Context, waiting: Int, runningId: Int) {
             val js = c.getSystemService(JobScheduler::class.java)
-            if (js.getPendingJob(CATCHUP_ID) != null) return
-            val info = JobInfo.Builder(CATCHUP_ID, component(c))
+            val ids = listOf(CATCHUP_ID, CATCHUP_ID_2)
+            if (ids.any { it != runningId && js.getPendingJob(it) != null }) return
+            val id = if (runningId == CATCHUP_ID) CATCHUP_ID_2 else CATCHUP_ID
+            val info = JobInfo.Builder(id, component(c))
                 .setMinimumLatency(CATCHUP_MS)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setPersisted(true)
@@ -207,7 +213,7 @@ class CollectJob : JobService() {
                 val left = WALL_CAP_MS - (SystemClock.elapsedRealtime() - wallStart)
                 if (left > 12_000) runCatching { AchPhase.run(c, sctx.http, secrets, psn, xbox, byteDelta(rxJob0, TrafficStats.getUidRxBytes(uid)) ?: 0L, left) }
                     .onFailure { Journal.log("achievements failed: ${it.javaClass.simpleName}") }
-                    .onSuccess { waiting -> if (waiting > 0) catchUp(c, waiting) }
+                    .onSuccess { waiting -> if (waiting > 0) catchUp(c, waiting, jobId) }
             }
             // Debug builds only: files/debug-force-derive (made with run-as) makes this run rebuild the derived tables even if nothing changed.
             val force = BuildConfig.DEBUG && java.io.File(c.filesDir, "debug-force-derive").let { f -> f.exists().also { if (it) f.delete() } }
