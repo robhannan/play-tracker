@@ -94,6 +94,8 @@ class GameDetail(
     val ach: List<io.github.robhannan.playtracker.core.ach.AchRow> = emptyList(),
     /** Dated days from an import (basis `import`, e.g. Sony's data report): approximate, part of the time before tracking, so never in [days] or "tracked". */
     val importedDays: List<ReportDay> = emptyList(),
+    /** IGDB details of this game (the match in use, its stored details, library links), or null. */
+    val igdb: IgdbDetail? = null,
 ) {
     companion object { const val MAX_SESSIONS = 200 }
 }
@@ -116,6 +118,8 @@ class ReportData(
     val trackedSince: String? = null,
     /** Minutes per local day of dated import play (basis `import`: Sony's data report) for the heatmap window; approximate, never in [daily] or the weeks. */
     val importedDaily: Map<java.time.LocalDate, Int> = emptyMap(),
+    /** Genres and first release date by game id (only games with stored IGDB details): the Games list's genre filter and release-date sort. */
+    val igdb: Map<Int, io.github.robhannan.playtracker.core.igdb.IgdbBrief> = emptyMap(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */
@@ -202,7 +206,7 @@ object Fmt {
 
     fun source(s: String): String = when (s) {
         "psn" -> "PlayStation"; "steam" -> "Steam"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"
-        "derive" -> "Derive (rebuild)"; "art" -> "Artwork"; "sgdb" -> "SteamGridDB artwork"; "achievements" -> "Achievements"; "manual" -> "Manual"
+        "derive" -> "Derive (rebuild)"; "art" -> "Artwork"; "sgdb" -> "SteamGridDB artwork"; "igdb" -> "IGDB game details"; "achievements" -> "Achievements"; "manual" -> "Manual"
         "import:switch-play-activity" -> "Switch Play Activity"; "import:psn-gdpr" -> "Sony data report"
         else -> if (s.startsWith("import:")) "Import " + s.removePrefix("import:") else s
     }

@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.core.report
 
 import io.github.robhannan.playtracker.core.art.SgdbId
+import io.github.robhannan.playtracker.core.igdb.IgdbId
 import io.github.robhannan.playtracker.core.derive.Totals
 import org.json.JSONArray
 import java.time.Instant
@@ -319,7 +320,8 @@ object Html {
         sb.append("<div class=\"ctl\"><input id=\"q\" type=\"search\" placeholder=\"Filter games\" aria-label=\"Filter games\" autocomplete=\"off\">")
         if (shown.size < rows.size) sb.append("<button type=\"button\" id=\"all\" data-act=\"showall\" aria-expanded=\"false\" data-l=\"Show all ").append(rows.size).append("\">Show all ").append(rows.size).append("</button>")
         sb.append("</div>")
-        GameFilter.controls(sb, data.totals.map { it.platform }.toSet())
+        val genres = data.igdb.values.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
+        GameFilter.controls(sb, data.totals.map { it.platform }.toSet(), genres, data.igdb.values.any { it.released != null })
         sb.append("<div class=\"glist\" id=\"totals\"")
         GameFilter.listAttrs(sb, today)
         sb.append('>')
@@ -328,7 +330,7 @@ object Html {
             val perPlat = r.totals.map { it to ((it.lifetimeMinutes ?: 0) + it.trackedMinutes) }
             val grand = perPlat.sumOf { it.second }
             sb.append("<article class=\"gc").append(if (r !in shown) " more" else "").append("\" data-n=\"").append(esc(g.name.lowercase())).append('"')
-            GameFilter.attrs(sb, r.totals, data.ach[g.id])
+            GameFilter.attrs(sb, r.totals, data.ach[g.id], data.igdb[g.id])
             sb.append('>')
             tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile, attention = data.art[g.id]?.attention)
             sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append("</span>")
@@ -594,6 +596,7 @@ code{font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:v
 var gfx;
 var csrf=document.querySelector('meta[name=csrf]').content;
 ${SgdbId.JS}
+${IgdbId.JS}
 function key(s){var i=s.indexOf('|');return {source:s.slice(0,i),source_game_id:s.slice(i+1)};}
 function say(el,t,cls){var m=el.closest('.edit,.item,details.merge,section').querySelector('.msg');if(m){m.textContent=t;m.className='msg '+cls;}}
 function post(body,url){return fetch(url||'/v1/resolve',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF':csrf},body:JSON.stringify(body)}).then(function(r){return r.json().catch(function(){return {};}).then(function(j){return {ok:r.ok,j:j};});});}
@@ -605,6 +608,7 @@ else if(a==='splitsel'){var ks=[].map.call(b.parentNode.querySelectorAll('input[
 else if(a==='merge'){var A=document.getElementById('ma'),B=document.getElementById('mb');if(A.selectedOptions[0].dataset.g===B.selectedOptions[0].dataset.g){say(b,'Pick two different games','bad');return;}send(b,{action:'merge',a:key(A.value),b:key(B.value)});}
 else if(a==='assign'){var it=b.closest('.item');send(b,{action:'assign',interval:{device:it.dataset.device,start:it.dataset.start},game:key(it.querySelector('select').value)});}
 else if(a==='artplat'||a==='artsgdb'){send(b,{use:a==='artplat'?'platform':'sgdb',keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
+else if(a==='igpin'){var tx=document.getElementById('igid').value.trim();if(!igid(tx)){say(b,'Enter an IGDB id or an igdb.com/games/... address','bad');return;}send(b,{use:'igdb',igdbId:tx,keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
 else if(a==='sgpin'){var n=sgid(document.getElementById('sgid').value);if(!n){say(b,'Enter a SteamGridDB id or a steamgriddb.com/game/... address','bad');return;}send(b,{use:'sgdb',sgdbId:n,keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
 else if(a==='showall'){var on=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',on?'true':'false');b.textContent=on?'Show fewer':b.getAttribute('data-l');if(gfx)gfx();else document.getElementById('totals').classList.toggle('all',on);}
 });

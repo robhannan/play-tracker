@@ -314,7 +314,7 @@ class ArtTest {
         // Whatever the pages load from outside is an image from an allow-listed host: no script, style, font or frame source, no link tag.
         val html = GamePage.render(detail(GameArt(posterRef, ArtRef("https://cdn2.steamgriddb.com/hero_thumb/b.jpg", 1920, 620), ArtRef("https://cdn2.steamgriddb.com/logo_thumb/l.png", 500, 150))), "c")
         for (src in Regex("(?:src|href)=\"(https?://[^\"]+)\"").findAll(html).map { it.groupValues[1] }) {
-            if (src.startsWith("https://www.steamgriddb.com/")) continue   // a plain link the user may follow, not loaded
+            if (src.startsWith("https://www.steamgriddb.com/") || src.startsWith("https://www.igdb.com")) continue   // a plain link the user may follow, not loaded
             assertNotNull(src, ArtUrls.normalize(src))
         }
         assertFalse(html.contains("<script src") || html.contains("<link ") || html.contains("@import") || html.contains("url(http"))
@@ -367,7 +367,7 @@ class ArtTest {
         assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS sgdb_game") && sql.contains("PRIMARY KEY (source, source_game_id, role, origin)"))
         // The source: version 7, the cache directory deleted on upgrade from an older version, and nothing left that writes files.
         val db = source("android/Db.kt")
-        assertTrue(db.contains("const val VERSION = 11") && db.contains("7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) }"))
+        assertTrue(db.contains("const val VERSION = 12") && db.contains("7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) }"))
         assertTrue(db.contains("if (oldVersion < 7) runCatching { File(appContext.filesDir, \"art\").deleteRecursively() }"))
         for (gone in listOf("ArtFetcher", "ArtStore", "ArtImage")) assertFalse(gone, File("src/main/java/io/github/robhannan/playtracker/android/$gone.kt").exists() || File("app/src/main/java/io/github/robhannan/playtracker/android/$gone.kt").exists())
     }

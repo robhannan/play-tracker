@@ -193,6 +193,12 @@ class CollectJob : JobService() {
                 if (left > 8_000) runCatching { SgdbPhase.run(c, sctx.http, secrets, byteDelta(rxJob0, TrafficStats.getUidRxBytes(uid)) ?: 0L, left) }
                     .onFailure { Journal.log("steamgriddb failed: ${it.javaClass.simpleName}") }
             }
+            // Then IGDB: game details (summary, genres, time to beat) for the library, at most 30 small requests and about 300 KB, never past 0.95 MB for the whole run.
+            if (!Thread.currentThread().isInterrupted) {
+                val left = WALL_CAP_MS - (SystemClock.elapsedRealtime() - wallStart)
+                if (left > 8_000) runCatching { IgdbPhase.run(c, sctx.http, secrets, byteDelta(rxJob0, TrafficStats.getUidRxBytes(uid)) ?: 0L, left) }
+                    .onFailure { Journal.log("igdb failed: ${it.javaClass.simpleName}") }
+            }
         }
     }
 }

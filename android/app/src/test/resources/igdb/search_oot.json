@@ -1,0 +1,99 @@
+[
+ {
+  "id": 182313,
+  "first_release_date": 1637452800,
+  "name": "Ocarina of Time: Spaceworld '97 Experience",
+  "parent_game": 1029,
+  "platforms": [
+   4
+  ],
+  "game_type": 5
+ },
+ {
+  "id": 294568,
+  "first_release_date": 1691884800,
+  "name": "Ocarina of Time: Chaos Edition",
+  "parent_game": 1029,
+  "platforms": [
+   4
+  ],
+  "game_type": 5
+ },
+ {
+  "id": 199421,
+  "name": "Unreal Engine The Legend of Zelda: Ocarina of Time",
+  "platforms": [
+   6
+  ],
+  "game_type": 0
+ },
+ {
+  "id": 1029,
+  "first_release_date": 911606400,
+  "name": "The Legend of Zelda: Ocarina of Time",
+  "platforms": [
+   5,
+   4,
+   416,
+   41
+  ],
+  "game_type": 0
+ },
+ {
+  "id": 172478,
+  "first_release_date": 1606176000,
+  "name": "Ocarina of Time Redux",
+  "parent_game": 1029,
+  "platforms": [
+   4
+  ],
+  "game_type": 5
+ },
+ {
+  "id": 132837,
+  "first_release_date": 1522022400,
+  "name": "Super Mario 64: Ocarina of Time",
+  "parent_game": 1074,
+  "platforms": [
+   4
+  ],
+  "game_type": 5
+ },
+ {
+  "id": 176087,
+  "first_release_date": 1038441600,
+  "name": "The Legend of Zelda: Ocarina of Time + The Legend of Zelda: Ocarina of Time - Master Quest: Two-game Bonus Disc!",
+  "platforms": [
+   21
+  ],
+  "game_type": 3
+ },
+ {
+  "id": 322314,
+  "name": "The Legend of Zelda: Ocarina of Time 2D",
+  "platforms": [
+   6
+  ],
+  "game_type": 0
+ },
+ {
+  "id": 231548,
+  "first_release_date": 1674345600,
+  "name": "Ocarina of Time + Majora's Mask Crossover Randomizer",
+  "parent_game": 1029,
+  "platforms": [
+   4
+  ],
+  "game_type": 5
+ },
+ {
+  "id": 290359,
+  "first_release_date": 1536364800,
+  "name": "Diddy Kong Racing: Ocarina of Time",
+  "parent_game": 2723,
+  "platforms": [
+   4
+  ],
+  "game_type": 5
+ }
+]

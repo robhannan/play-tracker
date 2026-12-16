@@ -26,6 +26,18 @@ import io.github.robhannan.playtracker.core.art.SgdbGameIn
 import io.github.robhannan.playtracker.core.art.SgdbMatchRow
 import io.github.robhannan.playtracker.core.art.SgdbRoleRow
 import io.github.robhannan.playtracker.core.art.SgdbWrite
+import io.github.robhannan.playtracker.core.igdb.IgdbGameIn
+import io.github.robhannan.playtracker.core.igdb.IgdbMatchRow
+import io.github.robhannan.playtracker.core.igdb.IgdbMeta
+import io.github.robhannan.playtracker.core.igdb.IgdbBrief
+import io.github.robhannan.playtracker.core.igdb.IgdbPin
+import io.github.robhannan.playtracker.core.igdb.IgdbPins
+import io.github.robhannan.playtracker.core.igdb.IgdbRef
+import io.github.robhannan.playtracker.core.igdb.IgdbWrite
+import io.github.robhannan.playtracker.core.igdb.StoredIgdbPin
+import io.github.robhannan.playtracker.core.report.IgdbDetail
+import io.github.robhannan.playtracker.core.report.IgdbMatchInfo
+import io.github.robhannan.playtracker.core.report.IgdbPick
 import io.github.robhannan.playtracker.core.report.ArtRow
 import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.SgdbMatchInfo
@@ -40,7 +52,7 @@ class RunRow(
     val error: String?, val count: Int?, val cpuMs: Long?, val rxBytes: Long? = null, val txBytes: Long? = null,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations). */
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations, 12: IGDB game details, `igdb_game` and `igdb_meta`). */
 class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION), ExportSource {
     private val appContext = context.applicationContext
 
@@ -127,7 +139,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             val last = db.rawQuery("SELECT MAX(observed_at) FROM observations WHERE kind = 'art'", null).use { if (it.moveToFirst()) it.getString(0) else null }
                 ?.let { runCatching { Instant.parse(it) }.getOrNull() }
             val start = if (last != null && !last.isBefore(now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) last.plusSeconds(1) else now
-            insertIn(db, ArtDecisions.toObservations(choice, start))
+            insertIn(db, if (choice.igdb != null) IgdbPins.toObservations(choice.keys, choice.igdb, start) else ArtDecisions.toObservations(choice, start))
             replayArt()
             db.setTransactionSuccessful()
         } finally {
@@ -145,27 +157,35 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun replayArt(): Int {
         val db = writableDatabase
         val applied = getState(ART_APPLIED)?.optLong("id", 0L) ?: 0L
+        val appliedIgdb = getState(IGDB_APPLIED)?.optLong("id", 0L) ?: 0L
         val rows = ArrayList<StoredArt>()
+        val pins = ArrayList<StoredIgdbPin>()
         db.rawQuery("SELECT id, observed_at, payload FROM observations WHERE kind = 'art' ORDER BY id", null).use { c ->
             while (c.moveToNext()) {
-                val d = try { ArtDecisions.parse(JSONObject(c.getString(2))) } catch (e: org.json.JSONException) { null } ?: continue
-                rows.add(StoredArt(c.getLong(0), c.getString(1), d))
+                val o = try { JSONObject(c.getString(2)) } catch (e: org.json.JSONException) { continue }
+                val d = ArtDecisions.parse(o)
+                if (d != null) rows.add(StoredArt(c.getLong(0), c.getString(1), d))
+                else IgdbPins.parse(o)?.let { pins.add(StoredIgdbPin(c.getLong(0), c.getString(1), it)) }
             }
         }
-        val top = rows.maxOfOrNull { it.id } ?: return 0
-        if (top <= applied) return 0
-        val todo = ArtDecisions.pending(rows, applied)
+        val top = rows.maxOfOrNull { it.id } ?: 0L
+        val topIgdb = pins.maxOfOrNull { it.id } ?: 0L
+        if (top <= applied && topIgdb <= appliedIgdb) return 0
+        val todo = if (top > applied) ArtDecisions.pending(rows, applied) else emptyList()
+        val todoIgdb = if (topIgdb > appliedIgdb) IgdbPins.pending(pins, appliedIgdb) else emptyList()
         db.beginTransaction()
         try {
             for (d in todo) {
                 if (d.sgdbId != null) pinSgdb(listOf(d.key), d.sgdbId) else setArtChoice(listOf(d.key), d.usePlatform)
             }
-            putState(ART_APPLIED, JSONObject().put("id", top))
+            for (p in todoIgdb) pinIgdb(listOf(p.key), p.ref)
+            if (top > applied) putState(ART_APPLIED, JSONObject().put("id", top))
+            if (topIgdb > appliedIgdb) putState(IGDB_APPLIED, JSONObject().put("id", topIgdb))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
-        return todo.size
+        return todo.size + todoIgdb.size
     }
 
     fun getState(source: String): JSONObject? =
@@ -366,6 +386,121 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         return n
     }
 
+    // ---- IGDB (tables `igdb_game` and `igdb_meta`; see core/igdb) ----
+
+    /** The PSN concept id of each PSN title id, from the latest `total` of each (one grouped query over the PSN totals; only asked when a PSN game is unmatched). */
+    private fun psnConcepts(): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        readableDatabase.rawQuery(
+            "SELECT source_game_id, payload FROM observations WHERE id IN (SELECT MAX(id) FROM observations WHERE source = 'psn' AND kind = 'total' GROUP BY source_game_id)", null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                val id = runCatching { JSONObject(c.getString(1)).optLong("concept_id", 0L) }.getOrDefault(0L)
+                if (id > 0) out[c.getString(0)] = id
+            }
+        }
+        return out
+    }
+
+    /**
+     * Every merged game with what the IGDB phase needs: name, last played date, the external ids IGDB can map (Steam appid, PSN concept id, 360 title id), our
+     * platforms, the stored match and when its details were fetched. A game's row lives under one of its keys: the key of its best match row (the user's first),
+     * else its best key (Steam, PSN, Xbox, Nintendo, then the rest).
+     */
+    fun igdbGames(): List<IgdbGameIn> {
+        val db = readableDatabase
+        class G(val id: Int, val name: String, val last: String?) { val keys = ArrayList<KeyRef>(); val platforms = HashSet<String>() }
+        val games = LinkedHashMap<Int, G>()
+        db.rawQuery("SELECT g.id, g.name, (SELECT MAX(p.date) FROM play_days p WHERE p.game_id = g.id) FROM games g", null).use { c ->
+            while (c.moveToNext()) games[c.getInt(0)] = G(c.getInt(0), c.getString(1), c.getString(2))
+        }
+        db.rawQuery("SELECT game_id, source, source_game_id FROM game_aliases", null).use { c ->
+            while (c.moveToNext()) games[c.getInt(0)]?.keys?.add(KeyRef(c.getString(1), c.getString(2)))
+        }
+        db.rawQuery("SELECT game_id, platform FROM lifetime_totals UNION SELECT game_id, platform FROM play_days GROUP BY game_id, platform", null).use { c ->
+            while (c.moveToNext()) games[c.getInt(0)]?.platforms?.add(c.getString(1))
+        }
+        val matches = HashMap<KeyRef, IgdbMatchRow>()
+        db.rawQuery("SELECT source, source_game_id, status, igdb_id, name, tries, next_try, how FROM igdb_game", null).use { c ->
+            while (c.moveToNext()) matches[KeyRef(c.getString(0), c.getString(1))] =
+                IgdbMatchRow(ArtStatus.parse(c.getString(2)), if (c.isNull(3)) null else c.getLong(3), c.getString(4), c.getInt(5), c.getString(6), c.getString(7))
+        }
+        val fetched = HashMap<Long, String>()
+        db.rawQuery("SELECT id, fetched_at FROM igdb_meta", null).use { c -> while (c.moveToNext()) fetched[c.getLong(0)] = c.getString(1) }
+        fun rank(k: KeyRef) = when (k.source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "nintendo" -> 3; else -> 9 }
+        val keyOrder = compareBy<KeyRef>({ rank(it) }, { it.source }, { it.sourceGameId })
+        val chosen = games.values.filter { it.keys.isNotEmpty() }.map { g ->
+            val ks = g.keys.sortedWith(keyOrder)
+            val withMatch = ks.filter { matches.containsKey(it) }
+            val matchKey = withMatch.firstOrNull { matches[it]!!.byUser && matches[it]!!.status == ArtStatus.OK }
+                ?: withMatch.firstOrNull { matches[it]!!.status == ArtStatus.OK } ?: withMatch.firstOrNull { matches[it]!!.byUser } ?: withMatch.firstOrNull()
+            g to (matchKey ?: ks.first())
+        }
+        val needConcept = chosen.any { (g, k) -> matches[k]?.status != ArtStatus.OK && g.keys.any { it.source == "psn" } }
+        val concepts = if (needConcept) psnConcepts() else emptyMap()
+        return chosen.map { (g, key) ->
+            val ks = g.keys.sortedWith(keyOrder)
+            val steam = ks.firstOrNull { it.source == "steam" && it.sourceGameId.isNotEmpty() && it.sourceGameId.all(Char::isDigit) }?.sourceGameId
+            val concept = ks.firstOrNull { it.source == "psn" && concepts.containsKey(it.sourceGameId) }?.let { concepts[it.sourceGameId] }
+            val xbox = ks.firstOrNull { it.source == "xbox" && it.sourceGameId.isNotEmpty() && it.sourceGameId.length <= 10 && it.sourceGameId.all(Char::isDigit) }?.sourceGameId?.toLongOrNull()?.takeIf { it in 1..0xFFFFFFFFL }
+            val m = matches[key]
+            IgdbGameIn(key, g.name, steam, concept, xbox, g.platforms, g.last, m, m?.igdbId?.let { fetched[it] })
+        }
+    }
+
+    /** Stores a run's results in one transaction. An automatic match never replaces the user's pin; details replace the id's earlier row. */
+    fun commitIgdb(writes: List<IgdbWrite>) {
+        if (writes.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (w in writes) when (w) {
+                is IgdbWrite.Match -> {
+                    val oldHow = db.rawQuery("SELECT how FROM igdb_game WHERE source = ? AND source_game_id = ?", arrayOf(w.key.source, w.key.sourceGameId))
+                        .use { if (it.moveToFirst()) it.getString(0) else null }
+                    if (oldHow == "user" && w.how != "user") continue
+                    db.execSQL(
+                        "INSERT INTO igdb_game(source, source_game_id, igdb_id, name, how, status, tries, next_try, checked_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                            "ON CONFLICT(source, source_game_id) DO UPDATE SET igdb_id = excluded.igdb_id, name = excluded.name, how = excluded.how, status = excluded.status, " +
+                            "tries = excluded.tries, next_try = excluded.next_try, checked_at = excluded.checked_at",
+                        arrayOf<Any?>(w.key.source, w.key.sourceGameId, w.igdbId, w.name, w.how, w.status.wire, w.tries, w.nextTry, w.at),
+                    )
+                }
+                is IgdbWrite.Meta -> db.execSQL(
+                    "INSERT OR REPLACE INTO igdb_meta(id, json, fetched_at, genres, released) VALUES(?, ?, ?, ?, ?)",
+                    arrayOf<Any?>(w.igdbId, w.json, w.at, w.genres, w.released),
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /**
+     * The user says the game of [keys] is IGDB game [ref] (an id, or the slug of an igdb.com address, looked up by the next run). For each key the match row becomes
+     * `ok`, how `user`, tries 0 (a slug keeps the slug in `name` and no id until looked up), replacing any earlier match. Returns the number of keys handled.
+     */
+    fun pinIgdb(keys: List<KeyRef>, ref: IgdbRef): Int {
+        val db = writableDatabase
+        val id = (ref as? IgdbRef.Id)?.id
+        val slug = (ref as? IgdbRef.Slug)?.slug
+        db.beginTransaction()
+        try {
+            for (k in keys) db.execSQL(
+                "INSERT INTO igdb_game(source, source_game_id, igdb_id, name, how, status, tries, next_try, checked_at) " +
+                    "VALUES(?, ?, ?, ?, 'user', 'ok', 0, NULL, strftime('%Y-%m-%dT%H:%M:%SZ','now')) " +
+                    "ON CONFLICT(source, source_game_id) DO UPDATE SET igdb_id = excluded.igdb_id, name = excluded.name, how = 'user', status = 'ok', tries = 0, " +
+                    "next_try = NULL, checked_at = excluded.checked_at",
+                arrayOf<Any?>(k.source, k.sourceGameId, id, slug),
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return keys.size
+    }
+
     // ---- achievements (the `achievements` table; see core/ach/Ach.kt) ----
 
     /**
@@ -450,7 +585,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 11
+        const val VERSION = 12
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -673,6 +808,77 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             "DELETE FROM source_state WHERE source = 'derive'",
         )
 
+        /**
+         * Version 12: IGDB game details (4.2 `igdb_game`, `igdb_meta`). `igdb_game` is the IGDB match per game key (like `sgdb_game`; the user's pins are also `art` observations
+         * with `use` igdb and come back by [Db.replayArt]); `igdb_meta` is one trimmed JSON per IGDB id (core/igdb/IgdbMeta.kt) with its genres and first release date
+         * in columns for the Games list. Not observations, not exported (a restore refetches), not derived. Additive.
+         */
+        val MIGRATION_V12_SQL = listOf(
+            """CREATE TABLE IF NOT EXISTS igdb_game (
+              source TEXT NOT NULL, source_game_id TEXT NOT NULL,
+              igdb_id INTEGER, name TEXT, how TEXT,
+              status TEXT NOT NULL DEFAULT 'ok',
+              tries INTEGER NOT NULL DEFAULT 0, next_try TEXT, checked_at TEXT,
+              PRIMARY KEY (source, source_game_id)
+            )""",
+            """CREATE TABLE IF NOT EXISTS igdb_meta (
+              id INTEGER PRIMARY KEY, json TEXT NOT NULL, fetched_at TEXT NOT NULL,
+              genres TEXT, released TEXT
+            )""",
+        )
+
+        /** The stored IGDB matches of every game (or of [gameId] only), through `game_aliases`. */
+        fun igdbMatches(db: SQLiteDatabase, gameId: Int?): Map<Int, List<IgdbMatchInfo>> {
+            val where = if (gameId == null) "" else " WHERE g.game_id = $gameId"   // an Int, never user text
+            val out = HashMap<Int, MutableList<IgdbMatchInfo>>()
+            db.rawQuery(
+                "SELECT g.game_id, m.source, m.source_game_id, m.status, m.igdb_id, m.name, m.how FROM igdb_game m " +
+                    "JOIN game_aliases g ON g.source = m.source AND g.source_game_id = m.source_game_id$where",
+                null,
+            ).use { c ->
+                while (c.moveToNext()) out.getOrPut(c.getInt(0)) { ArrayList() }.add(
+                    IgdbMatchInfo(c.getString(1), c.getString(2), ArtStatus.parse(c.getString(3)), if (c.isNull(4)) null else c.getLong(4), c.getString(5), c.getString(6)),
+                )
+            }
+            return out
+        }
+
+        /** Genres and first release date of every game that has stored IGDB details: one query, no JSON parsed (the Games list's filter and sort). */
+        fun igdbBriefs(db: SQLiteDatabase): Map<Int, IgdbBrief> {
+            val out = HashMap<Int, IgdbBrief>()
+            db.rawQuery(
+                "SELECT a.game_id, m.genres, m.released FROM igdb_game g JOIN igdb_meta m ON m.id = g.igdb_id " +
+                    "JOIN game_aliases a ON a.source = g.source AND a.source_game_id = g.source_game_id WHERE g.status = 'ok' " +
+                    "ORDER BY a.game_id, CASE WHEN g.how = 'user' THEN 0 ELSE 1 END, g.source, g.source_game_id",
+                null,
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getInt(0)
+                    if (!out.containsKey(id)) out[id] = IgdbMeta.brief(c.getString(1), c.getString(2))
+                }
+            }
+            return out
+        }
+
+        /** One game's IGDB data for its page: the match in use, its details, and which similar games and DLC are in the library (null when nothing is stored for the game). */
+        fun igdbDetail(db: SQLiteDatabase, gameId: Int): IgdbDetail? {
+            val matches = igdbMatches(db, gameId)[gameId].orEmpty()
+            val sel = IgdbPick.select(matches) ?: return null
+            val info = sel.igdbId?.let { id ->
+                db.rawQuery("SELECT json FROM igdb_meta WHERE id = ?", arrayOf(id.toString())).use { if (it.moveToFirst()) IgdbMeta.parse(it.getString(0)) else null }
+            }
+            val ids = (info?.similar.orEmpty() + info?.addons.orEmpty()).map { it.id }.distinct()
+            val library = HashMap<Long, KeyRef>()
+            if (ids.isNotEmpty()) {
+                db.rawQuery(
+                    "SELECT m.igdb_id, m.source, m.source_game_id FROM igdb_game m JOIN game_aliases a ON a.source = m.source AND a.source_game_id = m.source_game_id " +
+                        "WHERE m.status = 'ok' AND a.game_id <> $gameId AND m.igdb_id IN (${ids.joinToString(",")}) ORDER BY m.source, m.source_game_id",   // Longs, never user text
+                    null,
+                ).use { c -> while (c.moveToNext()) library.putIfAbsent(c.getLong(0), KeyRef(c.getString(1), c.getString(2))) }
+            }
+            return IgdbDetail(sel, info, library, matches)
+        }
+
         /** INSERT OR IGNORE on dedupe_key, inside whatever transaction the caller has open. */
         fun insertRows(db: SQLiteDatabase, list: List<Observation>): IngestResult {
             var stored = 0
@@ -693,6 +899,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
 
         const val ART_APPLIED = "art_applied"
+        const val IGDB_APPLIED = "igdb_applied"
 
         /**
          * Version 11: every `sgdb_game` row the user decided (a hand pin, or "use the platforms' art") gets one `art` observation (core/art/ArtDecision.kt), so
@@ -724,6 +931,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             9 to { db -> MIGRATION_V9_SQL.forEach(db::execSQL) },
             10 to { db -> MIGRATION_V10_SQL.forEach(db::execSQL) },
             11 to { db -> migrateV11(db) },
+            12 to { db -> MIGRATION_V12_SQL.forEach(db::execSQL) },
         )
 
         val SCHEMA_V1 = listOf(

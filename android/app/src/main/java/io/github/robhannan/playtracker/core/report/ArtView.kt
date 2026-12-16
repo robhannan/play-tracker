@@ -15,10 +15,21 @@ data class ArtRef(val src: String, val width: Int, val height: Int)
  */
 data class SgdbInfo(val id: Long?, val name: String?, val cleared: Boolean)
 
-/** Why a game's SteamGridDB match needs the user: several entries share its name, or the id the user gave does not exist. */
+/**
+ * Why a game needs the user, as the one warning badge says it: SteamGridDB has several entries of the same name or a pin it does not know, IGDB the same, or both
+ * sources need a pick. The title names the source, so the user knows which box on the game page to use.
+ */
 enum class SgdbAttention(val label: String) {
     AMBIGUOUS("SteamGridDB has more than one match: pick one on the game page"),
     FAILED_PIN("SteamGridDB doesn't know that ID"),
+    IGDB_AMBIGUOUS("IGDB has more than one match: pick one on the game page"),
+    IGDB_FAILED_PIN("IGDB doesn't know that ID"),
+    BOTH("SteamGridDB and IGDB both need a pick: see the game page");
+
+    companion object {
+        /** One badge for a game: the SteamGridDB reason, the IGDB reason, or [BOTH] when each source has one. */
+        fun combine(sgdb: SgdbAttention?, igdb: SgdbAttention?): SgdbAttention? = if (sgdb != null && igdb != null) BOTH else sgdb ?: igdb
+    }
 }
 
 /** The artwork chosen for one game. Any part may be missing; the page falls back to the coloured monogram. */

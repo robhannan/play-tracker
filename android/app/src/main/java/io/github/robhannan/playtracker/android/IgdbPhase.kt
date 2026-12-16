@@ -1,0 +1,67 @@
+package io.github.robhannan.playtracker.android
+
+import android.content.Context
+import android.net.TrafficStats
+import android.os.Process
+import android.os.SystemClock
+import io.github.robhannan.playtracker.core.Http
+import io.github.robhannan.playtracker.core.Secrets
+import io.github.robhannan.playtracker.core.byteDelta
+import io.github.robhannan.playtracker.core.igdb.IgdbCreds
+import io.github.robhannan.playtracker.core.igdb.IgdbLimits
+import io.github.robhannan.playtracker.core.igdb.IgdbPlanner
+import io.github.robhannan.playtracker.core.igdb.IgdbRun
+import io.github.robhannan.playtracker.core.iso
+import org.json.JSONObject
+import java.time.Instant
+
+/**
+ * The IGDB phase of the hourly job, after SteamGridDB: it works out which IGDB game each library game is (Steam appid, PlayStation concept id and 360 title id
+ * through IGDB's external ids in batches, the rest by name search) and stores a trimmed copy of the game's details and time to beat (core/igdb decides what and how
+ * much). The token comes from the Keystore store (`igdb.token`, `igdb.token.expires`), renewed on expiry or a 401. Without the secrets `igdb.clientid` and
+ * `igdb.secret` it does nothing at all (no request, no run row, no journal line). Rejected keys or a rate limit make it stay away for a while (`source_state` row
+ * `igdb`, key `block_until`). Recorded as an `igdb` row in `runs` (count = matches and details stored).
+ */
+object IgdbPhase {
+    const val STATE = "igdb"
+
+    /** [rxSoFar]: bytes the job already received; [wallLeftMs]: what is left of the job's 60 s. */
+    fun run(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()) {
+        val id = secrets.get("igdb.clientid")?.trim().orEmpty()
+        val secret = secrets.get("igdb.secret")?.trim().orEmpty()
+        if (id.isEmpty() || secret.isEmpty()) return
+        val db = Db.get(c)
+        runCatching { db.replayArt() }  // IGDB pins restored from a backup, if any, before the plan reads igdb_game
+        val blocked = db.getState(STATE)?.optString("block_until")?.takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        if (blocked != null && blocked.isAfter(now)) return
+        val bytes = IgdbLimits.bytesFor(rxSoFar)
+        if (bytes < 30_000L) return
+        val plan = IgdbPlanner.plan(db.igdbGames(), now)
+        if (plan.isEmpty) return
+
+        val uid = Process.myUid()
+        val startedAt = Instant.now()
+        val cpu0 = Process.getElapsedCpuTime()
+        val rx0 = TrafficStats.getUidRxBytes(uid)
+        val tx0 = TrafficStats.getUidTxBytes(uid)
+        val limits = IgdbLimits(maxBytes = bytes, maxMs = minOf(20_000L, wallLeftMs - 6_000L), clock = { SystemClock.elapsedRealtime() })
+        try {
+            val out = IgdbRun.run(http, secrets, IgdbCreds(id, secret), plan, now, limits)
+            db.commitIgdb(out.writes)
+            if (out.blockUntil != null) db.putState(STATE, JSONObject().put("block_until", out.blockUntil))
+            else if (blocked != null) db.putState(STATE, JSONObject())
+            Journal.log(
+                "igdb: ${out.requests} request(s), ${out.matched} matched, ${out.details} detail(s), ${out.bytes} bytes" +
+                    (out.error?.let { ", stopped: $it" } ?: "") + (if (out.notes.isEmpty()) "" else " (" + out.notes.joinToString("; ") + ")"),
+            )
+            db.recordRun(
+                STATE, startedAt.iso(), Instant.now().iso(), out.error == null, out.error, out.matched + out.details, Process.getElapsedCpuTime() - cpu0,
+                byteDelta(rx0, TrafficStats.getUidRxBytes(uid)), byteDelta(tx0, TrafficStats.getUidTxBytes(uid)),
+            )
+        } catch (e: Exception) {
+            val what = "igdb: ${e.javaClass.simpleName}"
+            db.recordRun(STATE, startedAt.iso(), Instant.now().iso(), false, what, 0, Process.getElapsedCpuTime() - cpu0, byteDelta(rx0, TrafficStats.getUidRxBytes(uid)), byteDelta(tx0, TrafficStats.getUidTxBytes(uid)))
+            Journal.log(what)
+        }
+    }
+}

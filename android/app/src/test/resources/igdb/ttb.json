@@ -1,0 +1,32 @@
+[
+ {
+  "id": 2928,
+  "game_id": 303811,
+  "hastily": 7200,
+  "normally": 56880,
+  "completely": 64200,
+  "count": 12
+ },
+ {
+  "id": 3958,
+  "game_id": 113119,
+  "normally": 21600,
+  "count": 3
+ },
+ {
+  "id": 56,
+  "game_id": 72,
+  "hastily": 16650,
+  "normally": 37309,
+  "completely": 97500,
+  "count": 37
+ },
+ {
+  "id": 242,
+  "game_id": 1029,
+  "hastily": 31200,
+  "normally": 111646,
+  "completely": 164700,
+  "count": 13
+ }
+]

@@ -39,3 +39,18 @@ renames the old file `observations-<date>.jsonl` and starts a new one; keep thos
 
 The app rebuilds the report within a minute. Artwork and achievements are fetched again by the hourly job. The report's "use platform
 art" and SteamGridDB pin choices are in the backup too (as observations) and are applied again by the app after a restore.
+
+## Secrets on the SHIELD
+
+Pushed with `tools/push-secret <key>` (value on stdin, never on a command line); the app stores them encrypted in its Keystore-backed store.
+
+| Key | Holds |
+|---|---|
+| `steam.apikey` | Steam Web API key |
+| `steamgriddb.apikey` | SteamGridDB API key (artwork) |
+| `igdb.clientid`, `igdb.secret` | Twitch application client id and secret (dev.twitch.tv/console) for IGDB game details; without them the game pages simply have no "About" section |
+| `igdb.token`, `igdb.token.expires` | made and renewed by the app itself (about 60 days), never pushed |
+| `psn.npsso`, `xbox.openxbl`, `nintendo.session` | see docs/PLAN.md section 4.5 |
+
+Game details come from [IGDB.com](https://www.igdb.com), used under its free non-commercial terms for this personal tracker; the pages credit IGDB.
+

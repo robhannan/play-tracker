@@ -7,6 +7,8 @@ import io.github.robhannan.playtracker.core.derive.Totals
 import org.json.JSONObject
 import io.github.robhannan.playtracker.core.report.ArtPick
 import io.github.robhannan.playtracker.core.report.GameArt
+import io.github.robhannan.playtracker.core.report.IgdbPick
+import io.github.robhannan.playtracker.core.report.SgdbAttention
 import io.github.robhannan.playtracker.core.report.GameDetail
 import io.github.robhannan.playtracker.core.report.GamePage
 import io.github.robhannan.playtracker.core.report.Html
@@ -41,7 +43,7 @@ object ReportQueries {
         val since = Weeks.monday(today).minusDays(7).toString()
         val games = loadGames(db, null)
         val days = loadDays(db, since)
-        return ReportData(now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), loadAch(db), loadDaily(db, today), loadTrackedSince(db), loadImportedDaily(db, today))
+        return ReportData(now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), loadAch(db), loadDaily(db, today), loadTrackedSince(db), loadImportedDaily(db, today), Db.igdbBriefs(db))
     }
 
     /** Minutes per local day with any play day, for the last [Heatmap.WINDOW_DAYS] days (one grouped query); drives the year heatmap. */
@@ -83,7 +85,12 @@ object ReportQueries {
      */
     fun loadArt(db: SQLiteDatabase, gameId: Int? = null): Map<Int, GameArt> {
         val (rows, matches) = Db.artRows(db, gameId)
-        return (rows.keys + matches.keys).associateWith { ArtPick.choose(rows[it].orEmpty(), matches[it].orEmpty()) }
+        // One warning badge for both sources: IGDB's reason is combined with SteamGridDB's here (a game with only an IGDB reason gets a GameArt with just the badge).
+        val igdb = Db.igdbMatches(db, gameId).mapValues { IgdbPick.attention(it.value) }.filterValues { it != null }
+        return (rows.keys + matches.keys + igdb.keys).associateWith {
+            val art = ArtPick.choose(rows[it].orEmpty(), matches[it].orEmpty())
+            art.copy(attention = SgdbAttention.combine(art.attention, igdb[it]))
+        }
     }
 
     /** The achievement rows (status ok) of every game, or of [gameId] only, through `game_aliases`; a merged game collects the rows of all its keys. */
@@ -217,7 +224,7 @@ object ReportQueries {
                 while (c.moveToNext()) ReportFact.parse(k.source, k.sourceGameId, c.getString(0), c.getString(1), c.getString(2), c.getString(3))?.let(facts::add)
             }
         }
-        return GameDetail(now, ReportGame(gameId, name, keys), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], loadAch(db, gameId)[gameId].orEmpty(), importedDays)
+        return GameDetail(now, ReportGame(gameId, name, keys), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], loadAch(db, gameId)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId))
     }
 
     fun isKnownKey(db: SQLiteDatabase, k: KeyRef): Boolean =
@@ -240,7 +247,7 @@ object ReportWeb {
             game = { key, csrf -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { GamePage.render(it, csrf) } },
             artChoice = { c ->
                 Db.get(app).storeArtChoice(c).also {
-                    Journal.log(if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")
+                    Journal.log(if (c.igdb != null) "art: IGDB game ${(c.igdb as? io.github.robhannan.playtracker.core.igdb.IgdbRef.Id)?.id ?: "by address"} set by the user for $it key(s)" else if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")
                 }
             },
         )
