@@ -36,8 +36,12 @@ object Derive {
             else if (d.basis > a.basis) { a.basis = d.basis; a.minutes = d.minutes; a.known = d.known }
             else if (d.basis == a.basis) { a.minutes += d.minutes; a.known = a.known || d.known }
         }
-        val playDays = acc.map { (k, a) -> PlayDayRow(k.first, k.second, k.third, a.minutes, a.known, a.basis.wire) }
-            .sortedWith(compareBy({ it.gameId }, { it.platform }, { it.date }))
+        val importDays = HashMap<Int, MutableList<ImportDay>>()
+        val rows = ArrayList<PlayDayRow>()
+        for ((k, a) in acc) {
+            if (a.basis == Basis.IMPORT) { if (a.known) importDays.getOrPut(k.first) { ArrayList() }.add(ImportDay(k.third, a.minutes)) }
+            else rows.add(PlayDayRow(k.first, k.second, k.third, a.minutes, a.known, a.basis.wire))
+        }
 
         // A game's lifetime on a platform: the first totals of every series of it, added (None if no series said).
         class Life(var minutes: Int?, var firstPlayed: String?, var asOf: String, var atLeast: Boolean)
@@ -53,8 +57,28 @@ object Derive {
                 if (l.atLeast) x.atLeast = true
             }
         }
-        val lifetime = life.map { (k, x) -> LifetimeRow(k.first, k.second, x.minutes, x.firstPlayed, x.asOf, x.atLeast) }
-            .sortedWith(compareBy({ it.gameId }, { it.platform }))
+        val lifetime = ArrayList(life.map { (k, x) -> LifetimeRow(k.first, k.second, x.minutes, x.firstPlayed, x.asOf, x.atLeast) })
+
+        // Dated imports: approximate days inside the game's time before tracking, never above its PlayStation lifetime (see ImportDays).
+        if (importDays.isNotEmpty()) {
+            val clock = Clock(zone)
+            val psn = HashMap<Int, MutableList<PsnLifetime>>()
+            for (l in totals.lifetime) if (l.key.source == "psn") {
+                val at = Clock.parse(l.asOf)
+                psn.getOrPut(gameId(l.key)) { ArrayList() }.add(PsnLifetime(l.key.platform, l.minutes, if (at == Long.MIN_VALUE) null else clock.date(at)))
+            }
+            for ((game, list) in importDays) {
+                val r = ImportDays.reconcile(list, psn[game].orEmpty(), log) ?: continue
+                for (d in r.days) rows.add(PlayDayRow(game, r.platform, d.date, d.minutes, true, Basis.IMPORT.wire))
+                val sum = r.lifetimeMinutes ?: continue
+                val i = lifetime.indexOfFirst { it.gameId == game && it.platform == r.platform }
+                val first = r.days.minOf { it.date } + "T00:00:00Z"
+                if (i < 0) lifetime.add(LifetimeRow(game, r.platform, sum, first, r.days.maxOf { it.date } + "T12:00:00Z", false))
+                else if (lifetime[i].minutes == null) lifetime[i] = lifetime[i].copy(minutes = sum, firstPlayed = lifetime[i].firstPlayed ?: first, atLeast = false)
+            }
+        }
+        lifetime.sortWith(compareBy({ it.gameId }, { it.platform }))
+        val playDays = rows.sortedWith(compareBy({ it.gameId }, { it.platform }, { it.date }))
         return DeriveResult(res.games, res.aliases, playDays, lifetime)
     }
 

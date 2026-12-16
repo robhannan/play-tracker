@@ -51,11 +51,11 @@ data class Observation(
 
     /**
      * The extra rules for what the receiver accepts: source `mac` or `tv`, or `import:<name>` (name `[a-z0-9-]{1,32}`) with kind `total`
-     * only (an import is a lifetime total, never dated play); and a dedupe key.
+     * (a lifetime figure) or `daily` (a dated day of an import, kept out of tracked play, see derive/ImportDays.kt); and a dedupe key.
      */
     fun validateForReceiver() {
         if (isImportSource(source)) {
-            if (kind != Kind.TOTAL) throw InvalidObservation("an import source accepts only kind total")
+            if (kind != Kind.TOTAL && kind != Kind.DAILY) throw InvalidObservation("an import source accepts only kind total or daily")
         } else if (source !in RECEIVER_SOURCES) throw InvalidObservation("source must be mac, tv or import:<name>")
         if (dedupeKey.isNullOrEmpty()) throw InvalidObservation("dedupe_key is required")
     }

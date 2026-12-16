@@ -92,6 +92,8 @@ class GameDetail(
     val art: GameArt? = null,
     /** This game's achievement rows (status ok), one per source key that has any (Steam, PlayStation, Xbox). */
     val ach: List<io.github.robhannan.playtracker.core.ach.AchRow> = emptyList(),
+    /** Dated days from an import (basis `import`, e.g. Sony's data report): approximate, part of the time before tracking, so never in [days] or "tracked". */
+    val importedDays: List<ReportDay> = emptyList(),
 ) {
     companion object { const val MAX_SESSIONS = 200 }
 }
@@ -199,7 +201,7 @@ object Fmt {
     fun source(s: String): String = when (s) {
         "psn" -> "PlayStation"; "steam" -> "Steam"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"
         "derive" -> "Derive (rebuild)"; "art" -> "Artwork"; "sgdb" -> "SteamGridDB artwork"; "achievements" -> "Achievements"; "manual" -> "Manual"
-        "import:switch-play-activity" -> "Switch Play Activity"
+        "import:switch-play-activity" -> "Switch Play Activity"; "import:psn-gdpr" -> "Sony data report"
         else -> if (s.startsWith("import:")) "Import " + s.removePrefix("import:") else s
     }
 

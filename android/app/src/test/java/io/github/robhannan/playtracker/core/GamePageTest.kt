@@ -28,7 +28,8 @@ class GamePageTest {
     private fun detail(
         name: String = "Game", keys: List<ReportKey> = listOf(key("steam", "1")), totals: List<ReportTotal> = emptyList(), days: List<ReportDay> = emptyList(),
         sessions: List<ReportSession> = emptyList(), sessionCount: Int = sessions.size, facts: List<ReportFact> = emptyList(),
-    ) = GameDetail(now, ReportGame(1, name, keys), totals, days, sessions, sessionCount, facts)
+        importedDays: List<ReportDay> = emptyList(),
+    ) = GameDetail(now, ReportGame(1, name, keys), totals, days, sessions, sessionCount, facts, importedDays = importedDays)
     private fun page(d: GameDetail) = GamePage.render(d, "csrf-x")
     private fun fact(src: String, id: String, plat: String, minutes: Int?, lp: String? = null, title: String? = null, category: String? = null, plays: Int? = null, concept: Long? = null) =
         ReportFact(src, id, plat, title, "2026-12-16T10:00:00Z", minutes, lp, null, category, plays, concept)
@@ -151,6 +152,16 @@ class GamePageTest {
         assertTrue(html.contains("1 h 30 m"))
         assertTrue(html.contains("class=\"wk\""))   // some play in the last 26 weeks
         assertTrue(html.contains("<summary><span>December 2026</span><span class=\"sub\">2 days</span><span class=\"total\">2 h</span>"))
+    }
+
+    @Test fun importedDaysAreMarkedApproximateAndStayOutOfTracked() {
+        val imported = listOf(ReportDay(1, "ps5", "2024-03-02", 90, true, "import"), ReportDay(1, "ps5", "2024-03-01", 30, true, "import"))
+        val html = page(detail(totals = listOf(ReportTotal(1, "ps5", 600, 0, null, null, null)), importedDays = imported))
+        assertTrue(html.contains("Sony data report, approx."))
+        assertTrue(html.contains("2 h dated, approx."))                       // the "Before tracking" stat says how much of it is dated
+        assertTrue(html.contains("<summary><span>March 2024</span><span class=\"sub\">2 days</span><span class=\"total\">2 h</span>"))
+        assertTrue(html.contains("10 h"))                                      // the total is the lifetime alone: imports add nothing on top
+        assertTrue(!html.contains("No tracked play yet"))
     }
 
     @Test fun pcLabelsNameTheSourceOnlyWhenAGameHasBoth() {

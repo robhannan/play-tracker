@@ -48,7 +48,7 @@ object ReportQueries {
     private fun loadDaily(db: SQLiteDatabase, today: java.time.LocalDate): Map<java.time.LocalDate, Int> {
         val since = today.minusDays((Heatmap.WINDOW_DAYS - 1).toLong()).toString()
         val out = HashMap<java.time.LocalDate, Int>()
-        db.rawQuery("SELECT date, SUM(minutes) FROM play_days WHERE date >= ? GROUP BY date", arrayOf(since)).use { c ->
+        db.rawQuery("SELECT date, SUM(minutes) FROM play_days WHERE date >= ? AND basis <> 'import' GROUP BY date", arrayOf(since)).use { c ->
             while (c.moveToNext()) Fmt.parseDate(c.getString(0))?.let { out[it] = c.getInt(1) }
         }
         return out
@@ -103,7 +103,7 @@ object ReportQueries {
 
     private fun loadGames(db: SQLiteDatabase, playedSince: String?): List<ReportGame> {
         val names = LinkedHashMap<Int, String>()
-        val where = if (playedSince == null) "" else " WHERE id IN (SELECT game_id FROM play_days WHERE date >= ?)"
+        val where = if (playedSince == null) "" else " WHERE id IN (SELECT game_id FROM play_days WHERE date >= ? AND basis <> 'import')"
         db.rawQuery("SELECT id, name FROM games$where ORDER BY id", if (playedSince == null) null else arrayOf(playedSince)).use { c ->
             while (c.moveToNext()) names[c.getInt(0)] = c.getString(1)
         }
@@ -116,7 +116,7 @@ object ReportQueries {
     }
 
     private fun loadDays(db: SQLiteDatabase, since: String): List<ReportDay> =
-        db.rawQuery("SELECT game_id, platform, date, minutes, minutes_known FROM play_days WHERE date >= ?", arrayOf(since)).use { c ->
+        db.rawQuery("SELECT game_id, platform, date, minutes, minutes_known FROM play_days WHERE date >= ? AND basis <> 'import'", arrayOf(since)).use { c ->
             val out = ArrayList<ReportDay>(c.count)
             while (c.moveToNext()) out.add(ReportDay(c.getInt(0), c.getString(1), c.getString(2), c.getInt(3), c.getInt(4) == 1))
             out
@@ -131,12 +131,13 @@ object ReportQueries {
 
     private fun loadTotals(db: SQLiteDatabase, gameId: Int? = null): List<ReportTotal> {
         val where = if (gameId == null) "" else " WHERE game_id = $gameId"   // an Int, never user text
+        val trackedWhere = if (gameId == null) " WHERE basis <> 'import'" else "$where AND basis <> 'import'"   // dated imports are part of the lifetime, not tracked play
         class Acc(var life: Int? = null, var atLeast: Boolean = false, var first: String? = null, var tracked: Int = 0, var since: String? = null, var last: String? = null, var days: Int = 0, var known: Boolean = false)
         val m = LinkedHashMap<Pair<Int, String>, Acc>()
         db.rawQuery("SELECT game_id, platform, minutes, first_played, at_least FROM lifetime_totals$where", null).use { c ->
             while (c.moveToNext()) m.getOrPut(c.getInt(0) to c.getString(1)) { Acc() }.apply { life = if (c.isNull(2)) null else c.getInt(2); first = c.getString(3); atLeast = c.getInt(4) == 1 }
         }
-        db.rawQuery("SELECT game_id, platform, SUM(minutes), MIN(date), MAX(date), COUNT(*), MAX(minutes_known) FROM play_days$where GROUP BY game_id, platform", null).use { c ->
+        db.rawQuery("SELECT game_id, platform, SUM(minutes), MIN(date), MAX(date), COUNT(*), MAX(minutes_known) FROM play_days$trackedWhere GROUP BY game_id, platform", null).use { c ->
             while (c.moveToNext()) m.getOrPut(c.getInt(0) to c.getString(1)) { Acc() }.apply { tracked = c.getInt(2); since = c.getString(3); last = c.getString(4); days = c.getInt(5); known = c.getInt(6) == 1 }
         }
         return m.map { (k, a) -> ReportTotal(k.first, k.second, a.life, a.tracked, a.first, a.last, a.since, a.atLeast, a.days, a.known) }
@@ -168,7 +169,7 @@ object ReportQueries {
         return rows.map { (platform, start, end) ->
             val cands = db.rawQuery(
                 "SELECT g.name, a.source, a.source_game_id FROM play_days p JOIN games g ON g.id = p.game_id JOIN game_aliases a ON a.game_id = g.id " +
-                    "WHERE p.platform = ? AND p.date = ? GROUP BY g.id ORDER BY g.name",
+                    "WHERE p.platform = ? AND p.date = ? AND p.basis <> 'import' GROUP BY g.id ORDER BY g.name",
                 arrayOf(platform, start.take(10)),
             ).use { c -> buildList { while (c.moveToNext()) add(ReportCandidate(c.getString(0), KeyRef(c.getString(1), c.getString(2)))) } }
             ReportItem(platform, start, end, cands)
@@ -188,9 +189,10 @@ object ReportQueries {
         val keys = db.rawQuery("SELECT source, source_game_id, how FROM game_aliases WHERE game_id = ? ORDER BY source, source_game_id", id).use { c ->
             buildList { while (c.moveToNext()) add(ReportKey(c.getString(0), c.getString(1), c.getString(2))) }
         }
-        val days = db.rawQuery("SELECT platform, date, minutes, minutes_known, basis FROM play_days WHERE game_id = ? ORDER BY date DESC", id).use { c ->
+        val allDays = db.rawQuery("SELECT platform, date, minutes, minutes_known, basis FROM play_days WHERE game_id = ? ORDER BY date DESC", id).use { c ->
             buildList { while (c.moveToNext()) add(ReportDay(gameId, c.getString(0), c.getString(1), c.getInt(2), c.getInt(3) == 1, c.getString(4))) }
         }
+        val (importedDays, days) = allDays.partition { it.basis == "import" }
         val sessionCount = db.rawQuery("SELECT COUNT(*) FROM sessions WHERE game_id = ?", id).use { if (it.moveToFirst()) it.getInt(0) else 0 }
         val sessions = db.rawQuery(
             "SELECT platform, start, end, basis FROM sessions WHERE game_id = ? ORDER BY start DESC LIMIT ${GameDetail.MAX_SESSIONS}", id,
@@ -205,7 +207,7 @@ object ReportQueries {
                 while (c.moveToNext()) ReportFact.parse(k.source, k.sourceGameId, c.getString(0), c.getString(1), c.getString(2), c.getString(3))?.let(facts::add)
             }
         }
-        return GameDetail(now, ReportGame(gameId, name, keys), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], loadAch(db, gameId)[gameId].orEmpty())
+        return GameDetail(now, ReportGame(gameId, name, keys), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], loadAch(db, gameId)[gameId].orEmpty(), importedDays)
     }
 
     fun isKnownKey(db: SQLiteDatabase, k: KeyRef): Boolean =

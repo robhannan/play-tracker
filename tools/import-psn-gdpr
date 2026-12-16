@@ -1,0 +1,4 @@
+#!/bin/sh
+# WP11: import the "Gameplay Online" sheet of Sony's GDPR data report (.xlsx). See tools/import-psn-gdpr.ts for the details.
+#   tools/import-psn-gdpr FILE.xlsx [--dry-run] [--date YYYY-MM-DD]
+exec node "$(cd "$(dirname "$0")" && pwd)/import-psn-gdpr.ts" "$@"

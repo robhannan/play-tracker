@@ -11,8 +11,8 @@ import java.time.format.DateTimeParseException
 /** One game as one source knows it, on one platform. Steam's deck/mac/steam are three series of one source game id. */
 data class SeriesKey(val source: String, val sourceGameId: String, val platform: String)
 
-/** How a day's minutes were found. Higher beats lower when the same game, platform and date has several: sessions > daily > delta. */
-enum class Basis(val wire: String) { DELTA("delta"), DAILY("daily"), SESSIONS("sessions") }
+/** How a day's minutes were found. Higher beats lower when the same game, platform and date has several: sessions > daily > delta > import (a dated import such as Sony's GDPR report, approximate). */
+enum class Basis(val wire: String) { IMPORT("import"), DELTA("delta"), DAILY("daily"), SESSIONS("sessions") }
 
 /** Minutes on one local date from one series. [known] false = "played, but not how long" (minutes 0). */
 data class DayEntry(val key: SeriesKey, val date: String, val minutes: Int, val known: Boolean, val basis: Basis)
@@ -33,7 +33,7 @@ class TotalsResult(val days: List<DayEntry>, val lifetime: List<LifetimeEntry>)
  * years back, spreading a delta over years). A fall in minutes is ignored and logged, and the lower value becomes the baseline
  * (as in the sources' own state). Unknown minutes (null) give a marker day (0 minutes, not known) for a later `last_played`.
  *
- * Imports (`import:<name>` sources) are the exception: an import is a lifetime figure as of the day it was made, never dated play. Their
+ * Imports (`import:<name>` sources) are the exception (their `daily` observations are dated days of basis `import`, reconciled by [ImportDays]): an import is a lifetime figure as of the day it was made, never dated play. Their
  * totals never make a delta or a marker day (so never a play day), whatever `last_played` says; the series' lifetime is its latest snapshot
  * (a corrected import replaces the earlier figure; ties on time go to the larger minutes), and `at_least: true` in the payload (the
  * figure is a lower bound, or null = "played, how long unknown") is carried to the lifetime entry.
@@ -125,7 +125,7 @@ object Totals {
             }
         }
 
-        for ((k, v) in daily) days.add(DayEntry(k.first, k.second, v.second ?: 0, v.second != null, Basis.DAILY))
+        for ((k, v) in daily) days.add(DayEntry(k.first, k.second, v.second ?: 0, v.second != null, if (Observation.isImportSource(k.first.source)) Basis.IMPORT else Basis.DAILY))
 
         val seconds = HashMap<Pair<SeriesKey, String>, Long>()
         for ((k, v) in sessions) {

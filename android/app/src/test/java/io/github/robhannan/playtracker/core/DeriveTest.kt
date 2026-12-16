@@ -344,6 +344,86 @@ class DeriveTest {
         assertTrue(poko.atLeast && poko.minutes == 9000)
         assertTrue(r.lifetime.filter { it.platform == "steam" }.none { it.atLeast })
     }
+
+    // ---- Sony GDPR import (WP11): dated, approximate, inside the PSN lifetime ----
+
+    private fun gdpr(id: String, title: String, date: String, minutes: Int, at: String = "2026-12-16T12:00:00Z") = Observation(
+        "import:psn-gdpr", Kind.DAILY, at, id, title, "ps", JSONObject().put("date", date).put("minutes", minutes).put("sessions", 1), "g${seq++}",
+    )
+    private fun dateN(i: Int) = java.time.LocalDate.of(2021, 1, 1).plusDays(i.toLong()).toString()
+    private val psnFirst = "2026-12-10T10:00:00Z"
+
+    @Test fun sonyNamesMergeWithThePsnGame() {
+        // the shapes seen in the export: case variants (PS4 era upper case), a trade mark, a double space, a hyphen
+        val pairs = listOf(
+            "DESTINY 2" to "Destiny 2", "Fall Guys: Ultimate  Knockout" to "Fall Guys: Ultimate Knockout",
+            "Crash\u2122 Team Racing Nitro-Fueled" to "Crash Team Racing Nitro-Fueled", "HOT WHEELS UNLEASHED\u2122" to "Hot Wheels Unleashed",
+        )
+        for ((sony, psn) in pairs) assertEquals(sony, io.github.robhannan.playtracker.core.derive.Games.normalise(psn), io.github.robhannan.playtracker.core.derive.Games.normalise(sony))
+        val r = run(
+            total("psn", "CUSA1", "Destiny 2", "ps4", psnFirst, 6000, null, concept = 7), total("psn", "PPSA1", "Destiny 2", "ps5", psnFirst, 600, null, concept = 7),
+            total("psn", "CUSA2", "Fall Guys: Ultimate Knockout", "ps5", psnFirst, 600, null),
+            gdpr("title:destiny-2", "DESTINY 2", "2020-05-01", 60), gdpr("title:destiny-2-b", "Destiny 2", "2020-05-02", 60),
+            gdpr("title:fall-guys-ultimate-knockout", "Fall Guys: Ultimate  Knockout", "2021-01-01", 60),
+        )
+        assertEquals(2, r.games.size)
+        val gid = r.aliases.first { it.sourceGameId == "CUSA1" }.gameId
+        assertEquals(setOf("title:destiny-2", "title:destiny-2-b"), r.aliases.filter { it.gameId == gid && it.source == "import:psn-gdpr" }.map { it.sourceGameId }.toSet())
+        assertTrue(r.aliases.filter { it.source == "import:psn-gdpr" }.all { it.how == "name" || it.how == "exact" })
+        // Destiny 2 has PS4 6000 and PS5 600: the days go to the PS4 platform (the larger lifetime) and the lifetime rows are untouched
+        assertEquals(listOf(Triple("ps4", "2020-05-01", 60), Triple("ps4", "2020-05-02", 60)), days(r).filter { true }.take(2))
+        assertEquals(setOf("ps4" to 6000, "ps5" to 600), r.lifetime.filter { it.gameId == gid }.map { it.platform to it.minutes!! }.toSet())
+        assertTrue(r.playDays.all { it.basis == "import" })
+    }
+
+    @Test fun importedDaysNeverExceedThePsnLifetimeAndScaleProportionally() {
+        // PSN says 10 h; the export has 20 days of 120 min (40 h) and one day that is mostly a long idle (26 h, capped to 24 h first)
+        val ds = (0 until 20).map { gdpr("title:g", "G", dateN(it), 120) } + gdpr("title:g", "G", "2022-01-01", 26 * 60)
+        val r = run(total("psn", "P1", "G", "ps5", psnFirst, 600, null), *ds.toTypedArray())
+        assertEquals(600, r.playDays.sumOf { it.minutes })           // scaled to exactly the lifetime (largest remainders)
+        assertEquals(21, r.playDays.size)
+        val regular = r.playDays.filter { it.date < "2022" }.map { it.minutes }
+        assertTrue(regular.max() - regular.min() <= 1)                 // all the 120-minute days were scaled by the same factor
+        val big = r.playDays.single { it.date == "2022-01-01" }.minutes
+        assertEquals(1440.0 / 120.0, big.toDouble() / regular.average(), 0.5)   // 24 h (the cap), not 26 h, before scaling
+        assertEquals(listOf(LifetimeRow(1, "ps5", 600, null, psnFirst)), r.lifetime)   // the lifetime (and so the total) is unchanged
+        assertTrue(logs.any { it.contains("scaled down") })
+    }
+
+    @Test fun importedDaysUnderTheLifetimeAreKeptAsTheyAre() {
+        val r = run(total("psn", "P1", "G", "ps5", psnFirst, 6000, null), gdpr("title:g", "G", "2022-01-01", 120), gdpr("title:g", "G", "2022-01-02", 90))
+        assertEquals(listOf(Triple("ps5", "2022-01-01", 120), Triple("ps5", "2022-01-02", 90)), days(r))
+    }
+
+    @Test fun aSingleImportedDayIsCappedAtTwentyFourHours() {
+        val r = run(total("psn", "P1", "G", "ps5", psnFirst, 100000, null), gdpr("title:g", "G", "2022-01-01", 1000 * 60))
+        assertEquals(listOf(1440), r.playDays.map { it.minutes })
+        // no PSN lifetime to check against: still capped, and the capped sum becomes the lifetime
+        val r2 = run(gdpr("title:only", "Only Sony", "2019-07-01", 30 * 60), gdpr("title:only", "Only Sony", "2019-07-02", 60))
+        assertEquals(listOf(1440, 60), r2.playDays.map { it.minutes })
+        assertEquals(listOf("ps4", "ps4"), r2.playDays.map { it.platform })         // before the PS5 launch
+        assertEquals(1, r2.lifetime.size); assertEquals(1500, r2.lifetime.single().minutes); assertEquals("ps4", r2.lifetime.single().platform)
+    }
+
+    @Test fun anImportOnlyGameAfterThePs5LaunchIsPs5AndPsnDaysCoverTheTimeAfterTheBaseline() {
+        val r = run(gdpr("title:only", "Only Sony", "2021-02-01", 60))
+        assertEquals("ps5", r.playDays.single().platform)
+        // days on or after the date of PSN's own first snapshot are PSN's to count (its deltas), so they are dropped here
+        val r2 = run(total("psn", "P1", "G", "ps5", psnFirst, 6000, null), gdpr("title:g", "G", "2026-12-09", 60), gdpr("title:g", "G", "2026-12-10", 60), gdpr("title:g", "G", "2026-12-12", 60))
+        assertEquals(listOf("2026-12-09"), r2.playDays.map { it.date })
+    }
+
+    @Test fun importedDaysNeverBeatARealDayAndRebuildsAreIdentical() {
+        val obs = listOf(
+            total("psn", "P1", "G", "ps5", "2026-12-12T08:00:00Z", 600, null), total("psn", "P1", "G", "ps5", "2026-12-12T10:00:00Z", 660, "2026-12-12T09:00:00Z"),
+            gdpr("title:g", "G", "2026-11-30", 60), gdpr("title:g", "G", "2026-12-12", 500),
+        )
+        val a = run(*obs.toTypedArray())
+        assertEquals(listOf("2026-11-30" to "import", "2026-12-12" to "delta"), a.playDays.map { it.date to it.basis })
+        assertEquals(listOf(60, 60), a.playDays.map { it.minutes })   // the delta's own 60, not the import's 500 (that day is PSN's to count)
+        val b = run(list = obs.reversed() + obs.last())   // any order, one observation twice
+        assertEquals(a.playDays, b.playDays); assertEquals(a.lifetime, b.lifetime)
+    }
 }
 
 class DebounceTest {
