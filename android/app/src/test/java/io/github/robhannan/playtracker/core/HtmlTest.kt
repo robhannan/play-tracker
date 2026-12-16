@@ -118,8 +118,8 @@ class HtmlTest {
         assertTrue(html.contains("<span class=\"chip steam\">" + PlatformIcons.use("steam") + "PC (Steam)</span>"))
         assertTrue(html.contains("<span class=\"chip steam\">" + PlatformIcons.use("steam") + "PC</span>"))
         assertTrue(html.contains("<span class=\"chip pc\">" + PlatformIcons.use("pc") + "PC</span>"))
-        assertTrue(html.contains("<i class=\"d steam\"></i>PC (Steam) "))
-        assertTrue(html.contains("<i class=\"d pc\"></i>PC (Xbox) "))
+        assertTrue(html.contains("aria-label=\"PC (Steam): "))
+        assertTrue(html.contains("aria-label=\"PC (Xbox): "))
         val rows = html.replace(Regex("<template class=\"ptt\">.*?</template>"), "")   // the Games tracked tooltips label platforms library-wide
         assertFalse(rows.contains("<span class=\"chip pc\">" + PlatformIcons.use("pc") + "PC (Xbox)</span>"))  // no pc day for the game that has both
         assertFalse(html.contains(">Steam</span>")); assertFalse(html.contains("</i>Steam "))
@@ -170,7 +170,7 @@ class HtmlTest {
         val g = game(1, "the witcher 3", key("steam", "1"))
         val html = Html.render(data(games = listOf(g), totals = listOf(ReportTotal(1, "steam", 100, 20, null, "2026-12-01", "2026-11-20"), ReportTotal(1, "ps5", 0, 30, null, null, null))), "c")
         assertTrue(html.contains(">TW</span>"))
-        assertTrue(html.contains("<div class=\"bar\"") && html.contains("style=\"flex:120\"") && html.contains("style=\"flex:30\""))
+        assertTrue(html.contains("<div class=\"bar ptb\"") && html.contains("style=\"flex:120\"") && html.contains("style=\"flex:30\""))
         assertTrue(html.contains("2 weeks ago"))
     }
 
@@ -274,9 +274,9 @@ class HtmlTest {
         )
         assertTrue(html.contains("<span class=\"gt\">40 h+</span>"))
         assertTrue(html.contains("Before tracking 40 h+"))
-        assertTrue(html.contains("Switch 40 h+"))
+        assertTrue(html.contains("aria-label=\"Switch: 40 h+\""))
         assertTrue(html.contains("<span class=\"gt\">played a little while</span>"))
-        assertTrue(html.contains("Switch played a little while"))
+        assertTrue(html.contains("aria-label=\"Switch: played a little while\""))
     }
 
     @Test fun unknownMinutesSaySo() {
@@ -300,7 +300,7 @@ class HtmlTest {
         assertTrue(row.contains("12 h 30 m"))    // 600+90+60 = 750 combined
         assertTrue(row.contains("Before tracking 11 h"))   // 660 before tracking
         assertTrue(row.contains("Tracked 1 h 30 m"))       // tracked
-        assertTrue(row.contains("PS5 11 h 30 m") && row.contains("PC 1 h"))
+        assertTrue(row.contains("aria-label=\"PS5: 11 h 30 m\"") && row.contains("aria-label=\"PC: 1 h\""))
         assertTrue(row.contains("15 Dec 2026") && row.contains("yesterday"))
     }
 

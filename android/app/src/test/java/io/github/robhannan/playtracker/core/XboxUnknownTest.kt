@@ -80,8 +80,8 @@ class XboxUnknownTest {
         assertFalse(c, c.contains("0 m"))
         assertTrue(c, c.contains("Played 2010–2012"))
         assertFalse("no 'Last played' dash when dates exist", c.contains("Last played"))
-        assertTrue(c, c.contains("Xbox <span class=\"unkt\"") && c.contains(">unknown</span>"))
-        assertFalse("no platform bar for an all-unknown game", c.contains("class=\"bar\""))
+        assertTrue(c, c.contains("aria-label=\"Xbox: time unknown\""))
+        assertTrue("an all-unknown game gets an all-hatched bar (its tooltip names the platform)", c.contains("class=\"bar ptb\"") && c.contains("<i class=\"unk\"") && !Regex("<i class=\"(?!unk)").containsMatchIn(c.substringAfter("class=\"bar ptb\"").substringBefore("</div>")))
         assertTrue(c, c.contains(" data-u=\"1\"") && c.contains("data-l=\"2012-08-14\"") && c.contains("data-f=\"2010-03-03\"") && c.contains("data-x=\"1\""))
         assertTrue(card("Unknown One Year").contains("Played 2011") && !card("Unknown One Year").contains("2011–2011"))
         val none = card("Unknown No Dates")
@@ -94,7 +94,7 @@ class XboxUnknownTest {
         assertTrue(c, c.contains("+ ?"))
         assertTrue(c, c.contains("<i class=\"unk\" style=\"flex:"))
         assertFalse(c, c.contains(" data-u="))
-        assertTrue(c, c.contains("Xbox <span class=\"unkt\"") && c.contains("PC (Steam) 5 h") || c.contains("Steam 5 h") || c.contains("PC 5 h"))
+        assertTrue(c, c.contains("aria-label=\"Xbox: time unknown\"") && (c.contains("aria-label=\"PC (Steam): 5 h\"") || c.contains("aria-label=\"PC: 5 h\"")))
     }
 
     @Test fun aKnownZeroStaysZero() {

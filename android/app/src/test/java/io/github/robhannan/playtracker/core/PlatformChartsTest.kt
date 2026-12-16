@@ -48,7 +48,6 @@ class PlatformChartsTest {
         val s = tile(page(listOf(g(1), g(2)), listOf(t(1, "ps5"), t(2, "ps5"), t(2, "xbox"))))
         assertFalse(s.contains("class=\"plats\"")); assertFalse(s.contains("<details"))
         assertTrue(s.contains("data-pt=\"0\"") && s.contains("data-pt=\"1\"") && s.contains("tabindex=\"0\""))
-        assertTrue(s.contains("<div class=\"ptip\" role=\"tooltip\" hidden></div>"))
         val tpl = Regex("<template class=\"ptt\">(.*?)</template>").findAll(s).map { it.groupValues[1] }.toList()
         assertEquals(2, tpl.size)   // in segment order: PS5 then Xbox
         assertTrue(tpl[0].startsWith("<span class=\"chip ps5\">") && tpl[0].endsWith("<span>2 games</span>"))

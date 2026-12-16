@@ -31,14 +31,14 @@ internal object PlatformCharts {
             val both = Fmt.pcBoth(per.keys)
             val ps = order(per.keys)
             val note = "Games per platform. A game on two platforms counts once for each, so the segments can add up to more than ${data.games.size}."
-            sb.append("<div class=\"bar\" role=\"group\" title=\"").append(Html.esc(note)).append("\" aria-label=\"").append(Html.esc(note)).append("\">")
+            sb.append("<div class=\"bar ptb\" role=\"group\" title=\"").append(Html.esc(note)).append("\" aria-label=\"").append(Html.esc(note)).append("\">")
             for ((i, p) in ps.withIndex()) {
                 val t = Fmt.platform(p, both) + ": " + games(per.getValue(p))
                 sb.append("<i class=\"").append(Html.pcls(p)).append("\" style=\"flex:").append(per.getValue(p)).append("\" role=\"img\" tabindex=\"0\" data-pt=\"").append(i)
                     .append("\" aria-label=\"").append(Html.esc(t)).append("\"></i>")
             }
-            // The tooltip: one element filled from the segment's template (a platform chip with its icon, and the count) on hover, focus or tap.
-            sb.append("</div><div class=\"ptip\" role=\"tooltip\" hidden></div>")
+            // Tooltips: each segment's template (a platform chip with its icon, and the count), shown on hover, focus or tap by [JS].
+            sb.append("</div>")
             for (p in ps) { sb.append("<template class=\"ptt\">"); Html.chip(sb, p, both); sb.append(" <span>").append(Html.esc(games(per.getValue(p)))).append("</span></template>") }
         }
         sb.append("</div>")
@@ -83,11 +83,10 @@ internal object PlatformCharts {
     }
 
     const val CSS = """
-.stat.plat{position:relative}
-.stat.plat .bar{height:8px;margin:8px 0 6px;overflow:visible}
-.stat.plat .bar i{cursor:pointer;outline:none}.stat.plat .bar i:first-child{border-radius:3px 0 0 3px}.stat.plat .bar i:last-child{border-radius:0 3px 3px 0}
-.stat.plat .bar i.sel{box-shadow:0 0 0 2px var(--raised),0 0 0 3px var(--text)}
-.ptip{position:absolute;z-index:30;top:0;left:0;white-space:nowrap;background:var(--raised);border:1px solid var(--border);border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);padding:3px 10px 3px 4px;font-size:.8rem;display:flex;align-items:center;gap:6px;pointer-events:none}
+.stat.plat .bar{height:8px;margin:8px 0 6px}
+.bar.ptb{overflow:visible}.bar.ptb i{cursor:pointer;outline:none}.bar.ptb i:first-child{border-radius:3px 0 0 3px}.bar.ptb i:last-child{border-radius:0 3px 3px 0}.bar.ptb i:only-child{border-radius:3px}
+.bar.ptb i.sel{box-shadow:0 0 0 2px var(--raised),0 0 0 3px var(--text)}
+.ptip{position:absolute;z-index:40;top:0;left:0;white-space:nowrap;background:var(--raised);border:1px solid var(--border);border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);padding:3px 10px 3px 4px;font-size:.8rem;display:flex;align-items:center;gap:6px;pointer-events:none}
 .spark{position:relative;display:flex;gap:6px;align-items:flex-end;height:64px;margin:0 0 14px;padding:0 0 0 12px}
 .sc{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:3px;cursor:default}
 .sc:focus{outline:none}.sc:focus b{color:var(--text)}
@@ -100,16 +99,21 @@ internal object PlatformCharts {
 .sc b{font-size:.68rem;font-weight:500;color:var(--muted)}
 """
 
-    /** The bar's tooltip: hover, focus or tap a segment to show its template; tap elsewhere or Escape hides it. */
+    /**
+     * Bar tooltips (the Games tracked tile and every game card): one tooltip element for the page, filled from the hovered, focused or tapped segment's
+     * template (`template.ptt`, the n-th after the bar for `data-pt="n"`) and placed under the segment; a tap elsewhere or Escape hides it.
+     */
     const val JS = """
-(function(){var t=document.querySelector('.stat.plat'),tip=t&&t.querySelector('.ptip');if(!tip)return;var tp=t.querySelectorAll('template.ptt'),cur=null;
-function show(i){if(cur)cur.classList.remove('sel');cur=i;i.classList.add('sel');tip.innerHTML=tp[+i.dataset.pt].innerHTML;tip.hidden=false;
-var r=t.getBoundingClientRect(),b=i.getBoundingClientRect(),w=tip.offsetWidth,x=b.left-r.left+b.width/2-w/2;x=Math.max(4,Math.min(x,r.width-w-4));
-tip.style.left=x+'px';tip.style.top=(b.bottom-r.top+6)+'px';}
+(function(){var tip=document.createElement('div'),cur=null;tip.className='ptip';tip.setAttribute('role','tooltip');tip.hidden=true;document.body.appendChild(tip);
+function show(i){if(cur===i&&!tip.hidden)return;if(cur)cur.classList.remove('sel');cur=i;i.classList.add('sel');
+var tp=i.parentElement.parentElement.querySelectorAll('template.ptt');var t=tp[+i.dataset.pt];if(!t)return;tip.innerHTML=t.innerHTML;tip.hidden=false;
+var b=i.getBoundingClientRect(),w=tip.offsetWidth,x=b.left+b.width/2-w/2;x=Math.max(4,Math.min(x,document.documentElement.clientWidth-w-4));
+tip.style.left=(x+window.scrollX)+'px';tip.style.top=(b.bottom+window.scrollY+6)+'px';}
 function hide(){if(cur)cur.classList.remove('sel');cur=null;tip.hidden=true;}
-t.querySelectorAll('.bar i[data-pt]').forEach(function(i){i.addEventListener('mouseenter',function(){show(i)});i.addEventListener('focus',function(){show(i)});
-i.addEventListener('click',function(e){e.stopPropagation();show(i)});i.addEventListener('blur',function(){if(cur===i)hide()})});
-t.querySelector('.bar').addEventListener('mouseleave',function(){if(cur&&document.activeElement!==cur)hide()});
-document.addEventListener('click',function(){if(cur)hide()});document.addEventListener('keydown',function(e){if(e.key==='Escape'&&cur){cur.blur();hide()}});})();
+function seg(e){var i=e.target;return i&&i.matches&&i.matches('.bar.ptb i[data-pt]')?i:null}
+document.addEventListener('mouseover',function(e){var i=seg(e);if(i)show(i);else if(cur&&document.activeElement!==cur&&!(e.target.closest&&e.target.closest('.bar.ptb')))hide()});
+document.addEventListener('focusin',function(e){var i=seg(e);if(i)show(i)});document.addEventListener('focusout',function(e){if(seg(e)===cur)hide()});
+document.addEventListener('click',function(e){var i=seg(e);if(i){show(i)}else if(cur)hide()});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&cur){cur.blur();hide()}});window.addEventListener('scroll',function(){if(cur&&document.activeElement!==cur)hide()},{passive:true});})();
 """
 }

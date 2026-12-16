@@ -352,21 +352,25 @@ object Html {
                 sb.append(" · Tracked ").append(esc(Fmt.minutes(r.tracked)))
             }
             sb.append("</div>")
-            if (grand > 0) {
-                sb.append("<div class=\"bar\" aria-hidden=\"true\">")
-                for ((t, m) in perPlat) if (m > 0) sb.append("<i class=\"").append(pcls(t.platform)).append("\" style=\"flex:").append(m).append("\"></i>")
-                // A platform whose time is unknown gets a small hatched grey segment (never a coloured one), so the bar does not pretend it is zero.
-                for ((t, _) in perPlat) if (t.unknown) sb.append("<i class=\"unk\" style=\"flex:").append(maxOf(1, grand / 8)).append("\"></i>")
-                sb.append("</div>")
-            }
             if (perPlat.isNotEmpty()) {
-                sb.append("<div class=\"plats\">")
-                for ((t, m) in perPlat) {
-                    sb.append("<span class=\"lg\"><i class=\"d ").append(if (t.unknown) "unk" else pcls(t.platform)).append("\"></i>").append(esc(Fmt.platform(t.platform, g.id in both))).append(' ')
-                    if (t.unknown) sb.append("<span class=\"unkt\" title=\"").append(esc(Fmt.unknownWhy(t.platform))).append("\">unknown</span>") else sb.append(esc(Fmt.total(t, m)))
-                    sb.append("</span>")
+                // The bar: a segment per platform with time, then a small hatched grey one per platform whose time is unknown (never a coloured one, so the bar
+                // does not pretend it is zero). Hover, focus or tap a segment for its platform and time (PlatformCharts.JS, one template per segment, same order).
+                // A platform with time but no minutes ("played a little while") gets a small segment in its colour, so every platform has one to hover.
+                val segs = perPlat.filter { (t, m) -> m > 0 && !t.unknown } + perPlat.filter { (t, m) -> m <= 0 && !t.unknown } + perPlat.filter { it.first.unknown }
+                sb.append("<div class=\"bar ptb\" role=\"group\" aria-label=\"Time per platform\">")
+                for ((i, seg) in segs.withIndex()) {
+                    val (t, m) = seg
+                    val label = Fmt.platform(t.platform, g.id in both) + ": " + if (t.unknown) "time unknown" else Fmt.total(t, m)
+                    sb.append("<i class=\"").append(if (t.unknown) "unk" else pcls(t.platform)).append("\" style=\"flex:").append(if (t.unknown || m <= 0) maxOf(1, grand / 8) else m)
+                        .append("\" role=\"img\" tabindex=\"0\" data-pt=\"").append(i).append("\" aria-label=\"").append(esc(label)).append("\"></i>")
                 }
                 sb.append("</div>")
+                for ((t, m) in segs) {
+                    sb.append("<template class=\"ptt\">"); chip(sb, t.platform, g.id in both)
+                    if (t.unknown) sb.append(" <span class=\"muted\" title=\"").append(esc(Fmt.unknownWhy(t.platform))).append("\">time unknown</span>")
+                    else sb.append(" <span>").append(esc(Fmt.total(t, m))).append("</span>")
+                    sb.append("</template>")
+                }
             }
             sb.append("</div></article>")
         }
