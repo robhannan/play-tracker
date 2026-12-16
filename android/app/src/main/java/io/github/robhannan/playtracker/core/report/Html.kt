@@ -553,6 +553,7 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .bar i.unk,i.d.unk{background:repeating-linear-gradient(135deg,var(--border) 0 3px,transparent 3px 6px);color:var(--muted)}
 .unkm,.unkt,.gt.unk{color:var(--muted);font-weight:500}.gt.unk{font-size:.8rem}
 .plats{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:.78rem;color:var(--muted)}
+.pkey{margin-top:6px}.pkey summary{font-size:.78rem}.pkey[open] summary{margin-bottom:4px}
 .lg{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .d{display:inline-block;width:8px;height:8px;border-radius:50%}
 .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}

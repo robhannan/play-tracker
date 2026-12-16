@@ -22,7 +22,8 @@ class PlatformChartsTest {
 
     private fun tile(html: String): String {
         val a = html.indexOf("<div class=\"stat plat\">")
-        return html.substring(a, html.indexOf("</div></div>", a) + 12)
+        val end = html.indexOf("</details></div>", a)
+        return if (end >= 0) html.substring(a, end + 16) else html.substring(a, html.indexOf("</div></div>", a) + 12)
     }
 
     @Test fun gamesAreCountedOncePerPlatform() {
@@ -48,6 +49,7 @@ class PlatformChartsTest {
         assertTrue(legend.contains("</i>PS5</span>")); assertTrue(legend.contains("</i>Xbox</span>"))
         assertFalse(Regex("[0-9]").containsMatchIn(legend.replace(Regex("<[^>]*>"), "").replace("PS5", "")))
         assertTrue(legend.contains("aria-hidden"))
+        assertTrue(s.contains("<details class=\"pkey\"><summary>Platforms</summary>")); assertFalse(s.contains("<details class=\"pkey\" open"))
     }
 
     @Test fun noGamesNoBar() {

@@ -23,7 +23,7 @@ internal object PlatformCharts {
         return m
     }
 
-    /** The "Games tracked" tile: the number, a thin bar (segment widths by games per platform) and a legend of dots and names only. */
+    /** The "Games tracked" tile: the number, a thin bar (segment widths by games per platform) and a legend of dots and names only, folded away until tapped. */
     fun gamesTile(sb: StringBuilder, data: ReportData) {
         val per = gamesPerPlatform(data)
         sb.append("<div class=\"stat plat\"><span class=\"muted\">Games tracked</span><strong>").append(data.games.size).append("</strong>")
@@ -37,9 +37,9 @@ internal object PlatformCharts {
                 sb.append("<i class=\"").append(Html.pcls(p)).append("\" style=\"flex:").append(per.getValue(p)).append("\" role=\"img\" title=\"").append(Html.esc(t))
                     .append("\" aria-label=\"").append(Html.esc(t)).append("\"></i>")
             }
-            sb.append("</div><div class=\"plats\" aria-hidden=\"true\">")
+            sb.append("</div><details class=\"pkey\"><summary>Platforms</summary><div class=\"plats\" aria-hidden=\"true\">")
             for (p in ps) sb.append("<span class=\"lg\"><i class=\"d ").append(Html.pcls(p)).append("\"></i>").append(Html.esc(Fmt.platform(p, both))).append("</span>")
-            sb.append("</div>")
+            sb.append("</div></details>")
         }
         sb.append("</div>")
     }
