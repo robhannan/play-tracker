@@ -65,16 +65,17 @@ object Derive {
             val psn = HashMap<Int, MutableList<PsnLifetime>>()
             for (l in totals.lifetime) if (l.key.source == "psn") {
                 val at = Clock.parse(l.asOf)
-                psn.getOrPut(gameId(l.key)) { ArrayList() }.add(PsnLifetime(l.key.platform, l.minutes, if (at == Long.MIN_VALUE) null else clock.date(at)))
+                psn.getOrPut(gameId(l.key)) { ArrayList() }.add(PsnLifetime(l.key.platform, l.minutes, if (at == Long.MIN_VALUE) null else clock.date(at), Clock.parse(l.firstPlayed).takeIf { it != Long.MIN_VALUE }?.let { clock.date(it) }))
             }
             for ((game, list) in importDays) {
-                val r = ImportDays.reconcile(list, psn[game].orEmpty(), log) ?: continue
-                for (d in r.days) rows.add(PlayDayRow(game, r.platform, d.date, d.minutes, true, Basis.IMPORT.wire))
-                val sum = r.lifetimeMinutes ?: continue
-                val i = lifetime.indexOfFirst { it.gameId == game && it.platform == r.platform }
-                val first = r.days.minOf { it.date } + "T00:00:00Z"
-                if (i < 0) lifetime.add(LifetimeRow(game, r.platform, sum, first, r.days.maxOf { it.date } + "T12:00:00Z", false))
-                else if (lifetime[i].minutes == null) lifetime[i] = lifetime[i].copy(minutes = sum, firstPlayed = lifetime[i].firstPlayed ?: first, atLeast = false)
+                for (r in ImportDays.reconcile(list, psn[game].orEmpty(), log)) {
+                    for (d in r.days) rows.add(PlayDayRow(game, r.platform, d.date, d.minutes, true, Basis.IMPORT.wire))
+                    val sum = r.lifetimeMinutes ?: continue
+                    val i = lifetime.indexOfFirst { it.gameId == game && it.platform == r.platform }
+                    val first = r.days.minOf { it.date } + "T00:00:00Z"
+                    if (i < 0) lifetime.add(LifetimeRow(game, r.platform, sum, first, r.days.maxOf { it.date } + "T12:00:00Z", false))
+                    else if (lifetime[i].minutes == null) lifetime[i] = lifetime[i].copy(minutes = sum, firstPlayed = lifetime[i].firstPlayed ?: first, atLeast = false)
+                }
             }
         }
         lifetime.sortWith(compareBy({ it.gameId }, { it.platform }))

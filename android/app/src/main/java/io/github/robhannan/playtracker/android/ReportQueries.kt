@@ -41,7 +41,7 @@ object ReportQueries {
         val since = Weeks.monday(today).minusDays(7).toString()
         val games = loadGames(db, null)
         val days = loadDays(db, since)
-        return ReportData(now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), loadAch(db), loadDaily(db, today), loadTrackedSince(db))
+        return ReportData(now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), loadAch(db), loadDaily(db, today), loadTrackedSince(db), loadImportedDaily(db, today))
     }
 
     /** Minutes per local day with any play day, for the last [Heatmap.WINDOW_DAYS] days (one grouped query); drives the year heatmap. */
@@ -49,6 +49,16 @@ object ReportQueries {
         val since = today.minusDays((Heatmap.WINDOW_DAYS - 1).toLong()).toString()
         val out = HashMap<java.time.LocalDate, Int>()
         db.rawQuery("SELECT date, SUM(minutes) FROM play_days WHERE date >= ? AND basis <> 'import' GROUP BY date", arrayOf(since)).use { c ->
+            while (c.moveToNext()) Fmt.parseDate(c.getString(0))?.let { out[it] = c.getInt(1) }
+        }
+        return out
+    }
+
+    /** Minutes per local day of dated import play (basis `import`) in the heatmap window: drawn lighter, and only where there is no tracked play. */
+    private fun loadImportedDaily(db: SQLiteDatabase, today: java.time.LocalDate): Map<java.time.LocalDate, Int> {
+        val since = today.minusDays((Heatmap.WINDOW_DAYS - 1).toLong()).toString()
+        val out = HashMap<java.time.LocalDate, Int>()
+        db.rawQuery("SELECT date, SUM(minutes) FROM play_days WHERE date >= ? AND basis = 'import' GROUP BY date", arrayOf(since)).use { c ->
             while (c.moveToNext()) Fmt.parseDate(c.getString(0))?.let { out[it] = c.getInt(1) }
         }
         return out

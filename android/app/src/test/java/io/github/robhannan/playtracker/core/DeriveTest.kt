@@ -370,10 +370,57 @@ class DeriveTest {
         val gid = r.aliases.first { it.sourceGameId == "CUSA1" }.gameId
         assertEquals(setOf("title:destiny-2", "title:destiny-2-b"), r.aliases.filter { it.gameId == gid && it.source == "import:psn-gdpr" }.map { it.sourceGameId }.toSet())
         assertTrue(r.aliases.filter { it.source == "import:psn-gdpr" }.all { it.how == "name" || it.how == "exact" })
-        // Destiny 2 has PS4 6000 and PS5 600: the days go to the PS4 platform (the larger lifetime) and the lifetime rows are untouched
+        // Destiny 2 has PS4 6000 and PS5 600 with no PS5 first-played date: both days are before the PS5 launch, so ps4; the lifetime rows are untouched
         assertEquals(listOf(Triple("ps4", "2020-05-01", 60), Triple("ps4", "2020-05-02", 60)), days(r).filter { true }.take(2))
         assertEquals(setOf("ps4" to 6000, "ps5" to 600), r.lifetime.filter { it.gameId == gid }.map { it.platform to it.minutes!! }.toSet())
         assertTrue(r.playDays.all { it.basis == "import" })
+    }
+
+    @Test fun daysSplitBetweenPs4AndPs5AtThePs5FirstPlayedDate() {
+        val r = run(
+            total("psn", "CUSA1", "Destiny 2", "ps4", psnFirst, 6000, null, fp = "2019-09-01T10:00:00Z", concept = 7),
+            total("psn", "PPSA1", "Destiny 2", "ps5", psnFirst, 6000, null, fp = "2021-03-15T10:00:00Z", concept = 7),
+            gdpr("title:destiny-2", "Destiny 2", "2019-09-02", 60), gdpr("title:destiny-2", "Destiny 2", "2021-03-14", 60),
+            gdpr("title:destiny-2", "Destiny 2", "2021-03-15", 60), gdpr("title:destiny-2", "Destiny 2", "2024-01-01", 60),
+        )
+        assertEquals(listOf(Triple("ps4", "2019-09-02", 60), Triple("ps4", "2021-03-14", 60), Triple("ps5", "2021-03-15", 60), Triple("ps5", "2024-01-01", 60)), days(r))
+    }
+
+    @Test fun withoutAPs5FirstPlayedDateThePs5LaunchIsTheSwitchOver() {
+        val r = run(
+            total("psn", "CUSA1", "Destiny 2", "ps4", psnFirst, 6000, null, concept = 7), total("psn", "PPSA1", "Destiny 2", "ps5", psnFirst, 6000, null, concept = 7),
+            gdpr("title:destiny-2", "Destiny 2", "2020-11-11", 60), gdpr("title:destiny-2", "Destiny 2", "2020-11-12", 60),
+        )
+        assertEquals(listOf(Triple("ps4", "2020-11-11", 60), Triple("ps5", "2020-11-12", 60)), days(r))
+    }
+
+    @Test fun eachPlatformIsScaledAgainstItsOwnLifetime() {
+        val ds = (0 until 10).map { gdpr("title:g", "G", java.time.LocalDate.of(2019, 1, 1).plusDays(it.toLong()).toString(), 120) } +
+            (0 until 10).map { gdpr("title:g", "G", java.time.LocalDate.of(2022, 1, 1).plusDays(it.toLong()).toString(), 120) }
+        val r = run(
+            total("psn", "CUSA1", "G", "ps4", psnFirst, 1200, null, fp = "2019-01-01T00:00:00Z", concept = 9),
+            total("psn", "PPSA1", "G", "ps5", psnFirst, 300, null, fp = "2021-06-01T00:00:00Z", concept = 9), *ds.toTypedArray(),
+        )
+        assertEquals(1200, r.playDays.filter { it.platform == "ps4" }.sumOf { it.minutes })   // exactly the PS4 lifetime: no scaling needed
+        assertEquals(300, r.playDays.filter { it.platform == "ps5" }.sumOf { it.minutes })    // 1200 scaled to the PS5 lifetime
+        assertTrue(r.playDays.filter { it.platform == "ps4" }.all { it.minutes == 120 })
+        assertTrue(r.playDays.filter { it.platform == "ps5" }.all { it.minutes == 30 })
+    }
+
+    @Test fun aSideWithoutLifetimeMinutesIsCappedByWhatIsLeftOfTheCombinedLifetime() {
+        val ds = (0 until 5).map { gdpr("title:g", "G", java.time.LocalDate.of(2019, 1, 1).plusDays(it.toLong()).toString(), 100) } +
+            (0 until 5).map { gdpr("title:g", "G", java.time.LocalDate.of(2022, 1, 1).plusDays(it.toLong()).toString(), 100) }
+        val r = run(
+            total("psn", "CUSA1", "G", "ps4", psnFirst, 700, null, fp = "2019-01-01T00:00:00Z", concept = 9),
+            total("psn", "PPSA1", "G", "ps5", psnFirst, null, null, fp = "2021-06-01T00:00:00Z", concept = 9), *ds.toTypedArray(),
+        )
+        assertEquals(500, r.playDays.filter { it.platform == "ps4" }.sumOf { it.minutes })
+        assertEquals(200, r.playDays.filter { it.platform == "ps5" }.sumOf { it.minutes })    // 700 combined less the 500 PS4 kept
+    }
+
+    @Test fun aGameListedOnOnePlatformKeepsItEvenForOldDays() {
+        val r = run(total("psn", "PPSA1", "G", "ps5", psnFirst, 6000, null, fp = "2021-06-01T00:00:00Z"), gdpr("title:g", "G", "2019-01-01", 60), gdpr("title:g", "G", "2023-01-01", 60))
+        assertEquals(listOf("ps5", "ps5"), r.playDays.map { it.platform })
     }
 
     @Test fun importedDaysNeverExceedThePsnLifetimeAndScaleProportionally() {

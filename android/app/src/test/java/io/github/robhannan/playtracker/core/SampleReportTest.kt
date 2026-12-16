@@ -112,7 +112,15 @@ class SampleReportTest {
             if (play) daily[day] = if (rnd.nextInt(6) == 0) 0 else 10 + rnd.nextInt(300)
             day = day.plusDays(1)
         }
-        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, ach = ach, daily = daily, trackedSince = "2026-03-10"), "sample-csrf")
+        // Made-up imported days (Sony data report): before tracking from the window start, and a few on tracked days (which count as tracked).
+        val imported = HashMap<java.time.LocalDate, Int>()
+        val irnd = java.util.Random(5)
+        var iday = java.time.LocalDate.parse("2025-12-20")
+        while (iday.isBefore(java.time.LocalDate.parse("2026-03-14"))) {
+            if (irnd.nextInt(100) < 38) imported[iday] = 15 + irnd.nextInt(240)
+            iday = iday.plusDays(1)
+        }
+        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, ach = ach, daily = daily, trackedSince = "2026-03-10", importedDaily = imported), "sample-csrf")
         File(out).apply { parentFile?.mkdirs(); writeText(html) }
         writeGameSamples(File(out).parentFile ?: File("."), now)
     }

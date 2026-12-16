@@ -114,6 +114,8 @@ class ReportData(
     val daily: Map<java.time.LocalDate, Int>? = null,
     /** The day tracking began (an ISO date), when earlier than the first play day; days before the earliest known day show as no data. */
     val trackedSince: String? = null,
+    /** Minutes per local day of dated import play (basis `import`: Sony's data report) for the heatmap window; approximate, never in [daily] or the weeks. */
+    val importedDaily: Map<java.time.LocalDate, Int> = emptyMap(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */
