@@ -1,0 +1,34 @@
+// node --test tools/story-pin.test.ts   (made-up keys only)
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { decision, observations } from "./story-pin.ts";
+
+const game = { source: "psn", source_game_id: "NPWR00000_00" };
+
+test("a story achievement pick keeps its achievement", () => {
+  const p = decision({ game, action: "story_ach", ach: { source: "psn", source_game_id: "NPWR00000_00", ach_id: "12" } }, 0);
+  assert.deepEqual(p, { game, action: "story_ach", ach: { source: "psn", source_game_id: "NPWR00000_00", ach_id: "12" } });
+});
+
+test("bad decisions are refused with their index", () => {
+  assert.throws(() => decision({ game, action: "story_ach" }, 3), /decision 3: story_ach needs ach/);
+  assert.throws(() => decision({ game, action: "pick" }, 0), /action must be/);
+  assert.throws(() => decision({ action: "no_story" }, 0), /game needs/);
+  assert.throws(() => decision({ game, action: "no_story", date: "2024-01-01" }, 0), /date only goes with finished/);
+  assert.throws(() => decision({ game, action: "finished", date: "1 Jan" }, 0), /YYYY-MM-DD/);
+  assert.throws(() => decision({ game, action: "no_story", ach: { source: "psn", source_game_id: "x", ach_id: "1" } }, 0), /ach and also only go with story_ach/);
+  assert.deepEqual(decision({ game, action: "finished", date: "2024-01-02" }, 0), { game, action: "finished", date: "2024-01-02" });
+  const ach = { source: "psn", source_game_id: "NPWR00000_00", ach_id: "1" };
+  assert.throws(() => decision({ game, action: "story_ach", ach, also: [] }, 0), /also must be a list/);
+  assert.throws(() => decision({ game, action: "story_ach", ach, also: [{ source: "psn" }] }, 0), /also 0 needs/);
+  assert.deepEqual(decision({ game, action: "story_ach", ach, also: [{ ...ach, ach_id: "2" }] }, 0).also, [{ ...ach, ach_id: "2" }]);
+});
+
+test("observations are manual story rows, one second apart, unique dedupe keys", () => {
+  let n = 0;
+  const obs = observations([{ game, action: "no_story" }, { game, action: "reset" }], new Date("2026-01-01T10:00:00.400Z"), () => `id${n++}`);
+  assert.deepEqual(obs.map((o) => [o.source, o.kind, o.observed_at, o.dedupe_key]), [
+    ["manual", "story", "2026-01-01T10:00:00Z", "story:id0"],
+    ["manual", "story", "2026-01-01T10:00:01Z", "story:id1"],
+  ]);
+});

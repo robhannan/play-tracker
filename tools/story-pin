@@ -1,0 +1,4 @@
+#!/bin/sh
+# Store story-ending decisions (pick the ending achievement, no story, finished by hand) on the SHIELD. See tools/story-pin.ts.
+#   tools/story-pin FILE.json [--dry-run]
+exec node "$(cd "$(dirname "$0")" && pwd)/story-pin.ts" "$@"

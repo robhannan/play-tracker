@@ -195,6 +195,21 @@ class StoryTest {
         assertEquals("The End", story(Story.classify(game(*items, ov = StoryOverride(key, StoryAction.RESET)))).ref!!.name)
     }
 
+    @Test fun anyOfPin() {
+        val items = arrayOf(a("House", "Complete All or Nothing."), a("Legion", "Complete Veni.", true, "2024-04-02T10:00:00Z"), a("Republic", "Complete Eureka.", true, "2024-03-01T10:00:00Z"), a("Coins", "Collect."))
+        fun r(i: AchItem) = AchRef(i.source, i.sourceGameId, i.achId)
+        val ov = StoryOverride(key, StoryAction.STORY_ACH, r(items[0]), also = listOf(r(items[1]), r(items[2]), AchRef("steam", "1", "missing")))
+        val o = story(Story.classify(game(*items, ov = ov)))
+        assertTrue(o.manual); assertTrue(o.earned); assertEquals("Republic", o.ref!!.name); assertEquals("2024-03-01T10:00:00Z", o.earnedAt)
+        assertEquals(listOf("House", "Legion", "Republic"), o.members.map { it.ref.name })
+        // round trip through the stored payload; "also" is dropped on any other action and never repeats the main pick
+        assertEquals(ov, StoryOverrides.parse(ov.payload()))
+        val noStory = JSONObject(ov.payload().toString()).put("action", "no_story")
+        assertTrue(StoryOverrides.parse(noStory)!!.also.isEmpty())
+        val dup = JSONObject(ov.payload().toString()).put("also", JSONArray().put(ov.payload().getJSONObject("ach")))
+        assertTrue(StoryOverrides.parse(dup)!!.also.isEmpty())
+    }
+
     @Test fun overrideReplayLatestWinsPerGame() {
         val other = KeyRef("psn", "PPSA9")
         val keys = setOf(key, KeyRef("psn", "PPSA1"))
@@ -408,6 +423,47 @@ class StoryTest {
         // Halo MCC: a skulls playlist is a challenge mode, not the story
         assertTrue(unknownOrNot(Story.classify(game(a("Back for More", "Halo 2: Complete the LASO campaign playlist."),
             a("Because It Wasn't Hard Enough", "Halo: Reach: Complete a Legendary campaign mission with 3 or more skulls enabled (Scoring Only)."), a("Coins", "Collect.")))))
+    }
+
+    @Test fun fullLibraryRun() {
+        // "Reach the end." is the end of the game; the end of a chapter is not
+        val reach = story(Story.classify(game(a("Last Page", "Reach the end."), a("Boss", "Defeat the first boss."), a("Coins", "Collect."))))
+        assertEquals("Last Page", reach.ref!!.name)
+        assertTrue(unknownOrNot(Story.classify(game(a("Halfway", "Reach the end of the second chapter."), a("Coins", "Collect.")))))
+        assertTrue(unknownOrNot(Story.classify(game(a("World", "Reach the end of the north game world (complete the onboarding)"), a("Coins", "Collect.")))))
+        assertTrue(unknownOrNot(Story.classify(game(a("Licence", "Reach the end-boss of a level using boost"), a("Coins", "Collect.")))))
+        // a feed read "at the end of the story" is a place, not finishing it
+        assertTrue(unknownOrNot(Story.classify(game(a("Scroller", "Scroll through the whole feed at the end of the story."), a("Coins", "Collect.")))))
+        // "a mountain story" is one of many stories
+        assertTrue(unknownOrNot(Story.classify(game(a("Once", "Complete a MOUNTAIN STORY in the north."), a("Coins", "Collect.")))))
+        assertTrue(unknownOrNot(Story.classify(game(a("One Down", "Complete a campaign."), a("Coins", "Collect.")))))
+        // "Complete all chapters" beats the highest numbered chapter (the last chapter had no achievement of its own)
+        val chapters = (1..16).map { a("C$it", "Complete chapter $it") } + a("Everything", "Complete all chapters", true, "2024-05-01T00:00:00Z", 36.0)
+        val all = story(Story.classify(game(*chapters.toTypedArray())))
+        assertEquals("Everything", all.ref!!.name); assertTrue(all.earned)
+        // but not all chapters on a difficulty only, or all chapters' collectibles
+        assertTrue(unknownOrNot(Story.classify(game(a("Gold", "Complete all chapters with a gold medal."), a("Coins", "Collect.")))))
+        assertTrue(unknownOrNot(Story.classify(game(a("Pick Up", "Collect every item in all chapters."), a("Coins", "Collect.")))))
+        // "Complete <the game's own name>" finishes it; the bracketed year and trademark signs do not matter
+        val named = story(Story.classify(StoryGame("Some Saga™ II (2013)", listOf(a("Fin", "Complete SOME SAGA II"), a("Boss", "Defeat the dragon"), a("Coins", "Collect.")))))
+        assertEquals("Fin", named.ref!!.name)
+        assertTrue(unknownOrNot(Story.classify(StoryGame("Some Saga II", listOf(a("Other", "Complete Some Saga III"), a("Coins", "Collect."))))))
+        // "... on any difficulty" is still the plain completion; "on hard difficulty" joins it as a variant
+        val outer = story(Story.classify(StoryGame("The Far Worlds", listOf(a("Any", "Completed The Far Worlds on any difficulty."), a("Hard", "Completed The Far Worlds on hard difficulty."), a("Coins", "Collect.")))))
+        assertEquals("Any", outer.ref!!.name); assertEquals(setOf("Any", "Hard"), outer.members.map { it.ref.name }.toSet())
+        // numbered memory sequences are a chapter sequence (present-day missions are a side track)
+        val seqs = (1..13).map { a("S$it", "Complete memory sequence $it.") } + a("PD", "Complete present day mission 5.")
+        assertEquals("S13", story(Story.classify(game(*seqs.toTypedArray()))).ref!!.name)
+        // a chapter called "The <name>" is not the game "<name>"
+        val chapter = story(Story.classify(StoryGame("Model", listOf(a("Chapter", "Completed The Model."), a("End", "Completed Model."), a("Coins", "Collect.")))))
+        assertEquals("End", chapter.ref!!.name); assertTrue(chapter.members.none { it.ref.name == "Chapter" })
+        // a trophy named after a hard difficulty is not a hard completion, so it does not make the ending's rarity look wrong
+        val aw = story(Story.classify(StoryGame("Wake", listOf(a("Map", "Nightmare Territory: pick up a map", rarity = 85.0), a("Done", "Complete Wake", rarity = 24.0), a("Coins", "Collect.")))))
+        assertEquals(Confidence.MEDIUM, aw.confidence)
+        // nine worlds each "complete the story" are too many to be endings; the one "finish the game" is the end
+        val worlds = (1..9).map { a("W$it", "Adventure through world $it and complete the story.") } + a("Closed", "Finish the game and view the ending.", true, "2024-06-01T00:00:00Z")
+        val kh = story(Story.classify(game(*(worlds + a("Books", "Complete the Game Records section of the phone.")).toTypedArray())))
+        assertEquals("Closed", kh.ref!!.name); assertTrue(kh.members.none { it.ref.name == "Books" })
     }
 
     @Test fun secondRunMisfires() {
