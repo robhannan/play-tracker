@@ -18,7 +18,7 @@ import java.time.LocalDate
  * tracked (Xbox titles of unknown time; see `XboxDates`).
  */
 internal object GameFilter {
-    private val ORDER = listOf("ps5", "ps4", "switch2", "switch", "xbox", "steam", "pc", "deck", "mac")
+    internal val ORDER = listOf("ps5", "ps4", "switch2", "switch", "xbox", "steam", "pc", "deck", "mac")
 
     /** The ` data-p=".." data-t=".."` run for one game's card; [totals] are all its platform totals. */
     fun attrs(sb: StringBuilder, totals: List<ReportTotal>, ach: List<AchRow>?) {

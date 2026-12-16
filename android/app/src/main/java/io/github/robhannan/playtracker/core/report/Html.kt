@@ -69,7 +69,7 @@ object Html {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">")
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Play Tracker</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(Streaks.CSS).append(Hero.CSS).append("</style></head><body><main>")
+        sb.append("<title>Play Tracker</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Streaks.CSS).append(Hero.CSS).append("</style></head><body><main>")
 
         // "Updated" is the data's age: the latest successful run of any source (not the render time, which is always now); with no successful run yet
         // there is nothing to date.
@@ -92,7 +92,7 @@ object Html {
         }
         stat(sb, "This week", Fmt.minutes(thisTotal), listOf(if (thisGames == 1) "1 game" else "$thisGames games", deltaText).filter { it.isNotEmpty() }.joinToString(" · "), true)
         stat(sb, "Last week", Fmt.minutes(lastTotal), if (lastGames == 1) "1 game" else "$lastGames games", false)
-        stat(sb, "Games tracked", data.games.size.toString(), "", false)
+        PlatformCharts.gamesTile(sb, data)
         sb.append("</div>")
         Streaks.render(sb, data, today)
         if (attention > 0) {
@@ -222,18 +222,7 @@ object Html {
         sb.append("<section id=\"").append(id).append("\"><h2>").append(esc(title)).append(" <span class=\"sub\">")
             .append(esc(Fmt.dayLabel(monday))).append(" to ").append(esc(Fmt.dayLabel(monday.plusDays(6)))).append("</span>")
             .append("<span class=\"total\">").append(esc(Fmt.minutes(total))).append("</span></h2>")
-        // Seven bars, Monday first: minutes per day.
-        val perDay = (0L..6L).map { i -> byDate[monday.plusDays(i).toString()]?.sumOf { it.minutes } ?: 0 }
-        val max = perDay.maxOrNull() ?: 0
-        if (max > 0) {
-            sb.append("<div class=\"spark\" role=\"img\" aria-label=\"Minutes per day, Monday to Sunday\">")
-            val letters = "MTWTFSS"
-            perDay.forEachIndexed { i, m ->
-                val pct = if (m == 0) 3 else maxOf(8, m * 100 / max)
-                sb.append("<span><i style=\"height:").append(pct).append("%\"").append(if (monday.plusDays(i.toLong()) == today) " class=\"now\"" else "").append("></i><b>").append(letters[i]).append("</b></span>")
-            }
-            sb.append("</div>")
-        }
+        PlatformCharts.dayBars(sb, monday, today, byDate, Fmt.pcBoth(byDate.values.flatten().map { it.platform }.toSet()))
         var shown = 0
         for (i in 0L..6L) {
             val d = monday.plusDays(i)
@@ -513,11 +502,6 @@ a{color:var(--accent)}
 .day.idle::before{background:var(--border)}
 .day:last-child{margin-bottom:0}
 .none{margin:0 0 4px}
-.spark{display:flex;gap:6px;align-items:flex-end;height:64px;margin:0 0 14px;padding:0 0 0 12px}
-.spark span{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:3px}
-.spark i{display:block;width:100%;max-width:34px;background:var(--border);border-radius:4px 4px 2px 2px;min-height:2px}
-.spark i.now{background:var(--accent)}
-.spark b{font-size:.68rem;font-weight:500;color:var(--muted)}
 ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .row{display:flex;align-items:center;gap:12px;background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:8px 12px 8px 8px}
 .rb{flex:1;min-width:0}
