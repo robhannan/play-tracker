@@ -17,6 +17,15 @@ data class ReportGame(val id: Int, val name: String, val keys: List<ReportKey>)
 /** A `play_days` row. Only the last two weeks are needed by the page. */
 data class ReportDay(val gameId: Int, val platform: String, val date: String, val minutes: Int, val known: Boolean, val basis: String = "")
 
+/** One game's play on one heatmap day (all platforms summed): [minutes] with [known] false when only "played" is known; [imported]: from a dated import (Sony's data report), not tracked. */
+data class HeatPlay(val gameId: Int, val minutes: Int, val known: Boolean, val imported: Boolean = false)
+
+/**
+ * Evidence that one game was played on one heatmap day without any time for it: [achievements] earned that day (achievements or trophies, `ach_items`) and/or
+ * [lastPlayed] (the day of a platform's reported last-played time for the game). The heatmap hatches a day with no play at all but such evidence.
+ */
+data class HeatUnk(val gameId: Int, val achievements: Int = 0, val lastPlayed: Boolean = false)
+
 data class ReportSession(val gameId: Int?, val platform: String, val start: String, val end: String?, val basis: String)
 
 /**
@@ -120,6 +129,10 @@ class ReportData(
     val importedDaily: Map<java.time.LocalDate, Int> = emptyMap(),
     /** Genres and first release date by game id (only games with stored IGDB details): the Games list's genre filter and release-date sort. */
     val igdb: Map<Int, io.github.robhannan.playtracker.core.igdb.IgdbBrief> = emptyMap(),
+    /** Per game and local day for the heatmap window (tracked and imported play): the breakdown in a day's text. Null: derive it from [days]. */
+    val dayGames: Map<java.time.LocalDate, List<HeatPlay>>? = null,
+    /** Per local day (Europe/London) the games played that day with unknown time: earned achievements (`ach_items`) or a reported last-played time; the heatmap hatches such days that have no play. */
+    val unknownDays: Map<java.time.LocalDate, List<HeatUnk>> = emptyMap(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */

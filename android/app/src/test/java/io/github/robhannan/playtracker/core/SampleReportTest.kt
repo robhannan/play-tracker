@@ -1,6 +1,8 @@
 package io.github.robhannan.playtracker.core
 
 import io.github.robhannan.playtracker.core.report.GameDetail
+import io.github.robhannan.playtracker.core.report.HeatPlay
+import io.github.robhannan.playtracker.core.report.HeatUnk
 import io.github.robhannan.playtracker.core.report.GamePage
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.ReportFact
@@ -120,7 +122,31 @@ class SampleReportTest {
             if (irnd.nextInt(100) < 38) imported[iday] = 15 + irnd.nextInt(240)
             iday = iday.plusDays(1)
         }
-        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, ach = ach, daily = daily, trackedSince = "2026-03-10", importedDaily = imported), "sample-csrf")
+        // Per-game minutes for the heatmap's day texts: the real days above, and made-up games for the made-up days (a game-name table is `games`).
+        val dayGames = HashMap<java.time.LocalDate, MutableList<HeatPlay>>()
+        for (x in days) dayGames.getOrPut(java.time.LocalDate.parse(x.date)) { ArrayList() }.add(HeatPlay(x.gameId, x.minutes, x.known))
+        val pool = listOf(helldivers, destiny, hades, astro, balatro, mario, ck3, zelda, celeste, stardew) + extras.take(12)
+        val grnd = java.util.Random(23)
+        for ((date, m) in daily) if (date !in dayGames) {
+            val n = 1 + grnd.nextInt(if (m > 120) 3 else 2)
+            val picks = pool.shuffled(grnd).take(n)
+            dayGames[date] = picks.mapIndexed { i, gid -> HeatPlay(gid, if (m == 0) 0 else if (i == 0) m - (m / 3) * (n - 1) else m / 3, m != 0) }.toMutableList()
+        }
+        for ((date, m) in imported) dayGames.getOrPut(date) { ArrayList() }.add(HeatPlay(pool[grnd.nextInt(pool.size)], m, true, true))
+        // Time-unknown days: achievements earned or a last-played time, but no play data; some before tracking, some in gaps, a few on a day other games were played.
+        val unknown = HashMap<java.time.LocalDate, MutableList<HeatUnk>>()
+        val urnd = java.util.Random(31)
+        var uday = java.time.LocalDate.parse("2025-12-18")
+        while (uday.isBefore(java.time.LocalDate.parse("2026-12-14"))) {
+            if (urnd.nextInt(100) < 9) {
+                val g1 = pool[urnd.nextInt(pool.size)]
+                val l = unknown.getOrPut(uday) { ArrayList() }
+                l.add(HeatUnk(g1, if (urnd.nextBoolean()) 1 + urnd.nextInt(5) else 0, urnd.nextBoolean()).let { if (it.achievements == 0 && !it.lastPlayed) it.copy(lastPlayed = true) else it })
+                if (urnd.nextInt(4) == 0) l.add(HeatUnk(pool[urnd.nextInt(pool.size)].takeIf { it != g1 } ?: celeste, 1 + urnd.nextInt(3)))
+            }
+            uday = uday.plusDays(1)
+        }
+        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, ach = ach, daily = daily, trackedSince = "2026-03-10", importedDaily = imported, dayGames = dayGames, unknownDays = unknown), "sample-csrf")
         File(out).apply { parentFile?.mkdirs(); writeText(html) }
         writeGameSamples(File(out).parentFile ?: File("."), now)
     }
