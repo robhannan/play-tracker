@@ -118,7 +118,7 @@ function apply(write){var s=q.value.trim().toLowerCase(),ps=picked(),r=gt.value.
 var active=!!(s||ps.length||gc.value||gt.value||gp.value),n=0,want=gs.value+':'+sd;
 if(want!==cur){var fr=document.createDocumentFragment();sortCards(gs.value,sd).forEach(function(c){fr.appendChild(c.e);});t.appendChild(fr);cur=want;}
 cards.forEach(function(c){var ok=(!s||c.n.indexOf(s)>=0)&&keep(c,ps,lo,hi);if(ok)n++;if(c.e.hidden===ok)c.e.hidden=!ok;});
-t.classList.toggle('all',active||!!(all&&all.textContent==='Show fewer'));
+t.classList.toggle('all',active||!!(all&&all.getAttribute('aria-expanded')==='true'));
 var k=(ps.length?1:0)+(gc.value?1:0)+(gt.value?1:0)+(gp.value?1:0)+(want!=='last:desc'?1:0);gfn.textContent=k?' · '+k+' on':'';
 cnt.textContent=active?n+' of '+cards.length+' games':cards.length+' games';em.hidden=n>0;rs.hidden=!active&&want==='last:desc';
 if(write){var h=toHash();try{history.replaceState(null,'',h||location.pathname+location.search);}catch(e){location.hash=h;}}}

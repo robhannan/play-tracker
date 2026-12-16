@@ -317,7 +317,7 @@ object Html {
             return
         }
         sb.append("<div class=\"ctl\"><input id=\"q\" type=\"search\" placeholder=\"Filter games\" aria-label=\"Filter games\" autocomplete=\"off\">")
-        if (shown.size < rows.size) sb.append("<button type=\"button\" id=\"all\" data-act=\"showall\">Show all ").append(rows.size).append("</button>")
+        if (shown.size < rows.size) sb.append("<button type=\"button\" id=\"all\" data-act=\"showall\" aria-expanded=\"false\" data-l=\"Show all ").append(rows.size).append("\">Show all ").append(rows.size).append("</button>")
         sb.append("</div>")
         GameFilter.controls(sb, data.totals.map { it.platform }.toSet())
         sb.append("<div class=\"glist\" id=\"totals\"")
@@ -606,7 +606,7 @@ else if(a==='merge'){var A=document.getElementById('ma'),B=document.getElementBy
 else if(a==='assign'){var it=b.closest('.item');send(b,{action:'assign',interval:{device:it.dataset.device,start:it.dataset.start},game:key(it.querySelector('select').value)});}
 else if(a==='artplat'||a==='artsgdb'){send(b,{use:a==='artplat'?'platform':'sgdb',keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
 else if(a==='sgpin'){var n=sgid(document.getElementById('sgid').value);if(!n){say(b,'Enter a SteamGridDB id or a steamgriddb.com/game/... address','bad');return;}send(b,{use:'sgdb',sgdbId:n,keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
-else if(a==='showall'){b.textContent=b.textContent==='Show all'?'Show fewer':'Show all';if(gfx)gfx();else document.getElementById('totals').classList.toggle('all');}
+else if(a==='showall'){var on=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',on?'true':'false');b.textContent=on?'Show fewer':b.getAttribute('data-l');if(gfx)gfx();else document.getElementById('totals').classList.toggle('all',on);}
 });
 var A=document.getElementById('ma'),B=document.getElementById('mb');if(A&&B){B.innerHTML=A.innerHTML;if(B.options.length>1)B.selectedIndex=1;}
 var q=document.getElementById('q'),t=document.getElementById('totals');
