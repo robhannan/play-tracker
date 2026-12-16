@@ -79,7 +79,7 @@ object Html {
         val updated = data.sources.mapNotNull { it.lastOk?.let(::parseInstant) }.maxOrNull()
         val updatedHtml = if (updated == null) "No data collected yet" else
             "Updated <time id=\"upd\" datetime=\"" + esc(updated.toString()) + "\" title=\"" + esc(Fmt.dateTime(updated, zone) + " (" + zone.id + ")") + "\">" + esc(Fmt.ago(updated, data.now)) + "</time>"
-        val title = "<div><h1>Playd</h1><p class=\"muted\">$updatedHtml</p></div>"
+        val title = "<div><h1>${BuildConfig.PLAYD_LOGO}</h1><p class=\"muted\">$updatedHtml</p></div>"
         val nav = "<nav aria-label=\"Sections\"><a href=\"#this-week\">This week</a><a href=\"#last-week\">Last week</a><a href=\"#games\">Games</a>" +
             (if (attention > 0) "<a href=\"#sources\">Sources</a>" else "") + "</nav>"
         Hero.header(sb, data, zone, today, both, title, nav)
@@ -491,6 +491,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Roboto,syste
 main{max-width:1080px;margin:0 auto;padding:16px 12px 48px}
 header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px;margin-bottom:12px}
 h1{font-size:1.6rem;font-weight:600;margin:0}
+header h1 svg{display:block;width:5.6em;max-width:100%;height:auto}
 header p{margin:2px 0 0;font-size:.85rem}
 nav{display:flex;flex-wrap:wrap;gap:6px}
 nav a{text-decoration:none;font-size:.85rem;font-weight:500;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text)}

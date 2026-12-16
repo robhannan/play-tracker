@@ -77,7 +77,7 @@ object Hero {
 .hbimg{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:50% 25%;z-index:-2}
 .hbimg.pz{inset:-24px;width:calc(100% + 48px);height:calc(100% + 48px);filter:blur(14px) brightness(.65) saturate(1.1)}
 .hbtop{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 16px;margin-bottom:16px}
-.hb h1{text-shadow:0 1px 6px rgba(0,0,0,.6)}.hb header p,.hb p{text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.hb h1 svg{filter:drop-shadow(0 1px 6px rgba(0,0,0,.6))}.hb header p,.hb p{text-shadow:0 1px 4px rgba(0,0,0,.6)}
 .hb nav a{background:rgba(0,0,0,.4);color:#fff;border-color:rgba(255,255,255,.4)}.hb nav a:hover{color:#fff;border-color:#fff}
 .hbcap{align-self:flex-start;margin-top:auto;display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 8px;max-width:100%;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;text-decoration:none;font-size:.85rem}
 a.hbcap:hover{background:rgba(0,0,0,.65)}a.hbcap:focus-visible{outline-color:#fff}
