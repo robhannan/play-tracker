@@ -325,7 +325,7 @@ transaction, records a `runs` row (including CPU time from `Process.getElapsedCp
 The diffing that turns "the current totals" into "totals that changed" happens in `core/sources/*` against `state`, so
 it's unit-testable.
 
-### 4.4 Receiver API (LAN only)
+### 4.4 Receiver API (LAN and optional Tailscale)
 
 A tiny HTTP/1.1 server on port **8473**, in a foreground service started at boot (`RECEIVE_BOOT_COMPLETED`). One thread
 blocked in `ServerSocket.accept()`; each request handled on a short-lived thread; requests over 1 MB refused.
@@ -1035,6 +1035,10 @@ migration runs in the writer process) and runs `DeriveRunner.runNow`, which skip
   module makes the syndrome check fail. No reference encoder was available to compare module matrices with, so the byte-for-byte match with other encoders is argued from these checks, not compared. **Needs a real phone scan** (pending).
   `MainActivity` has a **Show phone link** button: QR of `http://<lan-ip>:8473/?t=<token>` for 60 s (bitmap in an `ImageView`, window `FLAG_SECURE` while it shows, hidden on pause), and a line with the report address and
   this week's total and top game. The token is never shown as text, logged or put in a command line.
+- **Tailscale (2026-12-16).** The optional **Show Tailscale link** uses the SHIELD’s full MagicDNS name configured via
+  `tools/push-secret tailscale.host`. The existing inbox keeps this per-device setting out of the build. The receiver and
+  authentication flow stay the same. Each hostname gets its own browser cookie. A missing or malformed name shows setup
+  instructions and clears any previous QR code. Both buttons share the 60-second timeout and screen capture protection.
 - **`tools/open-report`** (sh): `tools/get-receiver-token --out` into a 0600 file in a 0700 temp dir, then writes a 0600 `go.html` whose script does `location.replace("http://<shield>:8473/?t=<token>")` and runs `open` on
   **that file**, so the URL with the token is never in `open`'s argv (only the temp path is); the receiver's 303 leaves only `/` in the browser history. The files are deleted after 6 s (trap on exit); the token is on disk for
   those seconds, readable by the user only. Host from `ANDROID_SERIAL` or `PLAY_TRACKER_HOST`. Not run end to end here (it would open a browser on the user's Mac).

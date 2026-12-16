@@ -16,7 +16,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import io.github.robhannan.playtracker.BuildConfig
-import io.github.robhannan.playtracker.core.report.Qr
+import io.github.robhannan.playtracker.core.report.ReportLink
 import io.github.robhannan.playtracker.core.report.Summary
 import java.time.Instant
 import java.net.Inet4Address
@@ -26,7 +26,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Status for the TV: the report's address and this week in one line, a "Show phone link" button (a QR code of the report link with
+ * Status for the TV: the report's address and this week in one line, local and Tailscale buttons (a QR code of the report link with
  * the access token, shown for 60 s: the token is never written as text anywhere), each source's last run, the job's next time,
  * recent log. No layout XML.
  */
@@ -35,7 +35,6 @@ class MainActivity : Activity() {
     private lateinit var body: TextView
     private lateinit var qrView: ImageView
     private lateinit var qrNote: TextView
-    private lateinit var qrButton: Button
     private val hideQr = Runnable { hideQrNow() }
     private val refresh = object : Runnable {
         override fun run() { show(); main.postDelayed(this, 5000) }
@@ -45,13 +44,17 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Journal.init(this)
         body = TextView(this).apply { textSize = 20f; setTextColor(Color.WHITE); typeface = Typeface.MONOSPACE }
-        qrButton = Button(this).apply { text = "Show phone link"; setOnClickListener { showQr() } }
+        val links = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(Button(context).apply { text = "Show phone link"; setOnClickListener { showQr(tailscale = false) } })
+            addView(Button(context).apply { text = "Show Tailscale link"; setOnClickListener { showQr(tailscale = true) } })
+        }
         qrNote = TextView(this).apply { textSize = 18f; setTextColor(Color.WHITE); visibility = View.GONE }
         qrView = ImageView(this).apply { visibility = View.GONE; setBackgroundColor(Color.WHITE); setPadding(0, 0, 0, 0) }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(96, 48, 96, 48)
-            addView(qrButton, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(links, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(qrNote, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(qrView, LinearLayout.LayoutParams(QR_PX, QR_PX))
             addView(body, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -69,15 +72,19 @@ class MainActivity : Activity() {
     override fun onPause() { super.onPause(); main.removeCallbacks(refresh); hideQrNow() }
 
     /** The link for a phone as a QR code for [QR_SECONDS] s. The window is marked secure while it shows (no screenshots or screen capture). */
-    private fun showQr() {
-        val ip = lanIp()
-        val token = KeystoreSecrets.get(this).get(KeystoreSecrets.RECEIVER_TOKEN)
-        if (ip == null || token == null) {
-            qrNote.text = if (ip == null) "No network address yet." else "The receiver has no token yet; open this screen again in a moment."
-            qrNote.visibility = View.VISIBLE
-            return
+    private fun showQr(tailscale: Boolean) {
+        hideQrNow()
+        val secrets = KeystoreSecrets.get(this)
+        val host = if (tailscale) {
+            ReportLink.tailscaleHost(secrets.get("tailscale.host"))
+                ?: return showNote("On the Mac, run tools/push-secret tailscale.host and enter the SHIELD’s full .ts.net name. Then reopen Playd.")
+        } else {
+            lanIp() ?: return showNote("No network address yet.")
         }
-        val code = try { Qr.encode("http://$ip:${ReceiverService.PORT}/?t=$token") } catch (e: IllegalArgumentException) { null } ?: return
+        val token = secrets.get(KeystoreSecrets.RECEIVER_TOKEN)
+            ?: return showNote("The receiver has no token yet. Open this screen again in a moment.")
+        val code = ReportLink.qr(host, ReceiverService.PORT, token)
+            ?: return showNote("The report address is too long for a QR code.")
         val quiet = 4
         val n = code.size + 2 * quiet
         val scale = QR_PX / n
@@ -88,11 +95,16 @@ class MainActivity : Activity() {
         }
         qrView.setImageBitmap(Bitmap.createBitmap(px, w, w, Bitmap.Config.ARGB_8888))
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        qrNote.text = "Scan with the phone's camera. Hides in $QR_SECONDS seconds."
-        qrNote.visibility = View.VISIBLE
+        val prompt = if (tailscale) "Connect your phone to Tailscale and scan for $host." else "Scan with the phone's camera."
+        showNote("$prompt Hides in $QR_SECONDS seconds.")
         qrView.visibility = View.VISIBLE
         main.removeCallbacks(hideQr)
         main.postDelayed(hideQr, QR_SECONDS * 1000L)
+    }
+
+    private fun showNote(message: String) {
+        qrNote.text = message
+        qrNote.visibility = View.VISIBLE
     }
 
     private fun hideQrNow() {

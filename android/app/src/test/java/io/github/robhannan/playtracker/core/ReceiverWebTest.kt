@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.ReportLink
 import io.github.robhannan.playtracker.core.report.ResolveAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.net.URI
 
 class ReceiverWebTest {
     private val token = "ab".repeat(32)
@@ -47,6 +49,18 @@ class ReceiverWebTest {
         assertFalse(r.body.contains("<html>report</html>"))
         assertNull(pageCsrf)
         assertNull(header(r, "Set-Cookie"))
+    }
+
+    @Test fun tailscaleQrSignsInAndRedirectsToTheReportOnTheSameHost() {
+        val host = ReportLink.tailscaleHost("shield.example.ts.net")!!
+        val link = URI(QrDecoder.decode(ReportLink.qr(host, 8473, token)!!))
+        val login = handle("GET /?${link.rawQuery} HTTP/1.1\r\nHost: ${link.authority}\r\n\r\n".toByteArray())
+        assertEquals(303, login.status)
+        assertEquals("/", header(login, "Location"))
+        val setCookie = header(login, "Set-Cookie")!!
+        assertFalse(setCookie.contains("Domain=", ignoreCase = true))
+        val request = "GET / HTTP/1.1\r\nHost: ${link.authority}\r\nCookie: ${setCookie.substringBefore(';')}\r\n\r\n"
+        assertEquals("<html>report</html>", handle(request.toByteArray()).body)
     }
 
     @Test fun aWrongTokenIs401AndSetsNoCookie() {
