@@ -3,7 +3,8 @@
 //
 // FILE is a JSON array of decisions, in the payload shape of core/ach/StoryOverride.kt:
 //   [{"game": {"source": "psn", "source_game_id": "…"}, "action": "story_ach", "ach": {"source": "psn", "source_game_id": "…", "ach_id": "…"},
-//     "also"?: [{"source": …, "source_game_id": …, "ach_id": …}, …]},   (also: the other endings; earning any of them finishes the game; at most 8)
+//     "also"?: [{"source": …, "source_game_id": …, "ach_id": …}, …], "need"?: "all"},
+//     (also: the other endings, earning any of them finishes the game, at most 8; with "need": "all" every one must be earned, e.g. a collection)
 //    {"game": {…}, "action": "no_story" | "finished" | "not_finished" | "reset", "date"?: "YYYY-MM-DD" (finished only)}]
 // The game is named by any key of the merged game. Each decision becomes one observation (source manual, kind story, dedupe key story:<uuid>), all
 // stamped now (one second apart, in file order, so a later line wins over an earlier one for the same game), and is sent in one POST to the receiver's
@@ -54,7 +55,11 @@ export function decision(d: unknown, i: number): Obj {
         return { source: xs, source_game_id: xg, ach_id: xi };
       });
     }
-  } else if (o.ach !== undefined || o.also !== undefined) throw new Error(`decision ${i}: ach and also only go with story_ach`);
+    if (o.need !== undefined) {
+      if (o.need !== "all" || o.also === undefined) throw new Error(`decision ${i}: need may only be "all", with also`);
+      out.need = "all";
+    }
+  } else if (o.ach !== undefined || o.also !== undefined || o.need !== undefined) throw new Error(`decision ${i}: ach, also and need only go with story_ach`);
   if (o.date !== undefined && o.date !== null) {
     if (action !== "finished") throw new Error(`decision ${i}: date only goes with finished`);
     if (typeof o.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(o.date)) throw new Error(`decision ${i}: date must be YYYY-MM-DD`);

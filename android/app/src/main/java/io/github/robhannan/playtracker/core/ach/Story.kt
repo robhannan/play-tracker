@@ -361,12 +361,20 @@ object Story {
                 fun find(r: AchRef) = g.items.firstOrNull { it.source == r.source && it.sourceGameId == r.sourceGameId && it.achId == r.achId }
                 val i = find(r) ?: return StoryOutcome.Unknown("the achievement chosen by hand is not in the fetched data yet")
                 if (o.also.isEmpty()) return StoryOutcome.Story(ref(i), i.earned, i.earnedAt, Confidence.HIGH, "chosen by hand", true)
-                // an "any of" pick: finished when any of them is earned, on the earliest date
                 val all = (listOf(i) + o.also.mapNotNull(::find)).distinctBy { Triple(it.source, it.sourceGameId, it.achId) }
                 val earned = all.filter { it.earned }
+                val ms = all.map { StoryMember(ref(it), it.earned, if (it.earned) it.earnedAt else null) }
+                if (o.needAll) {
+                    // "all of" (a collection): finished when the last one is earned, on that date; one not fetched yet means not finished
+                    val done = earned.size == all.size && all.size == 1 + o.also.size
+                    val rep = if (done) earned.maxByOrNull { it.earnedAt ?: "" } ?: i else all.firstOrNull { !it.earned } ?: i
+                    val at = if (done && earned.all { it.earnedAt != null }) earned.mapNotNull { it.earnedAt }.maxOrNull() else null
+                    return StoryOutcome.Story(ref(rep), done, at, Confidence.HIGH, "chosen by hand (all of ${1 + o.also.size}, ${earned.size} earned)", true, members = ms)
+                }
+                // an "any of" pick: finished when any of them is earned, on the earliest date
                 val rep = earned.minByOrNull { it.earnedAt ?: "9999" } ?: i
                 StoryOutcome.Story(ref(rep), earned.isNotEmpty(), earned.mapNotNull { it.earnedAt }.minOrNull(), Confidence.HIGH, "chosen by hand (any of ${all.size})", true,
-                    members = all.map { StoryMember(ref(it), it.earned, if (it.earned) it.earnedAt else null) })
+                    members = ms)
             }
         }
     }

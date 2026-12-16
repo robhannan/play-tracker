@@ -30,12 +30,14 @@ data class AchRef(val source: String, val sourceGameId: String, val achId: Strin
  * game is named by one of its keys (any key of the merged game); the latest decision (by `observed_at`, then id) among those that name a key of the game wins.
  *
  * Payload: `{"game": {"source","source_game_id"}, "action": "story_ach"|"no_story"|"finished"|"not_finished"|"reset", "ach"?: {"source","source_game_id","ach_id"},
- * "also"?: [{"source","source_game_id","ach_id"}, …], "date"?: "YYYY-MM-DD"}` ("also": the other endings of an "any of" pick, story_ach only, at most [StoryOverrides.MAX_ALSO]).
+ * "also"?: [{"source","source_game_id","ach_id"}, …], "need"?: "all", "date"?: "YYYY-MM-DD"}` ("also": the other endings of an "any of" pick, story_ach only, at most
+ * [StoryOverrides.MAX_ALSO]; with "need": "all" every one of them must be earned instead, as for a collection of several games).
  */
-data class StoryOverride(val game: KeyRef, val action: StoryAction, val ach: AchRef? = null, val date: String? = null, val also: List<AchRef> = emptyList()) {
+data class StoryOverride(val game: KeyRef, val action: StoryAction, val ach: AchRef? = null, val date: String? = null, val also: List<AchRef> = emptyList(), val needAll: Boolean = false) {
     fun payload(): JSONObject = JSONObject().put("game", game.toJson()).put("action", action.wire).also { o ->
         ach?.let { o.put("ach", it.toJson()) }
         if (also.isNotEmpty()) o.put("also", org.json.JSONArray().also { a -> also.forEach { a.put(it.toJson()) } })
+        if (needAll && also.isNotEmpty()) o.put("need", "all")
         date?.let { o.put("date", it) }
     }
 }
@@ -65,7 +67,8 @@ object StoryOverrides {
         val date = payload.optString("date", "").takeIf { it.isNotEmpty() }
         if (date != null && !DATE.matches(date)) return null
         val pick = action == StoryAction.STORY_ACH
-        return StoryOverride(KeyRef(s, g), action, if (pick) ach else null, if (action == StoryAction.FINISHED) date else null, if (pick) also.filter { it != ach }.distinct() else emptyList())
+        val more = if (pick) also.filter { it != ach }.distinct() else emptyList()
+        return StoryOverride(KeyRef(s, g), action, if (pick) ach else null, if (action == StoryAction.FINISHED) date else null, more, more.isNotEmpty() && payload.optString("need") == "all")
     }
 
     /** One observation, stamped [at] (a time after every stored `story` row, so the latest in time is the latest decision). */

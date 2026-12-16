@@ -210,6 +210,19 @@ class StoryTest {
         assertTrue(StoryOverrides.parse(dup)!!.also.isEmpty())
     }
 
+    @Test fun allOfPin() {
+        val items = arrayOf(a("One", "Complete one.", true, "2024-01-01T00:00:00Z"), a("Two", "Complete two.", true, "2024-05-01T00:00:00Z"), a("Three", "Complete three."))
+        fun r(i: AchItem) = AchRef(i.source, i.sourceGameId, i.achId)
+        val ov = StoryOverride(key, StoryAction.STORY_ACH, r(items[0]), also = listOf(r(items[1]), r(items[2])), needAll = true)
+        assertEquals(ov, StoryOverrides.parse(ov.payload()))
+        val open = story(Story.classify(game(*items, ov = ov)))
+        assertFalse(open.earned); assertNull(open.earnedAt); assertEquals("Three", open.ref!!.name); assertEquals(3, open.members.size)
+        val done = story(Story.classify(game(items[0], items[1], a("Three", "Complete three.", true, "2024-03-01T00:00:00Z").let { it.copy(achId = items[2].achId) }, ov = ov)))
+        assertTrue(done.earned); assertEquals("2024-05-01T00:00:00Z", done.earnedAt); assertEquals("Two", done.ref!!.name)
+        // one not fetched yet: not finished
+        assertFalse(story(Story.classify(game(items[0], items[1], ov = ov))).earned)
+    }
+
     @Test fun overrideReplayLatestWinsPerGame() {
         val other = KeyRef("psn", "PPSA9")
         val keys = setOf(key, KeyRef("psn", "PPSA1"))

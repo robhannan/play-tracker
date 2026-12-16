@@ -16,12 +16,14 @@ test("bad decisions are refused with their index", () => {
   assert.throws(() => decision({ action: "no_story" }, 0), /game needs/);
   assert.throws(() => decision({ game, action: "no_story", date: "2024-01-01" }, 0), /date only goes with finished/);
   assert.throws(() => decision({ game, action: "finished", date: "1 Jan" }, 0), /YYYY-MM-DD/);
-  assert.throws(() => decision({ game, action: "no_story", ach: { source: "psn", source_game_id: "x", ach_id: "1" } }, 0), /ach and also only go with story_ach/);
+  assert.throws(() => decision({ game, action: "no_story", ach: { source: "psn", source_game_id: "x", ach_id: "1" } }, 0), /ach, also and need only go with story_ach/);
   assert.deepEqual(decision({ game, action: "finished", date: "2024-01-02" }, 0), { game, action: "finished", date: "2024-01-02" });
   const ach = { source: "psn", source_game_id: "NPWR00000_00", ach_id: "1" };
   assert.throws(() => decision({ game, action: "story_ach", ach, also: [] }, 0), /also must be a list/);
   assert.throws(() => decision({ game, action: "story_ach", ach, also: [{ source: "psn" }] }, 0), /also 0 needs/);
   assert.deepEqual(decision({ game, action: "story_ach", ach, also: [{ ...ach, ach_id: "2" }] }, 0).also, [{ ...ach, ach_id: "2" }]);
+  assert.equal(decision({ game, action: "story_ach", ach, also: [{ ...ach, ach_id: "2" }], need: "all" }, 0).need, "all");
+  assert.throws(() => decision({ game, action: "story_ach", ach, need: "all" }, 0), /need may only be "all", with also/);
 });
 
 test("observations are manual story rows, one second apart, unique dedupe keys", () => {
