@@ -25,6 +25,8 @@ import io.github.robhannan.playtracker.core.report.ReportSource
 import io.github.robhannan.playtracker.core.report.ReportTotal
 import io.github.robhannan.playtracker.core.report.Fmt
 import io.github.robhannan.playtracker.core.report.Resolve
+import io.github.robhannan.playtracker.core.report.HeatUnk
+import io.github.robhannan.playtracker.core.report.HeatPlay
 import io.github.robhannan.playtracker.core.report.Heatmap
 import io.github.robhannan.playtracker.core.report.Weeks
 import io.github.robhannan.playtracker.core.WebHooks
@@ -43,27 +45,59 @@ object ReportQueries {
         val since = Weeks.monday(today).minusDays(7).toString()
         val games = loadGames(db, null)
         val days = loadDays(db, since)
-        return ReportData(now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), loadAch(db), loadDaily(db, today), loadTrackedSince(db), loadImportedDaily(db, today), Db.igdbBriefs(db))
+        val heat = loadHeat(db, today)
+        return ReportData(
+            now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), loadAch(db),
+            heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today),
+        )
     }
 
-    /** Minutes per local day with any play day, for the last [Heatmap.WINDOW_DAYS] days (one grouped query); drives the year heatmap. */
-    private fun loadDaily(db: SQLiteDatabase, today: java.time.LocalDate): Map<java.time.LocalDate, Int> {
+    private class Heat(val daily: Map<java.time.LocalDate, Int>, val imported: Map<java.time.LocalDate, Int>, val games: Map<java.time.LocalDate, List<HeatPlay>>)
+
+    /**
+     * The year heatmap's play data in one grouped query over the last [Heatmap.WINDOW_DAYS] days: minutes per game, platform and day, tracked and imported (basis `import`,
+     * Sony's data report) kept apart. From it: minutes per day with tracked play (key present = active), minutes per day of imported play (used only where
+     * there is no tracked play), and the games of each day for its text.
+     */
+    private fun loadHeat(db: SQLiteDatabase, today: java.time.LocalDate): Heat {
         val since = today.minusDays((Heatmap.WINDOW_DAYS - 1).toLong()).toString()
-        val out = HashMap<java.time.LocalDate, Int>()
-        db.rawQuery("SELECT date, SUM(minutes) FROM play_days WHERE date >= ? AND basis <> 'import' GROUP BY date", arrayOf(since)).use { c ->
-            while (c.moveToNext()) Fmt.parseDate(c.getString(0))?.let { out[it] = c.getInt(1) }
+        val daily = HashMap<java.time.LocalDate, Int>()
+        val imported = HashMap<java.time.LocalDate, Int>()
+        val games = HashMap<java.time.LocalDate, MutableList<HeatPlay>>()
+        db.rawQuery(
+            "SELECT date, game_id, basis = 'import', SUM(minutes), MAX(minutes_known), platform FROM play_days WHERE date >= ? GROUP BY date, game_id, platform, basis = 'import'", arrayOf(since),
+        ).use { c ->
+            while (c.moveToNext()) {
+                val date = Fmt.parseDate(c.getString(0)) ?: continue
+                val imp = c.getInt(2) == 1
+                val m = c.getInt(3)
+                (if (imp) imported else daily).merge(date, m, Int::plus)
+                games.getOrPut(date) { ArrayList() }.add(HeatPlay(c.getInt(1), m, c.getInt(4) == 1, imp, c.getString(5) ?: ""))
+            }
         }
-        return out
+        return Heat(daily, imported, games)
     }
 
-    /** Minutes per local day of dated import play (basis `import`) in the heatmap window: drawn lighter, and only where there is no tracked play. */
-    private fun loadImportedDaily(db: SQLiteDatabase, today: java.time.LocalDate): Map<java.time.LocalDate, Int> {
-        val since = today.minusDays((Heatmap.WINDOW_DAYS - 1).toLong()).toString()
-        val out = HashMap<java.time.LocalDate, Int>()
-        db.rawQuery("SELECT date, SUM(minutes) FROM play_days WHERE date >= ? AND basis = 'import' GROUP BY date", arrayOf(since)).use { c ->
-            while (c.moveToNext()) Fmt.parseDate(c.getString(0))?.let { out[it] = c.getInt(1) }
-        }
-        return out
+    /**
+     * Evidence of play without time, per game and local day: earned achievements and trophies (Steam, PlayStation, Xbox: `ach_items`, earned with a time) and
+     * the last-played times the platforms reported (every distinct `last_played` of the stored `total` snapshots of Steam, PSN and Xbox, not just the latest).
+     * Two aggregate queries by game and UTC hour (some hundreds of rows, not one per item or snapshot, and no JSON function: the hour is cut out of the payload
+     * text); [Heatmap.unknownDays] converts each hour to its Europe/London day.
+     */
+    private fun loadUnknownDays(db: SQLiteDatabase, today: java.time.LocalDate): Map<java.time.LocalDate, List<HeatUnk>> {
+        val since = today.minusDays(Heatmap.WINDOW_DAYS.toLong()).toString()   // a day earlier than the window: UTC against London
+        val ach = ArrayList<Heatmap.HourRow>()
+        db.rawQuery(
+            "SELECT g.game_id, substr(a.earned_at, 1, 13), COUNT(*) FROM ach_items a JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id " +
+                "WHERE a.earned = 1 AND a.earned_at >= ? AND a.source IN ('steam', 'psn', 'xbox') GROUP BY g.game_id, substr(a.earned_at, 1, 13)", arrayOf(since),
+        ).use { c -> while (c.moveToNext()) ach.add(Heatmap.HourRow(c.getInt(0), c.getString(1), c.getInt(2))) }
+        val last = ArrayList<Heatmap.HourRow>()
+        val tag = "\"last_played\":\""
+        db.rawQuery(
+            "SELECT g.game_id, substr(o.payload, instr(o.payload, ?) + ${tag.length}, 13) AS h FROM observations o JOIN game_aliases g ON g.source = o.source AND g.source_game_id = o.source_game_id " +
+                "WHERE o.kind = 'total' AND o.source IN ('steam', 'psn', 'xbox') AND instr(o.payload, ?) > 0 GROUP BY g.game_id, h HAVING h >= ?", arrayOf(tag, tag, since),
+        ).use { c -> while (c.moveToNext()) last.add(Heatmap.HourRow(c.getInt(0), c.getString(1))) }
+        return Heatmap.unknownDays(ach, last)
     }
 
     /** The local date of the first run of any source: tracking began then, even if the first play came later. Null when nothing has run. */

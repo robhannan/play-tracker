@@ -64,15 +64,14 @@ object Html {
         val thisTotal = weekTotal(daysByDate, thisMonday)
         val lastTotal = weekTotal(daysByDate, lastMonday)
         val thisGames = weekGames(daysByDate, thisMonday)
-        val lastGames = weekGames(daysByDate, lastMonday)
         val attention = data.sources.count { it.lastRunOk == false }
 
         val sb = StringBuilder(64 * 1024)
         sb.append("<!DOCTYPE html>\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\">")
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
-        sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">")
+        sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append("</style></head><body><main>")
+        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append("<main>")
 
         // "Updated" is the data's age: the latest successful run of any source (not the render time, which is always now); with no successful run yet
         // there is nothing to date.
@@ -94,9 +93,9 @@ object Html {
             else -> "same as last week"
         }
         stat(sb, "This week", Fmt.minutes(thisTotal), listOf(if (thisGames == 1) "1 game" else "$thisGames games", deltaText).filter { it.isNotEmpty() }.joinToString(" · "), true)
-        stat(sb, "Last week", Fmt.minutes(lastTotal), if (lastGames == 1) "1 game" else "$lastGames games", false)
+        totalTile(sb, data.totals)
         PlatformCharts.gamesTile(sb, data)
-        Heatmap.render(sb, data, today)
+        Heatmap.render(sb, data, today, both)
         sb.append("</div>")
         if (attention > 0) {
             sb.append("<p class=\"banner bad\" role=\"alert\">").append(if (attention == 1) "1 source needs attention" else "$attention sources need attention")
@@ -125,25 +124,45 @@ object Html {
         if (attention == 0) quietSources(sb, data, zone)
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB and the platforms' image servers; nothing else leaves your network.</footer>")
-        sb.append("</main><script>").append(JS).append("</script></body></html>")
+        sb.append("</main><script>").append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append("</script></body></html>")
         return sb.toString()
     }
 
     /** The page for a game that no longer exists, or an address that is not a game: no data, a way back. */
     fun notFound(): String =
         "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-            "<meta name=\"color-scheme\" content=\"light dark\"><title>Game not found - Playd</title><style>$CSS</style></head><body><main>" +
+            "<meta name=\"color-scheme\" content=\"light dark\">${Favicon.LINK}<title>Game not found - Playd</title><style>$CSS</style></head><body><main>" +
             "<header><div><h1>Game not found</h1></div></header><p class=\"banner\">There is no game at this address. Games can be merged or split, so an old link can stop working.</p>" +
             "<p><a class=\"back\" href=\"/\">&larr; Back to report</a></p></main></body></html>"
 
     /** The page for a request without a valid token: no data. */
     fun unauthorized(): String =
         "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-            "<meta name=\"color-scheme\" content=\"light dark\"><title>Playd</title><style>$CSS</style></head><body><main>" +
+            "<meta name=\"color-scheme\" content=\"light dark\">${Favicon.LINK}<title>Playd</title><style>$CSS</style></head><body><main>" +
             "<header><div><h1>Playd</h1></div></header><p class=\"banner bad\" role=\"alert\">This page needs an access link.</p>" +
             "<p>Open Playd on the SHIELD and scan the code from <strong>Show phone link</strong> for local access " +
             "or <strong>Show Tailscale link</strong> with Tailscale connected. " +
             "On the Mac, run <code>tools/open-report</code>.</p></main></body></html>"
+
+    /**
+     * The "Total playtime" tile: every game's time on every platform (lifetime before tracking plus tracked, as on the game cards), in whole hours ("Over …"
+     * when any figure is a lower bound); under it the same in days, and how many games have play of unknown length (they add nothing to the sum).
+     */
+    internal fun totalTile(sb: StringBuilder, totals: List<ReportTotal>) {
+        val minutes = totals.sumOf { (it.lifetimeMinutes ?: 0) + it.trackedMinutes }
+        val atLeast = totals.any { it.lifetimeAtLeast }
+        val h = minutes / 60
+        // "Over 5,413 hours" when a figure is a lower bound, else "5,413 hours" (the user's wording; the cards keep the short "h+").
+        val hours = if (h == 1) "1 hour" else String.format(java.util.Locale.UK, "%,d hours", h)
+        val value = if (h > 0) (if (atLeast) "Over $hours" else hours) else Fmt.minutes(minutes, atLeast)
+        val days = minutes / (60 * 24)
+        val unk = totals.filter { it.unknown }.map { it.gameId }.toSet().size
+        val sub = listOfNotNull(
+            if (days > 0) "about " + (if (days == 1) "1 day" else String.format(java.util.Locale.UK, "%,d days", days)) else null,
+            if (unk > 0) "plus " + (if (unk == 1) "1 game" else "$unk games") + " of unknown length" else null,
+        ).joinToString(" · ")
+        stat(sb, "Total playtime", value, sub, false)
+    }
 
     internal fun stat(sb: StringBuilder, label: String, value: String, sub: String, lead: Boolean) {
         sb.append("<div class=\"stat").append(if (lead) " lead" else "").append("\"><span class=\"muted\">").append(esc(label)).append("</span><strong>").append(esc(value)).append("</strong>")
@@ -167,7 +186,7 @@ object Html {
     internal fun pcls(p: String): String = if (p in PLATFORMS) p else "px"
 
     internal fun chip(sb: StringBuilder, p: String, both: Boolean) {
-        sb.append("<span class=\"chip ").append(pcls(p)).append("\">").append(esc(Fmt.platform(p, both))).append("</span>")
+        sb.append("<span class=\"chip ").append(pcls(p)).append("\">").append(PlatformIcons.use(p)).append(esc(Fmt.platform(p, both))).append("</span>")
     }
 
     /** Up to two initials, a stand-in for a poster. */
@@ -335,8 +354,7 @@ object Html {
             GameFilter.attrs(sb, r.totals, data.ach[g.id], data.igdb[g.id])
             sb.append('>')
             tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile, attention = data.art[g.id]?.attention)
-            sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append("</span>")
-            sb.append(' '); AchView.mark(sb, data.ach[g.id])
+            sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append(' '); AchView.mark(sb, data.ach[g.id]); sb.append("</span>")
             val allUnk = Fmt.allUnknown(r.totals)
             val someUnk = Fmt.someUnknown(r.totals)
             if (allUnk) sb.append("<span class=\"gt unk\" title=\"").append(esc(Fmt.unknownWhy(r.totals.first().platform))).append("\">Time unknown</span></div>")
@@ -353,21 +371,25 @@ object Html {
                 sb.append(" · Tracked ").append(esc(Fmt.minutes(r.tracked)))
             }
             sb.append("</div>")
-            if (grand > 0) {
-                sb.append("<div class=\"bar\" aria-hidden=\"true\">")
-                for ((t, m) in perPlat) if (m > 0) sb.append("<i class=\"").append(pcls(t.platform)).append("\" style=\"flex:").append(m).append("\"></i>")
-                // A platform whose time is unknown gets a small hatched grey segment (never a coloured one), so the bar does not pretend it is zero.
-                for ((t, _) in perPlat) if (t.unknown) sb.append("<i class=\"unk\" style=\"flex:").append(maxOf(1, grand / 8)).append("\"></i>")
-                sb.append("</div>")
-            }
             if (perPlat.isNotEmpty()) {
-                sb.append("<div class=\"plats\">")
-                for ((t, m) in perPlat) {
-                    sb.append("<span class=\"lg\"><i class=\"d ").append(if (t.unknown) "unk" else pcls(t.platform)).append("\"></i>").append(esc(Fmt.platform(t.platform, g.id in both))).append(' ')
-                    if (t.unknown) sb.append("<span class=\"unkt\" title=\"").append(esc(Fmt.unknownWhy(t.platform))).append("\">unknown</span>") else sb.append(esc(Fmt.total(t, m)))
-                    sb.append("</span>")
+                // The bar: a segment per platform with time, then a small hatched grey one per platform whose time is unknown (never a coloured one, so the bar
+                // does not pretend it is zero). Hover, focus or tap a segment for its platform and time (PlatformCharts.JS, one template per segment, same order).
+                // A platform with time but no minutes ("played a little while") gets a small segment in its colour, so every platform has one to hover.
+                val segs = perPlat.filter { (t, m) -> m > 0 && !t.unknown } + perPlat.filter { (t, m) -> m <= 0 && !t.unknown } + perPlat.filter { it.first.unknown }
+                sb.append("<div class=\"bar ptb\" role=\"group\" aria-label=\"Time per platform\">")
+                for ((i, seg) in segs.withIndex()) {
+                    val (t, m) = seg
+                    val label = Fmt.platform(t.platform, g.id in both) + ": " + if (t.unknown) "time unknown" else Fmt.total(t, m)
+                    sb.append("<i class=\"").append(if (t.unknown) "unk" else pcls(t.platform)).append("\" style=\"flex:").append(if (t.unknown || m <= 0) maxOf(1, grand / 8) else m)
+                        .append("\" role=\"img\" tabindex=\"0\" data-pt=\"").append(i).append("\" aria-label=\"").append(esc(label)).append("\"></i>")
                 }
                 sb.append("</div>")
+                for ((t, m) in segs) {
+                    sb.append("<template class=\"ptt\">"); chip(sb, t.platform, g.id in both)
+                    if (t.unknown) sb.append(" <span class=\"muted\" title=\"").append(esc(Fmt.unknownWhy(t.platform))).append("\">time unknown</span>")
+                    else sb.append(" <span>").append(esc(Fmt.total(t, m))).append("</span>")
+                    sb.append("</template>")
+                }
             }
             sb.append("</div></article>")
         }
@@ -532,6 +554,7 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .tile.art b{display:none;font-weight:600}.tile.art.na b{display:inline}
 .tile{flex:none;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:1rem;letter-spacing:.02em;color:#fff;background:#586069}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
+.chip .ci{width:1.1em;height:1.1em;vertical-align:-.2em;margin:0 4px 0 -2px;fill:currentColor}.chip .ci.pw{width:2em}
 .steam{--pf:#2a475e;--pt:#fff}.deck{--pf:#66c0f4;--pt:#0f1115}.mac{--pf:#86868b;--pt:#0f1115}.ps5{--pf:#0070d1;--pt:#fff}.ps4{--pf:#003791;--pt:#fff}
 .switch2{--pf:#e60012;--pt:#fff}.switch{--pf:#ff3c28;--pt:#0f1115}.xbox{--pf:#107c10;--pt:#fff}.pc{--pf:#52b043;--pt:#0f1115}.px{--pf:#586069;--pt:#fff}
 .tile,.chip,.bar i,i.d{color:var(--pt,#fff);background:var(--pf,#586069)}
@@ -543,11 +566,12 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
 .gc{display:flex;gap:12px;background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px;min-width:0}
 .gb{flex:1;min-width:0}
-.gh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+.gh{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:10px}
+.gname .ach{margin-left:2px}
 .gname{font-weight:600}
 .gl{color:inherit;text-decoration:none}.gl:hover{color:var(--accent);text-decoration:underline}
-.gt{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
-.gm{font-size:.8rem;margin-top:2px}
+.gt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.gm{font-size:.8rem;margin-top:4px}
 .bar{display:flex;gap:2px;height:6px;border-radius:3px;overflow:hidden;margin:8px 0 6px}
 .bar i{display:block;min-width:3px}
 .bar i.unk,i.d.unk{background:repeating-linear-gradient(135deg,var(--border) 0 3px,transparent 3px 6px);color:var(--muted)}
@@ -622,7 +646,6 @@ function ago(){var s=Math.floor((Date.now()-then)/1000),m=Math.floor(s/60),h=Mat
 return s<60?'just now':m<60?(m===1?'1 minute ago':m+' minutes ago'):h<24?(h===1?'1 hour ago':h+' hours ago'):d===1?'yesterday':d+' days ago';}
 setInterval(function(){t.textContent=ago();},60000);})();
 ${GameFilter.JS}
-${Heatmap.JS}
 })();
 """
 }

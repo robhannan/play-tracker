@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.art.ArtOrigin
 import io.github.robhannan.playtracker.core.art.ArtRole
 import io.github.robhannan.playtracker.core.art.ArtShape
@@ -129,7 +130,7 @@ class HeroTest {
     @Test fun cspAndImageHostsUnchanged() {
         val html = page()
         for (m in Regex("""src="(https?://[^"]+)"""").findAll(html)) assertNotNull(m.groupValues[1], ArtUrls.normalize(m.groupValues[1]))
-        assertFalse(html.contains("<link ") || html.contains("url(http") || html.contains("@import"))
+        assertFalse(html.replace(Favicon.LINK, "").contains("<link ") || html.contains("url(http") || html.contains("@import"))
     }
 
     // ---- icons ----
@@ -144,6 +145,18 @@ class HeroTest {
         assertEquals(ids.toSet(), PlatformIcons.IDS.toSet())
         assertEquals("", PlatformIcons.svg("nope", "x"))
         assertTrue(PlatformIcons.svg("ps5", "<x>").contains("aria-label=\"&lt;x&gt;\""))
+    }
+
+    @Test fun chipsUseOneSpritePerPage() {
+        val sprite = PlatformIcons.sprite()
+        for (p in PlatformIcons.IDS) {
+            assertTrue(p, sprite.contains("<symbol id=\"pi-$p\""))
+            assertEquals("<svg class=\"ci${if (p == "switch2") " pw" else ""}\" aria-hidden=\"true\" focusable=\"false\"><use href=\"#pi-$p\"/></svg>", PlatformIcons.use(p))
+        }
+        assertEquals("", PlatformIcons.use("nope"))
+        val html = Html.render(data(listOf(g(1, "Portal 2")), days = listOf(ReportDay(1, "steam", "2026-12-15", 30, true))), "c")
+        assertEquals(1, Regex("<symbol id=\"pi-steam\"").findAll(html).count())
+        assertTrue(html.contains("<span class=\"chip steam\">" + PlatformIcons.use("steam")))
     }
 
     // ---- Updated ----

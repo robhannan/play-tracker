@@ -1,0 +1,6 @@
+#!/bin/sh
+# Story completion, stage 1: measure the classifier on a pulled database. Prints to the terminal only; writes nothing into the repo.
+#   tools/story-coverage <play.db>
+# Reads ach_items, the game merge, IGDB details and story overrides with node:sqlite (read-only), builds a JSON input in a private temp dir, runs the
+# Kotlin classifier through Gradle (a unit-test entry, StoryCoverageRunTest) and prints its report. Needs Node 26 and the Gradle wrapper (sandbox off).
+exec node "$(cd "$(dirname "$0")" && pwd)/story-coverage.ts" "$@"

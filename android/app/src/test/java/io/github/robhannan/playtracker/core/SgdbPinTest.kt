@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.art.ArtRole
 import io.github.robhannan.playtracker.core.art.ArtStatus
 import io.github.robhannan.playtracker.core.art.SgdbGameIn
@@ -101,9 +102,9 @@ class SgdbPinTest {
 
     @Test fun aPinnedRowThatIsNotDueYetIsStillFetchedAndOneWithImagesIsNot() {
         val pin = SgdbMatchRow(ArtStatus.OK, 5, null, 0, null, "user")
-        val done = mapOf(ArtRole.POSTER to SgdbRoleRow(ArtStatus.OK), ArtRole.LOGO to SgdbRoleRow(ArtStatus.OK), ArtRole.BACKDROP to SgdbRoleRow(ArtStatus.OK))
+        val done = mapOf(ArtRole.POSTER to SgdbRoleRow(ArtStatus.OK), ArtRole.LOGO to SgdbRoleRow(ArtStatus.OK), ArtRole.BACKDROP to SgdbRoleRow(ArtStatus.OK), ArtRole.ICON to SgdbRoleRow(ArtStatus.OK))
         assertTrue(SgdbPlanner.plan(listOf(game("p", null, pin, done)), now).isEmpty())
-        assertEquals(listOf("poster:p", "logo:p", "backdrop:p"), desc(SgdbPlanner.plan(listOf(game("p", null, pin)), now)))
+        assertEquals(listOf("poster:p", "logo:p", "backdrop:p", "icon:p"), desc(SgdbPlanner.plan(listOf(game("p", null, pin)), now)))
     }
 
     // ---- the run: a 404 for a pinned id ----
@@ -183,6 +184,6 @@ class SgdbPinTest {
         }
         assertTrue(GamePage.render(detail(GameArt(attention = SgdbAttention.FAILED_PIN, match = mi(ArtStatus.FAILED, "user", 5))), "c").contains("SteamGridDB has no game with this id"))
         assertTrue("with nothing known the form is still there", GamePage.render(detail(null), "c").contains("data-act=\"sgpin\""))
-        assertFalse(amb.contains("<script src") || amb.contains("<link "))
+        assertFalse(amb.contains("<script src") || amb.replace(Favicon.LINK, "").contains("<link "))
     }
 }

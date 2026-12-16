@@ -1,6 +1,8 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.report.Fixes
+import io.github.robhannan.playtracker.core.report.PlatformIcons
 import io.github.robhannan.playtracker.core.report.Fmt
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.KeyRef
@@ -91,7 +93,7 @@ class HtmlTest {
         assertFalse(Regex("(src|href|action)=\"(https?:)?//", RegexOption.IGNORE_CASE).containsMatchIn(html))
         assertFalse(html.contains("url("))
         assertFalse(html.contains("@import"))
-        assertFalse(html.contains("<link"))
+        assertFalse("only the page's own icon is a link", html.replace(Favicon.LINK, "").contains("<link"))
         assertFalse(html.contains("<img"))
         assertTrue(html.contains("prefers-color-scheme:dark"))
         assertTrue(html.contains("max-width:640px"))
@@ -113,12 +115,13 @@ class HtmlTest {
             totals = listOf(ReportTotal(1, "steam", 10, 10, null, null, null), ReportTotal(1, "pc", 50, 0, null, null, null), ReportTotal(2, "steam", 10, 10, null, null, null), ReportTotal(3, "pc", 10, 10, null, null, null)),
         ), "c")
         // ids and classes unchanged, labels differ
-        assertTrue(html.contains("<span class=\"chip steam\">PC (Steam)</span>"))
-        assertTrue(html.contains("<span class=\"chip steam\">PC</span>"))
-        assertTrue(html.contains("<span class=\"chip pc\">PC</span>"))
-        assertTrue(html.contains("<i class=\"d steam\"></i>PC (Steam) "))
-        assertTrue(html.contains("<i class=\"d pc\"></i>PC (Xbox) "))
-        assertFalse(html.contains("<span class=\"chip pc\">PC (Xbox)</span>"))  // no pc day for the game that has both
+        assertTrue(html.contains("<span class=\"chip steam\">" + PlatformIcons.use("steam") + "PC (Steam)</span>"))
+        assertTrue(html.contains("<span class=\"chip steam\">" + PlatformIcons.use("steam") + "PC</span>"))
+        assertTrue(html.contains("<span class=\"chip pc\">" + PlatformIcons.use("pc") + "PC</span>"))
+        assertTrue(html.contains("aria-label=\"PC (Steam): "))
+        assertTrue(html.contains("aria-label=\"PC (Xbox): "))
+        val rows = html.replace(Regex("<template class=\"ptt\">.*?</template>"), "")   // the Games tracked tooltips label platforms library-wide
+        assertFalse(rows.contains("<span class=\"chip pc\">" + PlatformIcons.use("pc") + "PC (Xbox)</span>"))  // no pc day for the game that has both
         assertFalse(html.contains(">Steam</span>")); assertFalse(html.contains("</i>Steam "))
         assertTrue(html.contains(".steam{--pf:#2a475e") && html.contains(".xbox{--pf:#107c10"))
     }
@@ -146,6 +149,7 @@ class HtmlTest {
         // an unknown platform id never reaches a class attribute
         val odd = Html.render(data(games = listOf(game(1, "X", key("steam", "1"))), days = listOf(ReportDay(1, "\"><i x=", "2026-12-16", 10, true))), "c")
         assertTrue(odd.contains("<span class=\"chip px\">"))
+        assertFalse(odd.contains("<span class=\"chip px\"><svg"))  // no icon for a platform without one
         assertFalse(odd.contains("class=\"chip \"><i"))
         assertFalse(odd.contains("<i x="))
     }
@@ -166,7 +170,7 @@ class HtmlTest {
         val g = game(1, "the witcher 3", key("steam", "1"))
         val html = Html.render(data(games = listOf(g), totals = listOf(ReportTotal(1, "steam", 100, 20, null, "2026-12-01", "2026-11-20"), ReportTotal(1, "ps5", 0, 30, null, null, null))), "c")
         assertTrue(html.contains(">TW</span>"))
-        assertTrue(html.contains("<div class=\"bar\"") && html.contains("style=\"flex:120\"") && html.contains("style=\"flex:30\""))
+        assertTrue(html.contains("<div class=\"bar ptb\"") && html.contains("style=\"flex:120\"") && html.contains("style=\"flex:30\""))
         assertTrue(html.contains("2 weeks ago"))
     }
 
@@ -270,9 +274,9 @@ class HtmlTest {
         )
         assertTrue(html.contains("<span class=\"gt\">40 h+</span>"))
         assertTrue(html.contains("Before tracking 40 h+"))
-        assertTrue(html.contains("Switch 40 h+"))
+        assertTrue(html.contains("aria-label=\"Switch: 40 h+\""))
         assertTrue(html.contains("<span class=\"gt\">played a little while</span>"))
-        assertTrue(html.contains("Switch played a little while"))
+        assertTrue(html.contains("aria-label=\"Switch: played a little while\""))
     }
 
     @Test fun unknownMinutesSaySo() {
@@ -296,7 +300,7 @@ class HtmlTest {
         assertTrue(row.contains("12 h 30 m"))    // 600+90+60 = 750 combined
         assertTrue(row.contains("Before tracking 11 h"))   // 660 before tracking
         assertTrue(row.contains("Tracked 1 h 30 m"))       // tracked
-        assertTrue(row.contains("PS5 11 h 30 m") && row.contains("PC 1 h"))
+        assertTrue(row.contains("aria-label=\"PS5: 11 h 30 m\"") && row.contains("aria-label=\"PC: 1 h\""))
         assertTrue(row.contains("15 Dec 2026") && row.contains("yesterday"))
     }
 
@@ -374,5 +378,19 @@ class HtmlTest {
         val ms = (System.nanoTime() - t0) / 1_000_000
         assertTrue("took $ms ms", ms < 1000)
         assertTrue(html.length < 600 * 1024)
+    }
+
+    @Test fun totalPlaytimeTileSumsEveryGameAndReplacesLastWeek() {
+        val totals = listOf(
+            ReportTotal(1, "ps5", 90_000, 120, null, null, null),            // 1,502 h
+            ReportTotal(2, "steam", 600, 30, null, null, null),              // 10 h 30 m
+            ReportTotal(3, "switch", 2400, 0, null, null, null, lifetimeAtLeast = true),
+            ReportTotal(4, "xbox", null, 0, null, null, null),               // unknown length
+        )
+        val html = Html.render(data(games = (1..4).map { game(it, "g$it", key("steam", "$it")) }, totals = totals), "c")
+        val tile = html.substringAfter("<span class=\"muted\">Total playtime</span>").substringBefore("</div>")
+        assertTrue(tile, tile.contains("<strong>Over 1,552 hours</strong>"))         // 93,150 m = 1,552 h 30 m, whole hours, a lower bound because of the Switch figure
+        assertTrue(tile, tile.contains("about 64 days · plus 1 game of unknown length"))
+        assertFalse(html.contains("<span class=\"muted\">Last week</span>"))
     }
 }

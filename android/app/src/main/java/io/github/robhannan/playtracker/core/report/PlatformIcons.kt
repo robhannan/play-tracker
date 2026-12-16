@@ -15,7 +15,8 @@ package io.github.robhannan.playtracker.core.report
  *  - Switch 2: the user's source, Wikimedia Commons "File:Nintendo Switch 2 logo.svg" (https://commons.wikimedia.org/wiki/File:Nintendo_Switch_2_logo.svg),
  *    original https://upload.wikimedia.org/wikipedia/commons/c/c9/Nintendo_Switch_2_logo.svg, licence shown on the page: "Public domain" (simple geometry,
  *    tagged "trademarked"). The file is the full logo on a red square with the NINTENDO SWITCH wordmark; only the compact mark is kept (its last three paths: the
- *    two Joy-Con and the 2), as one path with the red square and the wordmark dropped, the paths unchanged, viewBox cropped to the mark (32 41 190 132).
+ *    two Joy-Con and the 2), as one path with the red square and the wordmark dropped, the paths unchanged, viewBox cropped to the mark (its drawn bounds, 36.3 44.3 189.3 x 100.5, plus about 4 units each side: 32 40 198 109, so it is
+ *    centred and as tall as the other marks; the first crop left 28 empty units under it).
  *    The Joy-Con pair plus the 2 reads differently from `switch` (the single rounded pair with two dots).
  *  - Font Awesome Free 6.7.2 brands (CC BY 4.0) were checked: they have `xbox`, `windows`, `playstation`, `steam`, `apple` but no Nintendo Switch logo, and the
  *    Simple Icons marks above are the same shapes under a licence that needs no attribution, so none is used.
@@ -30,7 +31,7 @@ object PlatformIcons {
     private val XBOX = Icon("M4.102 21.033C6.211 22.881 8.977 24 12 24c3.026 0 5.789-1.119 7.902-2.967 1.877-1.912-4.316-8.709-7.902-11.417-3.582 2.708-9.779 9.505-7.898 11.417zm11.16-14.406c2.5 2.961 7.484 10.313 6.076 12.912C23.002 17.48 24 14.861 24 12.004c0-3.34-1.365-6.362-3.57-8.536 0 0-.027-.022-.082-.042-.063-.022-.152-.045-.281-.045-.592 0-1.985.434-4.805 3.246zM3.654 3.426c-.057.02-.082.041-.086.042C1.365 5.642 0 8.664 0 12.004c0 2.854.998 5.473 2.661 7.533-1.401-2.605 3.579-9.951 6.08-12.91-2.82-2.813-4.216-3.245-4.806-3.245-.131 0-.223.021-.281.046v-.002zM12 3.551S9.055 1.828 6.755 1.746c-.903-.033-1.454.295-1.521.339C7.379.646 9.659 0 11.984 0H12c2.334 0 4.605.646 6.766 2.085-.068-.046-.615-.372-1.52-.339C14.946 1.828 12 3.545 12 3.545v.006z", "0 0 24 24")
     private val WINDOWS = Icon("M0,0H11.377V11.372H0ZM12.623,0H24V11.372H12.623ZM0,12.623H11.377V24H0Zm12.623,0H24V24H12.623", "-1.5 -1.5 27 27")
     private val SWITCH = Icon("M14.176 24h3.674c3.376 0 6.15-2.774 6.15-6.15V6.15C24 2.775 21.226 0 17.85 0H14.1c-.074 0-.15.074-.15.15v23.7c-.001.076.075.15.226.15zm4.574-13.199c1.351 0 2.399 1.125 2.399 2.398 0 1.352-1.125 2.4-2.399 2.4-1.35 0-2.4-1.049-2.4-2.4-.075-1.349 1.05-2.398 2.4-2.398zM11.4 0H6.15C2.775 0 0 2.775 0 6.15v11.7C0 21.226 2.775 24 6.15 24h5.25c.074 0 .15-.074.15-.149V.15c.001-.076-.075-.15-.15-.15zM9.676 22.051H6.15c-2.326 0-4.201-1.875-4.201-4.201V6.15c0-2.326 1.875-4.201 4.201-4.201H9.6l.076 20.102zM3.75 7.199c0 1.275.975 2.25 2.25 2.25s2.25-.975 2.25-2.25c0-1.273-.975-2.25-2.25-2.25s-2.25.977-2.25 2.25z", "-1 -1 26 26")
-    private val SWITCH2 = Icon("M83.3 45.87H61.67c-14.01 0-25.37 11.36-25.37 25.37v48.2c0 14.01 11.36 25.37 25.37 25.37H83.3c.4 0 .73-.32.73-.73V46.59c0-.4-.32-.72-.73-.72m-7.26 90.96H61.67c-4.65 0-9.01-1.81-12.3-5.09s-5.09-7.65-5.09-12.3v-48.2c0-4.65 1.81-9.02 5.09-12.3a17.3 17.3 0 0 1 12.3-5.09h14.37v82.99ZM61.01 66.25c5.14 0 9.3 4.17 9.3 9.3s-4.16 9.3-9.3 9.3-9.3-4.17-9.3-9.3 4.17-9.3 9.3-9.3m48.86-20.38H94.56a.64.64 0 0 0-.64.65v97.57c0 .4.32.73.72.73h15.23c14.01 0 25.37-11.36 25.37-25.37v-48.2c0-14.01-11.36-25.37-25.37-25.37Zm3.63 64.42c-5.53 0-10-4.48-10-10s4.48-10 10-10 10 4.48 10 10-4.48 10-10 10M151.91 144.81V127.8c1.76-1.44 8.4-7.16 15.43-13.2 6.32-5.44 12.63-10.89 19.07-16.18 4.85-3.99 14.07-11.31 14.36-18.49.35-8.44-5.64-13.91-14.58-13.91-5.33 0-11.58 2.96-15.37 6.18s-8.65 7.38-8.65 7.38L148.16 64.4c11.89-13.33 24.68-20.09 38-20.09 28.4-.7 49.8 30.95 28.2 55.76-7.84 8.64-16.73 16.73-25.88 23.92h37.08v20.82h-73.67z", "32 41 190 132", wide = true)
+    private val SWITCH2 = Icon("M83.3 45.87H61.67c-14.01 0-25.37 11.36-25.37 25.37v48.2c0 14.01 11.36 25.37 25.37 25.37H83.3c.4 0 .73-.32.73-.73V46.59c0-.4-.32-.72-.73-.72m-7.26 90.96H61.67c-4.65 0-9.01-1.81-12.3-5.09s-5.09-7.65-5.09-12.3v-48.2c0-4.65 1.81-9.02 5.09-12.3a17.3 17.3 0 0 1 12.3-5.09h14.37v82.99ZM61.01 66.25c5.14 0 9.3 4.17 9.3 9.3s-4.16 9.3-9.3 9.3-9.3-4.17-9.3-9.3 4.17-9.3 9.3-9.3m48.86-20.38H94.56a.64.64 0 0 0-.64.65v97.57c0 .4.32.73.72.73h15.23c14.01 0 25.37-11.36 25.37-25.37v-48.2c0-14.01-11.36-25.37-25.37-25.37Zm3.63 64.42c-5.53 0-10-4.48-10-10s4.48-10 10-10 10 4.48 10 10-4.48 10-10 10M151.91 144.81V127.8c1.76-1.44 8.4-7.16 15.43-13.2 6.32-5.44 12.63-10.89 19.07-16.18 4.85-3.99 14.07-11.31 14.36-18.49.35-8.44-5.64-13.91-14.58-13.91-5.33 0-11.58 2.96-15.37 6.18s-8.65 7.38-8.65 7.38L148.16 64.4c11.89-13.33 24.68-20.09 38-20.09 28.4-.7 49.8 30.95 28.2 55.76-7.84 8.64-16.73 16.73-25.88 23.92h37.08v20.82h-73.67z", "32 40 198 109", wide = true)
 
     private val ICONS: Map<String, Icon> = linkedMapOf(
         "ps5" to PLAYSTATION, "ps4" to PLAYSTATION, "switch2" to SWITCH2, "switch" to SWITCH, "xbox" to XBOX,
@@ -39,6 +40,22 @@ object PlatformIcons {
 
     /** Every platform id that has an icon (the ids [Fmt.platform] names). */
     val IDS: List<String> get() = ICONS.keys.toList()
+
+    /**
+     * The icons once per page as `<symbol id="pi-<platform>">`, for [use] to point at: a chip shows on every day row of a game page, and a few hundred copies
+     * of the paths would add hundreds of KB. Goes right after `<body>` on pages with chips.
+     */
+    fun sprite(): String {
+        val sb = StringBuilder("<svg width=\"0\" height=\"0\" style=\"position:absolute\" aria-hidden=\"true\" focusable=\"false\"><defs>")
+        for ((id, i) in ICONS) sb.append("<symbol id=\"pi-").append(id).append("\" viewBox=\"").append(i.box).append("\"><path fill-rule=\"evenodd\" d=\"").append(i.d).append("\"/></symbol>")
+        return sb.append("</defs></svg>").toString()
+    }
+
+    /** A decorative copy of [platform]'s icon from the page's [sprite] (the chip's text names the platform), or an empty string for an id with no icon. */
+    fun use(platform: String): String {
+        val i = ICONS[platform] ?: return ""
+        return "<svg class=\"ci" + (if (i.wide) " pw" else "") + "\" aria-hidden=\"true\" focusable=\"false\"><use href=\"#pi-" + platform + "\"/></svg>"
+    }
 
     /** The icon for [platform] named [label] (aria-label and `<title>`, which also shows on hover), or an empty string for an id with no icon. */
     fun svg(platform: String, label: String, cls: String = "pi"): String {

@@ -58,9 +58,9 @@ object GamePage {
         val sb = StringBuilder(32 * 1024)
         sb.append("<!DOCTYPE html>\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\">")
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
-        sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">")
+        sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>").append(esc(g.name)).append(" - Playd</title><style>").append(Html.CSS).append(AchView.CSS).append(IgdbView.CSS).append(CSS).append("</style></head><body><main>")
+        sb.append("<title>").append(esc(g.name)).append(" - Playd</title><style>").append(Html.CSS).append(AchView.CSS).append(IgdbView.CSS).append(CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append("<main>")
         sb.append("<nav class=\"crumbs\" aria-label=\"Back\"><a class=\"back\" href=\"/\">&larr; Back to report</a></nav>")
 
         // Header band.
@@ -289,7 +289,7 @@ object GamePage {
     private fun pretty(s: String) = s.replace('_', ' ')
 
     private fun factsSection(sb: StringBuilder, d: GameDetail, both: Boolean, zone: ZoneId, today: LocalDate) {
-        sb.append("<section id=\"platform-facts\"><h2>From the platforms</h2>")
+        sb.append("<section id=\"platform-facts\"><h2>From the platforms</h2><div class=\"cards\">")
         var shown = 0
         for (key in d.game.keys.sortedWith(compareBy({ it.source }, { it.sourceGameId }))) {
             val facts = d.facts.filter { it.source == key.source && it.sourceGameId == key.sourceGameId }.sortedBy { it.platform }
@@ -333,6 +333,7 @@ object GamePage {
             if (title != null && title != d.game.name) sb.append("<p class=\"muted small\">Listed as ").append(esc(title)).append("</p>")
             sb.append("<ul class=\"kvs\">").append(rows).append("</ul></div>")
         }
+        sb.append("</div>")
         if (shown == 0) sb.append("<p class=\"muted\">Nothing stored from the platforms for this game yet.</p>")
         sb.append("</section>")
     }

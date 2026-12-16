@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.art.ArtDecisions
 import io.github.robhannan.playtracker.core.art.ArtStatus
 import io.github.robhannan.playtracker.core.derive.Derive
@@ -139,7 +140,7 @@ class IgdbPageTest {
     @Test fun thePageLoadsNothingFromOutsideBecauseOfIgdb() {
         val html = GamePage.render(detail(ig(portal(), library = mapOf(16992L to KeyRef("steam", "1")))), "c")
         assertFalse(Regex("(src|action)=\"(https?:)?//", RegexOption.IGNORE_CASE).containsMatchIn(html))
-        assertFalse(html.contains("<img") || html.contains("<link ") || html.contains("@import") || html.contains("url("))
+        assertFalse(html.contains("<img") || html.replace(Favicon.LINK, "").contains("<link ") || html.contains("@import") || html.contains("url("))
         for (m in Regex("href=\"(https?://[^\"]+)\"").findAll(html)) assertTrue(m.groupValues[1], m.groupValues[1].let { it.startsWith("https://www.igdb.com") || it.startsWith("https://www.youtube.com/watch?v=") || it.startsWith("https://store.steampowered.com/") || it.startsWith("https://en.wikipedia.org/") || it.startsWith("http://www.thinkwithportals.com/") || it.startsWith("https://www.steamgriddb.com/") })
         assertTrue("both widths and both schemes still styled", html.contains("prefers-color-scheme:dark") && html.contains("max-width:640px") && IgdbView.CSS.contains("@media (max-width:640px)"))
     }
@@ -377,7 +378,7 @@ class IgdbPageTest {
 
     @Test fun theSchemaIsVersion12WithTheTwoTablesAndReplayCoversPins() {
         val db = src("android/Db.kt")
-        assertTrue(db.contains("const val VERSION = 12") && db.contains("12 to { db -> MIGRATION_V12_SQL.forEach(db::execSQL) }"))
+        assertTrue(db.contains("const val VERSION = 13") && db.contains("12 to { db -> MIGRATION_V12_SQL.forEach(db::execSQL) }"))
         for (col in listOf("CREATE TABLE IF NOT EXISTS igdb_game", "igdb_id INTEGER, name TEXT, how TEXT", "CREATE TABLE IF NOT EXISTS igdb_meta", "id INTEGER PRIMARY KEY, json TEXT NOT NULL, fetched_at TEXT NOT NULL", "genres TEXT, released TEXT"))
             assertTrue(col, db.contains(col))
         assertTrue("replay also applies pins, with its own marker", db.contains("IgdbPins.parse(o)") && db.contains("IGDB_APPLIED") && db.contains("pinIgdb(listOf(p.key), p.ref)"))

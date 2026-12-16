@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.art.ArtHint
 import io.github.robhannan.playtracker.core.art.ArtOrigin
 import io.github.robhannan.playtracker.core.art.ArtRole
@@ -317,7 +318,7 @@ class ArtTest {
             if (src.startsWith("https://www.steamgriddb.com/") || src.startsWith("https://www.igdb.com")) continue   // a plain link the user may follow, not loaded
             assertNotNull(src, ArtUrls.normalize(src))
         }
-        assertFalse(html.contains("<script src") || html.contains("<link ") || html.contains("@import") || html.contains("url(http"))
+        assertFalse(html.contains("<script src") || html.replace(Favicon.LINK, "").contains("<link ") || html.contains("@import") || html.contains("url(http"))
     }
 
     private fun detail(art: GameArt?) = GameDetail(
@@ -367,7 +368,7 @@ class ArtTest {
         assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS sgdb_game") && sql.contains("PRIMARY KEY (source, source_game_id, role, origin)"))
         // The source: version 7, the cache directory deleted on upgrade from an older version, and nothing left that writes files.
         val db = source("android/Db.kt")
-        assertTrue(db.contains("const val VERSION = 12") && db.contains("7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) }"))
+        assertTrue(db.contains("const val VERSION = 13") && db.contains("7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) }"))
         assertTrue(db.contains("if (oldVersion < 7) runCatching { File(appContext.filesDir, \"art\").deleteRecursively() }"))
         for (gone in listOf("ArtFetcher", "ArtStore", "ArtImage")) assertFalse(gone, File("src/main/java/io/github/robhannan/playtracker/android/$gone.kt").exists() || File("app/src/main/java/io/github/robhannan/playtracker/android/$gone.kt").exists())
     }

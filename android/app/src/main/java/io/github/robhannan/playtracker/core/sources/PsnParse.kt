@@ -202,6 +202,9 @@ class PsnTokens(val access: String, val refresh: String?, val expiresInSeconds: 
 enum class PsnAuthStep { USE_ACCESS, REFRESH, NPSSO }
 
 object PsnAuth {
+    const val NEEDS_NPSSO = "PSN needs a new NPSSO"
+    const val REFRESH_KEY = "psn.refresh"   // the secrets-store key of the refresh token
+
     /** Refresh the access token when it expires within this long. */
     const val REFRESH_MARGIN_SECONDS = 300L
 

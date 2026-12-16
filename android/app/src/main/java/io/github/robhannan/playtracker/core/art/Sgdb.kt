@@ -35,7 +35,10 @@ object SgdbApi {
     fun heroes(id: Long) = "$BASE/heroes/game/$id?types=static&nsfw=false&humor=false&limit=8"
     fun logos(id: Long) = "$BASE/logos/game/$id?types=static&nsfw=false&humor=false&limit=8"
 
-    fun images(role: ArtRole, id: Long) = when (role) { ArtRole.POSTER -> grids(id); ArtRole.BACKDROP -> heroes(id); ArtRole.LOGO -> logos(id) }
+    /** Icons: square, static, no nsfw or humor, 8 at most; PNG or ICO (the pick prefers PNG), so no `mimes` filter that could hide a game's only icon. One small request per game. */
+    fun icons(id: Long) = "$BASE/icons/game/$id?types=static&nsfw=false&humor=false&limit=8"
+
+    fun images(role: ArtRole, id: Long) = when (role) { ArtRole.POSTER -> grids(id); ArtRole.BACKDROP -> heroes(id); ArtRole.LOGO -> logos(id); ArtRole.ICON -> icons(id) }
 
     /** A search term as the API takes it in a path: no trademark signs, no characters that mean something in a path, at most 100 characters. */
     fun cleanTerm(name: String): String =
@@ -193,7 +196,21 @@ object SgdbPick {
         return firstBy(wide.ifEmpty { good }) { when (it.style) { "official" -> 0; "black" -> 3; "white" -> 2; else -> 1 } }?.let { stored(it, ArtRole.LOGO) }
     }
 
-    fun pick(role: ArtRole, items: List<SgdbImage>): SgdbStored? = when (role) { ArtRole.POSTER -> poster(items); ArtRole.BACKDROP -> backdrop(items); ArtRole.LOGO -> logo(items) }
+    /**
+     * Icons. Real answers (checked 16 Dec 2026, Portal 2): PNG icons are 512 to 1024 px squares with an `icon_thumb` PNG; ICO icons report 0 x 0 but carry
+     * a PNG thumb (`…/32/256x256.png`), and the game's own "official" icon is often only an ICO. So an ICO counts (as a 256 px square) when it has a PNG
+     * thumb. Order: the official style first (the game's real icon), then PNG over ICO, then the API's order. The stored address is always the thumb.
+     */
+    fun icon(items: List<SgdbImage>): SgdbStored? {
+        val sq = items.mapNotNull { i ->
+            val pngThumb = (i.thumb ?: i.url).lowercase().endsWith(".png")   // what gets stored is the thumb, else the image itself
+            val sized = if (i.width <= 0 && i.height <= 0 && pngThumb) i.copy(width = 256, height = 256) else i
+            sized.takeIf { ok(it) && pngThumb && it.width >= 24 && it.height * 10 >= it.width * 9 && it.height * 10 <= it.width * 11 }
+        }
+        return firstBy(sq) { (if (it.style == "official") 0 else 10) + (if (it.mime == "image/png") 0 else 1) }?.let { stored(it, ArtRole.ICON) }
+    }
+
+    fun pick(role: ArtRole, items: List<SgdbImage>): SgdbStored? = when (role) { ArtRole.POSTER -> poster(items); ArtRole.BACKDROP -> backdrop(items); ArtRole.LOGO -> logo(items); ArtRole.ICON -> icon(items) }
 }
 
 /** The stored match for a game's key (`sgdb_game`), as the planner sees it. */
@@ -241,12 +258,12 @@ object SgdbPlanner {
         val recent = age != null && age <= RECENT.toDays()
         val active = age != null && age <= ACTIVE.toDays()
         if (role != ArtRole.POSTER && !active) return null
-        return (if (recent) 0 else 3) + when (role) { ArtRole.POSTER -> 0; ArtRole.LOGO -> 1; ArtRole.BACKDROP -> 2 }
+        return (if (recent) 0 else 4) + when (role) { ArtRole.POSTER -> 0; ArtRole.LOGO -> 1; ArtRole.BACKDROP -> 2; ArtRole.ICON -> 3 }
     }
 
     /**
      * The work for this run, in order: games played in the last 30 days first (poster, then logo, then backdrop), then the others; most recently played
-     * first within a tier. Backdrops and logos only for games played in the last 365 days. A game needs a [SgdbTask.Resolve] (once, ahead of its first
+     * first within a tier. Backdrops, logos and icons only for games played in the last 365 days; icons last of all (their own group), so back-filling the icons of games matched earlier never delays a new game's match or poster. A game needs a [SgdbTask.Resolve] (once, ahead of its first
      * image) unless it has an `ok` match; one the user cleared, one with a "none" or failed match still waiting, and images that are `ok` or waiting are skipped.
      * The runner stops at its own caps, so the list is not cut here beyond [max].
      */
@@ -262,14 +279,15 @@ object SgdbPlanner {
             val pinned = resolved && m!!.byUser
             // Games with a match and missing images come before any matching work (the user's pins first), so a pin is fetched on the very next run.
             val group = if (pinned) 0 else if (resolved) 1 else 2
+            val iconGroup = 3   // icons come after everything else: a game already matched before icons existed is back-filled from what the other work leaves of the caps
             val age = if (pinned) 0L else daysSince(g.lastPlayed, now)
             var firstTier: Int? = null
             for (role in ArtRole.entries) {
                 val t = tier(role, age) ?: continue
                 val r = g.roles[role]
                 if (r != null && (r.status == ArtStatus.OK || (r.status != ArtStatus.CLEARED && !waitOver(r.nextTry, now)))) continue
-                items.add(Item(group, t, g.lastPlayed ?: "", 1, SgdbTask.Fetch(g, role)))
-                firstTier = minOf(firstTier ?: t, t)
+                items.add(Item(if (role == ArtRole.ICON) iconGroup else group, t, g.lastPlayed ?: "", 1, SgdbTask.Fetch(g, role)))
+                if (role != ArtRole.ICON) firstTier = minOf(firstTier ?: t, t)
             }
             if (!resolved && firstTier != null) items.add(Item(group, firstTier, g.lastPlayed ?: "", 0, SgdbTask.Resolve(g)))
         }

@@ -216,4 +216,49 @@ class ReceiverWebTest {
         assertTrue(text.startsWith("HTTP/1.1 303 See Other\r\n"))
         assertTrue(text.contains("Location: /\r\n") && text.contains("Cache-Control: no-store\r\n"))
     }
+
+    // ---- favicon ----
+
+    @Test fun theFaviconIsServedToAnyoneWithNoDataAndACacheHeader() {
+        for (r in listOf(handle(req("GET", "/favicon.svg")), handle(req("GET", "/favicon.svg"), tok = null), handle(req("GET", "/favicon.svg", mapOf("Cookie" to "${ReceiverLogic.COOKIE}=wrong"))))) {
+            assertEquals(200, r.status)
+            assertEquals("image/svg+xml", r.contentType)
+            assertEquals("public, max-age=604800", r.cacheControl)
+            assertEquals("nosniff", header(r, "X-Content-Type-Options")); assertEquals("no-referrer", header(r, "Referrer-Policy"))
+            assertTrue(header(r, "Content-Security-Policy")!!.startsWith("default-src 'none'"))
+            assertNull(header(r, "Set-Cookie"))
+            assertTrue(r.body.startsWith("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\">") && r.body.endsWith("</svg>"))
+            assertFalse("a constant, nothing of ours in it", r.body.contains(token) || r.body.contains(session) || r.body.contains("<script") || r.body.contains("href"))
+            assertTrue(String(r.serialize(), Charsets.UTF_8).contains("Content-Type: image/svg+xml\r\n"))
+        }
+    }
+
+    @Test fun onlyAGetOfTheExactPathServesTheFaviconAndOnlyWhereThePagesAre() {
+        assertEquals(404, handle(req("POST", "/favicon.svg", body = "{}")).status)
+        assertEquals(404, handle(req("GET", "/favicon.ico")).status)
+        assertEquals(404, handle(req("GET", "/favicon.svg/x")).status)
+        assertEquals(404, handle(req("GET", "/favicon.svg"), w = null).status)
+    }
+
+    @Test fun everyPageThePageServerBuildsLinksTheFavicon() {
+        val link = "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\">"
+        assertEquals(link, io.github.robhannan.playtracker.core.report.Favicon.LINK)
+        assertTrue(io.github.robhannan.playtracker.core.report.Html.unauthorized().contains(link))
+        assertTrue(io.github.robhannan.playtracker.core.report.Html.notFound().contains(link))
+        // the 401 page the receiver sends, with the page's CSP: its own origin is allowed for images, so the icon loads
+        val r = handle(req("GET", "/"))
+        assertTrue(r.body.contains(link))
+        assertTrue(header(r, "Content-Security-Policy")!!.contains("img-src https://cdn2.steamgriddb.com") && header(r, "Content-Security-Policy")!!.contains("'self'"))
+    }
+
+    @Test fun theFaviconMatchesTheBrandMarkAndReadsOnLightAndDarkTabBars() {
+        val svg = io.github.robhannan.playtracker.core.report.Favicon.SVG
+        val brand = java.io.File("../../brand/playd-icon.svg").takeIf { it.isFile } ?: java.io.File("../brand/playd-icon.svg").takeIf { it.isFile }
+        if (brand != null) {
+            // the same shapes as the brand file (the paths and circles), only the colours moved into classes
+            for (d in Regex(" d=\"([^\"]+)\"").findAll(brand.readText()).map { it.groupValues[1] }) assertTrue(d, svg.contains(" d=\"$d\""))
+        }
+        assertTrue(svg.contains("fill:#5135a4") && svg.contains("@media (prefers-color-scheme:dark)") && svg.contains("fill:#a08efe"))
+        assertFalse(svg.contains("var(--"))
+    }
 }
