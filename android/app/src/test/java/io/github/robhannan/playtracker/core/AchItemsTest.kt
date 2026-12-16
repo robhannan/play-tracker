@@ -339,4 +339,15 @@ class AchItemsTest {
         assertTrue("the auth request sits behind the pending-work and blocked checks", t.indexOf("PsnItemsAuth.blockedReason") < t.indexOf("PsnItemsAuth.fetch") && t.contains("psnItemPicks.isNotEmpty()"))
         assertTrue(t.contains("token via"))
     }
+
+    @Test fun unfilledCountsOnlyGamesNeverFetched() {
+        val a = ItemCand("psn", "1", "2026-12-01", 3, 10); val b = ItemCand("psn", "2", null, 0, 5); val empty = ItemCand("psn", "3", null, 0, 0); val steam = ItemCand("steam", "9", null, 1, 4)
+        val cands = listOf(a, b, empty, steam)
+        assertEquals(2, AchItemsPlan.unfilled(cands, null, "psn"))   // a game with no achievements at all is never fetched, so never waits
+        var st = AchItemsPlan.record(null, ItemResult(a, "ok"), now)
+        assertEquals(1, AchItemsPlan.unfilled(cands, st, "psn"))
+        st = AchItemsPlan.record(st, ItemResult(b, "err"), now)        // a failure waits for its retry, not for the catch-up
+        assertEquals(0, AchItemsPlan.unfilled(cands, st, "psn"))
+        assertEquals(1, AchItemsPlan.unfilled(cands, st, "steam"))
+    }
 }

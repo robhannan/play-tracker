@@ -45,8 +45,11 @@ import java.time.Instant
  * Recorded as an `achievements` row in `runs` (count = rows written). Nothing here touches observations.
  */
 object AchPhase {
-    /** [rxSoFar]: bytes the job's sources already received; [wallLeftMs]: what is left of the job's 60 s. */
-    fun run(c: Context, http: Http, secrets: Secrets, psn: PsnHandoff?, xbox: XboxHandoff?, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()) {
+    /**
+     * [rxSoFar]: bytes the job's sources already received; [wallLeftMs]: what is left of the job's 60 s. Returns the number of games still waiting for their
+     * first item fetch that a run can reach (PSN only when its auth is not known to be broken, Xbox only when its hourly quota allowed items this run).
+     */
+    fun run(c: Context, http: Http, secrets: Secrets, psn: PsnHandoff?, xbox: XboxHandoff?, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()): Int {
         val db = Db.get(c)
         val budget = AchBudget()
         val clock = { SystemClock.elapsedRealtime() }
@@ -68,16 +71,20 @@ object AchPhase {
         var psnItemPicks = if (psn != null) AchItemsPlan.plan(cands, itemState, "psn", now, budget.psnItemRequests / 2)
             else PsnItemsAuth.plan(cands, itemState, now, budget.psnItemRequests / 2)
         var psnRefresh = ""
+        var psnBlocked = false
         if (psn == null && psnItemPicks.isNotEmpty()) {
             psnRefresh = secrets.get(PsnItemsAuth.REFRESH_KEY)?.trim().orEmpty()
             val last = db.lastRuns().firstOrNull { it.source == "psn" }
             val why = PsnItemsAuth.blockedReason(last?.ok, last?.error, psnRefresh.isNotEmpty(), db.getState("psn"), db.getState(PsnItemsAuth.STATE), now)
-            if (why != null) { Journal.log("psn trophy items: ${psnItemPicks.size} game(s) waiting, no token request ($why)"); psnItemPicks = emptyList() }
+            if (why != null) { Journal.log("psn trophy items: ${psnItemPicks.size} game(s) waiting, no token request ($why)"); psnItemPicks = emptyList(); psnBlocked = true }
         }
         val xboxOk = xbox != null && xboxKey.isNotEmpty() && xbox.remaining != null && xbox.remaining >= XboxDates.MIN_REMAINING
         val xboxTitleIds = xbox?.titles?.map { it.id }?.toSet().orEmpty()
         val xboxItemPicks = if (xboxOk) AchItemsPlan.plan(cands.filter { it.id in xboxTitleIds }, itemState, "xbox", now, budget.xboxItemRequests) else emptyList()
-        if (steamPlan.isEmpty() && psn == null && psnItemPicks.isEmpty() && xboxPicks.isEmpty() && steamItemPicks.isEmpty() && steamRarityPicks.isEmpty() && xboxItemPicks.isEmpty()) return   // nothing to ask this run: no request, no run row
+        fun backlog(): Int = (if (steamOn) AchItemsPlan.unfilled(cands, itemState, "steam") else 0) +
+            (if (!psnBlocked) AchItemsPlan.unfilled(cands, itemState, "psn") else 0) +
+            (if (xboxOk) AchItemsPlan.unfilled(cands.filter { it.id in xboxTitleIds }, itemState, "xbox") else 0)
+        if (steamPlan.isEmpty() && psn == null && psnItemPicks.isEmpty() && xboxPicks.isEmpty() && steamItemPicks.isEmpty() && steamRarityPicks.isEmpty() && xboxItemPicks.isEmpty()) return 0   // nothing to ask this run: no request, no run row
 
         val uid = Process.myUid()
         val startedAt = Instant.now()
@@ -211,5 +218,7 @@ object AchPhase {
             "achievements", startedAt.iso(), Instant.now().iso(), errors.isEmpty(), errors.joinToString("; ").ifEmpty { null }, rows.size + dateRows + items.size, cpu,
             byteDelta(rx0, TrafficStats.getUidRxBytes(uid)), byteDelta(tx0, TrafficStats.getUidTxBytes(uid)),
         )
+        // A run that stored nothing new and erred is not worth a quick repeat: the hourly run (and the per-game retry wait) takes it from there.
+        return if (items.isEmpty() && errors.isNotEmpty()) 0 else backlog()
     }
 }

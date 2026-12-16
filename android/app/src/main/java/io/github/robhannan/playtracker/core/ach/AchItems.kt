@@ -83,6 +83,15 @@ object AchItemsPlan {
         return (dirty.sortedWith(newest) + recheck.sortedWith(newest) + retry.sortedWith(newest) + fill.sortedWith(newest)).take(max)
     }
 
+    /**
+     * How many of [source]'s games have never had their items fetched (the first fill; re-checks and retries don't count). The job books a catch-up run
+     * while this is above zero, so the first fill doesn't wait for the hourly runs.
+     */
+    fun unfilled(cands: List<ItemCand>, state: JSONObject?, source: String): Int {
+        val k = entries(state)
+        return cands.count { c -> c.source == source && !(c.total == 0 && c.earned == 0) && k?.optJSONObject(c.key) == null }
+    }
+
     /** Games whose Steam rarity list is wanted: items fetched, a story candidate exists, the list not fetched yet. */
     fun rarityPlan(state: JSONObject?, source: String, max: Int): List<String> {
         val k = entries(state) ?: return emptyList()
