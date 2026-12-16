@@ -108,7 +108,7 @@ class ReportData(
     val art: Map<Int, GameArt> = emptyMap(),
     /** Achievement rows by game id (only games that have some); the report's cards show a small progress mark from them. */
     val ach: Map<Int, List<io.github.robhannan.playtracker.core.ach.AchRow>> = emptyMap(),
-    /** Minutes per local day with play (key present = an active day) for the last [Streaks.WINDOW_DAYS] days; null: derive it from [days]. */
+    /** Minutes per local day with play (key present = an active day) for the last [Heatmap.WINDOW_DAYS] days; null: derive it from [days]. */
     val daily: Map<java.time.LocalDate, Int>? = null,
     /** The day tracking began (an ISO date), when earlier than the first play day; days before the earliest known day show as no data. */
     val trackedSince: String? = null,

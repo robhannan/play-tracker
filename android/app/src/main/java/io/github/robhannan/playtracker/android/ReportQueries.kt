@@ -23,7 +23,7 @@ import io.github.robhannan.playtracker.core.report.ReportSource
 import io.github.robhannan.playtracker.core.report.ReportTotal
 import io.github.robhannan.playtracker.core.report.Fmt
 import io.github.robhannan.playtracker.core.report.Resolve
-import io.github.robhannan.playtracker.core.report.Streaks
+import io.github.robhannan.playtracker.core.report.Heatmap
 import io.github.robhannan.playtracker.core.report.Weeks
 import io.github.robhannan.playtracker.core.WebHooks
 import io.github.robhannan.playtracker.core.iso
@@ -44,9 +44,9 @@ object ReportQueries {
         return ReportData(now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), loadAch(db), loadDaily(db, today), loadTrackedSince(db))
     }
 
-    /** Minutes per local day with any play day, for the last [Streaks.WINDOW_DAYS] days (one grouped query); drives the streaks. */
+    /** Minutes per local day with any play day, for the last [Heatmap.WINDOW_DAYS] days (one grouped query); drives the year heatmap. */
     private fun loadDaily(db: SQLiteDatabase, today: java.time.LocalDate): Map<java.time.LocalDate, Int> {
-        val since = today.minusDays((Streaks.WINDOW_DAYS - 1).toLong()).toString()
+        val since = today.minusDays((Heatmap.WINDOW_DAYS - 1).toLong()).toString()
         val out = HashMap<java.time.LocalDate, Int>()
         db.rawQuery("SELECT date, SUM(minutes) FROM play_days WHERE date >= ? GROUP BY date", arrayOf(since)).use { c ->
             while (c.moveToNext()) Fmt.parseDate(c.getString(0))?.let { out[it] = c.getInt(1) }

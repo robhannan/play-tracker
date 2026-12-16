@@ -101,19 +101,18 @@ class SampleReportTest {
             forza to listOf(ar("xbox", 0, 50)),
         )
         for (n in 1..20) ach[extras[n - 1]] = listOf(ar("steam", if (n % 3 == 0) 10 else n % 10, 10))
-        // Streaks: the last two weeks come from the days above (a 9-day streak, 7 to 15 Dec); before that about three months of made-up days,
-        // with 6 Dec idle so 1 to 5 Dec is a dropped streak, and gaps and runs of varying length and minutes further back.
+        // Heatmap: the last two weeks come from the days above; before that about three months of made-up days, with gaps and runs of varying length and minutes.
         val daily = HashMap<java.time.LocalDate, Int>()
         for (x in days) daily.merge(java.time.LocalDate.parse(x.date), x.minutes, Int::plus)
         val rnd = java.util.Random(11)
-        var day = java.time.LocalDate.parse("2026-09-20")
+        var day = java.time.LocalDate.parse("2026-03-10")
         while (day.isBefore(java.time.LocalDate.parse("2026-12-07"))) {
             val dec = day.monthValue == 12
             val play = when { day == java.time.LocalDate.parse("2026-12-06") -> false; dec && day.dayOfMonth <= 5 -> true; else -> rnd.nextInt(100) < 62 }
             if (play) daily[day] = if (rnd.nextInt(6) == 0) 0 else 10 + rnd.nextInt(300)
             day = day.plusDays(1)
         }
-        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, ach = ach, daily = daily, trackedSince = "2026-09-20"), "sample-csrf")
+        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, ach = ach, daily = daily, trackedSince = "2026-03-10"), "sample-csrf")
         File(out).apply { parentFile?.mkdirs(); writeText(html) }
         writeGameSamples(File(out).parentFile ?: File("."), now)
     }

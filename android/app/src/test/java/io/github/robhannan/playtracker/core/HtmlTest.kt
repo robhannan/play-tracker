@@ -150,17 +150,16 @@ class HtmlTest {
         assertFalse(odd.contains("<i x="))
     }
 
-    @Test fun heroShowsWeekComparisonAndStreak() {
+    @Test fun heroShowsWeekComparison() {
         val g = game(1, "Alpha", key("steam", "1"))
         val days = listOf(
             ReportDay(1, "steam", "2026-12-14", 60, true), ReportDay(1, "steam", "2026-12-15", 30, true),   // Mon, Tue
             ReportDay(1, "steam", "2026-12-12", 20, true),                                                   // last Sat
         )
-        val html = Html.render(data(games = listOf(g), days = days), "c")   // Wednesday with no play yet: the streak runs from yesterday
+        val html = Html.render(data(games = listOf(g), days = days), "c")   // Wednesday with no play yet
         assertTrue(html.contains("<strong>1 h 30 m</strong>"))
         assertTrue(html.contains("+1 h 10 m vs last week"))
-        assertTrue(html.contains("<strong>2-day streak</strong>") && html.contains("Play today to keep it going"))
-        assertTrue(Html.render(data(), "c").contains("<strong>No streak</strong>"))
+        assertTrue(html.contains("id=\"heat\"") && !html.contains("streak"))
     }
 
     @Test fun gamesGetMonogramTilesAndAPerPlatformBar() {

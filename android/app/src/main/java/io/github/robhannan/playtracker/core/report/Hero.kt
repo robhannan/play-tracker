@@ -72,16 +72,16 @@ object Hero {
     }
 
     const val CSS = """
-.hb{position:relative;overflow:hidden;isolation:isolate;border-radius:var(--r);min-height:200px;padding:16px;flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:space-between;gap:24px;color:#fff;--text:#fff;--muted:#e6e3ee;--border:rgba(255,255,255,.4);background:#1b1a1f}
+.hb{position:relative;overflow:hidden;isolation:isolate;border-radius:var(--r);min-height:200px;padding:16px;flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:0;color:#fff;--text:#fff;--muted:#e6e3ee;--border:rgba(255,255,255,.4);background:#1b1a1f}
 .hb::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(0,0,0,.6),rgba(0,0,0,.2) 45%,rgba(0,0,0,.72))}
 .hbimg{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:50% 25%;z-index:-2}
 .hbimg.pz{inset:-24px;width:calc(100% + 48px);height:calc(100% + 48px);filter:blur(14px) brightness(.65) saturate(1.1)}
-.hbtop{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 16px}
+.hbtop{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 16px;margin-bottom:16px}
 .hb h1{text-shadow:0 1px 6px rgba(0,0,0,.6)}.hb header p,.hb p{text-shadow:0 1px 4px rgba(0,0,0,.6)}
 .hb nav a{background:rgba(0,0,0,.4);color:#fff;border-color:rgba(255,255,255,.4)}.hb nav a:hover{color:#fff;border-color:#fff}
-.hbcap{align-self:flex-end;display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 8px;max-width:100%;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;text-decoration:none;font-size:.85rem}
+.hbcap{align-self:flex-start;margin-top:auto;display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 8px;max-width:100%;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;text-decoration:none;font-size:.85rem}
 a.hbcap:hover{background:rgba(0,0,0,.65)}a.hbcap:focus-visible{outline-color:#fff}
-.hbcap .pi{width:18px;height:18px;flex:none}.hbl{opacity:.8}.hbn{font-weight:600;min-width:0}.hbt{opacity:.85}
+.hbcap .pi{width:18px;height:18px;flex:none}.hbcap .pi.pw{width:26px}.hbl{opacity:.8}.hbn{font-weight:600;min-width:0}.hbt{opacity:.85}
 .hblogo{display:block;height:28px;width:auto;max-width:180px;object-fit:contain;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
 @media (min-width:900px){.hb{min-height:260px;padding:20px 24px}.hb h1{font-size:2rem}}
 """

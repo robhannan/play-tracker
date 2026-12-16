@@ -317,9 +317,9 @@ class XboxUnknownTest {
     }
 
     @Test fun datesNeverReachTheTotalsOrTheLastPlayedColumn() {
-        // the rows only add firstUnlock/lastUnlock to the achievement rows: ReportTotal has no dates from them, so streaks, weeks, hero and totals cannot see them
+        // the rows only add firstUnlock/lastUnlock to the achievement rows: ReportTotal has no dates from them, so the heatmap, weeks, hero and totals cannot see them
         assertTrue(totals.all { it.lastPlayed == null || it.trackedMinutes > 0 })
-        val h = html.substringAfter("id=\"streak\"").substringBefore("</details>")
+        val h = html.substringAfter("id=\"heat\"").substringBefore("hm-f")
         assertFalse(h.contains("2012"))
     }
 

@@ -1,38 +1,49 @@
 package io.github.robhannan.playtracker.core.report
 
 /**
- * Monochrome platform icons as inline SVG (`fill="currentColor"`, 24x24 viewBox), one per platform id the app uses ([IDS], the ids [Fmt.platform] labels).
+ * Monochrome platform icons as inline SVG (`fill="currentColor"`), one per platform id the app uses ([IDS], the ids [Fmt.platform] labels). Every icon is a real
+ * logo mark, none is drawn here. Trademarks stay with their owners; the icons only label which platform a game was played on. Each has its own `viewBox`
+ * (the optical padding that makes them look balanced at one height); the Switch 2 mark is wide, so it gets the `pw` class (wider box, same height).
  *
- * Sources (see docs/PLAN.md, "Report: hero banner"):
- *  - Simple Icons 16.41.0 (https://github.com/simple-icons/simple-icons, npm `simple-icons`), data licensed CC0-1.0, paths copied unchanged:
- *    `playstation` (ps5 and ps4 share it: the PS4/PS5 wordmark icons are unreadable at 18 px), `steam` (steam), `steamdeck` (deck), `apple` (mac).
- *    The brands' trademarks stay with their owners; the icons only label which platform a game was played on.
- *  - Not in Simple Icons 16.41.0: `xbox`, `microsoft`, `nintendoswitch` (removed at the owners' request). Those three are small original glyphs drawn for
- *    this project (a gamepad for xbox, a handheld console with two side grips for switch and switch2, a monitor for pc, the Xbox/Game Pass PC platform),
- *    not traced from any logo.
+ * Sources (see docs/PLAN.md, "Report: hero banner"), paths copied unchanged:
+ *  - Simple Icons (https://github.com/simple-icons/simple-icons, npm `simple-icons`), data licensed CC0-1.0 (no attribution needed):
+ *    - 16.41.0 (https://cdn.jsdelivr.net/npm/simple-icons@16.41.0/icons/<name>.svg): `playstation` (ps5 and ps4 share it: the PS4/PS5 wordmark icons are
+ *      unreadable at 18 px), `steam` (steam, which is also what PC (Steam) shows), `steamdeck` (deck), `apple` (mac).
+ *    - 12.4.0, the last release with them, pinned at https://cdn.jsdelivr.net/npm/simple-icons@12.4.0/icons/<name>.svg: `xbox` (xbox), `windows` (pc, the
+ *      Xbox/Game Pass PC platform: the Windows logo).
+ *    - 13.21.0, the last release with it: https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/nintendoswitch.svg (switch; 12.4.0 has the same path).
+ *  - Switch 2: the user's source, Wikimedia Commons "File:Nintendo Switch 2 logo.svg" (https://commons.wikimedia.org/wiki/File:Nintendo_Switch_2_logo.svg),
+ *    original https://upload.wikimedia.org/wikipedia/commons/c/c9/Nintendo_Switch_2_logo.svg, licence shown on the page: "Public domain" (simple geometry,
+ *    tagged "trademarked"). The file is the full logo on a red square with the NINTENDO SWITCH wordmark; only the compact mark is kept (its last three paths: the
+ *    two Joy-Con and the 2), as one path with the red square and the wordmark dropped, the paths unchanged, viewBox cropped to the mark (32 41 190 132).
+ *    The Joy-Con pair plus the 2 reads differently from `switch` (the single rounded pair with two dots).
+ *  - Font Awesome Free 6.7.2 brands (CC BY 4.0) were checked: they have `xbox`, `windows`, `playstation`, `steam`, `apple` but no Nintendo Switch logo, and the
+ *    Simple Icons marks above are the same shapes under a licence that needs no attribution, so none is used.
  */
 object PlatformIcons {
-    private const val PLAYSTATION = "M8.984 2.596v17.547l3.915 1.261V6.688c0-.69.304-1.151.794-.991.636.18.76.814.76 1.505v5.875c2.441 1.193 4.362-.002 4.362-3.152 0-3.237-1.126-4.675-4.438-5.827-1.307-.448-3.728-1.186-5.39-1.502zm4.656 16.241l6.296-2.275c.715-.258.826-.625.246-.818-.586-.192-1.637-.139-2.357.123l-4.205 1.5V14.98l.24-.085s1.201-.42 2.913-.615c1.696-.18 3.785.03 5.437.661 1.848.601 2.04 1.472 1.576 2.072-.465.6-1.622 1.036-1.622 1.036l-8.544 3.107V18.86zM1.807 18.6c-1.9-.545-2.214-1.668-1.352-2.32.801-.586 2.16-1.052 2.16-1.052l5.615-2.013v2.313L4.205 17c-.705.271-.825.632-.239.826.586.195 1.637.15 2.343-.12L8.247 17v2.074c-.12.03-.256.044-.39.073-1.939.331-3.996.196-6.038-.479z"
-    private const val STEAM = "M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z"
-    private const val STEAMDECK = "M8.999 0v4.309c4.242 0 7.694 3.45 7.694 7.691s-3.452 7.691-7.694 7.691V24c6.617 0 12-5.383 12-12s-5.383-12-12-12Zm0 6.011c-3.313 0-6 2.687-5.998 6a5.999 5.999 0 1 0 5.998-6z"
-    private const val APPLE = "M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"
-    // Original glyphs (fill-rule evenodd: the inner shapes are holes).
-    private const val GAMEPAD = "M7 5.5h10a5.5 5.5 0 015.3 4.1l1 4a3.4 3.4 0 01-5.6 3.3L16 16h-8l-.7.9a3.4 3.4 0 01-5.6-3.3l1-4A5.5 5.5 0 017 5.5zM6.9 8.7v1.7H5.2v1.2h1.7v1.7h1.2v-1.7h1.7v-1.2H8.1V8.7zm9.6.1a1 1 0 100 2 1 1 0 000-2zm2.2 2.3a1 1 0 100 2 1 1 0 000-2z"
-    private const val HANDHELD = "M7 3H4.5A2.5 2.5 0 002 5.5v13A2.5 2.5 0 004.5 21H7zm10 0h2.5A2.5 2.5 0 0122 5.5v13a2.5 2.5 0 01-2.5 2.5H17zM8.5 4v16h7V4zm1 1h5v14h-5zM4.5 6.8a1.3 1.3 0 100 2.6 1.3 1.3 0 000-2.6zm15 7.8a1.3 1.3 0 100 2.6 1.3 1.3 0 000-2.6z"
-    private const val MONITOR = "M3 4h18a1 1 0 011 1v11a1 1 0 01-1 1h-7v2h3v2H7v-2h3v-2H3a1 1 0 01-1-1V5a1 1 0 011-1zm1 2v9h16V6z"
+    private class Icon(val d: String, val box: String, val wide: Boolean = false)
 
-    private val PATHS: Map<String, String> = linkedMapOf(
-        "ps5" to PLAYSTATION, "ps4" to PLAYSTATION, "switch2" to HANDHELD, "switch" to HANDHELD, "xbox" to GAMEPAD,
-        "steam" to STEAM, "pc" to MONITOR, "deck" to STEAMDECK, "mac" to APPLE,
+    private val PLAYSTATION = Icon("M8.984 2.596v17.547l3.915 1.261V6.688c0-.69.304-1.151.794-.991.636.18.76.814.76 1.505v5.875c2.441 1.193 4.362-.002 4.362-3.152 0-3.237-1.126-4.675-4.438-5.827-1.307-.448-3.728-1.186-5.39-1.502zm4.656 16.241l6.296-2.275c.715-.258.826-.625.246-.818-.586-.192-1.637-.139-2.357.123l-4.205 1.5V14.98l.24-.085s1.201-.42 2.913-.615c1.696-.18 3.785.03 5.437.661 1.848.601 2.04 1.472 1.576 2.072-.465.6-1.622 1.036-1.622 1.036l-8.544 3.107V18.86zM1.807 18.6c-1.9-.545-2.214-1.668-1.352-2.32.801-.586 2.16-1.052 2.16-1.052l5.615-2.013v2.313L4.205 17c-.705.271-.825.632-.239.826.586.195 1.637.15 2.343-.12L8.247 17v2.074c-.12.03-.256.044-.39.073-1.939.331-3.996.196-6.038-.479z", "0 0 24 24")
+    private val STEAM = Icon("M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z", "0 0 24 24")
+    private val STEAMDECK = Icon("M8.999 0v4.309c4.242 0 7.694 3.45 7.694 7.691s-3.452 7.691-7.694 7.691V24c6.617 0 12-5.383 12-12s-5.383-12-12-12Zm0 6.011c-3.313 0-6 2.687-5.998 6a5.999 5.999 0 1 0 5.998-6z", "0 0 24 24")
+    private val APPLE = Icon("M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701", "0 0 24 24")
+    private val XBOX = Icon("M4.102 21.033C6.211 22.881 8.977 24 12 24c3.026 0 5.789-1.119 7.902-2.967 1.877-1.912-4.316-8.709-7.902-11.417-3.582 2.708-9.779 9.505-7.898 11.417zm11.16-14.406c2.5 2.961 7.484 10.313 6.076 12.912C23.002 17.48 24 14.861 24 12.004c0-3.34-1.365-6.362-3.57-8.536 0 0-.027-.022-.082-.042-.063-.022-.152-.045-.281-.045-.592 0-1.985.434-4.805 3.246zM3.654 3.426c-.057.02-.082.041-.086.042C1.365 5.642 0 8.664 0 12.004c0 2.854.998 5.473 2.661 7.533-1.401-2.605 3.579-9.951 6.08-12.91-2.82-2.813-4.216-3.245-4.806-3.245-.131 0-.223.021-.281.046v-.002zM12 3.551S9.055 1.828 6.755 1.746c-.903-.033-1.454.295-1.521.339C7.379.646 9.659 0 11.984 0H12c2.334 0 4.605.646 6.766 2.085-.068-.046-.615-.372-1.52-.339C14.946 1.828 12 3.545 12 3.545v.006z", "0 0 24 24")
+    private val WINDOWS = Icon("M0,0H11.377V11.372H0ZM12.623,0H24V11.372H12.623ZM0,12.623H11.377V24H0Zm12.623,0H24V24H12.623", "-1.5 -1.5 27 27")
+    private val SWITCH = Icon("M14.176 24h3.674c3.376 0 6.15-2.774 6.15-6.15V6.15C24 2.775 21.226 0 17.85 0H14.1c-.074 0-.15.074-.15.15v23.7c-.001.076.075.15.226.15zm4.574-13.199c1.351 0 2.399 1.125 2.399 2.398 0 1.352-1.125 2.4-2.399 2.4-1.35 0-2.4-1.049-2.4-2.4-.075-1.349 1.05-2.398 2.4-2.398zM11.4 0H6.15C2.775 0 0 2.775 0 6.15v11.7C0 21.226 2.775 24 6.15 24h5.25c.074 0 .15-.074.15-.149V.15c.001-.076-.075-.15-.15-.15zM9.676 22.051H6.15c-2.326 0-4.201-1.875-4.201-4.201V6.15c0-2.326 1.875-4.201 4.201-4.201H9.6l.076 20.102zM3.75 7.199c0 1.275.975 2.25 2.25 2.25s2.25-.975 2.25-2.25c0-1.273-.975-2.25-2.25-2.25s-2.25.977-2.25 2.25z", "-1 -1 26 26")
+    private val SWITCH2 = Icon("M83.3 45.87H61.67c-14.01 0-25.37 11.36-25.37 25.37v48.2c0 14.01 11.36 25.37 25.37 25.37H83.3c.4 0 .73-.32.73-.73V46.59c0-.4-.32-.72-.73-.72m-7.26 90.96H61.67c-4.65 0-9.01-1.81-12.3-5.09s-5.09-7.65-5.09-12.3v-48.2c0-4.65 1.81-9.02 5.09-12.3a17.3 17.3 0 0 1 12.3-5.09h14.37v82.99ZM61.01 66.25c5.14 0 9.3 4.17 9.3 9.3s-4.16 9.3-9.3 9.3-9.3-4.17-9.3-9.3 4.17-9.3 9.3-9.3m48.86-20.38H94.56a.64.64 0 0 0-.64.65v97.57c0 .4.32.73.72.73h15.23c14.01 0 25.37-11.36 25.37-25.37v-48.2c0-14.01-11.36-25.37-25.37-25.37Zm3.63 64.42c-5.53 0-10-4.48-10-10s4.48-10 10-10 10 4.48 10 10-4.48 10-10 10M151.91 144.81V127.8c1.76-1.44 8.4-7.16 15.43-13.2 6.32-5.44 12.63-10.89 19.07-16.18 4.85-3.99 14.07-11.31 14.36-18.49.35-8.44-5.64-13.91-14.58-13.91-5.33 0-11.58 2.96-15.37 6.18s-8.65 7.38-8.65 7.38L148.16 64.4c11.89-13.33 24.68-20.09 38-20.09 28.4-.7 49.8 30.95 28.2 55.76-7.84 8.64-16.73 16.73-25.88 23.92h37.08v20.82h-73.67z", "32 41 190 132", wide = true)
+
+    private val ICONS: Map<String, Icon> = linkedMapOf(
+        "ps5" to PLAYSTATION, "ps4" to PLAYSTATION, "switch2" to SWITCH2, "switch" to SWITCH, "xbox" to XBOX,
+        "steam" to STEAM, "pc" to WINDOWS, "deck" to STEAMDECK, "mac" to APPLE,
     )
 
     /** Every platform id that has an icon (the ids [Fmt.platform] names). */
-    val IDS: List<String> get() = PATHS.keys.toList()
+    val IDS: List<String> get() = ICONS.keys.toList()
 
     /** The icon for [platform] named [label] (aria-label and `<title>`, which also shows on hover), or an empty string for an id with no icon. */
     fun svg(platform: String, label: String, cls: String = "pi"): String {
-        val d = PATHS[platform] ?: return ""
-        return "<svg class=\"" + cls + "\" viewBox=\"0 0 24 24\" role=\"img\" aria-label=\"" + Html.esc(label) + "\" fill=\"currentColor\" fill-rule=\"evenodd\"><title>" +
-            Html.esc(label) + "</title><path d=\"" + d + "\"/></svg>"
+        val i = ICONS[platform] ?: return ""
+        return "<svg class=\"" + cls + (if (i.wide) " pw" else "") + "\" viewBox=\"" + i.box + "\" role=\"img\" aria-label=\"" + Html.esc(label) + "\" fill=\"currentColor\" fill-rule=\"evenodd\"><title>" +
+            Html.esc(label) + "</title><path d=\"" + i.d + "\"/></svg>"
     }
 }

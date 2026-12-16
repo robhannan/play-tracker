@@ -41,8 +41,18 @@ class HeroSampleTest {
         val artMap = mapOf(1 to art("portal2"), 2 to art("astro"), 3 to art("totk"))
         File(dir, "report-hero.html").writeText(Html.render(ReportData(now, games, days, emptyList(), totals, sources, emptyList(), artMap), "c"))
         File(dir, "report-hero-noart.html").writeText(Html.render(ReportData(now, games, days, emptyList(), totals, sources, emptyList(), emptyMap()), "c"))
-        val sb = StringBuilder("<!DOCTYPE html><meta charset=utf-8><body style='margin:0;padding:16px;background:#222;color:#fff;font:14px sans-serif'><div style='display:flex;gap:24px;flex-wrap:wrap'>")
-        for (p in PlatformIcons.IDS) sb.append("<div style='text-align:center'><div style='width:48px;height:48px;display:block'>").append(PlatformIcons.svg(p, p).replace("class=\"pi\"", "width=\"48\" height=\"48\"")).append("</div>$p</div>")
-        File(dir, "icons.html").writeText(sb.append("</div>").toString())
+        // Icon sheet: every icon at 24 px (the banner size is 18) and 48 px, light and dark; Switch and Switch 2 sit next to each other.
+        val ids = listOf("switch", "switch2") + PlatformIcons.IDS.filter { it != "switch" && it != "switch2" }
+        fun row(bg: String, fg: String): String {
+            val sb = StringBuilder("<div style='background:$bg;color:$fg;padding:16px;display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end'>")
+            for (p in ids) {
+                val big = PlatformIcons.svg(p, p, "big").let { if (p == "switch2") it else it }
+                sb.append("<div style='text-align:center;font:12px sans-serif'><div style='height:48px;display:flex;align-items:center;justify-content:center'>").append(big).append("</div>")
+                    .append("<div style='height:24px;display:flex;align-items:center;justify-content:center;margin-top:8px'>").append(PlatformIcons.svg(p, p, "sm")).append("</div>").append(p).append("</div>")
+            }
+            return sb.append("</div>").toString()
+        }
+        val css = "<style>.big{height:48px;width:48px}.big.pw{width:70px}.sm{height:18px;width:18px}.sm.pw{width:26px}</style>"
+        File(dir, "icons.html").writeText("<!DOCTYPE html><meta charset=utf-8><body style='margin:0'>" + css + row("#fff", "#201e23") + row("#151418", "#fcfbfe") + "</body>")
     }
 }

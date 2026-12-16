@@ -70,7 +70,7 @@ object Html {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">")
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Play Tracker</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Streaks.CSS).append(Hero.CSS).append("</style></head><body><main>")
+        sb.append("<title>Play Tracker</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append("</style></head><body><main>")
 
         // "Updated" is the data's age: the latest successful run of any source (not the render time, which is always now); with no successful run yet
         // there is nothing to date.
@@ -94,8 +94,8 @@ object Html {
         stat(sb, "This week", Fmt.minutes(thisTotal), listOf(if (thisGames == 1) "1 game" else "$thisGames games", deltaText).filter { it.isNotEmpty() }.joinToString(" · "), true)
         stat(sb, "Last week", Fmt.minutes(lastTotal), if (lastGames == 1) "1 game" else "$lastGames games", false)
         PlatformCharts.gamesTile(sb, data)
+        Heatmap.render(sb, data, today)
         sb.append("</div>")
-        Streaks.render(sb, data, today)
         if (attention > 0) {
             sb.append("<p class=\"banner bad\" role=\"alert\">").append(if (attention == 1) "1 source needs attention" else "$attention sources need attention")
                 .append(". <a href=\"#sources\">See sources</a></p>")
@@ -615,7 +615,7 @@ function ago(){var s=Math.floor((Date.now()-then)/1000),m=Math.floor(s/60),h=Mat
 return s<60?'just now':m<60?(m===1?'1 minute ago':m+' minutes ago'):h<24?(h===1?'1 hour ago':h+' hours ago'):d===1?'yesterday':d+' days ago';}
 setInterval(function(){t.textContent=ago();},60000);})();
 ${GameFilter.JS}
-${Streaks.JS}
+${Heatmap.JS}
 })();
 """
 }
