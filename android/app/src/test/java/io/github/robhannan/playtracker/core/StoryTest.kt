@@ -137,9 +137,9 @@ class StoryTest {
     }
 
     @Test fun tiesAreUnknownUnlessRarityBreaksThem() {
-        val tie = Story.classify(game(a("Solo Run", "Complete the campaign."), a("Story Done", "Finish the story.")))
-        assertTrue(tie is StoryOutcome.Unknown)
-        assertEquals(2, (tie as StoryOutcome.Unknown).candidates.size)
+        // v2: equally strong candidates are several endings, a group where any one finishes the game
+        val tie = story(Story.classify(game(a("Solo Run", "Complete the campaign."), a("Story Done", "Finish the story.", true, "2024-04-01T00:00:00Z"))))
+        assertEquals(2, tie.members.size); assertTrue(tie.earned); assertEquals("2024-04-01T00:00:00Z", tie.earnedAt); assertEquals(Confidence.MEDIUM, tie.confidence)
         // with rarity: the second is commoner than the first chapter, the first fits
         val items = arrayOf(a("Chapter 1", "Complete the first chapter.", rarity = 80.0), a("A", "Complete the campaign.", rarity = 30.0), a("B", "Finish the story.", rarity = 95.0))
         val broken = story(Story.classify(game(*items)))
@@ -243,9 +243,195 @@ class StoryTest {
                 .put(item("psn", "P2", "2", "Duo", "Finish the story.", 0, null)))
             .put("overrides", JSONArray())
         val text = StoryCoverage.report(input)
-        assertTrue(text, text.contains("Overall: story-high 1, unknown 1, unknown (no data) 1"))
-        assertTrue(text, text.contains("steam: story-high 1")); assertTrue(text.contains("psn: unknown 1"))
+        assertTrue(text, text.contains("Overall: story-high 1, story-medium 1, unknown (no data) 1"))
+        assertTrue(text, text.contains("steam: story-high 1")); assertTrue(text.contains("psn: story-medium 1"))
         assertTrue(text, text.contains("Story Game | story-high | The End | earned | 2024-02-10T20:00:00Z"))
-        assertTrue(text, text.contains("\"Solo\"") && text.contains("\"Duo\""))
+        assertTrue(text, text.contains("Tie Game | story-medium | any of: Solo, Duo"))
+        assertTrue(text, text.contains("1 are ending groups"))
+    }
+
+    // ---- v2: patterns from the first coverage run (public achievement texts; earned flags and dates invented) ----
+
+    private fun unknownOrNot(o: StoryOutcome) = o !is StoryOutcome.Story
+    private fun names(o: StoryOutcome.Story) = o.members.map { it.ref.name }.toSet()
+
+    @Test fun challengeVariantsAreNeverTheStoryEndAlone() {
+        val cases = listOf(
+            "Scavenger hunt" to "Completed the Main Campaign in 1999 Mode without purchasing anything from a Dollar Bill machine.",
+            "The One Free Bullet" to "Finish the game firing exactly one bullet. Grenade, crowbar, rocket, and Gravity Gun kills are okay!",
+            "No Point in Dying" to "Complete the game in one sitting with five or less deaths",
+            "Battle Royale" to "While using the Mantis Cruiser, kill the last enemy with your last crewmember on their ship.",
+            "Dark Horse" to "Win the game while in a Dark Age",
+            "Less than 100 deaths" to "Complete the game with less than 100 deaths",
+        )
+        for ((n, d) in cases) assertTrue(n, unknownOrNot(Story.classify(game(a(n, d, true, "2024-01-01T00:00:00Z"), a("Coins", "Collect.")))))
+        // next to a plain completion they join the group as implied completions, never the basis
+        val o = story(Story.classify(game(
+            a("The End", "Complete the game."),
+            a("The One Free Bullet", "Finish the game firing exactly one bullet.", true, "2024-02-02T00:00:00Z"),
+            a("Scavenger hunt", "Completed the Main Campaign in 1999 Mode without purchasing anything from a Dollar Bill machine."),
+        )))
+        assertEquals("The One Free Bullet", o.ref!!.name); assertEquals(setOf("The End", "The One Free Bullet", "Scavenger hunt"), names(o)); assertTrue(o.earned); assertEquals("2024-02-02T00:00:00Z", o.earnedAt)
+    }
+
+    @Test fun shipVariantAloneIsNotTheEndButAGroupIs() {
+        assertTrue(Story.classify(game(a("Pilot of Ferox", "Complete the game with Ferox"), a("Coins", "Collect."))) is StoryOutcome.Unknown)
+        val o = story(Story.classify(game(
+            a("Pilot of Ferox", "Complete the game with Ferox", true, "2024-03-03T00:00:00Z"), a("Pilot of Velocity", "Complete the game with Velocity"), a("Pilot of Phoenix", "Complete the game with Phoenix"),
+        )))
+        assertEquals(3, o.members.size); assertTrue(o.earned); assertEquals(Confidence.MEDIUM, o.confidence)
+    }
+
+    @Test fun anyLevelAndCoopAreNeverTheEnd() {
+        val cases = listOf(
+            "Demon" to "Complete any campaign level without dying once on Normal, Heroic, or Legendary",
+            "Backscratcher" to "Completed any Campaign Mission in Co-op Mode",
+            "Whatever" to "Finish any chapter of the story",
+        )
+        for ((n, d) in cases) assertTrue(n, unknownOrNot(Story.classify(game(a(n, d), a("Coins", "Collect.")))))
+        // "any difficulty" is not "any level"
+        val mw = story(Story.classify(game(a("For the Record", "Complete the Single Player campaign on any difficulty."))))
+        assertEquals("For the Record", mw.ref!!.name); assertEquals(Confidence.HIGH, mw.confidence)
+    }
+
+    @Test fun difficultyNamesAreRecognised() {
+        val cases = listOf(
+            "Insanity" to "Complete the game on the \"Insanity\" difficulty level without changing the setting",
+            "Insanity" to "Finish the game on Insanity without changing difficulty after leaving Earth.",
+            "Ironman" to "Finish the game in Ironman mode.",
+            "Honor" to "Complete the campaign on Honour mode.",
+            "Tactician" to "Beat the game on Tactician.",
+            "Crushing" to "Finish the story on Crushing.",
+            "Deity" to "Complete the game on Deity difficulty.",
+        )
+        for ((n, d) in cases) {
+            // never picked over a plain one, and alone they are only low confidence
+            val o = story(Story.classify(game(a("The End", "Complete the game."), a(n, d))))
+            assertEquals("$n $d", "The End", o.ref!!.name); assertEquals("$n $d", Confidence.MEDIUM, o.confidence)
+            val alone = story(Story.classify(game(a(n, d))))
+            assertEquals("$n $d", Confidence.LOW, alone.confidence)
+        }
+        // "Achieved all other achievements" is never a story end
+        assertTrue(Story.classify(game(a("Insanity", "Achieved all other achievements."), a("Coins", "Collect."))) is StoryOutcome.Unknown)
+    }
+
+    @Test fun difficultyLadderIsAGroup() {
+        val o = story(Story.classify(game(
+            a("Normal", "Complete the campaign on Normal.", false), a("Heroic", "Complete the campaign on Heroic.", true, "2024-05-05T00:00:00Z"), a("Legendary", "Complete the campaign on Legendary."),
+        )))
+        assertEquals(3, o.members.size); assertTrue(o.earned); assertEquals("2024-05-05T00:00:00Z", o.earnedAt); assertEquals(Confidence.MEDIUM, o.confidence)
+        // a ladder with no low rung leaves "not earned" unproven
+        val high = story(Story.classify(game(a("Hard", "Complete the campaign on Hard."), a("Nightmare", "Complete the campaign on Nightmare."))))
+        assertEquals(Confidence.LOW, high.confidence); assertEquals(2, high.members.size)
+    }
+
+    @Test fun countsAndMultiplayerAreNotStory() {
+        val cases = listOf(
+            "ONE MAN ARMY" to "COMPLETE 25 KILLING SPREES DURING THE CAMPAIGN.",
+            "World Traveler" to "Play a complete game on 2Fort, Dustbowl, Gravel Pit and Badwater.",
+            "World Traveler" to "Complete a match on at least 8 different multiplayer maps.",
+        )
+        for ((n, d) in cases) assertTrue(n, unknownOrNot(Story.classify(game(a(n, d), a("Coins", "Collect.")))))
+    }
+
+    @Test fun numberedMissionHeuristicNeedsAClearSequence() {
+        // AC IV: a lone "present day mission 4" among a few numbered ones is not the end
+        val ac = Story.classify(game(a("Bunker Buddies", "Complete present day mission 4."), a("Sequence", "Complete mission 1."), a("Sequence 2", "Complete mission 2."), a("Coins", "Collect.")))
+        assertTrue(ac is StoryOutcome.Unknown)
+        // gaps: 1, 2, 3 and 9 is not a sequence up to 9
+        val gaps = Story.classify(game(a("M1", "Complete mission 1."), a("M2", "Complete mission 2."), a("M3", "Complete mission 3."), a("M9", "Complete mission 9.")))
+        assertTrue(gaps is StoryOutcome.Unknown)
+        // two numbers and a gap
+        assertTrue(Story.classify(game(a("M2", "Complete mission 2."), a("M4", "Complete mission 4."), a("M5", "Complete mission 5."))) is StoryOutcome.Unknown)
+        // a clean sequence still counts
+        assertEquals("Mission 4", story(Story.classify(game(a("Mission 1", "Complete mission 1."), a("Mission 2", "Complete mission 2."), a("Mission 3", "Complete mission 3."), a("Mission 4", "Complete mission 4.")))).ref!!.name)
+    }
+
+    @Test fun storyWordsFarFromTheVerbAreNotTheStory() {
+        // too loose before: "kill 50 ... campaign" and unrelated missions that mention the story
+        for (d in listOf("Kill 50 enemies in the campaign.", "Complete the Ultimate Stunt Challenge from the story missions.", "Destroy every statue in the story.")) {
+            assertTrue(d, unknownOrNot(Story.classify(game(a("Unrelated", d), a("Coins", "Collect.")))))
+        }
+    }
+
+    @Test fun correctPicksStayCorrect() {
+        fun pick(name: String, desc: String): StoryOutcome.Story = story(Story.classify(game(a(name, desc), a("Coins", "Collect 10 coins."))))
+        val cases = listOf(
+            "Beat the game" to "Complete The Stanley Parable.", "A Survivor Is Born" to "Complete the game.", "Rebirth" to "Finish the game and return to the beginning.",
+            "She's Ready" to "Complete the story of inFAMOUS First Light\u2122", "For the Record" to "Complete the Single Player campaign on any difficulty.",
+            "End of line" to "Completed The Game", "Closure" to "Complete the game.", "Completed!" to "Complete the entire game", "Throw The Book At Them" to "Complete the story",
+            "Old Stancher" to "Complete the Single Player Campaign.", "Ivory League Of Jerks" to "Complete the campaign. Take that Ivory League!", "Whodunnit?" to "Watch the credits.",
+            "Game over" to "Finish the game.",
+        )
+        for ((n, d) in cases) assertEquals("$n: $d", n, pick(n, d).ref!!.name)
+        // Grimrock: the plain one is the basis, the difficulty / challenge variants are implied members (ref is the earned member)
+        val gr = story(Story.classify(game(
+            a("Master of the Dungeon", "Complete the game"), a("Hard Boiled", "Complete the game on Hard", true, "2024-06-06T00:00:00Z"), a("Doin' It Old School", "Complete the game without using the automap"),
+        )))
+        assertEquals("Hard Boiled", gr.ref!!.name); assertTrue(gr.earned); assertEquals(3, gr.members.size)
+        // inFAMOUS Second Son: a karma path variant with its counterpart is one group
+        val sc = story(Story.classify(game(a("Reconciliation", "Finish the story with Good Karma", true, "2024-07-07T00:00:00Z"), a("Atonement", "Finish the story with Evil Karma"))))
+        assertEquals(setOf("Reconciliation", "Atonement"), names(sc)); assertTrue(sc.earned)
+        // alone, a single karma path proves nothing
+        assertTrue(Story.classify(game(a("Reconciliation", "Finish the story with Good Karma"), a("Coins", "Collect."))) is StoryOutcome.Unknown)
+    }
+
+    @Test fun severalEndingsAreAGroupWithACap() {
+        val bigWalk = story(Story.classify(game(a("Big Goodbye", "Finish the game."), a("Big Game", "Finish the game.", true, "2024-08-08T00:00:00Z"))))
+        assertEquals(2, bigWalk.members.size); assertTrue(bigWalk.earned)
+        val credits = story(Story.classify(game(a("A", "Watch the credits."), a("B", "Roll the credits."), a("C", "See the credits."))))
+        assertEquals(3, credits.members.size); assertEquals(Confidence.MEDIUM, credits.confidence)
+        val watch = story(Story.classify(game(*(1..4).map { a("F$it", "Complete the final mission of region ${"abcd"[it - 1]}.") }.toTypedArray())))
+        assertEquals(4, watch.members.size); assertEquals(Confidence.LOW, watch.confidence)
+        // ten endings (a roguelike) stay unknown
+        assertTrue(Story.classify(game(*(1..10).map { a("End $it", "Defeat the final boss in run type $it.") }.toTypedArray())) is StoryOutcome.Unknown)
+        // the group's date is the earliest earned among its members
+        val d = story(Story.classify(game(a("A", "Finish the story.", true, "2024-09-09T00:00:00Z"), a("B", "Complete the campaign.", true, "2024-01-01T00:00:00Z"))))
+        assertEquals("2024-01-01T00:00:00Z", d.earnedAt)
+    }
+
+    @Test fun strategyGameVictoriesAreNotAStory() {
+        val civ = StoryIgdb(listOf("Single player", "Multiplayer"), listOf("Turn-based strategy (TBS)", "Strategy"), 100000, true)
+        val items = arrayOf(a("Science", "Win the game with a Science Victory."), a("Culture", "Win the game with a Cultural Victory."))
+        assertTrue(Story.classify(game(*items, igdb = civ)) is StoryOutcome.Unknown)
+        // a campaign in a strategy game still counts
+        assertTrue(Story.classify(game(a("Campaign", "Complete the campaign."), igdb = civ)) is StoryOutcome.Story)
+    }
+
+    @Test fun thirdRunMisfires() {
+        // Dragon Age: Inquisition: "at least Hard" and "without lowering the difficulty" are difficulty wording, not a quantity or a challenge: a ladder
+        val dai = story(Story.classify(game(
+            a("Herald", "Finish the single-player campaign on at least Hard without lowering the difficulty.", true, "2024-02-01T00:00:00Z"),
+            a("Inquisitor", "Finish the single-player campaign on Nightmare without lowering the difficulty."), a("Coins", "Collect."),
+        )))
+        assertEquals(setOf("Herald", "Inquisitor"), (dai.members.map { it.ref.name } + listOfNotNull(dai.ref?.name)).toSet())
+        // Halo MCC: a skulls playlist is a challenge mode, not the story
+        assertTrue(unknownOrNot(Story.classify(game(a("Back for More", "Halo 2: Complete the LASO campaign playlist."),
+            a("Because It Wasn't Hard Enough", "Halo: Reach: Complete a Legendary campaign mission with 3 or more skulls enabled (Scoring Only)."), a("Coins", "Collect.")))))
+    }
+
+    @Test fun secondRunMisfires() {
+        // Just Cause 2: numbered story missions with gaps: the highest, never a group
+        val jc = story(Story.classify(game(
+            a("Casino Bust", "Complete story mission 2."), a("The White Tiger", "Complete story mission 3.", true, "2024-01-03T00:00:00Z"), a("Three Kings", "Complete story mission 4."),
+            a("Into the Den", "Complete story mission 5."), a("A Just Cause", "Complete story mission 7."), a("Coins", "Collect."),
+        )))
+        assertEquals("A Just Cause", jc.ref!!.name); assertTrue(jc.members.isEmpty()); assertEquals(Confidence.MEDIUM, jc.confidence)
+        // SteamWorld Dig
+        assertTrue(unknownOrNot(Story.classify(game(a("Just Like Real Life", "Complete the game without getting killed once."), a("Coins", "Collect.")))))
+        // Total War: a campaign battle is not the campaign
+        assertTrue(unknownOrNot(Story.classify(game(a("Obliterate the Odds", "Win a campaign battle in which you are outnumbered 10-to-1."), a("Coins", "Collect.")))))
+        // Dragon Age: Origins: origin stories are the start
+        assertTrue(unknownOrNot(Story.classify(game(a("Last of Your Line", "Completed the Human Noble origin story"), a("Bloodied", "Completed an origin story without the main character ever falling in battle")))))
+        // The Wolf Among Us: chapters of episode 1
+        val wolf = (1..5).map { a("Chapter $it", "Completed Chapter $it of Episode 1.") }
+        assertTrue(unknownOrNot(Story.classify(game(*wolf.toTypedArray()))))
+        // Isaac: secrets are not the end
+        assertTrue(unknownOrNot(Story.classify(game(a("The Lost", "Finish the game's final secret"), a("Coins", "Collect.")))))
+        // kept: Evil Genius group, Bastion NG+ in a group
+        val eg = story(Story.classify(game(a("Emma", "Complete the Game as Emma on any Difficulty"), a("Zalika", "Complete the Game as Zalika on any Difficulty"))))
+        assertEquals(2, eg.members.size)
+        val bastion = story(Story.classify(game(a("Calamity Kid", "Complete the story in New Game Plus"), a("Done", "Complete the story."))))
+        assertEquals(2, bastion.members.size)
     }
 }
