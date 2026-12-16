@@ -71,7 +71,7 @@ object Html {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append("<main>")
+        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(StoryView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append("<main>")
 
         // "Updated" is the data's age: the latest successful run of any source (not the render time, which is always now); with no successful run yet
         // there is nothing to date.
@@ -120,7 +120,7 @@ object Html {
             sb.append("</div>")
         }
         sb.append("</div>")
-        gamesSection(sb, data, gamesById, today, both)
+        gamesSection(sb, data, gamesById, today, both, zone)
         if (attention == 0) quietSources(sb, data, zone)
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB and the platforms' image servers; nothing else leaves your network.</footer>")
@@ -325,7 +325,7 @@ object Html {
         val sortLast: String? get() = last ?: span?.last?.toString()
     }
 
-    private fun gamesSection(sb: StringBuilder, data: ReportData, byId: Map<Int, ReportGame>, today: LocalDate, both: Set<Int>) {
+    private fun gamesSection(sb: StringBuilder, data: ReportData, byId: Map<Int, ReportGame>, today: LocalDate, both: Set<Int>, zone: ZoneId) {
         val totalsByGame = data.totals.groupBy { it.gameId }
         val rows = data.games.map { Row(it, (totalsByGame[it.id] ?: emptyList()).sortedBy { t -> t.platform }, AchView.span(data.ach[it.id])) }
             .sortedWith(compareByDescending<Row> { it.sortLast ?: "" }.thenByDescending { it.lifetime + it.tracked }.thenBy { it.game.name.lowercase() })
@@ -342,7 +342,7 @@ object Html {
         if (shown.size < rows.size) sb.append("<button type=\"button\" id=\"all\" data-act=\"showall\" aria-expanded=\"false\" data-l=\"Show all ").append(rows.size).append("\">Show all ").append(rows.size).append("</button>")
         sb.append("</div>")
         val genres = data.igdb.values.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
-        GameFilter.controls(sb, data.totals.map { it.platform }.toSet(), genres, data.igdb.values.any { it.released != null })
+        GameFilter.controls(sb, data.totals.map { it.platform }.toSet(), genres, data.igdb.values.any { it.released != null }, data.story.isNotEmpty())
         sb.append("<div class=\"glist\" id=\"totals\"")
         GameFilter.listAttrs(sb, today)
         sb.append('>')
@@ -351,7 +351,7 @@ object Html {
             val perPlat = r.totals.map { it to ((it.lifetimeMinutes ?: 0) + it.trackedMinutes) }
             val grand = perPlat.sumOf { it.second }
             sb.append("<article class=\"gc").append(if (r !in shown) " more" else "").append("\" data-n=\"").append(esc(g.name.lowercase())).append('"')
-            GameFilter.attrs(sb, r.totals, data.ach[g.id], data.igdb[g.id])
+            GameFilter.attrs(sb, r.totals, data.ach[g.id], data.igdb[g.id], data.story[g.id], zone)
             sb.append('>')
             tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile, attention = data.art[g.id]?.attention)
             sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append("</span>")
@@ -364,7 +364,7 @@ object Html {
                 sb.append("</span></div>")
             }
             // The achievement badge on its own line under the title (never after it, where it wrapped differently card to card).
-            val badge = StringBuilder().also { AchView.mark(it, data.ach[g.id]) }
+            val badge = StringBuilder().also { AchView.mark(it, data.ach[g.id]); StoryView.chip(it, data.story[g.id], zone) }
             if (badge.isNotEmpty()) sb.append("<div class=\"gbadge\">").append(badge).append("</div>")
             sb.append("<div class=\"gm muted\">")
             if (r.last == null && r.span != null) sb.append("Played ").append(esc(r.span.years)).append(" <span title=\"From the dates of earned achievements\">(approx.)</span>")
@@ -641,6 +641,10 @@ else if(a==='assign'){var it=b.closest('.item');send(b,{action:'assign',interval
 else if(a==='artplat'||a==='artsgdb'){send(b,{use:a==='artplat'?'platform':'sgdb',keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
 else if(a==='igpin'){var tx=document.getElementById('igid').value.trim();if(!igid(tx)){say(b,'Enter an IGDB id or an igdb.com/games/... address','bad');return;}send(b,{use:'igdb',igdbId:tx,keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
 else if(a==='sgpin'){var n=sgid(document.getElementById('sgid').value);if(!n){say(b,'Enter a SteamGridDB id or a steamgriddb.com/game/... address','bad');return;}send(b,{use:'sgdb',sgdbId:n,keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
+else if(a==='storyach'||a==='storyno'||a==='storynot'||a==='storyfin'||a==='storyreset'){var w=b.closest('.stctl'),body={game:key(w.dataset.game),action:{storyach:'story_ach',storyno:'no_story',storynot:'not_finished',storyfin:'finished',storyreset:'reset'}[a]};
+if(a==='storyach'){var os=[].slice.call(document.getElementById('stach').selectedOptions).map(function(o){return {source:o.dataset.s,source_game_id:o.dataset.g,ach_id:o.dataset.a};});if(!os.length){say(b,'Pick an achievement first','bad');return;}body.ach=os[0];if(os.length>1){body.also=os.slice(1);var nd=w.querySelector('input[name=stneed]:checked');if(nd&&nd.value==='all')body.need='all';}}
+if(a==='storyfin'){var dv=document.getElementById('stdate').value;if(dv)body.date=dv;}
+send(b,body,'/v1/story');}
 else if(a==='showall'){var on=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',on?'true':'false');b.textContent=on?'Show fewer':b.getAttribute('data-l');if(gfx)gfx();else document.getElementById('totals').classList.toggle('all',on);}
 });
 var A=document.getElementById('ma'),B=document.getElementById('mb');if(A&&B){B.innerHTML=A.innerHTML;if(B.options.length>1)B.selectedIndex=1;}

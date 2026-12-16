@@ -19,6 +19,13 @@ import io.github.robhannan.playtracker.core.report.ReportSession
 import io.github.robhannan.playtracker.core.report.ReportSource
 import io.github.robhannan.playtracker.core.report.ReportTotal
 import io.github.robhannan.playtracker.core.ach.AchRow
+import io.github.robhannan.playtracker.core.ach.StoryMemberRow
+import io.github.robhannan.playtracker.core.ach.StoryResult
+import io.github.robhannan.playtracker.core.ach.StoryState
+import io.github.robhannan.playtracker.core.report.StoryBrief
+import io.github.robhannan.playtracker.core.report.StoryChoice
+import io.github.robhannan.playtracker.core.report.StoryChoiceKey
+import io.github.robhannan.playtracker.core.report.StoryDetail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
@@ -158,7 +165,14 @@ class SampleReportTest {
                 2 -> art[gid] = GameArt(poster = ArtRef("https://cdn2.steamgriddb.com/thumb/sample-poster-$gid.jpg", 267, 400))
             }
         }
-        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, art = art, ach = ach, daily = daily, trackedSince = "2026-03-10", importedDaily = imported, dayGames = dayGames, unknownDays = unknown), "sample-csrf")
+        // Made-up story answers: finished games (one by hand), not finished, no story, unknown.
+        val story = mutableMapOf(
+            helldivers to StoryBrief(StoryState.FINISHED, "2026-11-02T19:20:00Z"), destiny to StoryBrief(StoryState.NOT_FINISHED, null), hades to StoryBrief(StoryState.FINISHED, "2026-12-14T21:45:00Z"),
+            astro to StoryBrief(StoryState.FINISHED, "2026-12-01", true), balatro to StoryBrief(StoryState.NO_STORY, null), ck3 to StoryBrief(StoryState.NO_STORY, null, true),
+            mario to StoryBrief(StoryState.UNKNOWN, null), zelda to StoryBrief(StoryState.FINISHED, null),
+        )
+        for (n in 1..20) story[extras[n - 1]] = when (n % 4) { 0 -> StoryBrief(StoryState.FINISHED, "2026-0${1 + n % 9}-1${n % 9}T12:00:00Z"); 1 -> StoryBrief(StoryState.NOT_FINISHED, null); 2 -> StoryBrief(StoryState.UNKNOWN, null); else -> StoryBrief(StoryState.NO_STORY, null) }
+        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, art = art, ach = ach, daily = daily, trackedSince = "2026-03-10", importedDaily = imported, dayGames = dayGames, unknownDays = unknown, story = story), "sample-csrf")
         File(out).apply { parentFile?.mkdirs(); writeText(html) }
         writeGameSamples(File(out).parentFile ?: File("."), now)
     }
@@ -224,5 +238,16 @@ class SampleReportTest {
             listOf(f("psn", "CUSA02062_00", "ps4", 540, "2019-01-20T15:00:00Z", cat = "ps4_game", plays = 4, concept = 10001234)),
         )
         File(dir, "game-sample-2.html").writeText(GamePage.render(sparse, "sample-csrf"))
+        // Story: a finished game with several endings, a game with a low-confidence suggestion, and one not known; each with the controls.
+        val choices = listOf(
+            StoryChoiceKey("steam", "1158310", listOf(StoryChoice("ENDING_A", "A Crown Of Ash", true), StoryChoice("ENDING_B", "A Crown Of Oak", false), StoryChoice("ENDING_C", "The Long Peace", false), StoryChoice("COINS", "Pocket Change", true))),
+            StoryChoiceKey("xbox", "1234567", listOf(StoryChoice("7", "Complete the campaign", false))),
+        )
+        val keys5 = listOf(k("steam", "1158310"), k("xbox", "1234567", "name"))
+        val endings = listOf(StoryMemberRow("A Crown Of Ash", "steam", true, "2026-11-02T19:20:00Z"), StoryMemberRow("A Crown Of Oak", "steam", false, null), StoryMemberRow("The Long Peace", "steam", false, null))
+        fun storyPage(file: String, r: StoryResult) = File(dir, file).writeText(GamePage.render(GameDetail(now, ReportGame(5, "Crusader Kings III", keys5), totals, days, sessions, 9, facts, story = StoryDetail(r, choices)), "sample-csrf"))
+        storyPage("game-sample-5.html", StoryResult(StoryState.FINISHED, "medium", false, "A Crown Of Ash", "2026-11-02T19:20:00Z", endings, false, "several endings"))
+        storyPage("game-sample-6.html", StoryResult(StoryState.UNKNOWN, "low", false, "Nightmare Done", null, listOf(StoryMemberRow("Nightmare Done", "steam", true, "2026-04-01T10:00:00Z")), false, "low-confidence guess: only difficulty-specific"))
+        storyPage("game-sample-7.html", StoryResult(StoryState.NOT_FINISHED, "high", true, null, null, endings.take(2), true, "chosen by hand (all of 2, 1 earned)"))
     }
 }

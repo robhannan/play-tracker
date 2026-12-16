@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.ach.StoryOverrides
 import io.github.robhannan.playtracker.core.art.ArtUrls
 import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.report.GameKey
@@ -81,6 +82,8 @@ class WebHooks(
     val game: ((key: KeyRef, csrf: String) -> String?)? = null,
     /** `POST /v1/art`: use the platforms' images ([Resolve.ArtChoice.usePlatform]) or SteamGridDB's for the game of these keys; returns how many keys changed. */
     val artChoice: ((Resolve.ArtChoice) -> Int)? = null,
+    /** `POST /v1/story`: stores a story-completion decision ([io.github.robhannan.playtracker.core.ach.StoryOverride]) and recomputes that game's result; may throw [InvalidObservation] (a 400 with its message). */
+    val storyChoice: ((io.github.robhannan.playtracker.core.ach.StoryOverride) -> Unit)? = null,
 )
 
 /** The receiver's request handling (4.4), on plain streams so it is tested on the Mac. */
@@ -287,6 +290,20 @@ object ReceiverLogic {
         }
     }
 
+    /** `POST /v1/story`: the person's story-completion decision for one game (the payload of a `story` observation). Same auth, CSRF and size limits as `/v1/art`. */
+    private fun storyChoice(head: RequestHead, input: InputStream, tok: String?, web: WebHooks): Response {
+        val (body, err) = writeBody(head, input, tok)
+        if (body == null) return err!!
+        return try {
+            web.storyChoice!!.invoke(StoryOverrides.parseBody(String(body, Charsets.UTF_8)))
+            Response(200, """{"stored":1}""")
+        } catch (e: InvalidObservation) {
+            Response(400, org.json.JSONObject().put("error", e.message).toString())
+        } catch (e: Exception) {
+            Response(500, """{"error":"storage failed"}""")
+        }
+    }
+
     /** `GET /v1/export?since=<id>&limit=<n>`: bearer token only (no cookie), JSON Lines; `X-Last-Id` and `X-More` say where the next page starts. */
     private fun exportRoute(head: RequestHead, tok: String?, export: (Long, Int) -> ExportPage): Response {
         if (!tokenMatches(tok, bearer(head.headers["authorization"]))) return Response(401, """{"error":"unauthorized"}""")
@@ -328,6 +345,7 @@ object ReceiverLogic {
         if (web != null && head.method == "GET" && head.path.startsWith(GameKey.PREFIX)) return gamePage(head, token(), web)
         if (web != null && head.method == "POST" && head.path == "/v1/resolve") return resolve(head, input, token(), web)
         if (web?.artChoice != null && head.method == "POST" && head.path == "/v1/art") return artChoice(head, input, token(), web)
+        if (web?.storyChoice != null && head.method == "POST" && head.path == "/v1/story") return storyChoice(head, input, token(), web)
         if (export != null && head.method == "GET" && head.path == "/v1/export") return exportRoute(head, token(), export)
         val restore = head.method == "POST" && head.path == "/v1/restore"
         if (!restore && !(head.method == "POST" && head.path == "/v1/observations")) return Response(404, """{"error":"not found"}""")

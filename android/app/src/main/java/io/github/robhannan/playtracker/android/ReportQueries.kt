@@ -3,6 +3,11 @@ package io.github.robhannan.playtracker.android
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import io.github.robhannan.playtracker.core.ach.AchRow
+import io.github.robhannan.playtracker.core.ach.StoryState
+import io.github.robhannan.playtracker.core.report.StoryBrief
+import io.github.robhannan.playtracker.core.report.StoryChoice
+import io.github.robhannan.playtracker.core.report.StoryChoiceKey
+import io.github.robhannan.playtracker.core.report.StoryDetail
 import io.github.robhannan.playtracker.core.derive.Totals
 import org.json.JSONObject
 import io.github.robhannan.playtracker.core.report.ArtPick
@@ -48,7 +53,7 @@ object ReportQueries {
         val heat = loadHeat(db, today)
         return ReportData(
             now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), loadAch(db),
-            heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today),
+            heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db),
         )
     }
 
@@ -98,6 +103,27 @@ object ReportQueries {
                 "WHERE o.kind = 'total' AND o.source IN ('steam', 'psn', 'xbox') AND instr(o.payload, ?) > 0 GROUP BY g.game_id, h HAVING h >= ?", arrayOf(tag, tag, since),
         ).use { c -> while (c.moveToNext()) last.add(Heatmap.HourRow(c.getInt(0), c.getString(1))) }
         return Heatmap.unknownDays(ach, last)
+    }
+
+    /** The stored story answer of every game (one small table, no JSON parsed). */
+    private fun loadStory(db: SQLiteDatabase): Map<Int, StoryBrief> {
+        val out = HashMap<Int, StoryBrief>()
+        db.rawQuery("SELECT game_id, state, finished_at, manual FROM story_result", null).use { c ->
+            while (c.moveToNext()) StoryState.parse(c.getString(1))?.let { out[c.getInt(0)] = StoryBrief(it, if (c.isNull(2)) null else c.getString(2), c.getInt(3) == 1) }
+        }
+        return out
+    }
+
+    /** One game's story section data: its stored result and the achievements of its keys to pick an ending from; null before a result is stored. */
+    private fun loadStoryDetail(db: SQLiteDatabase, keys: List<ReportKey>, gameId: Int): StoryDetail? {
+        val r = DbStoryStore.result(db, gameId) ?: return null
+        val groups = keys.mapNotNull { k ->
+            val items = db.rawQuery("SELECT ach_id, name, earned FROM ach_items WHERE source = ? AND source_game_id = ? ORDER BY name COLLATE NOCASE", arrayOf(k.source, k.sourceGameId)).use { c ->
+                buildList { while (c.moveToNext()) add(StoryChoice(c.getString(0), c.getString(1), c.getInt(2) == 1)) }
+            }
+            if (items.isEmpty()) null else StoryChoiceKey(k.source, k.sourceGameId, items)
+        }
+        return StoryDetail(r, groups)
     }
 
     /** The local date of the first run of any source: tracking began then, even if the first play came later. Null when nothing has run. */
@@ -258,7 +284,7 @@ object ReportQueries {
                 while (c.moveToNext()) ReportFact.parse(k.source, k.sourceGameId, c.getString(0), c.getString(1), c.getString(2), c.getString(3))?.let(facts::add)
             }
         }
-        return GameDetail(now, ReportGame(gameId, name, keys), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], loadAch(db, gameId)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId))
+        return GameDetail(now, ReportGame(gameId, name, keys), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], loadAch(db, gameId)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, keys, gameId))
     }
 
     fun isKnownKey(db: SQLiteDatabase, k: KeyRef): Boolean =
@@ -282,6 +308,14 @@ object ReportWeb {
             artChoice = { c ->
                 Db.get(app).storeArtChoice(c).also {
                     Journal.log(if (c.igdb != null) "art: IGDB game ${(c.igdb as? io.github.robhannan.playtracker.core.igdb.IgdbRef.Id)?.id ?: "by address"} set by the user for $it key(s)" else if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")
+                }
+            },
+            storyChoice = { o ->
+                synchronized(resolveLock) {
+                    val db = Db.get(app)
+                    val gameId = db.storeStoryOverride(o)
+                    Journal.log("story: ${o.action.wire} set by the user for a game")
+                    StoryRunner.forGame(app, gameId)
                 }
             },
         )

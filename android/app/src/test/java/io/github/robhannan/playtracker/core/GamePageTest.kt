@@ -282,7 +282,7 @@ class GamePageTest {
 
     @Test fun keysAndMergingSitCollapsedAtTheBottomOfTheDetailPage() {
         val html = page(detail(keys = listOf(key("steam", "1"), key("psn", "A", "name"), key("psn", "B", "user"))))
-        val adv = html.indexOf("<details class=\"adv\" id=\"advanced\"><summary>Advanced: keys and merging</summary>")
+        val adv = html.indexOf("<details class=\"adv\" id=\"advanced\"><summary>Advanced: keys, merging and story</summary>")
         assertTrue(adv > 0)
         assertFalse("collapsed by default", html.substring(adv, adv + 60).contains(" open"))
         for (s in listOf("merged by name", "edited by you", "data-act=\"split\"", "data-act=\"reset\"", "id=\"keys\""))

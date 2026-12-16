@@ -30,6 +30,8 @@ sealed class StoryOutcome {
         val manual: Boolean = false, val candidates: List<StoryCandidate> = emptyList(),
         /** The ending group (v2): the game is finished when ANY member is earned; [ref] is one of them (the earliest earned core member, else the first core one), [earnedAt] the earliest earned date among all members. Empty for a manual pick. */
         val members: List<StoryMember> = emptyList(),
+        /** A manual "all of" pick (a collection of several games): finished only when every member is earned. False for "any of". */
+        val allOf: Boolean = false,
     ) : StoryOutcome()
     data class NoStory(val why: String, val manual: Boolean = false) : StoryOutcome()
     data class Unknown(val why: String, val candidates: List<StoryCandidate> = emptyList()) : StoryOutcome()
@@ -369,7 +371,7 @@ object Story {
                     val done = earned.size == all.size && all.size == 1 + o.also.size
                     val rep = if (done) earned.maxByOrNull { it.earnedAt ?: "" } ?: i else all.firstOrNull { !it.earned } ?: i
                     val at = if (done && earned.all { it.earnedAt != null }) earned.mapNotNull { it.earnedAt }.maxOrNull() else null
-                    return StoryOutcome.Story(ref(rep), done, at, Confidence.HIGH, "chosen by hand (all of ${1 + o.also.size}, ${earned.size} earned)", true, members = ms)
+                    return StoryOutcome.Story(ref(rep), done, at, Confidence.HIGH, "chosen by hand (all of ${1 + o.also.size}, ${earned.size} earned)", true, members = ms, allOf = true)
                 }
                 // an "any of" pick: finished when any of them is earned, on the earliest date
                 val rep = earned.minByOrNull { it.earnedAt ?: "9999" } ?: i

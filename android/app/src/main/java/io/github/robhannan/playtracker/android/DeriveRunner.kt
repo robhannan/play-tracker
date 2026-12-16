@@ -27,12 +27,23 @@ object DeriveRunner {
 
     class Stats(val games: Int, val playDays: Int, val lifetime: Int, val readMs: Long, val deriveMs: Long, val writeMs: Long)
 
+    /**
+     * Derive when the observations it reads changed, then the story results ([StoryRunner]) whether or not derive had anything to do: new achievement items, IGDB
+     * details and story decisions do not touch derive's signature, so this is the one place after the achievement phase and after the receiver's writes that
+     * keeps them current. Cheap when nothing changed.
+     */
     fun runNow(c: Context, force: Boolean = false): Stats? = synchronized(runLock) {
+        val s = deriveNow(c, force)
+        runCatching { StoryRunner.run(c) }
+        s
+    }
+
+    private fun deriveNow(c: Context, force: Boolean): Stats? {
         debounce.started(SystemClock.elapsedRealtime())
         val db = Db.get(c)
         val started = Instant.now()
         val cpu0 = Process.getElapsedCpuTime()
-        try {
+        return try {
             val s = rebuild(db.writableDatabase, force) ?: return null
             val cpu = Process.getElapsedCpuTime() - cpu0
             db.recordRun("derive", started.iso(), Instant.now().iso(), true, null, s.playDays, cpu)
