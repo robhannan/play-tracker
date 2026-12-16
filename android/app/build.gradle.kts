@@ -1,3 +1,4 @@
+import javax.xml.parsers.DocumentBuilderFactory
 import java.util.Properties
 
 plugins {
@@ -22,6 +23,21 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "STEAM_ID", "\"${steamId.filter { it.isDigit() }}\"")
+
+        // The report follows the browser's colour scheme independently of the TV's night mode.
+        for ((mode, dir) in mapOf("LIGHT" to "values", "DARK" to "values-night")) {
+            val xml = providers.fileContents(layout.projectDirectory.file("src/main/res/$dir/colors.xml")).asBytes.get()
+            val colors = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(xml.inputStream()).getElementsByTagName("color")
+            for (i in 0 until colors.length) {
+                val color = colors.item(i)
+                val name = color.attributes.getNamedItem("name").nodeValue
+                if (name.startsWith("report_")) {
+                    val key = name.removePrefix("report_").uppercase()
+                    buildConfigField("String", "${mode}_$key", "\"${color.textContent}\"")
+                }
+            }
+        }
     }
 
     buildFeatures {

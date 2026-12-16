@@ -47,7 +47,7 @@ class ReceiverService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Receiver", NotificationManager.IMPORTANCE_MIN))
         val n = Notification.Builder(this, CHANNEL)
-            .setContentTitle("Play Tracker receiver")
+            .setContentTitle("Playd receiver")
             .setContentText("Listening on port $PORT")
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
             .build()

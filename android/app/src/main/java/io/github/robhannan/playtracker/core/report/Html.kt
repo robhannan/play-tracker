@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core.report
 
+import io.github.robhannan.playtracker.BuildConfig
 import io.github.robhannan.playtracker.core.art.SgdbId
 import io.github.robhannan.playtracker.core.igdb.IgdbId
 import io.github.robhannan.playtracker.core.derive.Totals
@@ -71,14 +72,14 @@ object Html {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">")
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Play Tracker</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append("</style></head><body><main>")
+        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append("</style></head><body><main>")
 
         // "Updated" is the data's age: the latest successful run of any source (not the render time, which is always now); with no successful run yet
         // there is nothing to date.
         val updated = data.sources.mapNotNull { it.lastOk?.let(::parseInstant) }.maxOrNull()
         val updatedHtml = if (updated == null) "No data collected yet" else
             "Updated <time id=\"upd\" datetime=\"" + esc(updated.toString()) + "\" title=\"" + esc(Fmt.dateTime(updated, zone) + " (" + zone.id + ")") + "\">" + esc(Fmt.ago(updated, data.now)) + "</time>"
-        val title = "<div><h1>Play Tracker</h1><p class=\"muted\">$updatedHtml</p></div>"
+        val title = "<div><h1>Playd</h1><p class=\"muted\">$updatedHtml</p></div>"
         val nav = "<nav aria-label=\"Sections\"><a href=\"#this-week\">This week</a><a href=\"#last-week\">Last week</a><a href=\"#games\">Games</a>" +
             (if (attention > 0) "<a href=\"#sources\">Sources</a>" else "") + "</nav>"
         Hero.header(sb, data, zone, today, both, title, nav)
@@ -131,16 +132,16 @@ object Html {
     /** The page for a game that no longer exists, or an address that is not a game: no data, a way back. */
     fun notFound(): String =
         "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-            "<meta name=\"color-scheme\" content=\"light dark\"><title>Game not found - Play Tracker</title><style>$CSS</style></head><body><main>" +
+            "<meta name=\"color-scheme\" content=\"light dark\"><title>Game not found - Playd</title><style>$CSS</style></head><body><main>" +
             "<header><div><h1>Game not found</h1></div></header><p class=\"banner\">There is no game at this address. Games can be merged or split, so an old link can stop working.</p>" +
             "<p><a class=\"back\" href=\"/\">&larr; Back to report</a></p></main></body></html>"
 
     /** The page for a request without a valid token: no data. */
     fun unauthorized(): String =
         "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-            "<meta name=\"color-scheme\" content=\"light dark\"><title>Play Tracker</title><style>$CSS</style></head><body><main>" +
-            "<header><div><h1>Play Tracker</h1></div></header><p class=\"banner bad\" role=\"alert\">This page needs an access link.</p>" +
-            "<p>Open the link from the SHIELD: Play Tracker, then <strong>Show phone link</strong>, and scan the code. " +
+            "<meta name=\"color-scheme\" content=\"light dark\"><title>Playd</title><style>$CSS</style></head><body><main>" +
+            "<header><div><h1>Playd</h1></div></header><p class=\"banner bad\" role=\"alert\">This page needs an access link.</p>" +
+            "<p>Open the link from the SHIELD: Playd, then <strong>Show phone link</strong>, and scan the code. " +
             "On the Mac, run <code>tools/open-report</code>.</p></main></body></html>"
 
     internal fun stat(sb: StringBuilder, label: String, value: String, sub: String, lead: Boolean) {
@@ -481,8 +482,8 @@ object Html {
     // Nintendo red and switch #FF3C28 is the Switch's neon red Joy-Con; xbox #107C10 is Xbox green and pc #52B043 the lighter
     // Xbox-brand green (the Xbox PC app); px is neutral for unknown ids. a platform is always also named in text, so colour is never the only cue.
     internal const val CSS = """
-:root{--bg:#f1eff4;--surface:#fcfbfe;--raised:#f6f4f9;--text:#201e23;--muted:#5c5961;--border:#dddbe2;--accent:#5135a4;--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:#fff;--ok:#0d6f4a;--ok-bg:#e3faed;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
-@media (prefers-color-scheme:dark){:root{--bg:#151418;--surface:#0f0e11;--raised:#1b1a1f;--text:#fcfbfe;--muted:#a3a1a9;--border:#2f2d33;--accent:#a08efe;--accent-bg:#241a4a;--btn:#a08efe;--btnfg:#0f0e11;--ok:#64c094;--ok-bg:#0f2a1e;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
+:root{--bg:${BuildConfig.LIGHT_BG};--surface:#fcfbfe;--raised:#f6f4f9;--text:${BuildConfig.LIGHT_TEXT};--muted:#5c5961;--border:#dddbe2;--accent:${BuildConfig.LIGHT_ACCENT};--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:${BuildConfig.LIGHT_BTNFG};--ok:#0d6f4a;--ok-bg:#e3faed;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
+@media (prefers-color-scheme:dark){:root{--bg:${BuildConfig.DARK_BG};--surface:#0f0e11;--raised:#1b1a1f;--text:${BuildConfig.DARK_TEXT};--muted:#a3a1a9;--border:#2f2d33;--accent:${BuildConfig.DARK_ACCENT};--accent-bg:#241a4a;--btn:#a08efe;--btnfg:${BuildConfig.DARK_BTNFG};--ok:#64c094;--ok-bg:#0f2a1e;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Roboto,system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;overflow-wrap:anywhere}

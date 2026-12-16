@@ -67,7 +67,7 @@ class HeroTest {
         assertNull(Hero.lastPlayed(data(emptyList()), zone))
         assertNull(Hero.lastPlayed(data(listOf(g(1, "A")), totals = listOf(total(1, "steam", null))), zone))
         val html = Html.render(data(emptyList()), "c")
-        assertFalse(html.contains("<a class=\"hbcap\"")); assertTrue(html.contains("<header><div><h1>Play Tracker</h1>"))
+        assertFalse(html.contains("<a class=\"hbcap\"")); assertTrue(html.contains("<header><div><h1>Playd</h1>"))
     }
 
     // ---- which image ----
@@ -104,7 +104,7 @@ class HeroTest {
         val c = cap.value
         assertTrue(c, c.contains("Last played") && c.contains("aria-label=\"PC\"") && c.contains("<title>PC</title>") && c.contains("yesterday"))
         assertTrue("logo with the name as alt and the logo fallback", c.contains("class=\"hblogo\"") && c.contains("alt=\"Portal 2\"") && c.contains("onerror=\"var h=this.parentNode;h.className='';h.textContent=this.alt\""))
-        assertTrue("the title and nav sit on the banner", html.contains("<header class=\"hb\">") && html.indexOf("<h1>Play Tracker</h1>") > html.indexOf("hbimg"))
+        assertTrue("the title and nav sit on the banner", html.contains("<header class=\"hb\">") && html.indexOf("<h1>Playd</h1>") > html.indexOf("hbimg"))
         assertEquals("still exactly one script", 1, Regex("<script").findAll(html).count())
     }
 
@@ -117,7 +117,7 @@ class HeroTest {
 
     @Test fun noArtMeansThePlainHeader() {
         val html = page(art = null)
-        assertFalse(html.contains("class=\"hb\"")); assertFalse(html.contains("<a class=\"hbcap\"")); assertTrue(html.contains("<header><div><h1>Play Tracker</h1>"))
+        assertFalse(html.contains("class=\"hb\"")); assertFalse(html.contains("<a class=\"hbcap\"")); assertTrue(html.contains("<header><div><h1>Playd</h1>"))
         assertFalse(page(art = GameArt()).contains("<a class=\"hbcap\""))
     }
 

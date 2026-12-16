@@ -333,7 +333,7 @@ class ArtTest {
         assertTrue("the logo is the heading, named by alt, and turns back into text if it fails",
             full.contains("<h1 class=\"logoh\"><img class=\"logo\" src=\"https://cdn2.steamgriddb.com/logo_thumb/l.png\"") && full.contains("onerror=\"var h=this.parentNode;h.className='';h.textContent=this.alt\" alt=\"Hades II\"></h1>"))
         assertFalse(full.contains("<h1>Hades II</h1>"))
-        assertTrue("the page title stays", full.contains("<title>Hades II - Play Tracker</title>"))
+        assertTrue("the page title stays", full.contains("<title>Hades II - Playd</title>"))
         assertTrue(full.contains("<meta name=\"referrer\" content=\"no-referrer\">"))
         // No art at all: text title and monogram, no image.
         val none = GamePage.render(detail(null), "c")
