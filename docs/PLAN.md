@@ -9,7 +9,7 @@ Trakt does this for TV; nothing does it for games across all five platforms, so 
 must not noticeably affect the SHIELD: see the performance budget in section 3.
 
 **Status (2026-12-17).** Built and running on the SHIELD: WP0 to WP5, WP7, WP9 to WP12 (see section 6 for what is left in each), plus
-artwork, IGDB details, achievements and story completion (section 8). Open: WP6 (TV watcher), WP8 (console sessions), WP13 (TV card). Install and
+artwork, IGDB details, achievements and story completion (section 8). Open: WP6 (TV watcher), WP8 (console sessions), WP13 (TV card), WP14 (Android phone and Google Play Games achievements, planned 2026-12-17). Install and
 day-to-day use are in `README.md`; this file is the design and the log.
 
 This plan is written to be handed out in pieces. Each work package (WP) below says what it needs, what it must produce,
@@ -24,7 +24,7 @@ reply.
 3. Shared rules (all WPs), including the SHIELD performance budget
 4. Contracts: 4.1 repo layout, 4.2 data model (schema version 15), 4.3 source interface, 4.4 receiver API, 4.4a Doze allowlist and job schedule,
    4.5 secrets
-5. Work packages (WP0 to WP13)
+5. Work packages (WP0 to WP14)
 6. Order of work, and which packages are done or open
 7. Decisions from the user
 8. Findings (a log, one subsection per WP or feature; filled in by WPs)
@@ -698,6 +698,117 @@ The riskiest source: unofficial, and Switch 2 support is unverified. Do the spik
   is off.
 - **Don't:** change the Trakt card or the scrobbler. Only start when the user asks for it.
 
+### WP14 · Android phone: Google Play games (exact sessions and Play Games achievements)
+
+The user plays Google Play games on an Android phone. There are two parts, and **both are required** (decision 9 in section 7):
+a phone app for exact sessions, and Google Play Games achievements. Part B is unofficial and the riskiest, so its spike (B1) starts
+at once, alongside part A.
+
+Researched 2026-12-17 (documentation only; nothing run against Google):
+- **Official Play Games Services API: no.** `GET games/v1/players/me/achievements` returns only the calling game's own
+  achievements, and the cross-game call (`multipleApplicationPlayerIds`) covers only one developer's games. Nothing lists the
+  player's games or when they were last played.
+- **Takeout and the Data Portability API:** the Play schema (`play.installs`, `play.library`, …) has install and update times
+  only, and `myactivity.play` has dated "Installed…" and "Visited…" entries. No Play Games schema page was found (no
+  achievements, last played or play time). Not yet checked against a real export.
+- **The Play Games profile** (Play Games app, Play Store, `play.google.com/games/profile`) has, since the late-2025 update,
+  the games played, how long, recent play and achievements, across the account's Android devices (and probably Google Play
+  Games on PC). There is no public API for it.
+- **Android usage events** (`UsageStatsManager`) give exact foreground times per app on the device itself. Any app can read
+  them once the user turns on Usage access in Settings. Event-level data is kept only for a short time (believed to be
+  about a week; check it on the phone).
+
+- **Needs:** WP0 (receiver API), WP7 (derive sessions), the achievements phase (section 8, Achievements). The user's
+  Android phone (Android 17, told 2026-12-17; part A needs Android 10 or later for the activity resumed and paused events)
+  with Usage access granted to the app. For B, the user signs in to Google once in a browser on the Mac.
+
+**Part A · phone app (sessions)**
+- **Do:**
+  1. A second application module in `android/` (`phone/`, package `io.github.robhannan.playtracker.phone`, minSdk 29,
+     same toolchain, **no third-party libraries**). The pure logic (event stream to sessions, game detection rules, spool,
+     wire JSON) goes in a `core/` folder with no `android.*` imports, unit-tested on the Mac like the SHIELD app's.
+  2. **Reading play:** a periodic `JobScheduler` job (about 60 minutes, persisted; no service, no wake lock, no alarms) reads
+     `UsageStatsManager.queryEvents` from its stored cursor to now. Events used: `ACTIVITY_RESUMED`, `ACTIVITY_PAUSED`,
+     `ACTIVITY_STOPPED`, `SCREEN_NON_INTERACTIVE`, `KEYGUARD_SHOWN`, `DEVICE_SHUTDOWN`. The open session and cursor live
+     in the job's state, so a session can span runs.
+  3. **Session rules = the Mac agent's (WP5 Findings):** a game in front with the screen on and unlocked; away for 2 minutes
+     or less doesn't split; a longer away closes the session at the moment it went away; sessions under 10 s dropped. Port
+     `SessionMachine`'s rules and its tests' cases, not the Swift code.
+  4. **What counts as a game:** `ApplicationInfo.category == CATEGORY_GAME`, plus allow and deny lists set on the app's
+     screen. Built-in non-games: Play Games, Play Store, launchers, the phone app itself. Every package seen by part B is a
+     game too.
+  5. **Sending:** only closed sessions, as `POST /v1/observations` (4.4) observations: `source` `android`, `kind`
+     `session`, `platform` `android`, `source_game_id` the package name, `title` the app label, `payload`
+     `{start, end}`, `dedupe_key` `android:<uuid>`, removed from the spool only after a 200. Send at the end of each job
+     run when the receiver answers: on the home network (LAN address) or over Tailscale if the phone has it. Otherwise
+     sessions wait.
+  6. **Pairing:** the receiver address and a token reach the phone without chat or an adb command line. For example, the user
+     opens a link from the SHIELD's QR code on the phone and hands it to the app. The token is stored encrypted with the
+     phone's Keystore. Decide whether this is the receiver token or a new phone-only token (a new key in 4.5 that the
+     receiver accepts only for `POST /v1/observations`), and record why.
+  7. **The app's one screen:** Usage access status with a button to the system setting, receiver reachable or not,
+     sessions waiting, last send, the allow and deny lists, and the oldest event the phone still holds.
+- **Gaps:** if the job hasn't run for longer than the phone keeps events, play is lost. The app records the gap (`android gap`
+  in its next send's log line, and on its screen), never invents time.
+
+**Part B · Google Play Games achievements (required)**
+- **Do:**
+  1. **Spike first** (Mac, `tools/gpg-spike.ts`, raw responses only in `data/`). Try the routes in this order and record
+     each in Findings:
+     - **Takeout:** the user exports everything Play-related once. Record what it holds. If it has achievements, play time
+       or last played, it becomes a WP11-style import (`import:gpg`) for the history before the phone app, whatever the
+       live route turns out to be.
+     - **Web profile:** with the user signed in on the Mac, capture which requests `play.google.com/games/profile` (and the
+       Play Store web profile) make for the games list, last played, play time and per-game achievements, with names,
+       descriptions, unlock times and icons. Record the endpoint, request shape and how it is authenticated (cookies,
+       `SAPISIDHASH`, anything bound to the browser).
+     - **App endpoints**, if the web route lacks achievements: the Play Games and Play Store apps' calls, found by static
+       analysis of their APKs (pulled from the phone with the user's OK), not by tampering with the apps.
+  2. **Choose the credential, with the user** (record it in section 7). Candidates:
+     - (a) browser cookies from a signed-in Google session, pushed with `tools/push-secret` like the PSN NPSSO. These are
+       short-lived or rotating, and Google may flag them when used from the SHIELD's address.
+     - (b) an Android sign-in "master token" exchanged for tokens scoped to Google's own app. Long-lived, but it equals
+       access to the whole Google account, so the Findings must say so plainly before the user decides.
+     - (c) anything narrower the spike finds.
+
+     Whatever is chosen: Keystore only, never logged, and the source stops with a run error (no retry storm) when it is
+     rejected.
+  3. **Build it as a SHIELD source** (`core/sources/GpgParse.kt`, `android/sources/GpgSource.kt`, source `gpg`), and its
+     achievements as a part of `AchPhase` (`core/ach/AchGpg.kt`):
+     - `achievements` and `ach_items` rows keyed `('android', <package>)`, the same key as part A's sessions, so they land
+       on the same game. If the profile doesn't give package names, map its game ids to packages and record how.
+     - Unlock times go in `earned_at`, icons in `icon` (their host is added to `ArtUrls.IMG_HOSTS`).
+     - Like the Steam planner: seed every game once, newest first, over several runs. After that, ask only for games whose
+       last played or earned count changed.
+     - If the profile also gives per-game play time and last played, emit them as `total` observations (`platform`
+       `android`) for each game. Derive already prefers sessions on days that have both, and the first total gives the
+       lifetime from before part A.
+  4. **Limits:** at most one request a second, a per-run cap on requests and bytes inside the 1 MB run budget (measure the
+     seed and the steady state), a 401/403 backs off 12 h like PSN, and a 429 ends the part for the run.
+- **If no route works**, stop and tell the coordinator with what each route gave. Don't drop the part or ship a guess.
+
+**Both parts**
+- **SHIELD changes (record in 4.2 and 4.4):**
+  - `android` in `Observation.RECEIVER_SOURCES` and `RESTORE_SOURCES`; `gpg` in `RESTORE_SOURCES`.
+  - Platform `android`, labelled "Android", with its own colour in the shared platform palette.
+  - Art and IGDB matched by name, as for Nintendo.
+  - The Sources section shows the phone's last send and the `gpg` source.
+- **Accept when:**
+  - **A:** playing a phone game 5 minutes, switching away 1 minute, back, then closing it gives one ~6-minute `android`
+    session in the report. Off the home network the session waits on the phone and arrives after it's back.
+  - **B:** for three games with Play Games achievements, the game page's earned and total match the Play Games profile.
+    After unlocking one, the count and last unlock update within two hourly runs.
+  - **Both:** a game's sessions and achievements show on one game page. `tools/perf-check` shows the SHIELD still inside the
+    budget on a `gpg` seeding run and on a steady run.
+  - **Phone:** battery use is negligible (the phone's battery page after a day).
+- **Don't:**
+  - Call any Play Games Services write: `applications/played`, achievement reveal, unlock, increment or set steps, scores,
+    events or snapshots. `applications/played` looks harmless but is a write.
+  - Read friends, social or presence.
+  - Install, update or uninstall anything through the Play Store.
+  - Use Accessibility, screenshots, notification access or reading other apps' screens on the phone.
+  - Put the Google credential anywhere but the Keystore and the Mac Keychain.
+
 ## 6. Order of work
 
 ```
@@ -707,6 +818,7 @@ WP0 ──┬─ WP1 Steam ─────┐
       ├─ WP4 Nintendo ──┤              │
       ├─ WP5 Mac agent ─┘              │
       └─ WP6 TV watcher ──────── WP8 console sessions
+WP14 Android phone (sessions + Play Games achievements): after WP7 and the achievements phase; its B1 spike can start at once
 WP12 performance: after WP0, and again after the sources and report
 WP13 TV Home card: later, only when the user asks
 ```
@@ -735,6 +847,7 @@ WP13 TV Home card: later, only when the user asks
 | WP11 backfill | Done: Switch Play Activity and Sony GDPR importers; the Nintendo GDPR export is not imported |
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
+| WP14 Android phone | Open, planned 2026-12-17: part A (phone app, sessions) and part B (Google Play Games achievements, unofficial; spike first) |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
 Parental Controls app linked plus a Nintendo sign-in (WP4); a short test session per platform (WP1–WP6); whether the TV
@@ -752,6 +865,8 @@ watcher joins input-home (WP6).
    "–", never "0 m"; a partly known game shows the known sum with "+ ?". Week and hero stats (play days) and streaks are unaffected.
 8. Xbox 360 era "when played" (2026-12-15, later): for Xbox titles with unknown minutes and at least one earned achievement, fetch the earned achievements once via OpenXBL and keep only first unlock,
    last unlock and the number of distinct unlock days (Europe/London). Shown as "Played 2010–2012" on cards and a line on the detail page. Never observations, play days, streaks, weeks or totals.
+9. Android phone (2026-12-17): the user plays Google Play games on an Android phone. Track them with a phone app reading Android's usage events (exact sessions, WP14 part A),
+   and get their Google Play Games achievements (WP14 part B). **Achievements are required, not optional**, even though no official route exists and the source will be unofficial.
 
 ## 8. Findings
 
