@@ -124,7 +124,7 @@ class HtmlTest {
         assertEquals(1, Regex("<script").findAll(html).count())
     }
 
-    @Test fun sourcesHideUnlessOneNeedsAttention() {
+    @Test fun sourcesStayFoldedAtTheFootEvenWhenOneNeedsAttention() {
         val okA = ReportSource("steam", "2026-12-16T11:00:00Z", "2026-12-16T11:00:00Z", true, null, 3)
         val okB = ReportSource("xbox", "2026-12-16T10:00:00Z", "2026-12-16T10:00:00Z", true, null, 0)
         val fine = Html.render(data(sources = listOf(okA, okB)), "c")
@@ -132,7 +132,9 @@ class HtmlTest {
         assertFalse(fine.contains("<h2>Sources</h2>"))
         assertTrue(fine.contains("href=\"#sources\" class=\"sync ready\""))
         val bad = Html.render(data(sources = listOf(okA, okB.copy(lastRunOk = false, error = "xbox network error"))), "c")
-        assertTrue(bad.contains("<section id=\"sources\"><h2>Sources</h2>") && bad.contains("href=\"#sources\"") && !bad.contains("class=\"quietsrc\""))
+        assertTrue(bad, bad.contains("<details id=\"sources\" class=\"quietsrc\"><summary class=\"muted small\"><span class=\"err\">1 source needs attention</span> · last run"))
+        assertFalse(bad.contains("<h2>Sources</h2>"))
+        assertTrue(bad.indexOf("id=\"sources\"") > bad.indexOf("id=\"games\""))
         assertTrue(bad.contains("class=\"sync warning\"") && bad.contains("1 source needs attention"))
     }
 
