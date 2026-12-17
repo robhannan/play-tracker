@@ -11,16 +11,18 @@ internal object Overview {
         svg.replaceFirst("<svg ", """<symbol id="$id" """).replace("</svg>", "</symbol>")
 
     val marks = """<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
-        ${symbol("finished", BuildConfig.PLAYD_COMPLETED)}${symbol("perfect", BuildConfig.PLAYD_TROPHY)}
+        ${symbol("finished", BuildConfig.PLAYD_COMPLETED)}${symbol("collection-complete", BuildConfig.PLAYD_COLLECTION)}${symbol("perfect", BuildConfig.PLAYD_TROPHY)}${symbol("dlc-mark", BuildConfig.PLAYD_DLC)}
         </defs></svg>"""
+    const val COLLECTION = """<svg aria-hidden="true"><use href="#collection-complete"/></svg>"""
     const val FINISHED = """<svg aria-hidden="true"><use href="#finished"/></svg>"""
+    const val DLC = """<svg aria-hidden="true"><use href="#dlc-mark"/></svg>"""
     const val PERFECT = """<svg aria-hidden="true"><use href="#perfect"/></svg>"""
 
     private fun finished(data: ReportData, id: Int) = data.story[id]?.state == StoryState.FINISHED
 
     fun completion(sb: StringBuilder, data: ReportData) {
         val completed = data.games.count { finished(data, it.id) }
-        val perfect = data.games.count { AchView.perfect(data.ach[it.id]) }
+        val perfect = data.games.count { it.manualPerfect || AchView.perfect(data.ach[it.id]) }
         sb.append("""<div class="stat completed"><a href="#games" data-filter="w=f"><span class="muted">${FINISHED}Completed</span>
             <strong>$completed</strong></a><a href="#games" data-filter="c=done" class="perfect">${PERFECT}$perfect at 100%</a></div>""")
     }
@@ -52,8 +54,12 @@ internal object Overview {
             if (href != null) sb.append("""<a class="cover" href="${esc(href)}">""") else sb.append("""<div class="cover">""")
             sb.append("""<span class="jacket">""")
             Html.tile(sb, name, platforms.first(), art = data.art[id]?.tile, attention = data.art[id]?.attention)
-            if (AchView.perfect(data.ach[id])) sb.append("""<span class="seal gold">${PERFECT}100%</span>""")
-            else if (finished(data, id)) sb.append("""<span class="seal">${FINISHED}Completed</span>""")
+            if (game?.manualPerfect == true || AchView.perfect(data.ach[id])) sb.append("""<span class="seal gold">${PERFECT}100%</span>""")
+            else if (finished(data, id)) {
+                val collection = !data.story[id]?.campaigns.isNullOrEmpty()
+                val icon = if (collection) COLLECTION else FINISHED
+                sb.append("""<span class="seal">${icon}Completed</span>""")
+            }
             sb.append("</span><b>").append(esc(name)).append("</b><span class=\"duration\">")
             for (p in platforms) {
                 val label = esc(Fmt.platform(p, id in both))

@@ -118,7 +118,7 @@ object AchGpg {
             val total = g.total?.takeIf { it > 0 && it >= earned }
             if (total != null || earned > 0) {
                 val detail = xp[g.pkg]?.let { JSONObject().put("xp", it) }
-                rows.add(AchRow(SOURCE, g.pkg, earned, total, completed = total != null && earned >= total, lastUnlock = lastUnlock[g.pkg], detail = detail, fetchedAt = at))
+                rows.add(AchRow(SOURCE, g.pkg, earned, total, lastUnlock = lastUnlock[g.pkg], detail = detail, fetchedAt = at))
             }
             totalObservation(g.pkg, g.name, g.lastPlayed, fetchedAt)?.let(totals::add)
         }

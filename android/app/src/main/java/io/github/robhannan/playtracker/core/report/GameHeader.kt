@@ -36,10 +36,13 @@ internal object GameHeader {
         sb.append("<section class=\"band ").append(Html.pcls(platform)).append(if (bd != null || logo != null) " hasbd" else "").append("\">")
         sb.append("""<div class="poster">""")
         Html.tile(sb, g.name, platform, big = true, art = art?.tile, attention = art?.attention)
-        if (lists.any { it.completed }) {
+        if (g.manualPerfect) {
+            sb.append("""<a class="seal perfect" href="#perfectctl" title="Marked by hand">${BuildConfig.PLAYD_TROPHY}100%</a>""")
+        } else if (lists.any { it.completed }) {
             sb.append("""<a class="seal perfect" href="#achievements">${BuildConfig.PLAYD_TROPHY}100%</a>""")
         } else if (d.story?.result?.state == StoryState.FINISHED) {
-            sb.append("""<a class="seal" href="#story">${BuildConfig.PLAYD_COMPLETED}Completed</a>""")
+            val icon = if (d.story.isCollection) Overview.COLLECTION else Overview.FINISHED
+            sb.append("""<a class="seal" href="#story">${icon}Completed</a>""")
         }
         sb.append("""</div><div class="bt">""")
         if (logo != null) {
@@ -70,7 +73,7 @@ internal object GameHeader {
             sb.append("""<a aria-label="Watch trailer" title="Watch trailer" href="https://www.youtube.com/watch?v=${esc(it.videoId)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">$video</a>""")
         }
         sb.append("""<details class="more"><summary aria-label="More actions">•••</summary><div>""")
-        if (g.keys.isNotEmpty()) sb.append("""<a href="#storyctl">Edit story completion</a>""")
+        if (g.keys.isNotEmpty()) sb.append("""<a href="#storyctl">Edit story completion</a><a href="#perfectctl">Edit 100% completion</a>""")
         sb.append("""<a href="#art">Change artwork</a><a href="#igdb">Match game details</a><a href="#keys">Manage linked platforms</a><a href="#platform-facts">View source data</a></div></details></div></div>""")
         sb.append("""<div class="rating" role="group" aria-label="Your rating and favourite">""")
         for (n in 1..5) preference(sb, "rating", "Rate $n out of 5", star, n)

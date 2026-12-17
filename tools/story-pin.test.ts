@@ -34,3 +34,24 @@ test("observations are manual story rows, one second apart, unique dedupe keys",
     ["manual", "story", "2026-01-01T10:00:01Z", "story:id1"],
   ]);
 });
+
+test("collections keep alternate evidence and undated proof through backup", () => {
+  const ach = { ...game, ach_id: "1" };
+  const campaigns = [{ name: "One", alternate: { ...game, ach_id: "3" } }, { name: "Two", proof_only: true }];
+  const pick = { game, action: "story_ach", need: "all", ach, also: [{ ...game, ach_id: "2" }], campaigns };
+  assert.deepEqual(decision(pick, 0), pick);
+  assert.throws(() => decision({ ...pick, campaigns: campaigns.slice(1) }, 0));
+  assert.throws(() => decision({ ...pick, campaigns: [{ name: "One", alternate: ach }, campaigns[1]] }, 0));
+});
+
+test("dlc decisions carry a name and mode, separate from the story", () => {
+  const ach = { ...game, ach_id: "9" };
+  const track = { game, action: "dlc", dlc: "The Taken King", mode: "track", ach };
+  assert.deepEqual(decision(track, 0), track);
+  assert.deepEqual(decision({ game, action: "dlc", dlc: " Rise of Iron ", mode: "finished", date: "2016-09-25" }, 0),
+    { game, action: "dlc", dlc: "Rise of Iron", mode: "finished", date: "2016-09-25" });
+  assert.throws(() => decision({ game, action: "dlc", mode: "finished" }, 0), /campaign name/);
+  assert.throws(() => decision({ game, action: "dlc", dlc: "X", mode: "track" }, 0), /needs ach/);
+  assert.throws(() => decision({ game, action: "dlc", dlc: "X", mode: "remove", ach }, 0), /only go with/);
+  assert.throws(() => decision({ game, action: "dlc", dlc: "X", mode: "not_finished", date: "2016-09-25" }, 0), /date only/);
+});

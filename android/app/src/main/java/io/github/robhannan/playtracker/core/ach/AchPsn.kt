@@ -135,7 +135,7 @@ object PsnAch {
             .put("db", t.defined.bronze).put("ds", t.defined.silver).put("dg", t.defined.gold).put("dp", t.defined.platinum)
         val earned = t.earned.sum
         val total = t.defined.sum
-        return AchRow(SOURCE, titleId, earned, total, null, null, t.progress >= 100 || earned >= total, if (earned > 0) t.lastUpdated else null, d, now.iso())
+        return AchRow(SOURCE, titleId, earned, total, null, null, if (earned > 0) t.lastUpdated else null, d, now.iso())
     }
 
     /**
@@ -150,9 +150,8 @@ object PsnAch {
         val d = JSONObject().put("pct", pct).put("np", sets[0].npCommunicationId).put("nps", JSONArray(sets.map { it.npCommunicationId })).put("plat", platform)
             .put("b", e.sumOf { it.bronze }).put("s", e.sumOf { it.silver }).put("g", e.sumOf { it.gold }).put("p", e.sumOf { it.platinum })
             .put("db", df.sumOf { it.bronze }).put("ds", df.sumOf { it.silver }).put("dg", df.sumOf { it.gold }).put("dp", df.sumOf { it.platinum })
-        val done = sets.all { it.progress >= 100 || it.earned.sum >= it.defined.sum }
         val last = if (earned > 0) sets.mapNotNull { it.lastUpdated }.maxOrNull() else null
-        return AchRow(SOURCE, titleId, earned, total, null, null, done, last, d, now.iso())
+        return AchRow(SOURCE, titleId, earned, total, null, null, last, d, now.iso())
     }
 
     // ---- requests ----

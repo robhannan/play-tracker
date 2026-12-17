@@ -21,10 +21,10 @@ data class StoryRef(val source: String, val sourceGameId: String, val achId: Str
 data class StoryCandidate(val item: AchItem, val tier: Int, val reasons: List<String>)
 
 /** One achievement of an ending group with its own earned state. */
-data class StoryMember(val ref: StoryRef, val earned: Boolean, val earnedAt: String?)
+data class StoryMember(val ref: StoryRef, val earned: Boolean, val earnedAt: String?, val campaign: String? = null, val missing: Boolean = false)
 
 sealed class StoryOutcome {
-    /** [ref] is null only for a manual "finished by hand" on a game with no known story achievement. [earnedAt] is ISO UTC, a manual date, or null (earned, time unknown). */
+    /** [ref] is null for named collections and manual completions without an achievement. [earnedAt] is ISO UTC, a manual date, or null (earned, time unknown). */
     data class Story(
         val ref: StoryRef?, val earned: Boolean, val earnedAt: String?, val confidence: Confidence, val why: String,
         val manual: Boolean = false, val candidates: List<StoryCandidate> = emptyList(),
@@ -136,7 +136,12 @@ object Story {
 
     private fun numberOf(s: String): Int? = s.toIntOrNull() ?: WORD_NUMBERS.indexOf(s).takeIf { it >= 0 }?.plus(1) ?: roman(s)
 
-    private fun isDlc(i: AchItem) = i.group != null || DLC.containsMatchIn(text(i))
+    /** Share the automatic classifier's exclusions with the manual ending picker. Extra groups
+     * sometimes hold a whole game in a collection, so they can still be selected explicitly. */
+    fun isAdditional(group: String?, name: String, description: String?) =
+        group != null || DLC.containsMatchIn((name + ". " + description.orEmpty()).lowercase())
+
+    private fun isDlc(i: AchItem) = isAdditional(i.group, i.name, i.description)
     private fun diffSpecific(t: String) =
         DIFF_BARE.containsMatchIn(t) || DIFF_CONTEXT.containsMatchIn(t) || (t.contains("difficulty") && !ANY_DIFFICULTY.containsMatchIn(t))
     private fun challenge(t: String) = CHALLENGE.containsMatchIn(t)
@@ -348,7 +353,7 @@ object Story {
         val auto by lazy { classifyAuto(g) }
         val o = g.override ?: return auto
         return when (o.action) {
-            StoryAction.RESET -> auto
+            StoryAction.DLC, StoryAction.RESET, StoryAction.PERFECT, StoryAction.RESET_PERFECT -> auto
             StoryAction.NO_STORY -> StoryOutcome.NoStory("marked as having no story by hand", true)
             StoryAction.FINISHED -> {
                 val ref = (auto as? StoryOutcome.Story)?.ref
@@ -361,6 +366,19 @@ object Story {
             StoryAction.STORY_ACH -> {
                 val r = o.ach ?: return auto
                 fun find(r: AchRef) = g.items.firstOrNull { it.source == r.source && it.sourceGameId == r.sourceGameId && it.achId == r.achId }
+                if (o.campaigns.isNotEmpty()) {
+                    val members = (listOf(r) + o.also).zip(o.campaigns).map { (primary, campaign) ->
+                        val available = listOfNotNull(primary, campaign.alternate).mapNotNull(::find)
+                        val first = available.filter { it.earned }.minByOrNull { it.earnedAt ?: "9999" }
+                        val evidence = first ?: available.firstOrNull()
+                        val marker = evidence?.let(::ref) ?: StoryRef(primary.source, primary.sourceGameId, primary.achId, null)
+                        StoryMember(marker, first != null, if (campaign.proofOnly) null else first?.earnedAt,
+                            campaign.name, missing = evidence == null)
+                    }
+                    val done = members.all { it.earned }
+                    val date = if (done && members.all { it.earnedAt != null }) members.mapNotNull { it.earnedAt }.maxOrNull() else null
+                    return StoryOutcome.Story(null, done, date, Confidence.HIGH, "collection", true, members = members, allOf = true)
+                }
                 val i = find(r) ?: return StoryOutcome.Unknown("the achievement chosen by hand is not in the fetched data yet")
                 if (o.also.isEmpty()) return StoryOutcome.Story(ref(i), i.earned, i.earnedAt, Confidence.HIGH, "chosen by hand", true)
                 val all = (listOf(i) + o.also.mapNotNull(::find)).distinctBy { Triple(it.source, it.sourceGameId, it.achId) }

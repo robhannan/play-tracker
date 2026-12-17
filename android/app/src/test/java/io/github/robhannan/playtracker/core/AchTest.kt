@@ -70,7 +70,7 @@ class AchTest {
         assertEquals(setOf("1000", "1001", "1003", "1005"), rows.keys)   // none: no achievements, none: no block
         val a = rows.getValue("1000")
         assertEquals(24, a.earned); assertEquals(40, a.total); assertEquals(430, a.pointsEarned); assertEquals(1250, a.pointsTotal)
-        assertFalse(a.completed); assertEquals(34, a.percent); assertNull(a.lastUnlock); assertEquals("xbox", a.source); assertEquals(AchStatus.OK, a.status)
+        assertFalse(a.completed); assertEquals(60, a.percent); assertNull(a.lastUnlock); assertEquals("xbox", a.source); assertEquals(AchStatus.OK, a.status)
         val q = rows.getValue("1001")
         assertEquals(11, q.earned); assertNull(q.total); assertEquals(6, q.percent)    // count total unknown: progress from gamerscore
         assertFalse(q.completed)
@@ -79,10 +79,35 @@ class AchTest {
         assertEquals("2026-12-15T12:00:00Z", a.fetchedAt)
     }
 
-    @Test fun xboxNeverCompletedWithoutEvidenceAndPercentCapsAt99() {
-        val r = AchRow("xbox", "1", 9, 10, 90, 100, false, null, JSONObject().put("pct", 100), "")
-        assertEquals(99, r.percent)
-        assertEquals(100, r.copy(completed = true).percent)
+    @Test fun countsTakePriorityOverProviderProgress() {
+        val r = AchRow("xbox", "1", 9, 10, 90, 100, null, JSONObject().put("pct", 100), "")
+        assertEquals(90, r.percent)
+        assertEquals(100, r.copy(earned = 10).percent)
+    }
+
+    @Test fun baseGameAndFullListAreIndependent() {
+        val xbox = XboxAch.row("1", io.github.robhannan.playtracker.core.ach.XboxAchievement(56, 69, 1278, 1700, 75, true), now)!!
+        assertFalse(xbox.completed)
+        assertTrue(xbox.baseOnly)
+        assertEquals(81, xbox.percent)
+        assertEquals(75, xbox.scorePercent)
+        assertFalse(xbox.copy(pointsEarned = 1700).completed)
+        assertTrue(xbox.copy(total = null, pointsEarned = 1700).completed)
+        assertFalse(xbox.copy(total = null).completed)
+        assertFalse(xbox.copy(earned = 69).baseOnly)
+        val (game, t) = gameData(listOf(xbox))
+        val html = GamePage.render(GameDetail(now, game, listOf(t), emptyList(), emptyList(), 0, emptyList(), ach = listOf(xbox)), "csrf")
+        assertTrue(html.contains("✓ Base game") && html.contains("1278 of 1700 G (75%)"))
+        assertTrue(html.contains("""aria-valuenow="81""""))
+        assertFalse(html.contains("""class="seal perfect""""))
+        val psn = PsnAch.toRow("1", "ps5", astro.copy(progress = 100), now)
+        assertFalse(psn.completed)
+        assertEquals(44, psn.percent)
+        assertFalse(AchView.perfect(listOf(xbox, psn)))
+        for (source in listOf("steam", "android", "psn", "xbox")) {
+            assertFalse(AchRow(source, "1", 0, 0).completed)
+            assertTrue(AchRow(source, "1", 20, 20).completed)
+        }
     }
 
     // ---- Steam ----
@@ -229,7 +254,7 @@ class AchTest {
 
     @Test fun psnRowFields() {
         val r = PsnAch.toRow("PPSA01", "ps5", astro, now)
-        assertEquals(16, r.earned); assertEquals(36, r.total); assertFalse(r.completed); assertEquals(40, r.percent)
+        assertEquals(16, r.earned); assertEquals(36, r.total); assertFalse(r.completed); assertEquals(44, r.percent)
         assertEquals("2026-12-10T10:00:00Z", r.lastUnlock)
         assertEquals(10, r.detail!!.getInt("b")); assertEquals(20, r.detail!!.getInt("db")); assertEquals(1, r.detail!!.getInt("dp")); assertEquals("NPWR1_00", r.detail!!.getString("np"))
         val none = PsnAch.toRow("X", "ps4", unplayed, now)
@@ -393,9 +418,9 @@ class AchTest {
     )
 
     private val psnRow = PsnAch.toRow("PPSA01", "ps5", astro, now)
-    private val steamRow = AchRow("steam", "42", 17, 50, null, null, false, "2026-12-13T09:00:00Z", null, "2026-12-15T11:00:00Z")
+    private val steamRow = AchRow("steam", "42", 17, 50, null, null, "2026-12-13T09:00:00Z", null, "2026-12-15T11:00:00Z")
     private val xboxRow = XboxAch.row("1001", io.github.robhannan.playtracker.core.ach.XboxAchievement(11, 0, 160, 2345, 6, false), now)!!
-    private val doneRow = AchRow("steam", "43", 30, 30, null, null, true, "2026-12-01T09:00:00Z", null, "")
+    private val doneRow = AchRow("steam", "43", 30, 30, null, null, "2026-12-01T09:00:00Z", null, "")
 
     @Test fun detailPageShowsEachSourcesAchievements() {
         val (g, t) = gameData(listOf(psnRow, steamRow, xboxRow))
@@ -434,20 +459,20 @@ class AchTest {
     }
 
     @Test fun detailPageSortsListsByCompletionHighestFirst() {
-        val steam = AchRow("steam", "42", 22, 23, null, null, false, null, null, "")
-        val ps4 = AchRow("psn", "CUSA1", 22, 24, null, null, false, null, JSONObject("""{"plat":"ps4"}"""), "")
-        val ps5 = AchRow("psn", "PPSA1", 24, 24, null, null, true, null, JSONObject("""{"plat":"ps5"}"""), "")
+        val steam = AchRow("steam", "42", 22, 23, null, null, null, null, "")
+        val ps4 = AchRow("psn", "CUSA1", 22, 24, null, null, null, JSONObject("""{"plat":"ps4"}"""), "")
+        val ps5 = AchRow("psn", "PPSA1", 24, 24, null, null, null, JSONObject("""{"plat":"ps5"}"""), "")
         val (g, t) = gameData(listOf(steam, ps4, ps5))
         val html = GamePage.render(GameDetail(Instant.parse("2026-12-16T12:00:00Z"), g, listOf(t), emptyList(), emptyList(), 0, emptyList(), null, listOf(steam, ps4, ps5)), "c")
         val a = html.indexOf("<h3>PS5"); val b = html.indexOf("<h3>Steam"); val c = html.indexOf("<h3>PS4")
         assertTrue("$a $b $c", a in 0 until b && b < c)
         // ties: the shown per cent rounds down (199/200 and 99/100 both show 99%), so the exact share decides, then more earned, then the source order
-        val big = AchRow("xbox", "1", 199, 200, null, null, false, null, null, "")
-        val small = AchRow("steam", "2", 99, 100, null, null, false, null, null, "")
+        val big = AchRow("xbox", "1", 199, 200, null, null, null, null, "")
+        val small = AchRow("steam", "2", 99, 100, null, null, null, null, "")
         assertEquals(listOf(big, small), AchView.ordered(listOf(small, big)))
-        val half = AchRow("xbox", "3", 10, 20, null, null, false, null, null, ""); val halfMore = AchRow("xbox", "4", 20, 40, null, null, false, null, null, "")
+        val half = AchRow("xbox", "3", 10, 20, null, null, null, null, ""); val halfMore = AchRow("xbox", "4", 20, 40, null, null, null, null, "")
         assertEquals(listOf(halfMore, half), AchView.ordered(listOf(half, halfMore)))
-        val st = AchRow("steam", "9", 5, 10, null, null, false, null, null, ""); val xb = AchRow("xbox", "1", 5, 10, null, null, false, null, null, "")
+        val st = AchRow("steam", "9", 5, 10, null, null, null, null, ""); val xb = AchRow("xbox", "1", 5, 10, null, null, null, null, "")
         assertEquals(listOf(st, xb), AchView.ordered(listOf(xb, st)))
     }
 
@@ -455,7 +480,7 @@ class AchTest {
         val (g, t) = gameData(emptyList())
         val none = GamePage.render(GameDetail(Instant.parse("2026-12-16T12:00:00Z"), g, listOf(t), emptyList(), emptyList(), 0, emptyList()), "c")
         assertFalse(none.contains("<section id=\"achievements\">"))
-        val evil = AchRow("evil<b>", "1\"", 1, 2, null, null, false, null, null, "")
+        val evil = AchRow("evil<b>", "1\"", 1, 2, null, null, null, null, "")
         val html = GamePage.render(GameDetail(Instant.parse("2026-12-16T12:00:00Z"), g, listOf(t), emptyList(), emptyList(), 0, emptyList(), null, listOf(evil)), "c")
         assertFalse(html.contains("evil<b>")); assertTrue(html.contains("evil&lt;b&gt;") || html.contains("evil&lt;b"))
     }
@@ -463,7 +488,7 @@ class AchTest {
     @Test fun markPicksCompletedThenFurthestAlong() {
         assertNull(AchView.markRow(listOf(steamRow.copy(earned = 0))))
         assertEquals(doneRow, AchView.markRow(listOf(steamRow, doneRow)))
-        assertEquals(psnRow, AchView.markRow(listOf(steamRow.copy(earned = 5), psnRow)))   // 40% beats 10%
+        assertEquals(psnRow, AchView.markRow(listOf(steamRow.copy(earned = 5), psnRow)))   // 44% beats 10%
     }
 
     // ---- PlayStation titles with several trophy sets ----

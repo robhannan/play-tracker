@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core.report
 
+import io.github.robhannan.playtracker.core.ach.DlcProgress
 import io.github.robhannan.playtracker.core.ach.StoryMemberRow
 import io.github.robhannan.playtracker.core.ach.StoryResult
 import io.github.robhannan.playtracker.core.ach.StoryState
@@ -8,16 +9,18 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** A game's stored story answer as the Games list needs it (one row of `story_result`, no JSON parsed). [finishedAt] is ISO UTC, `YYYY-MM-DD`, or null. */
-data class StoryBrief(val state: StoryState, val finishedAt: String?, val manual: Boolean = false)
+data class StoryBrief(val state: StoryState, val finishedAt: String?, val manual: Boolean = false, val campaigns: List<StoryMemberRow> = emptyList(), val dlc: List<DlcProgress> = emptyList())
 
 /** One achievement offered in the "set the ending" picker. */
-data class StoryChoice(val achId: String, val name: String, val earned: Boolean, val icon: String? = null, val iconLocked: String? = null)
+data class StoryChoice(val achId: String, val name: String, val earned: Boolean, val icon: String? = null, val iconLocked: String? = null, val additional: Boolean = false)
 
 /** The achievements of one source key, for the picker (grouped by key). */
 data class StoryChoiceKey(val source: String, val sourceGameId: String, val items: List<StoryChoice>)
 
 /** One game's detail-page data: its stored result and the achievements it can be pointed at. */
 class StoryDetail(val result: StoryResult, val choices: List<StoryChoiceKey>) {
+    val isCollection = result.allOf && result.members.isNotEmpty() && result.members.all { it.campaign != null }
+
     /** Icons of the keys' achievements by `source`, NUL, name (what a stored member row carries): used to draw the ending lists. */
     val icons: Map<String, StoryChoice> by lazy {
         val m = HashMap<String, StoryChoice>()
@@ -43,10 +46,49 @@ object StoryView {
 
     /** `✓ Completed` (the story) for a finished game's card, with the date in its tooltip and accessible name; nothing for any other state. */
     fun chip(sb: StringBuilder, b: StoryBrief?, zone: ZoneId) {
-        if (b == null || b.state != StoryState.FINISHED) return
-        val d = day(b.finishedAt, zone)
-        val label = "Finished the story" + (if (d != null) " on " + Fmt.dateLabel(d) else "") + (if (b.manual) " (set by hand)" else "")
-        sb.append("<span class=\"sty\" role=\"img\" aria-label=\"").append(esc(label)).append("\" title=\"").append(esc(label)).append("\">${Overview.FINISHED} Completed</span>")
+        if (b == null) return
+        if (b.campaigns.isNotEmpty()) {
+            val done = b.campaigns.count { it.earned }
+            val icon = if (b.state == StoryState.FINISHED) Overview.COLLECTION else ""
+            val style = if (icon.isEmpty()) " pending" else ""
+            sb.append("""<span class="sty$style">$icon$done/${b.campaigns.size} campaigns</span>""")
+        } else if (b.state == StoryState.FINISHED) {
+            val d = day(b.finishedAt, zone)
+            val label = "Finished the story" + (if (d != null) " on " + Fmt.dateLabel(d) else "") + (if (b.manual) " (set by hand)" else "")
+            sb.append("<span class=\"sty\" role=\"img\" aria-label=\"").append(esc(label)).append("\" title=\"").append(esc(label)).append("\">${Overview.FINISHED} Completed</span>")
+        }
+        dlcChip(sb, b.dlc)
+    }
+
+    /** `2/3 DLC` beside the story chip, independent of it: the DLC mark only once every tracked campaign is finished. */
+    private fun dlcChip(sb: StringBuilder, dlc: List<DlcProgress>) {
+        if (dlc.isEmpty()) return
+        val done = dlc.count { it.finished }
+        val all = done == dlc.size
+        val label = "$done of ${dlc.size} DLC campaigns finished"
+        sb.append("""<span class="sty dlc${if (all) "" else " pending"}" title="${esc(label)}" aria-label="${esc(label)}">${if (all) Overview.DLC else ""}$done/${dlc.size} DLC</span>""")
+    }
+
+    /** The game page's DLC section: one row per tracked campaign with its date; nothing when none is tracked. */
+    fun dlcSection(sb: StringBuilder, s: StoryDetail?, zone: ZoneId) {
+        val rows = s?.result?.dlc.orEmpty()
+        if (rows.isEmpty()) return
+        val done = rows.count { it.finished }
+        val all = done == rows.size
+        sb.append("""<section id="dlc"><h2>DLC <span class="sub">${if (all) Overview.DLC else ""}$done of ${rows.size} finished</span></h2>""")
+        sb.append("""<div class="card storyc${if (all) " done" else ""}"><ul class="kvs stm campaigns">""")
+        for (r in rows) {
+            sb.append("<li><span>").append(if (r.finished) "&#10003; " else "&#9675; ").append(esc(r.name))
+            val note = listOfNotNull(r.evidence, if (r.manual) "set by hand" else null).joinToString(" · ")
+            if (note.isNotEmpty()) sb.append("""<small class="muted">${esc(note)}</small>""")
+            val status = when {
+                r.missing -> "Awaiting data"
+                !r.finished -> "Not finished"
+                else -> day(r.date, zone)?.let { Fmt.dateLabel(it) } ?: "Finished"
+            }
+            sb.append("</span><b>").append(esc(status)).append("</b></li>")
+        }
+        sb.append("</ul></div></section>")
     }
 
     private fun sourceRank(s: String) = when (s) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "android" -> 3; "nintendo" -> 4; else -> 9 }
@@ -89,18 +131,45 @@ object StoryView {
         StoryState.UNKNOWN -> "not known"
     }
 
+    private fun collection(sb: StringBuilder, s: StoryDetail, zone: ZoneId) {
+        val r = s.result
+        val done = r.members.count { it.earned }
+        val date = day(r.finishedAt, zone)
+        val complete = r.state == StoryState.FINISHED
+        val label = if (complete) "Completed" + (date?.let { " on " + esc(Fmt.dateLabel(it)) } ?: "") else "In progress"
+        val icon = if (complete) Overview.COLLECTION else ""
+        sb.append("""<section id="story"><h2>Collection <span class="sub">$icon$label</span></h2>""")
+        sb.append("""<div class="card storyc${if (complete) " done" else ""}"><strong>$done of ${r.members.size} campaigns finished</strong>""")
+        sb.append("""<ul class="kvs stm campaigns">""")
+        for (m in r.members) {
+            val ic = s.icons[m.source + "\u0000" + m.name]
+            sb.append("""<li><span class="an">""")
+            AchIcon.img(sb, ic?.icon, ic?.iconLocked, m.earned)
+            sb.append("<span>").append(if (m.earned) "&#10003; " else "&#9675; ").append(esc(m.campaign.orEmpty()))
+            if (!m.missing) sb.append("""<small class="muted">${esc(m.name)} · ${esc(Fmt.achSource(m.source))}</small>""")
+            val status = when {
+                m.missing -> "Awaiting data"
+                !m.earned -> "Not finished"
+                else -> day(m.at, zone)?.let { Fmt.dateLabel(it) } ?: "Finished"
+            }
+            sb.append("</span></span><b>").append(esc(status)).append("</b></li>")
+        }
+        sb.append("</ul></div></section>")
+    }
+
     /** The game page's Story section (one header, then a card with the details when there are any); nothing when there is no stored result yet. */
     fun section(sb: StringBuilder, s: StoryDetail?, zone: ZoneId) {
         val r = s?.result ?: return
+        if (s.isCollection) return collection(sb, s, zone)
         val d = day(r.finishedAt, zone)
         sb.append("<section id=\"story\"><h2>Story <span class=\"sub\">").append(esc(status(r.state, d))).append("</span></h2>")
         val body = StringBuilder()
         // Editions of one game can share a trophy list (Horizon Zero Dawn and its Complete Edition): the same achievement then appears once per key.
-        val members = distinct(r.members)
+        val members = if (r.allOf) r.members else distinct(r.members)
         val list = members.size > 1
         if (r.state == StoryState.FINISHED || r.state == StoryState.NOT_FINISHED) {
             if (list) {
-                body.append("<p class=\"small muted\">").append(if (r.allOf) "Finished once all of these are earned:" else "Finished when any one of these is earned:").append("</p>")
+                body.append("<p class=\"small muted\">").append(if (r.allOf) "${members.count { it.earned }} of ${members.size} required endings earned" else "Finished when any one of these is earned:").append("</p>")
                 val gs = groups(members)
                 val many = gs.size > 1
                 if (!many) body.append("<ul class=\"kvs stm\">")
@@ -132,21 +201,29 @@ object StoryView {
     }
 
     /** The Advanced controls: pick the ending achievement(s), or say no story / finished / not finished by hand, or go back to the automatic answer. */
-    fun controls(sb: StringBuilder, g: ReportGame, s: StoryDetail?) {
+    fun controls(sb: StringBuilder, g: ReportGame, s: StoryDetail?, addons: List<String> = emptyList()) {
         val key = g.keys.firstOrNull() ?: return
         sb.append("<section id=\"storyctl\"><h2>Story</h2><div class=\"edit stctl\" data-game=\"").append(esc(Html.keyStr(key.ref))).append("\">")
         val n = s?.choices?.sumOf { it.items.size } ?: 0
         if (n > 0) {
+            if (s!!.choices.any { k -> k.items.any { it.additional } }) {
+                sb.append("""<label class="small"><input type="checkbox" id="stextra"> Include add-ons and extra trophy groups</label>""")
+            }
             sb.append("<label for=\"stach\" class=\"small\">Ending achievement</label><select id=\"stach\" multiple size=\"8\" aria-describedby=\"sthint\">")
-            for (k in s!!.choices) {
+            for (k in s.choices) {
                 sb.append("<optgroup label=\"").append(esc(Fmt.achSource(k.source) + " " + k.sourceGameId)).append("\">")
-                for (i in k.items) sb.append("<option data-s=\"").append(esc(k.source)).append("\" data-g=\"").append(esc(k.sourceGameId)).append("\" data-a=\"").append(esc(i.achId)).append("\">")
-                    .append(if (i.earned) "&#10003; " else "").append(esc(i.name)).append("</option>")
+                for (i in k.items) {
+                    sb.append(if (i.additional) "<option data-extra hidden disabled" else "<option")
+                        .append(""" data-s="${esc(k.source)}" data-g="${esc(k.sourceGameId)}" data-a="${esc(i.achId)}">""")
+                        .append(if (i.earned) "&#10003; " else "").append(esc(i.name))
+                        .append(if (i.additional) " (extra group)" else "").append("</option>")
+                }
                 sb.append("</optgroup>")
             }
             sb.append("</select><p class=\"muted small\" id=\"sthint\">Pick one, or hold Ctrl or Cmd to pick several endings.</p>")
             sb.append("<div class=\"stneed\" role=\"group\" aria-label=\"When several are picked\"><label><input type=\"radio\" name=\"stneed\" value=\"any\" checked> Any one finishes the story</label>")
-                .append("<label><input type=\"radio\" name=\"stneed\" value=\"all\"> All of them are needed</label></div>")
+                .append("<label><input type=\"radio\" name=\"stneed\" value=\"all\"> All are required (collections)</label></div>")
+            sb.append("""<div id="stcampaigns" hidden><p class="small muted">Name each campaign to track a collection. Leave all names blank for a plain list of required achievements.</p><div></div></div>""")
             sb.append("<button type=\"button\" data-act=\"storyach\">Use as the ending</button> ")
         } else {
             sb.append("<p class=\"muted small\">No achievements are stored for this game yet, so there is nothing to pick from.</p>")
@@ -156,15 +233,60 @@ object StoryView {
         if (s?.result?.manual == true) sb.append("<button type=\"button\" class=\"quiet\" data-act=\"storyreset\">Reset to automatic</button>")
         sb.append("</div><span class=\"msg\" role=\"status\"></span>")
         sb.append("<p class=\"muted small\">Finished by hand takes the date field above (optional). Your choice stays until you reset it.</p></div></section>")
+        val action = if (g.manualPerfect) "reset_perfect" else "perfect"
+        val label = if (g.manualPerfect) "Remove manual 100%" else "Mark as 100%"
+        sb.append("""<section id="perfectctl"><h2>100% completion</h2><div class="edit stctl" data-game="${esc(Html.keyStr(key.ref))}">""")
+            .append("""<p class="small muted">This trophy is separate from story completion and platform achievements.</p>""")
+            .append("""<button type="button" data-act="$action">$label</button><span class="msg" role="status"></span></div></section>""")
+        dlcControls(sb, key.ref, s, addons)
+    }
+
+    /**
+     * DLC campaigns: each tracked one can be marked finished or not by hand, removed, or returned to detection; a new one is tracked from the endings picked in the
+     * Story picker above, or set by hand. IGDB's add-on names are only suggestions for the name field: being listed never counts.
+     */
+    private fun dlcControls(sb: StringBuilder, key: KeyRef, s: StoryDetail?, addons: List<String>) {
+        val rows = s?.result?.dlc.orEmpty()
+        sb.append("""<section id="dlcctl"><h2>DLC campaigns</h2><div class="edit stctl" data-game="${esc(Html.keyStr(key))}">""")
+        sb.append("""<p class="small muted">Tracked separately from the story and from 100%. A DLC counts only when an ending is earned or you mark it by hand.</p>""")
+        if (rows.isNotEmpty()) {
+            sb.append("""<ul class="kvs stm dlcrows">""")
+            for (r in rows) {
+                val n = esc(r.name)
+                sb.append("""<li data-dlc="$n"><span>$n</span><span class="stbtns">""")
+                if (!(r.manual && r.finished)) sb.append("""<button type="button" class="quiet" data-act="dlcfin">Finished</button>""")
+                if (!(r.manual && !r.finished)) sb.append("""<button type="button" class="quiet" data-act="dlcnot">Not finished</button>""")
+                if (r.manual) sb.append("""<button type="button" class="quiet" data-act="dlcreset">Reset</button>""")
+                sb.append("""<button type="button" class="quiet" data-act="dlcremove">Remove</button></span></li>""")
+            }
+            sb.append("</ul>")
+        }
+        sb.append("""<label for="dlcname" class="small">Campaign name</label><input type="text" id="dlcname" maxlength="120" list="dlcnames" autocomplete="off">""")
+        if (addons.isNotEmpty()) {
+            sb.append("""<datalist id="dlcnames">""")
+            for (a in addons.distinct()) sb.append("""<option value="${esc(a)}">""")
+            sb.append("</datalist>")
+        }
+        sb.append("""<div class="stbtns">""")
+        if ((s?.choices?.sumOf { it.items.size } ?: 0) > 0) sb.append("""<button type="button" data-act="dlctrack">Track with the picked ending</button>""")
+        sb.append("""<button type="button" class="quiet" data-act="dlcfin">Finished by hand</button><button type="button" class="quiet" data-act="dlcnot">Not finished</button></div>""")
+        sb.append("""<p class="muted small">Pick the DLC's ending in the Story picker above (several with "All are required" when each must be earned). Finished by hand takes the Story date field.</p>""")
+        sb.append("""<span class="msg" role="status"></span></div></section>""")
     }
 
     const val CSS = """
 .sty{display:inline-flex;align-items:center;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--ok);color:var(--ok);background:var(--ok-bg);white-space:nowrap;font-weight:500;vertical-align:middle}
+.sty.pending{color:var(--muted);background:transparent;border-color:var(--border)}
+#story h2 .sub svg{width:1.2em;height:1.2em;vertical-align:-.2em;margin-right:.35em;color:var(--ok)}
+.campaigns small{display:block;margin-top:3px}.dlcrows{width:100%;max-width:520px}.dlcrows li{align-items:center;gap:10px}
+#dlcname{width:100%;max-width:520px;flex:0 0 auto}.sty.dlc svg,#dlc h2 .sub svg{width:1.2em;height:1.2em;vertical-align:-.2em;margin-right:.35em}.sty.dlc svg{margin-right:.3em}
+#dlc h2 .sub svg{color:var(--ok)}.campaigns li{gap:10px}.campaigns b{white-space:nowrap}
 .gbadge>*+*{margin-left:6px}
 .storyc.done{border-color:var(--ok)}.storyc>p:first-child{margin-top:0}.storyc>p:last-child{margin-bottom:0}
 .sth{margin:10px 0 2px}.sth .chip{font-size:.78rem}.an{display:inline-flex;align-items:center;gap:8px}
 .stm{margin-top:4px}.stm li{align-items:baseline}
 .stctl{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.stctl select{width:100%;max-width:520px}
+#stcampaigns{max-width:520px;width:100%}#stcampaigns label{display:block;margin:6px 0}#stcampaigns input[type=text]{width:100%}
 .stneed{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.88rem}.stneed label{display:inline-flex;gap:6px;align-items:center}
 .stbtns{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
 """ + AchIcon.CSS

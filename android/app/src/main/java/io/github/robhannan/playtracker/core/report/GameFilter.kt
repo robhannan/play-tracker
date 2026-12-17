@@ -91,7 +91,7 @@ internal object GameFilter {
             "ach" to "Achievement progress", "first" to "First played", "days" to "Days played") + (if (release) listOf("release" to "Release date") else emptyList()) + (if (story) listOf("story" to "Completed (story)") else emptyList()))
         sb.append("""</div><details id="gfd"><summary>More filters<span id="gfn"></span></summary><div class="frow">""")
         sb.append("<button type=\"button\" id=\"gd\" class=\"quiet\"></button>")
-        select(sb, "gc", "Achievements", listOf("" to "All", "perfect" to "100% on all lists", "done" to "100% on any list", "prog" to "In progress", "has" to "Has achievements", "none" to "No achievement data"))
+        select(sb, "gc", "Achievements", listOf("" to "All", "perfect" to "100% on all lists", "done" to "100% on any list or by hand", "prog" to "In progress", "has" to "Has achievements", "none" to "No achievement data"))
         select(sb, "gt", "Playtime", listOf("" to "Any", "0-1" to "&lt; 1 h", "1-10" to "1–10 h", "10-50" to "10–50 h", "50-100" to "50–100 h", "100-" to "100 h+", "unk" to "Unknown"))
         select(sb, "gp", "Played", listOf("" to "Any time", "year" to "This year", "30d" to "Last 30 days", "never" to "Never tracked"))
         if (genres.isNotEmpty()) select(sb, "gg", "Genre", listOf("" to "All") + genres.map { it.first to esc(it.second) })
@@ -148,7 +148,7 @@ device.addEventListener('change',function(){
 });
 var DD={name:'asc'},cur='last:desc',sd='desc',pf=[].slice.call(fx.querySelectorAll('button.pf')),cnt=document.getElementById('gcount'),rs=document.getElementById('grs'),em=document.getElementById('gempty'),all=document.getElementById('all');
 // el is the DOM element. e is the story completion day used by the sort.
-var cards=[].map.call(t.children,function(e){var d=e.dataset;return {el:e,n:d.n,z:d.z,p:' '+(d.p||'')+' ',t:+d.t||0,k:+d.k||0,l:d.l||'',f:d.f||'',a:d.a===undefined?-1:+d.a,c:d.c===undefined?'':d.c,d:+d.d||0,u:d.u==='1',g:' '+(d.g||'')+' ',r:d.r||'',w:d.w||'',e:d.e||''};});
+var cards=[].map.call(t.children,function(e){var d=e.dataset;return {el:e,n:d.n,z:d.z,manual:d.perfect==='1',p:' '+(d.p||'')+' ',t:+d.t||0,k:+d.k||0,l:d.l||'',f:d.f||'',a:d.a===undefined?-1:+d.a,c:d.c===undefined?'':d.c,d:+d.d||0,u:d.u==='1',g:' '+(d.g||'')+' ',r:d.r||'',w:d.w||'',e:d.e||''};});
 var FLD={last:'l',total:'t',tracked:'k',name:'n',ach:'a',first:'f',days:'d',release:'r',story:'e'};
 function miss(c,f){return f==='l'||f==='f'||f==='r'||f==='e'?c[f]==='':f==='a'?c.a<0:f==='t'?c.u:false;}
 function sortCards(key,dir){var f=FLD[key],m=dir==='asc'?1:-1;return cards.slice().sort(function(x,y){var mx=miss(x,f),my=miss(y,f);if(mx!==my)return mx?1:-1;var a=x[f],b=y[f];if(a!==b)return (a<b?-1:1)*m;if(key==='last'&&x.t!==y.t)return y.t-x.t;return x.n<y.n?-1:x.n>y.n?1:0;});}
@@ -163,7 +163,7 @@ function toHash(){var a=[],ps=picked();
 if(q.value.trim())a.push('q='+encodeURIComponent(q.value.trim()));if(gs.value!=='last'||sd!=='desc'){a.push('sort='+gs.value);if(sd!==(DD[gs.value]||'desc'))a.push('dir='+sd);}
 if(ps.length)a.push('p='+ps.join(','));if(gc.value)a.push('c='+gc.value);if(gt.value)a.push('t='+gt.value);if(gp.value)a.push('s='+gp.value);if(gg&&gg.value)a.push('g='+gg.value);if(gw&&gw.value)a.push('w='+gw.value);return a.length?'#games?'+a.join('&'):'';}
 function keep(c,ps,lo,hi){if(ps.length&&!ps.some(function(p){return c.p.indexOf(' '+p+' ')>=0;}))return false;var v=gc.value;
-if(v==='perfect'&&c.z!=='1'||v==='done'&&c.c!=='1'||v==='prog'&&c.c!=='0'||v==='has'&&c.c===''||v==='none'&&c.c!=='')return false;
+if(v==='perfect'&&c.z!=='1'||v==='done'&&!c.manual&&c.c!=='1'||v==='prog'&&c.c!=='0'||v==='has'&&c.c===''||v==='none'&&c.c!=='')return false;
 if(gt.value==='unk'){if(!c.u)return false;}else if(gt.value&&(c.u||c.t<lo||c.t>=hi))return false;if(gg&&gg.value&&c.g.indexOf(' '+gg.value+' ')<0)return false;if(gw&&gw.value&&(c.w||'u')!==gw.value)return false;v=gp.value;
 if(v==='year'&&c.l<t.dataset.y||v==='30d'&&c.l<t.dataset.m||v==='never'&&c.k>0)return false;return true;}
 function apply(write){var s=q.value.trim().toLowerCase(),ps=picked(),r=gt.value.split('-'),lo=r[0]&&gt.value!=='unk'?r[0]*60:0,hi=gt.value&&r[1]?r[1]*60:Infinity;

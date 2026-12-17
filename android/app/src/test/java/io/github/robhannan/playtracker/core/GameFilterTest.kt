@@ -35,8 +35,8 @@ class GameFilterTest {
             t(3, "pc", 10, 5, "2026-12-01", null, "2026-12-01", 1),
         )
         val ach = mapOf(
-            1 to listOf(AchRow("steam", "1", 10, 10, completed = true), AchRow("psn", "x", 5, 10)),
-            3 to listOf(AchRow("steam", "3", 10, 10, completed = true)),
+            1 to listOf(AchRow("steam", "1", 10, 10), AchRow("psn", "x", 5, 10)),
+            3 to listOf(AchRow("steam", "3", 10, 10)),
         )
         val html = render(games, totals, ach)
         assertTrue(html.contains("data-filter=\"c=done\""))
