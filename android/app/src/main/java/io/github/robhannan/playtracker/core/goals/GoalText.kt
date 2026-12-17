@@ -82,6 +82,7 @@ object GoalTemplates {
             Find all business scrubs
             Open all treasure chests
             Sell every Big Poe soul
+            Catch the Hylian Loach
             """.trimIndent(),
             listOf("ocarina of time"),
         ),

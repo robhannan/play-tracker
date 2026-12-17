@@ -66,7 +66,16 @@ object GoalIcons {
             """<path fill="#c76321" stroke="none" d="M5 12 7 16.4H17L19 12 17.5 17.8H6.5Z"/>""",
             """<path d="M4 12H20M10.6 12H13.4Q12 16 10.6 12Z"/>""",
         ),
-        "poe" to """<path d="M12 3C8 3 5.5 6 5.5 10v8.5l2-1.6 1.8 1.6 1.8-1.6 1.8 1.6 1.8-1.6 1.8 1.6 2-1.6V10C18.5 6 16 3 12 3Z" fill="#baa4c9" stroke="#491f12" stroke-width="1"/><circle cx="9.6" cy="10" r="1.5" fill="#f5c542"/><circle cx="14.4" cy="10" r="1.5" fill="#f5c542"/><path d="M19.5 12.5v2.2" stroke="#491f12" stroke-width=".9"/><rect x="18.2" y="14.6" width="2.6" height="3.4" rx=".8" fill="#f5a524" stroke="#491f12" stroke-width=".7"/>""",
+        "poe" to marker(
+            """<path fill="#c683da" d="M13.5 1.5 8 5 8.5 10.5 5.3 13 6 19.5 12 22.5 17.6 20 19 13.5 16 12 16 8 13.5 5Z"/>""",
+            """<path fill="#e4ebff" stroke="none" d="M12 4.3 9.6 6 11.5 11.3 7 14.3 7.6 18.3 12 20.6 16.3 18.6 17.2 14.5 14.1 13 11 16 12.6 17.5 14.6 15.8 15.3 17.3 12.4 19.1 9.1 16 14.4 11.1 14.4 8.7 12 6Z"/>""",
+        ),
+        "fishing" to marker(
+            """<path fill="#56a340" d="M4 6 5 3 8 1.5 12 3.5 15 5 18 3.6 20 10 19 14 16 18 14.5 22.5 10 21.8 6.5 18.7 12.5 17.5 10 15 5.5 14 4.5 12.5 5.5 10Z"/>""",
+            """<path fill="#e5654c" stroke="none" d="M5.5 6 6.4 4.3 8 4 10.2 6 11.4 11.5 9 13.5 6 12.7 6.8 10Z"/>""",
+            """<path fill="#fff0ba" stroke="none" d="M14.9 5.8 17.5 4.9 19.1 10.3 17.5 8ZM10.3 14 12.4 11.7 15.8 9.5 17.4 10.2 17.4 12.3 14 12.7 16.2 14.1 15.3 17.7 12.6 18.2 12.1 15.6Z"/>""",
+            """<circle cx="12.2" cy="5.5" r=".85" stroke="none"/>""",
+        ),
         "event" to completedEvent,
         "star" to """<path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9Z" fill="#f2c94c" stroke="#a87b12" stroke-width="1"/>""",
     )
@@ -79,11 +88,12 @@ object GoalIcons {
         "bean" to listOf("bean", "soil"),
         "fairy" to listOf("fairy", "fairies", "fountain"),
         "upgrade" to listOf("upgrade", "wallet", "quiver", "bomb bag"),
+        "fishing" to listOf("loach", "fishing hole", "fishing pond"),
         "hole" to listOf("grotto", "hole", "cave"),
         "scarecrow" to listOf("scarecrow"),
         "scrub" to listOf("scrub"),
         "chest" to listOf("chest", "treasure"),
-        "poe" to listOf("poe"),
+        "poe" to listOf("poe", "ghost shop"),
         "event" to listOf("event", "quest", "side "),
     )
 

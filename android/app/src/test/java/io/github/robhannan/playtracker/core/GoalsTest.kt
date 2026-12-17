@@ -33,15 +33,20 @@ class GoalsTest {
 
     private fun stored(vararg ds: Pair<String, GoalDecision>) = ds.mapIndexed { i, (at, d) -> StoredGoal(i + 1L, at, d) }
 
-    @Test fun theOcarinaTemplateParsesIntoOneStoryGoalAndTenHundredPercentGoalsWithIcons() {
+    @Test fun theOcarinaTemplateAssignsIconsToStoryAndCompletionGoals() {
         val goals = GoalText.parse(oot.text)
-        assertEquals(11, goals.size)
+        assertEquals(12, goals.size)
         assertEquals(GoalGroup.STORY, goals[0].group); assertEquals("Defeat Ganon and save Hyrule", goals[0].name); assertEquals("story", goals[0].icon)
-        assertEquals(10, goals.count { it.group == GoalGroup.FULL })
+        assertEquals(11, goals.count { it.group == GoalGroup.FULL })
         assertEquals(
-            listOf("heart", "skull", "bean", "upgrade", "fairy", "hole", "scarecrow", "scrub", "chest", "poe"),
+            listOf("heart", "skull", "bean", "upgrade", "fairy", "hole", "scarecrow", "scrub", "chest", "poe", "fishing"),
             goals.drop(1).map { it.icon },
         )
+        assertEquals("sell-every-big-poe-soul", goals[10].id)
+        assertEquals("Catch the Hylian Loach", goals.last().name)
+        assertEquals("fishing", GoalIcons.guess("Fishing Hole", GoalGroup.FULL))
+        assertEquals("fishing", GoalIcons.guess("Fishing Pond", GoalGroup.FULL))
+        assertEquals("poe", GoalIcons.guess("Ghost Shop", GoalGroup.FULL))
         assertEquals("find-all-pieces-of-heart", goals[1].id)
         assertTrue(goals.all { it.total == null })   // totals are the person's to fill in
         assertEquals(oot.text, GoalText.format(goals))
@@ -194,7 +199,7 @@ class GoalsTest {
 
     @Test fun theGamePageShowsTheGoalsWithIconsTimesAndEditorsAndHidesTheRepeatedStorySection() {
         val html = GamePage.render(detail(ootProgress), "c")
-        assertTrue(html.contains("<section id=\"goals\"><h2>Goals <span class=\"sub\">1 of 11 done</span>"))
+        assertTrue(html.contains("<section id=\"goals\"><h2>Goals <span class=\"sub\">1 of 12 done</span>"))
         assertTrue(html.contains("<p class=\"gsh\">Story</p>")); assertTrue(html.contains("<p class=\"gsh\">100%</p>"))
         assertTrue(html.contains("Find all Pieces of Heart</span><b class=\"gv\"><span class=\"ok\">&#10003;</span> <span class=\"gt\">17 Dec 2026, 15:55</span>"))
         assertTrue(html.contains("Lift the Curse of the Gold Skulltula</span><b class=\"gv\">57/100</b>"))
