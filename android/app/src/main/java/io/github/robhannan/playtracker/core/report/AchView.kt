@@ -25,6 +25,9 @@ object AchView {
         }
     }
 
+    /** A game earns the trophy only when every distinct reported list is complete. */
+    fun perfect(rows: List<AchRow>?): Boolean = !rows.isNullOrEmpty() && distinctLists(rows).all { it.completed }
+
     private fun label(r: AchRow) = when (r.source) { "psn" -> "PlayStation"; else -> Fmt.source(r.source) }
 
     private fun counts(r: AchRow): String =
@@ -57,8 +60,12 @@ object AchView {
         val lists = distinctLists(rows.orEmpty())
         val r = markRow(lists) ?: return
         val title = lists.filter { it.completed || it.earned > 0 }.joinToString("; ") { label(it) + ": " + counts(it) + (if (it.completed) ", 100%" else " (${it.percent}%)") }
-        sb.append("<span class=\"ach").append(if (r.completed) " done" else "").append("\" title=\"").append(esc(title)).append("\">")
-        if (r.completed) sb.append("<span class=\"tro\">&#127942;</span> 100%") else sb.append("<i style=\"--p:").append(r.percent).append("%\"></i>").append(r.percent).append('%')
+        sb.append("<span class=\"ach").append(if (!r.completed) "" else if (lists.all { it.completed }) " done" else " partial").append("\" title=\"").append(esc(title)).append("\">")
+        when {
+            !r.completed -> sb.append("<i style=\"--p:").append(r.percent).append("%\"></i>").append(r.percent).append('%')
+            lists.all { it.completed } -> sb.append(Overview.PERFECT).append(" 100%")
+            else -> sb.append(Fmt.achSummary(lists))
+        }
         sb.append("</span>")
     }
 

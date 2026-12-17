@@ -39,13 +39,17 @@ class GameFilterTest {
             3 to listOf(AchRow("steam", "3", 10, 10, completed = true)),
         )
         val html = render(games, totals, ach)
+        assertTrue(html.contains("1 of 2 at 100%"))
+        assertTrue(html.contains("1 at 100%"))
         val both = card(html, "both")
         assertTrue(both, both.contains("data-p=\"ps5 steam\"") && both.contains("data-t=\"780\"") && both.contains("data-k=\"120\""))
         assertTrue(both, both.contains("data-l=\"2026-12-14\"") && both.contains("data-f=\"2026-01-02\"") && both.contains("data-d=\"3\""))
-        assertTrue("completed when any source is complete, as the badge: one of two is", both.contains("data-a=\"100\" data-c=\"1\""))
+        assertTrue("any-list filter includes one of two completed lists", both.contains("data-a=\"100\" data-c=\"1\""))
         val bare = card(html, "bare")
         assertEquals("a game with nothing to say has just its platform and the unknown-time mark (null minutes, none tracked)", " data-p=\"switch\" data-u=\"1\"", bare.substringAfter("data-n=\"bare\"").removeSuffix(">"))
         val evil = card(html, "&lt;b&gt;&quot;evil&quot; &amp; co")
+        assertFalse(both.contains("data-z="))
+        assertTrue(evil.contains("data-z=\"1\""))
         assertTrue(evil, evil.contains("data-c=\"1\"") && evil.contains("data-a=\"100\""))
         assertFalse(html.contains("data-n=\"<b>"))
     }
@@ -74,6 +78,8 @@ class GameFilterTest {
     @Test fun scriptAndDateThresholdsArePresent() {
         val html = render(listOf(g(1, "A")), listOf(t(1, "ps5", 60, 0, null)))
         assertTrue(html.contains("data-y=\"2026-01-01\" data-m=\"2026-11-16\""))
+        assertTrue(html.contains("id=\"device\"") && html.contains("All platforms"))
+        assertTrue(html.contains("el:e,") && html.contains("fr.appendChild(c.el)") && html.contains("c.el.hidden"))
         assertTrue(html.contains("#games?") && html.contains("replaceState") && !html.contains("localStorage"))
         assertEquals("one inline script, nothing external", 1, Regex("<script").findAll(html).count())
         assertFalse(Regex("(src|href|action)=\"(https?:)?//").containsMatchIn(html))
