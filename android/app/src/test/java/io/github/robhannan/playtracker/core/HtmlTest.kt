@@ -77,6 +77,16 @@ class HtmlTest {
         assertTrue(html.contains("<summary>Daily breakdown</summary>") && html.contains("played, time unknown"))
     }
 
+    @Test fun dailyBreakdownShowsNewestDaysFirstAndOmitsFutureDays() {
+        val weeks = Html.render(data(), "c").split("<summary>Daily breakdown</summary>").drop(1)
+        val headings = Regex("""<div class="day[^"]*"><h3>([^<]+)""")
+        val days = weeks.map { week ->
+            headings.findAll(week.substringBefore("</details>")).map { it.groupValues[1].trim() }.toList()
+        }
+        assertEquals(listOf("Wed 16 Dec", "Tue 15 Dec", "Mon 14 Dec"), days[0])
+        assertEquals(listOf("Sun 13 Dec", "Sat 12 Dec", "Fri 11 Dec", "Thu 10 Dec", "Wed 9 Dec", "Tue 8 Dec", "Mon 7 Dec"), days[1])
+    }
+
     @Test fun minutesAreWrittenAsHoursAndMinutes() {
         assertEquals("1 h 25 m", Fmt.minutes(85)); assertEquals("2 h", Fmt.minutes(120)); assertEquals("40 m", Fmt.minutes(40))
         assertEquals("0 m", Fmt.minutes(0)); assertEquals("0 m", Fmt.minutes(-5)); assertEquals("30 h 1 m", Fmt.minutes(1801))
