@@ -204,6 +204,10 @@ play-tracker/
         TokenExportActivity.kt DeriveBenchReceiver.kt   debug-only, DUMP-guarded (token export for the tools; derive benchmark)
         Journal.kt          log (files/log.txt)
     app/src/test/…          unit tests for core/ (JUnit; run on the Mac)
+    phone/                  the Android phone app (WP14 part A; package io.github.robhannan.playtracker.phone, minSdk 29, same toolchain, no libraries)
+      src/main/java/io/github/robhannan/playtracker/phone/
+        core/               plain Kotlin, unit-tested on the Mac: SessionMachine (+ events), GameRules, PhoneState (state, spool, gaps) and PhoneRun, Wire, Send, PairLink
+        android/            glue: PhoneJob (JobService, Runner, Http), Usage (UsageStatsManager, PackageManager), Storage (SecretStore, Store, Log), MainActivity
   mac-agent/                Swift package: play-tracker-agent, Makefile, LaunchAgent template (WP5, backup in WP10)
   tools/                    Mac-side tools: push-secret, get-receiver-token, set-mac-agent-token, open-report, restore, story-pin, story-coverage,
                             import-psn-gdpr, import-play-activity.ts, auth-nintendo.ts, psn-spike.ts, perf-check, keychain.swift
@@ -213,9 +217,9 @@ play-tracker/
 
 ### 4.2 Data model (SQLite in the app's private storage, `databases/play.db`)
 
-**Schema version 15** (`Db.VERSION`; migrations are additive and run at app start). v1 the tables below up to `source_state`; v3 `runs.rx_bytes`/`tx_bytes`;
+**Schema version 16** (`Db.VERSION`; migrations are additive and run at app start). v1 the tables below up to `source_state`; v3 `runs.rx_bytes`/`tx_bytes`;
 v4 `lifetime_totals.at_least`; v6 `achievements`; v7 `art` rebuilt as links, `sgdb_game`; v8 `ach_dates`; v9 and v10 data fixes; v11 `art` observations (art
-choices survive a restore); v12 `igdb_game`, `igdb_meta`; v13 `ach_items`; v14 `story_result`; v15 `ach_items.icon`, `icon_locked`.
+choices survive a restore); v12 `igdb_game`, `igdb_meta`; v13 `ach_items`; v14 `story_result`; v15 `ach_items.icon`, `icon_locked`; v16 no schema change, one forced derive rebuild so the `exact` rows of `sessions` appear.
 
 All times are stored as UTC ISO-8601 strings. A "date" is the local calendar date in `Europe/London`, computed when
 deriving (a session after midnight belongs to the day it started).
@@ -224,12 +228,12 @@ deriving (a session after midnight belongs to the day it started).
 -- what a source reported, trimmed to these fields, append-only: the only source of truth
 CREATE TABLE observations (
   id          INTEGER PRIMARY KEY,
-  source      TEXT NOT NULL,      -- 'psn' | 'xbox' | 'steam' | 'nintendo' | 'mac' | 'tv' | 'manual' | 'import:<name>'
+  source      TEXT NOT NULL,      -- 'psn' | 'xbox' | 'steam' | 'nintendo' | 'mac' | 'tv' | 'android' (phone app, WP14 A) | 'gpg' (Google Play Games, WP14 B) | 'manual' | 'import:<name>'
   kind        TEXT NOT NULL,      -- 'total' | 'daily' | 'session' | 'console_on' | 'alias' | 'assign' | 'art' | 'story'
   observed_at TEXT NOT NULL,      -- when fetched or received
-  source_game_id TEXT,            -- platform's ID: PSN titleId, Xbox titleId, Steam appid, Nintendo applicationId, Mac bundle id
+  source_game_id TEXT,            -- platform's ID: PSN titleId, Xbox titleId, Steam appid, Nintendo applicationId, Mac bundle id, Android package name
   title       TEXT,               -- name as the source gives it
-  platform    TEXT,               -- 'ps5' | 'ps4' | 'switch2' | 'switch' | 'xbox' | 'pc' | 'steam' | 'mac' | 'deck'
+  platform    TEXT,               -- 'ps5' | 'ps4' | 'switch2' | 'switch' | 'xbox' | 'pc' | 'steam' | 'mac' | 'deck' | 'android' (labelled "Android"; WP14)
                                     -- 'steam' = Steam play not on the Deck or Mac (Steam total - Deck - Mac); shown as PC.
                                     -- 'pc' = Xbox/Game Pass PC play. Ids stay distinct (play_days key); only the label changes (see WP1 Findings)
   payload     TEXT NOT NULL,      -- JSON, by kind (below)
@@ -286,8 +290,12 @@ CREATE TABLE lifetime_totals (    -- the first total seen for a game: play from 
 );
 CREATE TABLE sessions (
   id INTEGER PRIMARY KEY, game_id INTEGER, platform TEXT NOT NULL, start TEXT NOT NULL, end TEXT,
-  basis TEXT NOT NULL             -- 'exact' (Mac agent) | 'inferred' (TV interval + per-game minutes) | 'unknown_game'
+  basis TEXT NOT NULL             -- 'exact' (Mac agent, phone app) | 'inferred' (TV interval + per-game minutes) | 'unknown_game'
 );
+-- sessions: derive owns only the 'exact' rows (since 2026-12-17, schema v16): every rebuild deletes them and writes one row per closed
+--   `session` observation (game_id through game_aliases, like play_days; times whole-second UTC; open sessions are not listed until their
+--   closed copy arrives, so derive never writes a NULL end). 'inferred' and 'unknown_game' rows are WP8's and a rebuild leaves them alone
+--   (`core/derive/SessionSql.kt`). See "WP7/WP14 · Exact sessions in the sessions table" in section 8.
 
 -- operational, not derived
 CREATE TABLE runs (source TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, ok INTEGER NOT NULL,
@@ -388,11 +396,11 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 
 | Method, path | Auth | Body / result |
 |---|---|---|
-| `POST /v1/observations` | `Authorization: Bearer <receiver token>` | JSON array of observations (4.3 shape, `source` `mac` or `tv`, or `import:<name>` (`[a-z0-9-]{1,32}`) with kind `total` or `daily`; each with a `dedupe_key`). Returns `{ "stored": n, "duplicates": m }`. Senders delete from their spool only after a 200 |
+| `POST /v1/observations` | `Authorization: Bearer <receiver token>`, or the phone-only token (`phone.token`, 4.5) for a batch of `android` sessions only (anything else with it: 403) | JSON array of observations (4.3 shape, `source` `mac`, `tv` or `android`, or `import:<name>` (`[a-z0-9-]{1,32}`) with kind `total` or `daily`; each with a `dedupe_key`). Returns `{ "stored": n, "duplicates": m }`. Senders delete from their spool only after a 200 |
 | `GET /` | `?t=<token>` (answered with an HttpOnly, SameSite=Lax cookie and a 303 to `/`) or that cookie; otherwise a 401 page with no data | The report page (WP9) |
 | `POST /v1/resolve` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A user decision from the report (merge, split, reset, assign; body in `core/report/Resolve.kt`) → `alias`/`assign` observations, then a synchronous derive; answers `{"stored":n}` |
 | `GET /v1/export?since=<id>&limit=<n>` | bearer token only (no cookie) | Observations with id > since in id order as JSON Lines (`application/x-ndjson`), one line per stored row: `id, source, kind, observed_at, source_game_id, title, platform, payload (object), dedupe_key`. A page holds at most `limit` (default and cap 5000) rows and about 2 MB; `X-Last-Id` (id of the last row sent, or `since` when none), `X-More` (`1` when more rows follow) and `X-Count` say how to ask for the next. Streamed from a cursor, no `Content-Length`. WP10 backup |
-| `POST /v1/restore` | bearer token only | JSON array (at most 5000 rows, 1 MB) of rows as `/v1/export` writes them (`id` ignored): any stored source (`psn xbox steam nintendo mac tv manual import:<name>`) and kind, same field checks and `INSERT OR IGNORE` on `dedupe_key` (a row without one gets `restore:<sha256>`); answers `{stored, duplicates}`, then derive is requested as after any write. `tools/restore` |
+| `POST /v1/restore` | bearer token only | JSON array (at most 5000 rows, 1 MB) of rows as `/v1/export` writes them (`id` ignored): any stored source (`psn xbox steam nintendo mac tv android gpg manual import:<name>`) and kind, same field checks and `INSERT OR IGNORE` on `dedupe_key` (a row without one gets `restore:<sha256>`); answers `{stored, duplicates}`, then derive is requested as after any write. `tools/restore` |
 | `POST /v1/story` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/art`) | A story-completion decision from the game page's Advanced section: the payload of a `story` observation (4.2), validated by `StoryOverrides.parseBody` (64 KB, `Content-Length` required); stored after every earlier `story` row, then that one game's `story_result` is recomputed. Answers `{"stored":1}`; 400 for a bad payload or an unknown game or achievement. `tools/story-pin` sends the same payloads through `/v1/restore` instead |
 | `GET /game/<source>%7C<source_game_id>` | the page's cookie only (not `?t=`); otherwise a 401 page with no data | One game's detail page (`core/report/GamePage.kt`). The key is any source key of the game, resolved through `game_aliases`, so links survive merges and rebuilds; an unknown or malformed key gives a 404 page with a link back. Same CSP and headers as `GET /` (CSP `img-src` lists the exact image hosts of `ArtUrls.IMG_HOSTS`, plus `*.nintendo.net`/`*.nintendo.com` until Nintendo's real host is seen, plus `'self'` for the page's own `/favicon.svg`; `Referrer-Policy: no-referrer`) |
 | `POST /v1/art` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/resolve`) | `{"use":"platform"|"sgdb","keys":[KEY,...]}` (body parsed by `Resolve.parseArt`; `use` may also be `sgdb` with `sgdbId`, or `igdb` with `igdbId` (a number or an igdb.com/games/ address), to pin a match by hand): "platform" makes the game of those keys use the platforms' images instead of its SteamGridDB match (`sgdb_game.status = 'cleared'`), "sgdb" undoes it; answers `{"changed":n}`. Each key's decision is stored as an `art` observation (kept in the backup), then applied to `sgdb_game` and the art rows (`Db.storeArtChoice`). The earlier `GET /art/...` image route is gone: images are links, not files (schema v7) |
@@ -402,6 +410,13 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 The receiver token is a random 32-byte value generated by the app on first start, stored like other secrets, and read
 once by the coordinator with `tools/get-receiver-token` (a debug-only export the app writes to `files/outbox/`, read once over `run-as` and deleted; `run-as cat` can't read the Keystore-encrypted `secrets/receiver.token.enc` directly) to configure the Mac agent and TV watcher. Plain HTTP on the home network is
 accepted; the token keeps other devices on the LAN out.
+
+**Phone-only token (WP14 part A, 2026-12-17).** `phone.token` (32 random bytes, hex) is generated beside the receiver token on first start. The receiver
+accepts it on `POST /v1/observations` only, and only for a batch whose every observation is source `android`, kind `session`
+(`ReceiverLogic.phoneMayStore`): any other batch is a 403; every other route (report, export, restore, resolve, art, story) treats it as a wrong token (401).
+It reaches the phone only in the pairing QR code (TV screen, "Pair Android phone", hidden after 60 s, window marked secure), as
+`playd-pair://pair?h=<private IPv4>&p=<port>[&ts=<MagicDNS name>]&t=<token>` (`core/report/PhonePair.kt`). Each accepted batch with `android`
+observations also writes a `runs` row (source `android`, ok, count = stored), which the report's Sources section shows as the phone's "Last send".
 
 ### 4.4a Doze allowlist (set once per install)
 
@@ -439,6 +454,7 @@ Debug builds only act on these files in `files/` (made with `run-as`, never in a
 | `xbox.openxbl` | OpenXBL API key (from xbl.io, signed in with the user's Xbox account) | user → push-secret |
 | `nintendo.session` | Nintendo Account session token for Parental Controls (about 2 years) | `node tools/auth-nintendo.ts start` then `finish` on the Mac: keeps it in the Keychain and pushes it |
 | `receiver.token` | token for 4.4 | the app, on first start; read with `tools/get-receiver-token` (debug build) |
+| `phone.token` | the phone app's token: only `android` sessions on `POST /v1/observations` (4.4) | the app, on first start; shown only in the TV's pairing QR code. Revoke by pushing a new 64-hex value with `tools/push-secret phone.token` and pairing again |
 
 Where each credential comes from: Steam steamcommunity.com/dev/apikey (the profile's Game details must be Public); SteamGridDB, profile preferences, API;
 IGDB a Twitch application at dev.twitch.tv/console; PSN the `npsso` value shown at `https://ca.account.sony.com/api/v1/ssocookie` when signed in at playstation.com;
@@ -847,7 +863,7 @@ WP13 TV Home card: later, only when the user asks
 | WP11 backfill | Done: Switch Play Activity and Sony GDPR importers; the Nintendo GDPR export is not imported |
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
-| WP14 Android phone | Open, planned 2026-12-17: part A (phone app, sessions) and part B (Google Play Games achievements, unofficial; spike first) |
+| WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B (Google Play Games achievements, unofficial; spike first) open |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
 Parental Controls app linked plus a Nintendo sign-in (WP4); a short test session per platform (WP1–WP6); whether the TV
@@ -1766,3 +1782,144 @@ Each achievement's icon address is stored (`ach_items.icon`, and `icon_locked` f
 **Story list by platform.** An ending list with members from more than one platform is grouped: a small heading per platform (the platform chip: Steam, Xbox, PlayStation; the stored member has the source only, so PlayStation is not split into PS4 and PS5 as the achievement cards do), groups with an earned member first (earliest earned first, earned with unknown time after dated ones), the others in the source order Steam, PlayStation, Xbox; alphabetical inside a group, and the platform name after each row is dropped. A single-platform list stays flat with its platform name as before. `StoryView.groups`, tested in `AchIconsTest`.
 
 **Tests.** `AchIconsTest`: URL mapping and rejection, PSN, Steam schema, Xbox One and 360 parsing, the schema request count and limits, the backfill plan for both paths, the migration, rendering (icon, locked, missing) and the grouping.
+
+### WP14 · Part B spike: recon (2026-12-17)
+
+Credential-free stage, done on the Mac. No sign-in, no credential, no device, no write. Public unauthenticated GETs only, ≥ 1.1 s apart. Raw downloads in `data/gpg-spike/` (gitignored, not committed). Tool and capture guide written but **not run against any credential** (we have none yet).
+
+**What was fetched (unauthenticated).**
+- `GET https://play.google.com/games/profile` and `/store/myplayactivity` → **302 to `accounts.google.com/ServiceLogin`**. The profile is sign-in only; there is no logged-out public HTML for it, so the achievements markup cannot be read without the user's session.
+- `GET https://play.google.com/store/games` → 200, a WIZ/`boq-play` app shell (`PlayStoreUi`, build `boq_playuiserver_20261214.14_p1`). This confirms the web data mechanism, below.
+- Its JS bundles from `gstatic.com/_/boq-play/...` (`m=_b,_tp`, `m=appshomeview`): minified, no useful endpoint strings.
+- `GET games.googleapis.com/games/v1/players/me` and `www.googleapis.com/games/v1whitelisted/players/me/{applications/played,achievements}` → **401 "Login Required." / UNAUTHENTICATED** (the `v1whitelisted` paths exist and resolve; they just need auth). `$discovery/rest?version=v1whitelisted` → 404 (the internal surface isn't in the public discovery doc).
+- Prior-work source read from GitHub raw: GHunt (`mxrch/GHunt`) `ghunt/apis/playgames.py`, `parsers/playgames.py`, `helpers/auth.py`, `knowledge/sig.py` — saved under `data/gpg-spike/prior/`.
+
+**The web data mechanism (route A).** The Play web client fetches data by POSTing to `/_/PlayStoreUi/data/batchexecute?rpcids=<id>&...` with a form field `f.req=[[[ "<rpcid>", "<json payload>", null, "generic" ]]]` plus `at=<SNlM0e>` (an XSRF token present in the page only when signed in). The signed-out `/store/games` page carries its own request set in `AF_dataServiceRequests` (ids `eIpeLd`, `w3QCWb`, … — store listings, not profile data) and inline results in `AF_initDataCallback({key:'ds:N', ..., data:..., sideChannel...})`. **Replaying one of its store rpc ids unauthenticated returned 200 with real data**, so the transport works without login; the **profile/achievements** rpc ids are only emitted on the signed-in `/games/profile` page, which we can't see. Auth for these calls = the signed-in `play.google.com` cookies (`SAPISID`/`__Secure-*PAPISID`) + the page's `at` token + same-origin headers; no API key. **So the exact profile rpc ids and payload shapes must be captured from the user's signed-in browser** (HAR) — that's the one thing the credential-free stage can't produce.
+
+**The first-party API (route B).** GHunt reads any (public) profile through an **undocumented first-party surface**: `GET www.googleapis.com/games/v1whitelisted/players/{id}` (profile), `.../players/{id}/applications/played` (games list, paged, with `lastPlayedTimeMillis`, `formattedLastPlayedTime`, `unlockedAchievementCount`, package name via `marketData.instances[].androidInstance.packageName`), and `POST .../players/{id}/achievements?state=UNLOCKED&returnDefinitions=true&sortOrder=RECENT_FIRST` (unlocked items with `lastUpdatedTimestamp`, plus `definitions[]` giving `name`, `description`, `experiencePoints`, `revealedIconUrl`, `unlockedIconUrl`, `rarityParcent`). `players/me` works in place of an id for the signed-in account. The `achievements` call is a **POST but a list read** (it returns, changes nothing) — it is not one of the forbidden writes. Auth = an OAuth token minted for Google's **own Play Games app** (`com.google.android.play.games`, signing SHA-1 `38918a453d07199354f8b19af05ec6562ced5788`, scopes `games.firstparty` + `googleplay`), obtained from an Android **master token** (`aas_et/…`) via `android.googleapis.com/auth` (the gpsoauth flow). GHunt's Play Games API code is dated Jan 2025; the endpoint shapes may have drifted but the `v1whitelisted` paths still resolve (401, not 404). The per-game **play time** the new profile shows was not found in these three calls (GHunt reads game *stats* — streaks, counts — from a separate `playgateway-pa.googleapis.com` gRPC `GetPage`); whether a minutes-played figure is exposed is unverified and must be checked on real responses.
+
+**Credential options and risks (stated plainly).**
+- **(a) Browser cookies** (route A). Lowest blast radius: a Play web session, read-only, revocable by sign-out. But it **rotates/expires** (days–weeks) and Google may challenge it when replayed from the SHIELD's IP → needs periodic re-capture, and it only reaches whatever the web profile itself loads.
+- **(b) Android master token** (route B). **Highest risk: it is equivalent to broad access to the entire Google account** (it mints tokens for arbitrary first-party scopes), long-lived until explicitly revoked. In exchange it is stable, documented by community work (GHunt/gpsoauth), and returns the richest, cleanest JSON (names, descriptions, unlock times, icons, counts). If chosen it must live only in the Keystore/Keychain, never logged, and be revocable (Google account → security → third-party/app access).
+- **(c) Narrower.** None found so far below a full web session or master token. The official Games API (OAuth consent to *our* own GCP client) returns only the calling game's achievements and can't list the player's games — useless here (already recorded earlier in section 5).
+
+**Prior work.**
+- GHunt — `github.com/mxrch/GHunt`, `ghunt/apis/playgames.py` + `helpers/auth.py` (route B, the `v1whitelisted` endpoints and the master-token→app-token exchange). Active project; Play Games module last touched ~Jan 2025.
+- gpsoauth — `github.com/simon-weber/gpsoauth` (the master-token exchange GHunt mirrors).
+- For route A transport (not profile-specific): `Nelexa/google-play-scraper` and the `logiover` write-up document the `PlayStoreUi/data/batchexecute` pattern and warn rpc ids drift.
+- No open project was found that reads a player's **own cross-game** achievements via the web profile; GHunt via route B is the only working precedent.
+
+**Takeout.** Tick **Google Play Games Services** (player data: games, achievements, maybe timestamps), **Google Play Store** (installs, library, orders, Play activity). **My Activity** is no use on this account: its content options list only Drive, Gemini Apps, Gmail and Travel, so no Play activity is recorded there (checked by the user, 2026-12-17). Not yet verified against a real export whether achievement unlock times or any per-game play time/last-played are included — the import is worth it only for the pre-phone **history**, and its exact contents go in Findings once the user runs one.
+
+**Tooling prepared (not run with any credential).**
+- `tools/gpg-spike.ts` (Node 26, no deps). Commands: `store cookies|master` (Keychain only, hidden prompt/stdin, never argv/env, never printed); `har <file.har>` (offline — summarises a signed-in HAR into rpc ids/payload shapes, strips headers/cookies/`at`/keys, writes `data/gpg-spike/requests.json`); `web [--rpc …] [--page …]` (route A — loads the signed-in page, lists its `AF_dataServiceRequests`, replays only the named rpc ids, saves raw); `master` (route B — exchanges a one-time `oauth2_4/…` for a master token straight into the Keychain); `api [--achievements]` (route B — master token → Play Games app OAuth token → `players/me`, `applications/played` all pages, and optionally the achievements list; reads only). ≤ 1 req/s, request cap 40, 401/403/429 stop with no retry. Page-parsing regexes verified offline against the saved public store page.
+- `tools/gpg-capture.md` — step-by-step for the user: route A (HAR + cookie capture), route B (oauth_token), and the Takeout tick-list; with the HAR-holds-secrets warning and "keep HARs in `data/`".
+
+**Recommendation.** Capture **route A first** (cookies + a HAR of `/games/profile` with one game's achievements opened). If the web profile yields the full games list *and* per-game achievements with names/descriptions/unlock times/icons, build the live `gpg` source on cookies (option a) and accept periodic re-capture. If the web route lacks achievements or proves too fragile from the SHIELD, fall back to **route B** (master token, option b) — only after the user has read the whole-account-access risk and agreed. Either way, Takeout in parallel for the history.
+
+**What the user must provide next (choose A, B done in order):**
+1. **Route A:** sign in to `play.google.com/games/profile` in Chrome on the Mac, open one game's achievements, save a **HAR with content** to `data/gpg-profile.har`, then `node tools/gpg-spike.ts har data/gpg-profile.har` and hand back the printed summary (or tell me which rows are games / achievements). Then `node tools/gpg-spike.ts store cookies` with the signed-in `cookie:` header. (`tools/gpg-capture.md` has the clicks.)
+2. **Decision:** after seeing route A's output, pick the credential — (a) cookies or (b) master token — recorded in section 7. Only then, if (b), capture the one-time `oauth_token` for `node tools/gpg-spike.ts master`.
+3. **Takeout:** request an export with the three products above; point me at the unzipped folder.
+No credential is ever pasted into chat; everything goes through the Keychain via the tool.
+
+**Route A result (user, 2026-12-17).** Signed in, `play.google.com/games/profile` shows only settings: gamer name and image, privacy toggles,
+game streaks, delete account, help. There are no games, no play time and no achievements on the web, so route A cannot reach the data and the
+HAR capture is dropped. What is left is route B (the Play Games app's first-party API with an Android master token), or anything narrower that
+static analysis of the Play Store / Play Games APKs finds. The credential decision is the user's (WP14 B2).
+
+### WP14 · Part A: phone app (2026-12-17)
+
+Built `android/phone` (second application module, `io.github.robhannan.playtracker.phone`, minSdk 29, compileSdk/targetSdk 36, Java 17, AGP and Kotlin as `:app`, no libraries; JUnit and `org.json` for tests only) and the SHIELD-side changes for the `android` source and platform. **Not done on purpose (not allowed in this run): no adb, no install, nothing run on the phone or the SHIELD, no request to the SHIELD or any Google service.** Everything below is verified by unit tests and the build only.
+
+**Phone app**
+- `core/` (no `android.*` imports; `CoreIsPlainKotlinTest` checks it): `SessionMachine` (the usage events and the session rules), `GameRules`, `PhoneState` (cursor, machine, known games, spool, gaps) and `PhoneRun` (one job run), `Wire` (the POST body), `Send` (the send loop), `PairLink` (the pairing link and the stored pairing).
+- `android/`: `PhoneJob` (the JobService; `Runner` does read, spool, save, send; `Http` is `HttpURLConnection`), `Usage` (`UsageStatsManager.queryEvents`, `queryUsageStats`, `PackageManager`), `Storage` (`SecretStore`: AES-256-GCM key `playd-phone` in the Android Keystore encrypting `files/secrets/pairing.enc`, as the SHIELD's `Secrets.kt`; `Store`: state, lists, status; `Log`: `files/log.txt`, last 200 lines), `MainActivity` (the one screen, no layout XML).
+- **Job:** id 1, periodic 60 min with 15 min flex, persisted (needs `RECEIVE_BOOT_COMPLETED`, no receiver). Scheduled whenever the screen opens if it is not already. Id 2 is a one-off run from the screen's "Read and send now". No service, wake lock, alarm or network constraint: events are read offline and the send just fails quietly when the receiver doesn't answer.
+- **Screen (A7):** Usage access on or off with a button to the system setting; the receiver (host:port, never the token) and whether `GET /v1/health` answers; sessions waiting (and the oldest); the open session; last send and last run with their notes; whether the hourly job is scheduled; the oldest event the phone holds; gaps; allow and deny lists (package names, invalid entries reported and left out); pairing (paste field, Pair, Forget); the last 30 log lines.
+
+**Decisions**
+- **Phone-only token, not the receiver token (A6).** The receiver token opens everything: the report, `GET /v1/export` (the whole play history), `POST /v1/restore` (write any row), resolve, art and story decisions. A phone is carried around, can be lost, and needs only to append its own sessions. So the SHIELD makes `phone.token` (4.5) and the receiver accepts it only on `POST /v1/observations` for a batch that is all `android` sessions (`ReceiverLogic.phoneMayStore`; other batches 403, every other route 401). It can be revoked (`tools/push-secret phone.token` with a new 64-hex value, then pair again) without touching the Mac agent's token or the report links. The receiver token still accepts `android` too (like `mac`).
+- **Pairing (A6).** The TV screen has a third button, "Pair Android phone": a QR code (60 s, window marked secure, like the report links) of `playd-pair://pair?h=<private IPv4>&p=8473[&ts=<MagicDNS name>]&t=<phone token>` (`core/report/PhonePair.kt`). Hosts are checked on both sides (RFC 1918 or 100.64/10 IPv4, and a four-label `.ts.net` name as `ReportLink.tailscaleHost`), so no free-form text enters the link and no percent-encoding is needed; a Tailscale name too long for the QR code is dropped rather than failing. The phone's activity handles the `playd-pair` scheme (VIEW, BROWSABLE) and **always asks before saving** ("Pair with this SHIELD? Sessions will be sent to …"), so another app cannot quietly re-point it. If the camera app does not offer to open a custom scheme, the link can be copied from the scanner and pasted into the screen's field (no suggestions or autofill on it; it is cleared at once). The pairing (URLs and token) is one Keystore-encrypted value; the token is only ever put in the `Authorization` header.
+- **Events (A2).** As listed in WP14 plus three: `SCREEN_INTERACTIVE` and `KEYGUARD_HIDDEN` end the screen-off and lock-screen "away" (without them a game kept resumed under the lock would never count again), and `DEVICE_STARTUP` closes a session left open by a shutdown that was not recorded (a flat battery) at the last moment it was known to be played. A RESUMED activity also clears both blockers, so a missed SCREEN_ON or KEYGUARD_HIDDEN cannot block every later session.
+- **Session rules = WP5's, ported (A3).** Pending away resolved lazily, > 2 min closes at the moment it went away, same game back within 2 min continues, another game closes the first at its away time, < 10 s dropped, shutdown closes now. Android-specific: what is in front is tracked by package **and** activity class, because a game's splash activity stops *after* its main activity resumed; that STOPPED must not end the session. Android has no "app quit" event: closing a game is its activity pausing, which ends the session at the pause once the grace has passed. Nothing is running between job runs, so that is decided by the next event or by the job's run (`SessionMachine.tick(now)`), which also records that a game still in front was played until now (`lastSeen`). Consequence: a session reaches the spool at the first run more than 2 minutes after it ended, and is sent in that same run (normally within the hour).
+- **One state file, saved before sending.** `files/phone-state.json` holds the cursor, the machine (with the open session, which can span runs), known games, the spool and gaps, written atomically (temp file + rename). Saving the spool together with the cursor that produced it means a crash can never re-read events whose sessions are already spooled (they would be sent again under new ids and double-counted). Only closed sessions are spooled and sent; entries leave the spool only after a 200 with a `{stored, duplicates}` body (any other answer keeps them and ends the send for that run; no retry loop). `dedupe_key` `android:<random UUID>` per session makes a resend after a lost 200 a harmless duplicate. Spool cap 10,000 sessions (oldest dropped past it; years of play).
+- **Sending (A5).** Chunks of 1000 to the first receiver that answers: the LAN address, then the Tailscale name when the pairing had one. 5 s connect, 15 s read timeout. Exact wire text, fixed key order, written by hand (`Wire.batch`): `{"source":"android","kind":"session","observed_at":<end>,"source_game_id":<package>,"title":<label>,"platform":"android","payload":{"start","end"},"dedupe_key":"android:<uuid>"}`, whole-second UTC, strings clipped to 512 without splitting a surrogate pair. The same text is a constant in both modules' tests (`PhoneCoreTest.PHONE_BATCH`, `PhoneAppTest.PHONE_BATCH`). The phone sends only when it has sessions waiting, so the SHIELD's "Last send" moves only with real sends; the phone's screen shows reachability itself.
+- **Game detection (A4).** Order: deny list, allow list, built-in non-games (Play Games `com.google.android.play.games`, Play Store `com.android.vending`, the phone app, System UI, Settings) and the phone's home apps (`CATEGORY_HOME` query), Play Games' packages from part B (`GameRules.gpgGames`, empty until part B exists), then the app's own claim (`ApplicationInfo.category == CATEGORY_GAME` or the older `FLAG_IS_GAME`). Labels come from `PackageManager`; every game seen is remembered (`known`) so a game uninstalled before the job ran keeps its session. Package visibility uses `<queries>` for launcher and home intents instead of `QUERY_ALL_PACKAGES`.
+- **Gaps.** The oldest event the phone holds is taken from `queryUsageStats(INTERVAL_DAILY, 0, now)` (the smallest `firstTimeStamp` of the daily buckets; events live in the same daily files), looked up only on the first run, when the cursor is more than 2 days old, and on the screen. A cursor older than that is a gap: the open session is closed at its last known time (never at the gap's end or now), the gap is kept (last 20, shown on the screen), logged at once as "events lost: A to B", and `android gap A–B` is appended to the log line of the next send that gets through. No time is ever invented. The proxy itself needs checking on the phone (live step 4).
+- **First run** reads back as far as the phone holds events, at most 14 days (1 day if it can't say), so a week or so of play from before the install arrives with the first send. Events are read a day at a time.
+- **Cleartext HTTP** is allowed app-wide (`usesCleartextTraffic`): the receiver is plain HTTP on a private address or Tailscale (4.4), and the app talks to nothing else.
+
+**SHIELD changes**
+- `Observation.RECEIVER_SOURCES` + `android`; `RESTORE_SOURCES` + `android`, `gpg`. 4.2 and 4.4 updated.
+- `phone.token` (generated with the receiver token at service start), `ReceiverLogic.handle(…, phoneToken)`, the pairing QR (`PhonePair`, `MainActivity` "Pair Android phone").
+- `Receiver.kt` writes a `runs` row (source `android`, ok, count = stored) for each accepted batch holding `android` observations; the Sources card for it reads "Last send" instead of "Last good run" (`Fmt.source`: "Android phone"; `gpg` is "Google Play Games" for part B). The TV screen's source list shows it the same way.
+- Platform `android`: label "Android", colour class `.android` in the shared palette (dark mode `#f09ad8` with dark text, 9.3:1; light mode `#a0377f` with white text, 6.3:1; an orchid between Steam's violet and Switch 2's pink, since Android's brand green is too close to Xbox and PC), in `GameFilter.ORDER` (last), and an icon: Simple Icons 16.41.0 `android` (CC0), path copied unchanged from `https://cdn.jsdelivr.net/npm/simple-icons@16.41.0/icons/android.svg`.
+- Art and IGDB by name, as for Nintendo: neither has source-specific planning, so `android` games get SteamGridDB and IGDB name matches as they are; `IgdbPlatforms` maps `android` to IGDB platform 34 (Android) for narrowing. No platform artwork (the phone sends none). The game page lists the phone's key under "From the platforms" with "Sessions recorded by the phone".
+
+**Tests (2026-12-17)** `cd android && ./gradlew --console=plain -q testDebugUnitTest assembleDebug` (Bash sandbox off): passes, no output; both APKs built. JUnit results: `phone` 36 tests, 0 failures; `app` 551 tests, 0 failures (8 skipped, as before). Phone: `SessionMachineTest` (every case of the Mac agent's `MachineTests` in Android events: 5 min + 1 min away + back + quit is one session, away over 2 min splits at the away time, exactly 2 min continues, quit long after, sleep/screen-off over 2 min ends at screen-off, short lock does not split, game-to-game, through a non-game, shutdown, < 10 s dropped and exactly 10 s kept, no game no session, ids; plus screen off and keyguard as away without a pause, splash-to-main within one game, startup after an unrecorded shutdown, tick, state saved between runs); `PhoneCoreTest` (WP14 acceptance across two job runs with a save between them: one session 0–370 s; first-run window; gap closes at the last known time and is named; day windows and cursor; state round trip; game rules order; list parsing; exact wire text, escaping, clipping, response parsing; send: 200 removes, LAN then Tailscale, failures keep, chunks; pairing link and stored pairing). SHIELD: `PhoneAppTest` (the phone's exact batch through `Observation.parseArray(forReceiver = true)` and `Derive.run`: 6 and 30 minutes, basis `sessions`, platform `android`; the phone token's limits; restore keeps `android` and `gpg`; pairing link and QR), `HtmlTest.thePhonesCardShowsItsLastSend`, and the palette, icon and IGDB tests extended to `android`.
+
+**Still to check live (needs the user's phone and the SHIELD; ask the user before touching either)**
+1. Build: `cd android && ./gradlew assembleDebug` (check `playtracker.steamId` is set before installing the SHIELD build). Install the SHIELD app as usual (`adb -s <shield-ip>:5555 install -r app/build/outputs/apk/debug/app-debug.apk`; the Doze allowlist survives `install -r`). Its log on the TV screen shows `phone token generated` once.
+2. Phone: install `phone/build/outputs/apk/debug/phone-debug.apk` (with USB or wireless debugging, `adb -s <phone> install -r …`, or by opening the file on the phone). Open Playd phone, tap "Open Usage access settings", turn it on for Playd phone, go back. "Usage access: on".
+3. Check that the job is scheduled: the screen says "Hourly job: scheduled" (optional: `adb -s <phone> shell dumpsys jobscheduler | grep -A3 playtracker.phone` shows a persisted periodic job).
+4. Note "Oldest event the phone holds" (expected roughly a week to 10 days back on Android 17) and write the real retention here; it is the gap rule's basis. If it shows a date far older than a week, the daily-bucket proxy is wrong and gap detection must use another method.
+5. Pair: on the TV open Playd, choose "Pair Android phone", scan the code with the phone's camera. Record whether the camera offers to open the `playd-pair` link in Playd phone; if not, copy the link from the scanner, paste it into "Or paste the pairing link here" and tap Pair. Confirm the dialog shows the SHIELD's address; the screen then says "reachable at <ip>:8473".
+6. Acceptance A: on the home Wi-Fi, play a phone game 5 minutes, go to the home screen for 1 minute, go back, then leave the game (home screen or close it from recents). Wait at least 2 minutes, then tap "Read and send now". Expected: the phone's "Last send" reads `sent 1 session(s) to <ip>:8473: stored 1, duplicates 0`; the SHIELD log `receiver: stored 1`; the report shows the game on Android with about 6 minutes and Sources shows "Android phone · Last send". If the game is not picked up, its developer did not declare it a game: add its package name to the allow list (the package is in the Play Store URL `id=`), save, and repeat.
+7. Off the home network: turn Wi-Fi off (mobile data on, Tailscale off), play a game for a minute or two, leave it, wait 2 minutes, "Read and send now": the screen shows `send failed: receiver not reachable; 1 session(s) waiting`. Turn Wi-Fi back on and tap "Read and send now" (or wait for the hourly run): the session arrives. If the phone has Tailscale: repeat off Wi-Fi with Tailscale on; the send should go to the `.ts.net` name.
+8. Real event shapes: after a session, check the phone's log line (`read N event(s), 1 new session(s)`) and that the session length is right for a game with a splash screen and when the phone is locked mid-game (lock 30 s: one session; lock 5 min: two).
+9. After a day: the phone's battery page shows negligible use for Playd phone; on the Mac `tools/perf-check` shows the SHIELD still inside the budget (the receiver now also writes one `runs` row per phone send).
+
+**Open for later**
+- Part B (Google Play Games achievements) and the `gpg` source; `GameRules.gpgGames` is the hook for its package list, to be filled from the SHIELD (for example a list the receiver returns to the phone) once part B exists.
+- The SHIELD's "Last send" shows only sends that carried sessions; a phone that stopped running is not flagged (WP10's failure notices are still open).
+
+### WP7/WP14 · Exact sessions in the sessions table (2026-12-17)
+
+**The gap.** `sessions` (4.2) was declared in v1 but nothing ever wrote to it (`git log -S "INSERT INTO sessions" --all` found nothing), so the game page's
+Sessions list and the report's session data were always empty: the Mac agent's (WP5) and the phone app's (WP14 A) exact start and stop times reached
+`play_days` (basis `sessions`) as minutes, and no further.
+
+**What changed**
+- `core/derive/Totals.kt`: `TotalsResult.sessions`, one `SessionEntry` per closed session, from the same per-(series, start) map that already gives the
+  `sessions` play days, so the two always agree: an open-then-closed pair is one session (the copy with an end wins), a session whose end is before its
+  start is dropped and logged (as before), times are written back as whole-second UTC (`Instant.toString`; the fast parser already ignored fractions).
+- `core/derive/Derive.kt`: `DeriveResult.sessions: List<SessionRow>` (game id, platform, start, end, basis `exact`), the game id resolved through the
+  aliases exactly as `play_days` (merges, splits and name joins apply). Identical rows from two keys of one game are kept once. Sorted by game, platform,
+  start, end, so derive stays deterministic.
+- `core/derive/SessionSql.kt` (new, no `android.*`): the delete (`DELETE FROM sessions WHERE basis = 'exact'`), the multi-row literal inserts (200 a
+  statement, like `play_days`) and the report's select, so the Mac tests run the very statements the app runs.
+- `android/Db.kt` `replaceDerived`: in the same transaction as games / aliases / play days / lifetime, deletes the `exact` rows only and inserts the new
+  list. **WP8's `inferred` and `unknown_game` rows are not touched.** No other code writes `exact` rows (searched: the only writer of `sessions` is now
+  `replaceDerived`; `ReportQueries` only reads). Schema v16: no schema change, `MIGRATION_V16_SQL` forgets the derive signature so the first run after the
+  update rebuilds once and the sessions already stored as observations appear without waiting for a new observation.
+- `android/ReportQueries.kt`: `loadSessions` uses `SessionSql.REPORT_SELECT` (same text as before). The game page's `sessionCount` and list were already
+  right. `DeriveRunner` and the debug bench log the session count.
+
+**Decision: open sessions are skipped, never stored with a NULL end.** This is what `Totals` already does for minutes ("still open: not counted yet"):
+an open session becomes a row only when its closed copy arrives (same source key and start), and then it is one row. Storing open rows would leave a
+permanent "open" row whenever a sender never sends the close (an agent killed mid-session), with no minutes behind it. The report still tolerates NULL
+ends (WP8 may write them).
+
+**For WP8.** WP8's rows must not use basis `exact`, or a rebuild deletes them. Note that derive renumbers game ids on every rebuild; any WP8 row with a
+`game_id` (`inferred`) needs re-resolving through `game_aliases` after a rebuild, or should be derived from observations the same way.
+
+**Tests** (`SessionRowsTest`, on the Mac): `deriveEmitsOneExactRowPerClosedSession` (Mac plus phone sessions: an open-then-closed pair gives one row, an
+away-split pair two, end before start dropped and logged, a never-closed one absent; rows match the play-day minutes; order of arrival doesn't matter);
+`aSessionGetsTheGameItsKeyResolvesTo` (a user merge moves the Mac session to the Steam game); `timesAreNormalisedToWholeSecondUtc`; `quotesAreEscaped`;
+`version16OnlyForgetsTheDeriveSignature`; `aRebuildReplacesDerivedRowsAndKeepsWp8Rows`: the app's own `CREATE TABLE sessions` (`Db.SCHEMA_V1`) in a real
+SQLite file through the Mac's `sqlite3`, seeded with an `unknown_game` row, an `inferred` row and a stale `exact` row; the phone batch of `PhoneAppTest`
+plus the mixed sessions are derived and written twice with `SessionSql`; the stale row is gone, the WP8 rows survive, the exact rows are derive's (no
+doubles), and the report's select returns the phone's sessions with their game ids and not the unknown-game row. The version pins in six older tests
+moved from 15 to 16.
+
+```
+$ cd android && ./gradlew --console=plain -q testDebugUnitTest assembleDebug     # Bash sandbox off
+(no output, exit 0)
+test results: tests 557, skipped 8 (unchanged, none in SessionRowsTest), failures 0, errors 0; app-debug.apk built
+```
+
+**Not verified live (no device used in this run).** On the SHIELD after installing this build: the first derive run (Journal: `derive: … N sessions`)
+should list a non-zero session count; `sqlite3 … "SELECT basis, COUNT(*) FROM sessions GROUP BY basis"` should show `exact` rows only for `mac` and
+`android`; a Mac game's and a phone game's page should show the Sessions list; the derive write time (`write … ms` in the same line) should stay small
+(WP12 budget).

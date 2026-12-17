@@ -195,7 +195,7 @@ object Html {
 
     // ---- platforms and tiles ----
 
-    private val PLATFORMS = setOf("steam", "deck", "mac", "ps5", "ps4", "switch2", "switch", "xbox", "pc")
+    private val PLATFORMS = setOf("steam", "deck", "mac", "ps5", "ps4", "switch2", "switch", "xbox", "pc", "android")
 
     /** A CSS class for a platform id: only known ids, anything else gets the neutral colour (never raw text into a class). */
     internal fun pcls(p: String): String = if (p in PLATFORMS) p else "px"
@@ -507,7 +507,8 @@ object Html {
             sb.append("<div class=\"card").append(if (bad) " bad" else "").append("\"><h3>").append(esc(Fmt.source(s.name)))
                 .append(" <span class=\"pill ").append(if (bad) "bad" else if (s.lastRunOk == true) "ok" else "").append("\">")
                 .append(if (bad) "needs attention" else if (s.lastRunOk == true) "ok" else "not run yet").append("</span></h3>")
-            sb.append("<p>Last good run: ")
+            // A source the receiver is sent to (the phone app) has sends, not runs: each accepted batch is one runs row (Receiver.kt).
+            sb.append(if (s.name == "android") "<p>Last send: " else "<p>Last good run: ")
             val ok = s.lastOk?.let(::parseInstant)
             sb.append(if (ok != null) esc(Fmt.dateTime(ok, zone)) else "<span class=\"muted\">never</span>")
             if (s.lastRunOk == true && s.lastCount != null) sb.append(" <span class=\"muted\">(").append(s.lastCount).append(" new)</span>")
@@ -530,7 +531,7 @@ object Html {
     // --pt text; all 4.5:1 or better): steam #2A475E (grey blue) and deck #66C0F4 (bright blue) are from Steam's palette (colorswall.com/palette/193, user's choice);
     // mac #86868B is Apple's neutral grey; ps5 #0070D1 and ps4 #003791 are PlayStation's UI and logo blues; switch2 #E60012 is
     // Nintendo red and switch #FF3C28 is the Switch's neon red Joy-Con; xbox #107C10 is Xbox green and pc #52B043 the lighter
-    // Xbox-brand green (the Xbox PC app); px is neutral for unknown ids. a platform is always also named in text, so colour is never the only cue.
+    // Xbox-brand green (the Xbox PC app); android is an orchid pink of its own (Android's brand green is too close to xbox and pc); px is neutral for unknown ids. a platform is always also named in text, so colour is never the only cue.
     internal const val CSS = """
 :root{--bg:${BuildConfig.LIGHT_BG};--surface:#fcfbfe;--raised:#f6f4f9;--text:${BuildConfig.LIGHT_TEXT};--muted:#5c5961;--border:#dddbe2;--accent:${BuildConfig.LIGHT_ACCENT};--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:${BuildConfig.LIGHT_BTNFG};--ok:#0d6f4a;--ok-bg:#e3faed;--gold:#8a6100;--gold-bg:#fdf3d4;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
 @media (prefers-color-scheme:dark){:root{--bg:${BuildConfig.DARK_BG};--surface:#0f0e11;--raised:#1b1a1f;--text:${BuildConfig.DARK_TEXT};--muted:#a3a1a9;--border:#2f2d33;--accent:${BuildConfig.DARK_ACCENT};--accent-bg:#241a4a;--btn:#a08efe;--btnfg:${BuildConfig.DARK_BTNFG};--ok:#64c094;--ok-bg:#0f2a1e;--gold:#f2c14e;--gold-bg:#2e2410;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
@@ -583,10 +584,10 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
 .chip .ci{width:1.1em;height:1.1em;vertical-align:-.2em;margin:0 4px 0 -2px;fill:currentColor}.chip .ci.pw{width:2em}
 .steam{--pf:#af92ff;--pt:#0f1115}.deck{--pf:#ffb879;--pt:#0f1115}.mac{--pf:#80baff;--pt:#0f1115}.ps5{--pf:#70deeb;--pt:#0f1115}.ps4{--pf:#919cff;--pt:#0f1115}
-.switch2{--pf:#ff8193;--pt:#0f1115}.switch{--pf:#ffa183;--pt:#0f1115}.xbox{--pf:#b2dc75;--pt:#0f1115}.pc{--pf:#71d6a0;--pt:#0f1115}.px{--pf:#b3afbe;--pt:#0f1115}
+.switch2{--pf:#ff8193;--pt:#0f1115}.switch{--pf:#ffa183;--pt:#0f1115}.xbox{--pf:#b2dc75;--pt:#0f1115}.pc{--pf:#71d6a0;--pt:#0f1115}.android{--pf:#f09ad8;--pt:#0f1115}.px{--pf:#b3afbe;--pt:#0f1115}
 @media(prefers-color-scheme:light){
 .steam{--pf:#6843bd;--pt:#fff}.deck{--pf:#a65417;--pt:#fff}.mac{--pf:#206cab;--pt:#fff}.ps5{--pf:#007180;--pt:#fff}.ps4{--pf:#434db0;--pt:#fff}
-.switch2{--pf:#bc294b;--pt:#fff}.switch{--pf:#b34120;--pt:#fff}.xbox{--pf:#51751c;--pt:#fff}.pc{--pf:#198045;--pt:#fff}.px{--pf:#586069;--pt:#fff}
+.switch2{--pf:#bc294b;--pt:#fff}.switch{--pf:#b34120;--pt:#fff}.xbox{--pf:#51751c;--pt:#fff}.pc{--pf:#198045;--pt:#fff}.android{--pf:#a0377f;--pt:#fff}.px{--pf:#586069;--pt:#fff}
 }
 .tile,.chip,.bar i,i.d{color:var(--pt,#fff);background:var(--pf,#586069)}
 .pill{display:inline-block;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);vertical-align:middle;white-space:nowrap;font-weight:500}

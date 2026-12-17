@@ -8,12 +8,21 @@ data class PlayDayRow(val gameId: Int, val platform: String, val date: String, v
 /** [atLeast]: the minutes are a lower bound (an import such as the Switch's Play Activity); with null minutes it means "played, how long unknown". */
 data class LifetimeRow(val gameId: Int, val platform: String, val minutes: Int?, val firstPlayed: String?, val asOf: String, val atLeast: Boolean = false)
 
-/** Everything derive writes: the whole of the `games`, `game_aliases`, `play_days` and `lifetime_totals` tables, in a fixed order. */
+/** A `sessions` row of basis `exact`: a closed session from a `session` observation (Mac agent, phone app), times as whole-second UTC ISO. */
+data class SessionRow(val gameId: Int, val platform: String, val start: String, val end: String, val basis: String = EXACT) {
+    companion object { const val EXACT = "exact" }
+}
+
+/**
+ * Everything derive writes: the whole of the `games`, `game_aliases`, `play_days` and `lifetime_totals` tables, and the `exact` rows of
+ * `sessions` (rows of other bases, WP8's `inferred` and `unknown_game`, are not derive's), in a fixed order.
+ */
 data class DeriveResult(
     val games: List<GameRow>,
     val aliases: List<AliasRow>,
     val playDays: List<PlayDayRow>,
     val lifetime: List<LifetimeRow>,
+    val sessions: List<SessionRow> = emptyList(),
 )
 
 /** Observations in, derived rows out. Pure and deterministic: the same observations (in any order) give the same rows. */
@@ -80,7 +89,11 @@ object Derive {
         }
         lifetime.sortWith(compareBy({ it.gameId }, { it.platform }))
         val playDays = rows.sortedWith(compareBy({ it.gameId }, { it.platform }, { it.date }))
-        return DeriveResult(res.games, res.aliases, playDays, lifetime)
+        // Exact sessions, one row each: the open-then-closed pairs are already one (Totals), open and backwards ones are already gone.
+        // Two keys of one game reporting the very same session would list it twice, so identical rows are kept once.
+        val sessions = totals.sessions.mapTo(HashSet()) { SessionRow(gameId(it.key), it.key.platform, it.start, it.end) }
+            .sortedWith(compareBy({ it.gameId }, { it.platform }, { it.start }, { it.end }))
+        return DeriveResult(res.games, res.aliases, playDays, lifetime, sessions)
     }
 
     /** One [GameInfo] per (source, source_game_id): the latest non-blank title, the earliest observation, the latest `concept_id`. */

@@ -368,7 +368,7 @@ class ArtTest {
         assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS sgdb_game") && sql.contains("PRIMARY KEY (source, source_game_id, role, origin)"))
         // The source: version 7, the cache directory deleted on upgrade from an older version, and nothing left that writes files.
         val db = source("android/Db.kt")
-        assertTrue(db.contains("const val VERSION = 15") && db.contains("7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) }"))
+        assertTrue(db.contains("const val VERSION = 16") && db.contains("7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) }"))
         assertTrue(db.contains("if (oldVersion < 7) runCatching { File(appContext.filesDir, \"art\").deleteRecursively() }"))
         for (gone in listOf("ArtFetcher", "ArtStore", "ArtImage")) assertFalse(gone, File("src/main/java/io/github/robhannan/playtracker/android/$gone.kt").exists() || File("app/src/main/java/io/github/robhannan/playtracker/android/$gone.kt").exists())
     }

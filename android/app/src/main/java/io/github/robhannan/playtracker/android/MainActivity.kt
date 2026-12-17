@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import io.github.robhannan.playtracker.BuildConfig
+import io.github.robhannan.playtracker.core.report.PhonePair
 import io.github.robhannan.playtracker.core.report.ReportLink
 import io.github.robhannan.playtracker.core.report.Summary
 import java.time.Instant
@@ -48,6 +49,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             addView(Button(context).apply { text = "Show phone link"; setOnClickListener { showQr(tailscale = false) } })
             addView(Button(context).apply { text = "Show Tailscale link"; setOnClickListener { showQr(tailscale = true) } })
+            addView(Button(context).apply { text = "Pair Android phone"; setOnClickListener { showPairQr() } })
         }
         qrNote = TextView(this).apply { textSize = 18f; setTextColor(Color.WHITE); visibility = View.GONE }
         qrView = ImageView(this).apply { visibility = View.GONE; setBackgroundColor(Color.WHITE); setPadding(0, 0, 0, 0) }
@@ -85,6 +87,26 @@ class MainActivity : Activity() {
             ?: return showNote("The receiver has no token yet. Open this screen again in a moment.")
         val code = ReportLink.qr(host, ReceiverService.PORT, token)
             ?: return showNote("The report address is too long for a QR code.")
+        val prompt = if (tailscale) "Connect your phone to Tailscale and scan for $host." else "Scan with the phone's camera."
+        drawQr(code, prompt)
+    }
+
+    /**
+     * The phone app's pairing link (WP14 part A, core/report/PhonePair.kt) as a QR code: the LAN address, the Tailscale name when one is set, and the
+     * phone-only token, which the receiver accepts only for android sessions. Shown and hidden like the report links.
+     */
+    private fun showPairQr() {
+        hideQrNow()
+        val secrets = KeystoreSecrets.get(this)
+        val lan = lanIp() ?: return showNote("No network address yet.")
+        val token = secrets.get(KeystoreSecrets.PHONE_TOKEN)
+            ?: return showNote("The phone token is not made yet. Open this screen again in a moment.")
+        val code = PhonePair.qr(lan, ReceiverService.PORT, token, secrets.get("tailscale.host"))
+            ?: return showNote("This network address can't be used for pairing (it must be a private address).")
+        drawQr(code, "On the phone, open Playd phone once, then scan this with the camera and open the link in Playd phone.")
+    }
+
+    private fun drawQr(code: io.github.robhannan.playtracker.core.report.Qr.Code, prompt: String) {
         val quiet = 4
         val n = code.size + 2 * quiet
         val scale = QR_PX / n
@@ -95,7 +117,6 @@ class MainActivity : Activity() {
         }
         qrView.setImageBitmap(Bitmap.createBitmap(px, w, w, Bitmap.Config.ARGB_8888))
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        val prompt = if (tailscale) "Connect your phone to Tailscale and scan for $host." else "Scan with the phone's camera."
         showNote("$prompt Hides in $QR_SECONDS seconds.")
         qrView.visibility = View.VISIBLE
         main.removeCallbacks(hideQr)

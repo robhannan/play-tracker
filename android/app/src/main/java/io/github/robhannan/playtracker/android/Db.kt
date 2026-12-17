@@ -44,6 +44,7 @@ import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.SgdbMatchInfo
 import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.derive.DeriveResult
+import io.github.robhannan.playtracker.core.derive.SessionSql
 import org.json.JSONObject
 import java.io.File
 import java.time.Instant
@@ -53,7 +54,7 @@ class RunRow(
     val error: String?, val count: Int?, val cpuMs: Long?, val rxBytes: Long? = null, val txBytes: Long? = null,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations, 12: IGDB game details, `igdb_game` and `igdb_meta`, 13: `ach_items`, per-achievement items for story completion, 14: `story_result`, the precomputed story answer per game, 15: `ach_items.icon` and `icon_locked`, achievement icon addresses). */
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations, 12: IGDB game details, `igdb_game` and `igdb_meta`, 13: `ach_items`, per-achievement items for story completion, 14: `story_result`, the precomputed story answer per game, 15: `ach_items.icon` and `icon_locked`, achievement icon addresses, 16: rebuild once so derive fills the `exact` rows of `sessions`). */
 class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION), ExportSource {
     private val appContext = context.applicationContext
 
@@ -711,7 +712,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 15
+        const val VERSION = 16
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -761,6 +762,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             db.beginTransaction()
             try {
                 for (t in listOf("games", "game_aliases", "play_days", "lifetime_totals")) db.execSQL("DELETE FROM $t")
+                db.execSQL(SessionSql.DELETE_DERIVED)  // only derive's own rows: WP8's inferred / unknown_game rows stay
                 db.compileStatement("INSERT INTO games(id, name) VALUES(?, ?)").use { st ->
                     for (g in r.games) { st.bindLong(1, g.id.toLong()); st.bindString(2, g.name); st.executeInsert() }
                 }
@@ -785,6 +787,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                         st.bindString(5, l.asOf); st.bindLong(6, if (l.atLeast) 1 else 0); st.executeInsert()
                     }
                 }
+                for (sql in SessionSql.inserts(r.sessions)) db.execSQL(sql)
                 db.execSQL(
                     "INSERT INTO source_state(source, state) VALUES('derive', ?) ON CONFLICT(source) DO UPDATE SET state = excluded.state",
                     arrayOf(JSONObject().put("sig", signature).toString()),
@@ -989,6 +992,12 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             "ALTER TABLE ach_items ADD COLUMN icon_locked TEXT",
         )
 
+        /**
+         * Version 16: derive now writes the `exact` rows of `sessions` (Mac agent and phone sessions; the table was never filled before). No schema change:
+         * forgetting the derive signature makes the next run rebuild once, so the sessions already stored as observations appear without waiting for a new one.
+         */
+        val MIGRATION_V16_SQL = listOf("DELETE FROM source_state WHERE source = 'derive'")
+
         /** The stored IGDB matches of every game (or of [gameId] only), through `game_aliases`. */
         fun igdbMatches(db: SQLiteDatabase, gameId: Int?): Map<Int, List<IgdbMatchInfo>> {
             val where = if (gameId == null) "" else " WHERE g.game_id = $gameId"   // an Int, never user text
@@ -1097,6 +1106,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             13 to { db -> MIGRATION_V13_SQL.forEach(db::execSQL) },
             14 to { db -> MIGRATION_V14_SQL.forEach(db::execSQL) },
             15 to { db -> MIGRATION_V15_SQL.forEach(db::execSQL) },
+            16 to { db -> MIGRATION_V16_SQL.forEach(db::execSQL) },
         )
 
         val SCHEMA_V1 = listOf(

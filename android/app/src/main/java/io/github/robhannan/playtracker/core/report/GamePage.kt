@@ -270,7 +270,7 @@ object GamePage {
         // PSN reports each edition separately. Other sources (e.g. Steam) can report several platforms per key.
         val cards = d.facts.groupBy { it.source to if (it.source == "psn") it.platform else it.sourceGameId }.toMutableMap()
         for (key in d.game.keys) {
-            if (key.source == "mac" || key.source == "nintendo") cards.putIfAbsent(key.source to key.sourceGameId, emptyList())
+            if (key.source == "mac" || key.source == "nintendo" || key.source == "android") cards.putIfAbsent(key.source to key.sourceGameId, emptyList())
         }
         for ((key, facts) in cards.entries.sortedWith(compareBy({ it.key.first }, { it.key.second }))) {
             val source = key.first
@@ -303,6 +303,10 @@ object GamePage {
             if (source == "mac") {
                 val n = d.sessions.count { it.platform == "mac" }
                 if (n > 0) kv(rows, "Sessions recorded by the Mac agent", n.toString())
+            }
+            if (source == "android") {
+                val n = d.sessions.count { it.platform == "android" }
+                if (n > 0) kv(rows, "Sessions recorded by the phone", n.toString())
             }
             if (rows.isEmpty()) continue
             shown++

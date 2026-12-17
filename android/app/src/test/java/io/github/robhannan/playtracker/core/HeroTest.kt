@@ -136,7 +136,7 @@ class HeroTest {
     // ---- icons ----
 
     @Test fun everyPlatformIdHasAnIcon() {
-        val ids = listOf("ps5", "ps4", "switch2", "switch", "xbox", "mac", "deck", "pc", "steam")
+        val ids = listOf("ps5", "ps4", "switch2", "switch", "xbox", "mac", "deck", "pc", "steam", "android")
         for (p in ids) {
             assertTrue("$p labelled", Fmt.platform(p) != p)
             val s = PlatformIcons.svg(p, Fmt.platform(p))

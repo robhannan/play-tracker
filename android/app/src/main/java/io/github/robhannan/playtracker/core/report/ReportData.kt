@@ -183,7 +183,7 @@ object Fmt {
      * source, "PC (Steam)" and "PC (Xbox)", so the two stay distinguishable.
      */
     fun platform(p: String, pcBoth: Boolean = false): String = when (p) {
-        "ps5" -> "PS5"; "ps4" -> "PS4"; "switch2" -> "Switch 2"; "switch" -> "Switch"; "xbox" -> "Xbox"; "mac" -> "Mac"; "deck" -> "Steam Deck"
+        "ps5" -> "PS5"; "ps4" -> "PS4"; "switch2" -> "Switch 2"; "switch" -> "Switch"; "xbox" -> "Xbox"; "mac" -> "Mac"; "deck" -> "Steam Deck"; "android" -> "Android"
         "pc" -> if (pcBoth) "PC (Xbox)" else "PC"
         "steam" -> if (pcBoth) "PC (Steam)" else "PC"
         else -> p
@@ -237,7 +237,7 @@ object Fmt {
     }
 
     fun source(s: String): String = when (s) {
-        "psn" -> "PlayStation"; "steam" -> "Steam"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"
+        "psn" -> "PlayStation"; "steam" -> "Steam"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"; "android" -> "Android phone"; "gpg" -> "Google Play Games"
         "derive" -> "Derive (rebuild)"; "art" -> "Artwork"; "sgdb" -> "SteamGridDB artwork"; "igdb" -> "IGDB game details"; "achievements" -> "Achievements"; "manual" -> "Manual"
         "import:switch-play-activity" -> "Switch Play Activity"; "import:psn-gdpr" -> "Sony data report"
         else -> if (s.startsWith("import:")) "Import " + s.removePrefix("import:") else s

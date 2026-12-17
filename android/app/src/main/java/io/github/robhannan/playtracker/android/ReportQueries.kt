@@ -8,6 +8,7 @@ import io.github.robhannan.playtracker.core.report.StoryBrief
 import io.github.robhannan.playtracker.core.report.StoryChoice
 import io.github.robhannan.playtracker.core.report.StoryChoiceKey
 import io.github.robhannan.playtracker.core.report.StoryDetail
+import io.github.robhannan.playtracker.core.derive.SessionSql
 import io.github.robhannan.playtracker.core.derive.Totals
 import org.json.JSONObject
 import io.github.robhannan.playtracker.core.report.ArtPick
@@ -216,7 +217,7 @@ object ReportQueries {
         }
 
     private fun loadSessions(db: SQLiteDatabase, sinceDate: String): List<ReportSession> =
-        db.rawQuery("SELECT game_id, platform, start, end, basis FROM sessions WHERE game_id IS NOT NULL AND start >= ?", arrayOf(sinceDate)).use { c ->
+        db.rawQuery(SessionSql.REPORT_SELECT, arrayOf(sinceDate)).use { c ->
             val out = ArrayList<ReportSession>()
             while (c.moveToNext()) out.add(ReportSession(c.getInt(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4)))
             out

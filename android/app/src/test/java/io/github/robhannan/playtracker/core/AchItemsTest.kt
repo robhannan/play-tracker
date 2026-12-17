@@ -252,7 +252,7 @@ class AchItemsTest {
     }
 
     @Test fun schemaV13AndJobWiring() {
-        assertEquals(15, Db.VERSION)
+        assertEquals(16, Db.VERSION)
         assertTrue(Db.MIGRATION_V13_SQL.single().contains("CREATE TABLE IF NOT EXISTS ach_items") && Db.MIGRATION_V13_SQL.single().contains("PRIMARY KEY (source, source_game_id, ach_id)"))
         assertTrue(Db.MIGRATIONS.containsKey(13))
         val f = listOf("src/main/java", "app/src/main/java").map { File("$it/io/github/robhannan/playtracker/android/AchPhase.kt") }.firstOrNull { it.exists() }!!

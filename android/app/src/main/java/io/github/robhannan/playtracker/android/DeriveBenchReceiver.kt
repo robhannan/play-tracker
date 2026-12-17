@@ -69,7 +69,7 @@ class DeriveBenchReceiver : BroadcastReceiver() {
             val cpu0 = Process.getElapsedCpuTime(); val w0 = SystemClock.elapsedRealtime()
             val s = DeriveRunner.rebuild(db, force = true)!!
             val wall = SystemClock.elapsedRealtime() - w0
-            Journal.log("derive bench [$label]: full rebuild on a scratch db: $wall ms wall, cpu ${Process.getElapsedCpuTime() - cpu0} ms (read ${s.readMs}, derive ${s.deriveMs}, write ${s.writeMs}); ${s.games} games, ${s.playDays} play days, ${s.lifetime} lifetime")
+            Journal.log("derive bench [$label]: full rebuild on a scratch db: $wall ms wall, cpu ${Process.getElapsedCpuTime() - cpu0} ms (read ${s.readMs}, derive ${s.deriveMs}, write ${s.writeMs}); ${s.games} games, ${s.playDays} play days, ${s.lifetime} lifetime, ${s.sessions} sessions")
             // WP9: the report page over the rebuilt year (queries, then rendering), cold then warm; "now" is the middle of December.
             val now = java.time.Instant.parse("2026-12-15T12:00:00Z")
             val renders = (1..3).map {

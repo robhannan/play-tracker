@@ -270,12 +270,12 @@ class StoryStage2Test {
     }
 
     @Test fun theSchemaMigrationHasTheTableAndTheVersionMoved() {
-        assertEquals(15, Db.VERSION)
+        assertEquals(16, Db.VERSION)
         val sql = Db.MIGRATION_V14_SQL.single()
         for (part in listOf("CREATE TABLE IF NOT EXISTS story_result", "game_id INTEGER PRIMARY KEY", "state TEXT NOT NULL", "confidence TEXT", "manual INTEGER NOT NULL DEFAULT 0", "ach_name TEXT", "finished_at TEXT", "members TEXT", "why TEXT NOT NULL", "sig TEXT NOT NULL"))
             assertTrue(part, sql.contains(part))
         assertTrue(Db.MIGRATIONS.containsKey(14))
-        assertEquals((2..15).toList(), Db.MIGRATIONS.keys.sorted())
+        assertEquals((2..16).toList(), Db.MIGRATIONS.keys.sorted())
     }
 
     // ---- POST /v1/story ----
