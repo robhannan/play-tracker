@@ -6,7 +6,7 @@ import io.github.robhannan.playtracker.core.InvalidObservation
  * The goal list as a person types it on the game page, one goal per line:
  * ```
  * Story: Defeat Ganon and save Hyrule
- * Find all Gold Skulltula Tokens / 100
+ * Lift the Curse of the Gold Skulltula / 100
  * [chest] Open all treasure chests
  * ```
  * `Story:` puts a goal in the story group (finishing it finishes the story); `/ N` says how many there are; `[icon]` picks an icon ([GoalIcons.NAMES]),
@@ -73,7 +73,7 @@ object GoalTemplates {
             """
             Story: Defeat Ganon and save Hyrule
             Find all Pieces of Heart
-            Find all Gold Skulltula Tokens
+            Lift the Curse of the Gold Skulltula
             Plant every Magic Bean
             Find all item upgrades
             Find all Great Fairy boons

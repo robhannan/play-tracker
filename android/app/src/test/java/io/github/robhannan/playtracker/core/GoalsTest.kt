@@ -66,13 +66,13 @@ class GoalsTest {
         val s = Goals.sheet(stored(
             "2026-12-17T10:00:00Z" to list,
             "2026-12-17T15:56:00Z" to GoalDecision.Progress(key, hearts, true, at = "2026-12-17T15:55:00Z"),
-            "2026-12-17T15:57:00Z" to GoalDecision.Progress(key, "find-all-gold-skulltula-tokens", false, count = 57, total = 100),
+            "2026-12-17T15:57:00Z" to GoalDecision.Progress(key, "lift-the-curse-of-the-gold-skulltula", false, count = 57, total = 100),
             "2026-12-17T15:58:00Z" to GoalDecision.Progress(key, "plant-every-magic-bean", false, count = 10, total = 10),
         ))!!
         assertEquals(2, s.done); assertFalse(s.complete)
         val h = s.goals.first { it.def.id == hearts }
         assertTrue(h.done); assertEquals("2026-12-17T15:55:00Z", h.at)
-        val sk = s.goals.first { it.def.id == "find-all-gold-skulltula-tokens" }
+        val sk = s.goals.first { it.def.id == "lift-the-curse-of-the-gold-skulltula" }
         assertEquals(57, sk.count); assertEquals(100, sk.total); assertFalse(sk.done)
         assertEquals("2026-12-17T15:58:00Z", s.goals.first { it.def.id == "plant-every-magic-bean" }.at)   // reached its total: done at the decision's time
 
@@ -171,7 +171,7 @@ class GoalsTest {
     private val ootProgress = listOf(
         "2026-12-17T10:00:00Z" to ootList,
         "2026-12-17T15:56:00Z" to GoalDecision.Progress(key, "find-all-pieces-of-heart", true, at = "2026-12-17T15:55:00Z"),
-        "2026-12-17T15:57:00Z" to GoalDecision.Progress(key, "find-all-gold-skulltula-tokens", false, count = 57, total = 100),
+        "2026-12-17T15:57:00Z" to GoalDecision.Progress(key, "lift-the-curse-of-the-gold-skulltula", false, count = 57, total = 100),
     )
 
     @Test fun theGamePageShowsTheGoalsWithIconsTimesAndEditorsAndHidesTheRepeatedStorySection() {
@@ -179,7 +179,7 @@ class GoalsTest {
         assertTrue(html.contains("<section id=\"goals\"><h2>Goals <span class=\"sub\">1 of 11 done</span>"))
         assertTrue(html.contains("<p class=\"gsh\">Story</p>")); assertTrue(html.contains("<p class=\"gsh\">100%</p>"))
         assertTrue(html.contains("Find all Pieces of Heart</span><b class=\"gv\"><span class=\"ok\">&#10003;</span> <span class=\"gt\">17 Dec 2026, 15:55</span>"))
-        assertTrue(html.contains("Find all Gold Skulltula Tokens</span><b class=\"gv\">57/100</b>"))
+        assertTrue(html.contains("Lift the Curse of the Gold Skulltula</span><b class=\"gv\">57/100</b>"))
         assertTrue(html.contains("name=\"at\" value=\"2026-12-17T15:55\""))
         assertTrue(html.contains("data-act=\"goalsave\"")); assertTrue(html.contains("data-goal=\"find-all-pieces-of-heart\""))
         assertFalse(html.contains("<section id=\"story\""))
