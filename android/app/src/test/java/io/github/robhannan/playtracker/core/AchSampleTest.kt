@@ -2,6 +2,8 @@ package io.github.robhannan.playtracker.core
 
 import io.github.robhannan.playtracker.core.ach.AchRow
 import io.github.robhannan.playtracker.core.ach.PsnAch
+import io.github.robhannan.playtracker.core.ach.StoryResult
+import io.github.robhannan.playtracker.core.ach.StoryState
 import io.github.robhannan.playtracker.core.ach.TrophyCounts
 import io.github.robhannan.playtracker.core.ach.TrophyTitle
 import io.github.robhannan.playtracker.core.ach.XboxAch
@@ -19,6 +21,7 @@ import io.github.robhannan.playtracker.core.report.ReportKey
 import io.github.robhannan.playtracker.core.report.ReportSession
 import io.github.robhannan.playtracker.core.report.ReportSource
 import io.github.robhannan.playtracker.core.report.ReportTotal
+import io.github.robhannan.playtracker.core.report.StoryDetail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
@@ -89,5 +92,18 @@ class AchSampleTest {
         )
         File(dir, "game-ach-1.html").writeText(GamePage.render(detail(0, ach.getValue(1), listOf("ps5")), "sample-csrf"))
         File(dir, "game-ach-2.html").writeText(GamePage.render(detail(1, ach.getValue(2), listOf("xbox")), "sample-csrf"))
+
+        // F: one game on Steam, PS4 and PS5 (in that source order), complete only on PS5, so the achievements sort puts PS5 first; its story was marked finished by hand.
+        val ps4F = PsnAch.toRow("CUSA00006_00", "ps4", TrophyTitle("NPWR00006_00", "trophy", "Clockwork Lighthouse", "ps4", 92, TrophyCounts(15, 5, 1, 1), TrophyCounts(16, 5, 2, 1), "2018-09-02T20:10:00Z"), now)
+        val ps5F = PsnAch.toRow("PPSA00006_00", "ps5", TrophyTitle("NPWR00007_00", "trophy2", "Clockwork Lighthouse", "ps5", 100, TrophyCounts(16, 5, 2, 1), TrophyCounts(16, 5, 2, 1), "2021-03-11T21:40:00Z"), now)
+        val steamF = AchRow("steam", "900006", 22, 23, null, null, false, "2024-07-19T18:25:00Z", null, "2026-12-16T11:00:00Z")
+        val gameF = ReportGame(7, "Clockwork Lighthouse", listOf(ReportKey("steam", "900006", "name"), ReportKey("psn", "CUSA00006_00", "name"), ReportKey("psn", "PPSA00006_00", "name")))
+        val totalsF = listOf(ReportTotal(7, "ps4", 1860, 0, null, "2018-09-05", "2018-08-20"), ReportTotal(7, "ps5", 960, 0, null, "2021-03-11", "2021-03-01"), ReportTotal(7, "steam", 420, 0, null, "2024-07-19", "2024-07-10"))
+        val storyF = StoryDetail(StoryResult(StoryState.FINISHED, null, true, null, "2018-09-05", emptyList(), false, "marked finished by hand"), emptyList())
+        File(dir, "game-ach-3.html").writeText(GamePage.render(GameDetail(
+            now, gameF, totalsF, emptyList(), emptyList(), 0,
+            gameF.keys.map { ReportFact(it.source, it.sourceGameId, if (it.source == "steam") "steam" else if (it.sourceGameId.startsWith("CUSA")) "ps4" else "ps5", gameF.name, "2026-12-16T11:00:00Z", 500, null, null, null, null, null) },
+            GameArt(poster("#3b2a5c", "#c08a3e", "CL"), backdrop("#3b2a5c", "#c08a3e", "Clockwork Lighthouse")), listOf(steamF, ps4F, ps5F), story = storyF,
+        ), "sample-csrf"))
     }
 }

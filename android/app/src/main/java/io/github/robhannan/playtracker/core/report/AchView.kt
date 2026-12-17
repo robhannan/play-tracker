@@ -66,10 +66,26 @@ object AchView {
         sb.append("</span>")
     }
 
+    /** The share of a list earned, 0 to 1 (finer than [AchRow.percent], which rounds down): a completed list is 1, a list of unknown size 0. */
+    private fun fraction(r: AchRow): Double = when {
+        r.completed -> 1.0
+        r.total != null && r.total > 0 -> minOf(r.earned.toDouble() / r.total, 1.0)
+        else -> 0.0
+    }
+
+    /**
+     * The detail page's order: furthest along first (the shown per cent, then the exact share earned), then more earned, then the usual source order (Steam,
+     * PlayStation, Xbox) and the list id, so equal lists keep a stable place.
+     */
+    internal fun ordered(lists: List<AchRow>): List<AchRow> = lists.sortedWith(
+        compareByDescending<AchRow> { it.percent }.thenByDescending { fraction(it) }.thenByDescending { it.earned }
+            .thenBy { when (it.source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "android" -> 3; else -> 9 } }.thenBy { it.sourceGameId },
+    )
+
     /** The detail page's section; nothing when the game has no rows. */
     fun section(sb: StringBuilder, rows: List<AchRow>, zone: ZoneId, today: LocalDate) {
         if (rows.isEmpty()) return
-        val ordered = distinctLists(rows).sortedWith(compareBy({ when (it.source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "android" -> 3; else -> 9 } }, { it.sourceGameId }))
+        val ordered = ordered(distinctLists(rows))
         sb.append("<section id=\"achievements\"><h2>Achievements <span class=\"sub\">").append(Fmt.achSummary(ordered)).append("</span></h2><div class=\"cards\">")
         for (r in ordered) card(sb, r, zone, today)
         sb.append("</div></section>")
@@ -79,7 +95,7 @@ object AchView {
         // A list with a known platform (PSN: ps4 or ps5) is named by the platform alone ("PS4"), not "PlayStation PS4"; else by its source.
         val name = r.detail?.optString("plat", "")?.takeIf { it.isNotEmpty() }?.let { Fmt.platform(it) } ?: label(r)
         sb.append("<div class=\"card achc").append(if (r.completed) " done" else "").append("\"><h3>").append(esc(name))
-        if (r.completed) sb.append(" <span class=\"pill gold\"><span class=\"tro\">&#127942;</span> 100%</span>")
+        if (r.completed) sb.append(" <span class=\"pill gold\">").append(Overview.PERFECT).append("100%</span>")
         sb.append("<span class=\"total\">").append(esc(counts(r))).append("</span></h3>")
         sb.append("<div class=\"meter\" role=\"progressbar\" aria-label=\"").append(esc(name)).append(" progress\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"")
             .append(r.percent).append("\"><i style=\"width:").append(r.percent).append("%\"></i></div>")
@@ -113,7 +129,7 @@ object AchView {
 .ach{display:inline-flex;align-items:center;gap:5px;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);white-space:nowrap;font-weight:500;vertical-align:middle;font-variant-numeric:tabular-nums}
 .ach i{display:inline-block;width:26px;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--p,0%),var(--border) var(--p,0%))}
 .ach.done{border-color:var(--gold);color:var(--gold);background:var(--gold-bg)}
-.tro{font-size:.8em;line-height:1}
+.achc .pill.gold{display:inline-flex;align-items:center;gap:4px;align-self:center}.achc .pill.gold svg{width:15px;height:14px;flex:none}
 .meter{height:8px;border-radius:4px;background:var(--border);overflow:hidden;margin:8px 0 2px}.meter i{display:block;height:100%;background:var(--accent);border-radius:4px}
 .achc.done .meter i{background:var(--ok)}
 .achc h3{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;margin:0}.achc .total{margin-left:auto}

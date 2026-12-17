@@ -401,7 +401,8 @@ class AchTest {
         val (g, t) = gameData(listOf(psnRow, steamRow, xboxRow))
         val html = GamePage.render(GameDetail(Instant.parse("2026-12-16T12:00:00Z"), g, listOf(t), emptyList(), emptyList(), 0, emptyList(), null, listOf(psnRow, steamRow, xboxRow)), "csrf")
         assertTrue(html.contains("<section id=\"achievements\">"))
-        assertTrue(html.indexOf("Steam") < html.indexOf("<h3>PS5") && html.indexOf("<h3>PS5") < html.indexOf(">Xbox"))
+        // furthest along first: PS5 16 of 36 (44%), Steam 17 of 50 (34%), Xbox 160 of 2345 G (6%)
+        assertTrue(html.indexOf("<h3>PS5") in 0 until html.indexOf("<h3>Steam") && html.indexOf("<h3>Steam") < html.indexOf("<h3>Xbox"))
         assertFalse(html.contains("PlayStation PS"))   // a list with a platform is named by the platform alone
         assertTrue(html.contains("17 of 50")); assertTrue(html.contains("aria-valuenow=\"34\""))            // steam 17/50
         assertTrue(html.contains("16 of 36")); assertTrue(html.contains("Platinum <b>0/1</b>")); assertTrue(html.contains("Gold <b>2/5</b>")); assertTrue(html.contains("Bronze <b>10/20</b>"))
@@ -414,7 +415,9 @@ class AchTest {
     @Test fun completedBadgeAndCardMark() {
         val (g, t) = gameData(listOf(doneRow, psnRow))
         val detail = GamePage.render(GameDetail(Instant.parse("2026-12-16T12:00:00Z"), g, listOf(t), emptyList(), emptyList(), 0, emptyList(), null, listOf(doneRow, psnRow)), "c")
-        assertTrue(detail.contains("&#127942;</span> 100%</span>")); assertTrue(detail.contains("card achc done"))
+        assertTrue(detail.contains("<span class=\"pill gold\"><svg aria-hidden=\"true\"><use href=\"#perfect\"/></svg>100%</span>")); assertTrue(detail.contains("card achc done"))
+        assertFalse("the app's own trophy, not the emoji", detail.contains("&#127942;"))
+        assertTrue("the symbol is defined on the game page", detail.contains("<symbol id=\"perfect\""))
         val data = ReportData(Instant.parse("2026-12-16T12:00:00Z"), listOf(g), emptyList(), emptyList(), listOf(t), emptyList(), emptyList(), emptyMap(), mapOf(1 to listOf(doneRow, psnRow)))
         val page = Html.render(data, "c")
         assertTrue(detail.contains("1 of 2 at 100%"))
@@ -428,6 +431,24 @@ class AchTest {
         val zero = Html.render(ReportData(data.now, data.games, emptyList(), emptyList(), data.totals, emptyList(), emptyList(), emptyMap(), mapOf(1 to listOf(steamRow.copy(earned = 0)))), "c")
         assertFalse(zero.contains("<span class=\"ach"))
         assertFalse(Html.render(ReportData(data.now, data.games, emptyList(), emptyList(), data.totals, emptyList(), emptyList(), emptyMap()), "c").contains("<span class=\"ach"))
+    }
+
+    @Test fun detailPageSortsListsByCompletionHighestFirst() {
+        val steam = AchRow("steam", "42", 22, 23, null, null, false, null, null, "")
+        val ps4 = AchRow("psn", "CUSA1", 22, 24, null, null, false, null, JSONObject("""{"plat":"ps4"}"""), "")
+        val ps5 = AchRow("psn", "PPSA1", 24, 24, null, null, true, null, JSONObject("""{"plat":"ps5"}"""), "")
+        val (g, t) = gameData(listOf(steam, ps4, ps5))
+        val html = GamePage.render(GameDetail(Instant.parse("2026-12-16T12:00:00Z"), g, listOf(t), emptyList(), emptyList(), 0, emptyList(), null, listOf(steam, ps4, ps5)), "c")
+        val a = html.indexOf("<h3>PS5"); val b = html.indexOf("<h3>Steam"); val c = html.indexOf("<h3>PS4")
+        assertTrue("$a $b $c", a in 0 until b && b < c)
+        // ties: the shown per cent rounds down (199/200 and 99/100 both show 99%), so the exact share decides, then more earned, then the source order
+        val big = AchRow("xbox", "1", 199, 200, null, null, false, null, null, "")
+        val small = AchRow("steam", "2", 99, 100, null, null, false, null, null, "")
+        assertEquals(listOf(big, small), AchView.ordered(listOf(small, big)))
+        val half = AchRow("xbox", "3", 10, 20, null, null, false, null, null, ""); val halfMore = AchRow("xbox", "4", 20, 40, null, null, false, null, null, "")
+        assertEquals(listOf(halfMore, half), AchView.ordered(listOf(half, halfMore)))
+        val st = AchRow("steam", "9", 5, 10, null, null, false, null, null, ""); val xb = AchRow("xbox", "1", 5, 10, null, null, false, null, null, "")
+        assertEquals(listOf(st, xb), AchView.ordered(listOf(xb, st)))
     }
 
     @Test fun achievementsSectionAbsentWithoutRowsAndEscapesText() {
