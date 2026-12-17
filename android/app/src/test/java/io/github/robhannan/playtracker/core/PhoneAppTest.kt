@@ -103,4 +103,26 @@ class PhoneAppTest {
         /** What the phone app POSTs for two sessions (phone/core/Wire.kt): fixed key order, whole-second UTC times, no `via`. */
         const val PHONE_BATCH = """[{"source":"android","kind":"session","observed_at":"2026-12-15T20:06:00Z","source_game_id":"com.example.puzzle","title":"Puzzle \"Quest\"","platform":"android","payload":{"start":"2026-12-15T20:00:00Z","end":"2026-12-15T20:06:00Z"},"dedupe_key":"android:7f0c2a3e-0000-4000-8000-000000000001"},{"source":"android","kind":"session","observed_at":"2026-12-15T21:30:00Z","source_game_id":"com.example.racer","title":"Racer","platform":"android","payload":{"start":"2026-12-15T21:00:00Z","end":"2026-12-15T21:30:00Z"},"dedupe_key":"android:7f0c2a3e-0000-4000-8000-000000000002"}]"""
     }
+
+    @Test fun iconWritesRequirePhoneTokenAndReadsRequireReportCookie() {
+        val path = "/v1/android-icon/com.example.game"
+        var saved: ByteArray? = null
+        val web = WebHooks({ "" }, { 0 }, readIcon = { saved }, storeIcon = { pkg, bytes ->
+            assertEquals("com.example.game", pkg)
+            saved = bytes
+            true
+        })
+        fun call(request: String) = ReceiverLogic.handle(ByteArrayInputStream(request.toByteArray()), { receiverToken },
+            { error("no observations") }, web, phoneToken = { phoneToken })
+        fun post(auth: String, n: Int = 3, url: String = path) = call("POST $url HTTP/1.1\r\nAuthorization: Bearer $auth\r\nContent-Type: image/png\r\nContent-Length: $n\r\n\r\nabc")
+        assertEquals(401, post(receiverToken).status)
+        assertEquals(413, post(phoneToken, 100000).status)
+        assertEquals(400, post(phoneToken, url = "$path/../x").status)
+        assertNull(saved)
+        assertEquals(200, post(phoneToken).status)
+        assertEquals(401, call("GET $path HTTP/1.1\r\nAuthorization: Bearer $phoneToken\r\n\r\n").status)
+        val get = call("GET $path HTTP/1.1\r\nCookie: pt_session=${ReceiverLogic.sessionValue(receiverToken)}\r\n\r\n")
+        assertEquals("image/png", get.contentType)
+        assertTrue(get.bytes!!.contentEquals("abc".toByteArray()))
+    }
 }

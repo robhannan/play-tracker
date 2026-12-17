@@ -43,6 +43,9 @@ data class IgdbBrief(val genres: List<String>, val released: String?)
  * is about 1 to 2 KB; the answer it comes from is about 6 KB (pretty-printed) and is never stored. URLs are kept only when they are http(s) addresses.
  */
 object IgdbMeta {
+    private val imageId = Regex("[A-Za-z0-9_-]{1,64}")
+    fun coverId(game: JSONObject): String? = (game.optJSONObject("cover")?.opt("image_id") as? String)?.takeIf(imageId::matches)
+
     const val VERSION = 1
     const val MAX_SUMMARY = 1200
     private const val MAX_NAME = 90

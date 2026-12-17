@@ -485,4 +485,38 @@ class IgdbTest {
         assertEquals(24, http.bodies("games").count { it.startsWith("search ") })
         assertTrue(out.writes.any { it is IgdbWrite.Meta } && out.writes.any { it is IgdbWrite.Match })
     }
+
+    @Test fun abbreviatedAndroidLabelUsesTheFullTitleWhenNoPackageMatchExists() {
+        val title = "Pokémon Trading Card Game Pocket"
+        val http = net(search = { query ->
+            assertTrue(query.contains(title))
+            """[{"id":288324,"name":"$title","platforms":[34,39]}]"""
+        })
+        val phone = game("p", "Pokémon TCGP", platforms = setOf("android")).copy(key = KeyRef("android", "jp.pokemon.pokemontcgp"))
+        val result = IgdbRun.run(http, MemSecrets(), creds, plan(phone), now)
+        assertEquals(288324L, result.writes.filterIsInstance<IgdbWrite.Match>().single().igdbId)
+    }
+
+    @Test fun androidMatchesPackagesBeforeLabelsAndRejectsUnrelatedNamesakes() {
+        fun mobile(pkg: String, name: String) = game(pkg, name, platforms = setOf("android")).copy(key = KeyRef("android", pkg))
+        val http = Net({ ok(res("token.json")) }) { ep, body, _ ->
+            when {
+                ep == "external_games" -> ok("""[{"uid":"com.example.short","game":{"id":42,"name":"Full Game Title"}}]""")
+                body.startsWith("search ") -> ok("""[{"id":3,"name":"Mothership","platforms":[6]}]""")
+                ep == "games" -> ok("""[{"id":42,"cover":{"image_id":"co123"}}]""")
+                else -> ok("[]")
+            }
+        }
+        val games = plan(mobile("com.example.short", "Short"), mobile("com.example.other", "Mothership"))
+        val out = IgdbRun.run(http, MemSecrets(), creds, games, now)
+        assertTrue(http.bodies("external_games").single().contains("external_game_source = 15"))
+        assertTrue(http.bodies("games").single { it.startsWith("search ") }.contains("Mothership"))
+        assertTrue(http.bodies("games").any { it.contains("cover.image_id") })
+        val matches = out.writes.filterIsInstance<IgdbWrite.Match>().associateBy { it.key.sourceGameId }
+        assertEquals(42L, matches.getValue("com.example.short").igdbId)
+        assertEquals(ArtStatus.NONE, matches.getValue("com.example.other").status)
+        assertEquals("co123", out.writes.filterIsInstance<IgdbWrite.Meta>().single().coverId)
+        assertNull(IgdbMeta.coverId(JSONObject("""{"cover":{"image_id":"../bad"}}""")))
+        assertNull(IgdbMeta.coverId(JSONObject()))
+    }
 }

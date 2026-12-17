@@ -406,12 +406,13 @@ object SgdbRun {
                         }
                         if (!done) {
                             if (!limits.allows()) { notes.add("budget reached"); break }
-                            val r = call(SgdbApi.search(g.name))
+                            val title = g.key.catalogueTitle(g.name)
+                            val r = call(SgdbApi.search(title))
                             stopFor(r)?.let { throw it }
                             val list = (r as? Reply.Body)?.let { SgdbParse.search(it.text) }
                             if (list == null) failedMatch(g)
                             else {
-                                val m = SgdbMatch.choose(g.name, null, list)
+                                val m = SgdbMatch.choose(title, null, list)
                                 when (m.confidence) {
                                     Confidence.EXACT, Confidence.NEAR -> {
                                         writes.add(SgdbWrite.Match(g.key, ArtStatus.OK, m.game!!.id, m.game.name, m.confidence.name.lowercase(), 0, null, at)); ids[g.key] = m.game.id

@@ -115,7 +115,7 @@ object ArtUrls {
      * grid, hero and logo (and their thumbs) in the lookups of 2026-12-15.
      */
     val IMG_HOSTS = listOf(
-        "cdn2.steamgriddb.com",
+        "cdn2.steamgriddb.com", "images.igdb.com",
         "cdn.cloudflare.steamstatic.com", "cdn.akamai.steamstatic.com",
         "image.api.playstation.com",
         "store-images.s-microsoft.com", "images-eds.xboxlive.com", "images-eds-ssl.xboxlive.com",

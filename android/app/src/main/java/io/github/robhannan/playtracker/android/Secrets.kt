@@ -111,7 +111,7 @@ class KeystoreSecrets private constructor(context: Context) : Secrets {
 
     /**
      * Generates phone.token (32 random bytes, hex) on first start: the phone app's own token (WP14 part A), which the receiver accepts only for
-     * `android` sessions on `POST /v1/observations`. It reaches the phone only in the pairing QR code on the TV screen. To revoke it, push a new
+     * Android icon uploads and `android` sessions on `POST /v1/observations`. It reaches the phone only in the pairing QR code on the TV screen. To revoke it, push a new
      * value with `tools/push-secret phone.token` (any 64 hex characters) and pair the phone again.
      */
     @Synchronized

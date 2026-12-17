@@ -46,6 +46,12 @@
             </intent-filter>
         </activity>
 
+        <receiver android:name=".android.PhoneUpdate" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- The hourly job. Only the system binds it. -->
         <service
             android:name=".android.PhoneJob"
