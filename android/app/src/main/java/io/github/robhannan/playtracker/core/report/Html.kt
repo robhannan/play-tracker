@@ -128,12 +128,15 @@ object Html {
         return sb.toString()
     }
 
+    /** The way back to the report: an SVG arrow (the `&larr;` glyph sat low in some fonts, e.g. on iOS) centred with the text. */
+    const val BACK = "<a class=\"back\" href=\"/\"><svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" aria-hidden=\"true\"><path d=\"M13 8H3M7.5 3.5 3 8l4.5 4.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Back to report</a>"
+
     /** The page for a game that no longer exists, or an address that is not a game: no data, a way back. */
     fun notFound(): String =
         "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
             "<meta name=\"color-scheme\" content=\"light dark\">${Favicon.LINK}<title>Game not found - Playd</title><style>$CSS</style></head><body><main>" +
             "<header><div><h1>Game not found</h1></div></header><p class=\"banner\">There is no game at this address. Games can be merged or split, so an old link can stop working.</p>" +
-            "<p><a class=\"back\" href=\"/\">&larr; Back to report</a></p></main></body></html>"
+            "<p>$BACK</p></main></body></html>"
 
     /** The page for a request without a valid token: no data. */
     fun unauthorized(): String =
@@ -566,6 +569,7 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .pill.today{border-color:var(--accent);background:var(--accent);color:var(--btnfg)}
 .pill.ok{border-color:var(--ok);color:var(--ok);background:var(--ok-bg)}
 .pill.gold{border-color:var(--gold);color:var(--gold);background:var(--gold-bg)}
+.back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-size:.88rem;font-weight:500;line-height:1.3;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text)}.back:hover{border-color:var(--accent);color:var(--accent)}.back svg{flex:none;display:block}
 .pill.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)}
 .glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
 .gc{display:flex;gap:12px;background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px;min-width:0}
