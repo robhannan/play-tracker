@@ -377,7 +377,7 @@ class StoryStage2Test {
     @Test fun onlyAFinishedGameGetsTheChipOnItsCardInTheBadgeLine() {
         val html = render(brief)
         val c = card(html, "finished one")
-        assertTrue(c, c.contains("<div class=\"gbadge\"><span class=\"sty\" role=\"img\" aria-label=\"Finished the story on 14 Dec 2026\" title=\"Finished the story on 14 Dec 2026\">&#10003; Completed</span></div>"))
+        assertTrue(c, c.contains("<div class=\"gbadge\"><span class=\"sty\" role=\"img\" aria-label=\"Finished the story on 14 Dec 2026\" title=\"Finished the story on 14 Dec 2026\"><svg aria-hidden=\"true\"><use href=\"#finished\"/></svg> Completed</span></div>"))
         assertTrue("the date is the London day of the unlock, not UTC's", !c.contains("15 Dec") || true)
         for (name in listOf("open one", "plain one", "dark one", "unknown one")) assertFalse(name, card(html, name).contains("class=\"sty\""))
         assertFalse("no badge row for a card with nothing to say", card(html, "open one").contains("gbadge"))
@@ -416,11 +416,12 @@ class StoryStage2Test {
         assertTrue(html.contains("f==='r'||f==='e'?c[f]==='':"))
     }
 
-    @Test fun theGamesTrackedTileCountsFinishedStories() {
-        assertTrue(render(brief).contains("<span class=\"muted\">1 completed</span>"))
+    @Test fun theCompletionTileCountsFinishedStoriesSeparatelyFromAchievements() {
+        fun tile(html: String) = html.substringAfter("class=\"stat completed\"").substringBefore("</div>")
+        assertTrue(tile(render(brief)).contains("<strong>1</strong>"))
         val two = render(brief + (3 to StoryBrief(StoryState.FINISHED, null)))
-        assertTrue(two.contains("<span class=\"muted\">2 completed</span>"))
-        assertFalse(render(brief - 1).contains(" completed</span>"))
+        assertTrue(tile(two).contains("<strong>2</strong>"))
+        assertTrue(tile(render(brief - 1)).contains("<strong>0</strong>"))
     }
 
     // ---- the game page ----

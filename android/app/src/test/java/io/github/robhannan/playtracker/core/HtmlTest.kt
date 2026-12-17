@@ -35,6 +35,25 @@ class HtmlTest {
         totals: List<ReportTotal> = emptyList(), sources: List<ReportSource> = emptyList(), items: List<ReportItem> = emptyList(), at: Instant = now,
     ) = ReportData(at, games, days, sessions, totals, sources, items)
 
+    @Test fun weeklyCoversCombinePlatformsAndKeepPartialTimesAndDailyDetails() {
+        val games = listOf(game(1, "A & B", key("steam", "1")), game(2, "Other", key("psn", "2")))
+        val rows = listOf(
+            ReportDay(1, "deck", "2026-12-14", 40, true),
+            ReportDay(1, "steam", "2026-12-15", 30, true),
+            ReportDay(1, "pc", "2026-12-16", 0, false),
+            ReportDay(2, "ps4", "2026-12-15", 60, true),
+            ReportDay(2, "ps4", "2026-12-12", 0, false),
+        )
+        val html = Html.render(data(games, rows), "c")
+        val shelf = html.substringAfter("<div class=\"shelf\">").substringBefore("<details")
+        assertEquals(2, Regex("class=\"cover\"").findAll(shelf).count())
+        assertTrue(shelf.contains("href=\"/game/steam%7C1\"") && shelf.contains("<b>A &amp; B</b>"))
+        assertTrue(shelf.indexOf("1 h 10 m + ?") in 0 until shelf.indexOf("<b>Other</b>"))
+        assertTrue(shelf.contains("pi-steam") && shelf.contains("pi-deck") && shelf.contains("pi-pc"))
+        assertTrue(html.substringAfter("<section id=\"last-week\">").substringBefore("<details").contains("Time unknown"))
+        assertTrue(html.contains("<summary>Daily breakdown</summary>") && html.contains("played, time unknown"))
+    }
+
     @Test fun minutesAreWrittenAsHoursAndMinutes() {
         assertEquals("1 h 25 m", Fmt.minutes(85)); assertEquals("2 h", Fmt.minutes(120)); assertEquals("40 m", Fmt.minutes(40))
         assertEquals("0 m", Fmt.minutes(0)); assertEquals("0 m", Fmt.minutes(-5)); assertEquals("30 h 1 m", Fmt.minutes(1801))
@@ -68,11 +87,11 @@ class HtmlTest {
         val okB = ReportSource("xbox", "2026-12-16T10:00:00Z", "2026-12-16T10:00:00Z", true, null, 0)
         val fine = Html.render(data(sources = listOf(okA, okB)), "c")
         assertTrue(fine, fine.contains("<details id=\"sources\" class=\"quietsrc\"><summary class=\"muted small\">All 2 sources ok · last run"))
-        assertFalse("no Sources section or nav link when all are fine", fine.contains("<h2>Sources</h2>") || fine.contains("href=\"#sources\""))
-        assertTrue("one column when nothing is on the side", fine.contains("class=\"cols one\""))
+        assertFalse(fine.contains("<h2>Sources</h2>"))
+        assertTrue(fine.contains("href=\"#sources\" class=\"sync ready\""))
         val bad = Html.render(data(sources = listOf(okA, okB.copy(lastRunOk = false, error = "xbox network error"))), "c")
         assertTrue(bad.contains("<section id=\"sources\"><h2>Sources</h2>") && bad.contains("href=\"#sources\"") && !bad.contains("class=\"quietsrc\""))
-        assertTrue(bad.contains("class=\"cols\""))
+        assertTrue(bad.contains("class=\"sync warning\"") && bad.contains("1 source needs attention"))
     }
 
     @Test fun theEmptyPageHasEveryEmptyState() {

@@ -71,16 +71,21 @@ object Html {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(StoryView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append("<main>")
+        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(StoryView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append(Overview.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append(Overview.marks).append("<main class=\"report\" id=\"overview\">")
 
         // "Updated" is the data's age: the latest successful run of any source (not the render time, which is always now); with no successful run yet
         // there is nothing to date.
         val updated = data.sources.mapNotNull { it.lastOk?.let(::parseInstant) }.maxOrNull()
         val updatedHtml = if (updated == null) "No data collected yet" else
             "Updated <time id=\"upd\" datetime=\"" + esc(updated.toString()) + "\" title=\"" + esc(Fmt.dateTime(updated, zone) + " (" + zone.id + ")") + "\">" + esc(Fmt.ago(updated, data.now)) + "</time>"
-        val title = "<div><h1>${BuildConfig.PLAYD_LOGO}</h1><p class=\"muted\">$updatedHtml</p></div>"
-        val nav = "<nav aria-label=\"Sections\"><a href=\"#this-week\">This week</a><a href=\"#last-week\">Last week</a><a href=\"#games\">Games</a>" +
-            (if (attention > 0) "<a href=\"#sources\">Sources</a>" else "") + "</nav>"
+        val title = "<div><h1>${BuildConfig.PLAYD_LOGO}</h1></div>"
+        val status = when {
+            attention > 0 -> "warning"
+            updated == null -> "waiting"
+            else -> "ready"
+        }
+        val nav = """<nav aria-label="Sections"><a href="#overview">Overview</a><a href="#activity">Activity</a><a href="#games">Games</a>
+            <a href="#sources" class="sync $status" aria-label="Sources" title="Sources"><span>$updatedHtml</span></a></nav>"""
         Hero.header(sb, data, zone, today, both, title, nav)
 
         // Hero strip.
@@ -92,10 +97,10 @@ object Html {
             delta < 0 -> "−" + Fmt.minutes(-delta) + " vs last week"
             else -> "same as last week"
         }
-        stat(sb, "This week", Fmt.minutes(thisTotal), listOf(if (thisGames == 1) "1 game" else "$thisGames games", deltaText).filter { it.isNotEmpty() }.joinToString(" · "), true)
+        stat(sb, "This week", Fmt.minutes(thisTotal), listOf(if (thisGames == 1) "1 game" else "$thisGames games", deltaText).filter { it.isNotEmpty() }.joinToString(" · "), true, GameHeader.calendar, "#this-week")
         totalTile(sb, data.totals)
         PlatformCharts.gamesTile(sb, data)
-        Heatmap.render(sb, data, today, both)
+        Overview.completion(sb, data)
         sb.append("</div>")
         if (attention > 0) {
             sb.append("<p class=\"banner bad\" role=\"alert\">").append(if (attention == 1) "1 source needs attention" else "$attention sources need attention")
@@ -106,25 +111,19 @@ object Html {
                 .append(" to resolve</a></p>")
         }
 
-        // Items to resolve and Sources only take space when there is something to do: no items means no section, and sources that are all
-        // fine fold into one quiet line at the bottom of the page (the cards are inside it, for checking when each last ran).
-        val side = data.items.isNotEmpty() || attention > 0
-        sb.append("<div class=\"cols").append(if (side) "" else " one").append("\"><div class=\"col\">")
-        week(sb, "This week", thisMonday, today, true, daysByDate, gamesById, sessionsByDay, both, data.art)
-        week(sb, "Last week", lastMonday, today, false, daysByDate, gamesById, sessionsByDay, both, data.art)
-        sb.append("</div>")
-        if (side) {
-            sb.append("<div class=\"col\">")
-            if (data.items.isNotEmpty()) resolveSection(sb, data, zone)
-            if (attention > 0) sourcesSection(sb, data, zone)
-            sb.append("</div>")
-        }
-        sb.append("</div>")
+        sb.append(Overview.WEEK_SWITCH)
+        week(sb, "This week", thisMonday, today, true, daysByDate, gamesById, sessionsByDay, both, data)
+        week(sb, "Last week", lastMonday, today, false, daysByDate, gamesById, sessionsByDay, both, data)
+        sb.append("</div><section id=\"activity\"><h2>Activity</h2>")
+        Heatmap.render(sb, data, today, both)
+        sb.append("</section>")
+        if (data.items.isNotEmpty()) resolveSection(sb, data, zone)
+        if (attention > 0) sourcesSection(sb, data, zone)
         gamesSection(sb, data, gamesById, today, both, zone)
         if (attention == 0) quietSources(sb, data, zone)
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB and the platforms' image servers; nothing else leaves your network.</footer>")
-        sb.append("</main><script>").append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append("</script></body></html>")
+        sb.append("</main><script>").append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append("</script></body></html>")
         return sb.toString()
     }
 
@@ -164,12 +163,18 @@ object Html {
             if (days > 0) "about " + (if (days == 1) "1 day" else String.format(java.util.Locale.UK, "%,d days", days)) else null,
             if (unk > 0) "plus " + (if (unk == 1) "1 game" else "$unk games") + " of unknown length" else null,
         ).joinToString(" · ")
-        stat(sb, "Total playtime", value, sub, false)
+        stat(sb, "Total playtime", value, sub, false, GameHeader.clock, "#activity")
     }
 
-    internal fun stat(sb: StringBuilder, label: String, value: String, sub: String, lead: Boolean) {
-        sb.append("<div class=\"stat").append(if (lead) " lead" else "").append("\"><span class=\"muted\">").append(esc(label)).append("</span><strong>").append(esc(value)).append("</strong>")
+    internal fun stat(sb: StringBuilder, label: String, value: String, sub: String, lead: Boolean, icon: String? = null, href: String? = null) {
+        sb.append("<div class=\"stat").append(if (lead) " lead" else "").append("\">")
+        if (href != null) sb.append("<a href=\"").append(esc(href)).append("\">")
+        if (icon != null) sb.append("<span class=\"metric-icon\">").append(icon)
+        sb.append("<span class=\"muted\">").append(esc(label)).append("</span>")
+        if (icon != null) sb.append("</span>")
+        sb.append("<strong>").append(esc(value)).append("</strong>")
         if (sub.isNotEmpty()) sb.append("<span class=\"muted\">").append(esc(sub)).append("</span>")
+        if (href != null) sb.append("</a>")
         sb.append("</div>")
     }
 
@@ -249,13 +254,17 @@ object Html {
     private fun week(
         sb: StringBuilder, title: String, monday: LocalDate, today: LocalDate, current: Boolean,
         byDate: Map<String, List<ReportDay>>, games: Map<Int, ReportGame>, sessions: Map<Triple<Int, String, String>, List<String>>, both: Set<Int>,
-        art: Map<Int, GameArt>,
+        data: ReportData,
     ) {
+        val art = data.art
         val id = if (current) "this-week" else "last-week"
         val total = weekTotal(byDate, monday)
         sb.append("<section id=\"").append(id).append("\"><h2>").append(esc(title)).append(" <span class=\"sub\">")
             .append(esc(Fmt.dayLabel(monday))).append(" to ").append(esc(Fmt.dayLabel(monday.plusDays(6)))).append("</span>")
             .append("<span class=\"total\">").append(esc(Fmt.minutes(total))).append("</span></h2>")
+        val days = Weeks.dates(monday).flatMap { byDate[it].orEmpty() }
+        Overview.shelf(sb, days, games, both, data)
+        sb.append("<details class=\"breakdown\"><summary>Daily breakdown</summary>")
         PlatformCharts.dayBars(sb, monday, today, byDate, Fmt.pcBoth(byDate.values.flatten().map { it.platform }.toSet()))
         var shown = 0
         for (i in 0L..6L) {
@@ -289,7 +298,7 @@ object Html {
             sb.append("</div>")
         }
         if (shown == 0) sb.append("<p class=\"muted\">No days yet.</p>")
-        sb.append("</section>")
+        sb.append("</details></section>")
     }
 
     // ---- items to resolve ----
@@ -332,18 +341,11 @@ object Html {
         val totalsByGame = data.totals.groupBy { it.gameId }
         val rows = data.games.map { Row(it, (totalsByGame[it.id] ?: emptyList()).sortedBy { t -> t.platform }, AchView.span(data.ach[it.id])) }
             .sortedWith(compareByDescending<Row> { it.sortLast ?: "" }.thenByDescending { it.lifetime + it.tracked }.thenBy { it.game.name.lowercase() })
-        // Shown by default: tracked play, played in the last 90 days, and the top 20 by total; "Show all" reveals the rest.
-        val cutoff = today.minusDays(90).toString()
-        val top = rows.sortedByDescending { it.lifetime + it.tracked }.take(20).toSet()
-        val shown = rows.filter { it.tracked > 0 || (it.last != null && it.last!! >= cutoff) || it in top }.toSet()
         sb.append("<section id=\"games\"><h2>Games <span class=\"sub\">").append(rows.size).append("</span></h2>")
         if (rows.isEmpty()) {
             sb.append("<p class=\"muted\">No games yet. They appear after the first collection run.</p></section>")
             return
         }
-        sb.append("<div class=\"ctl\"><input id=\"q\" type=\"search\" placeholder=\"Filter games\" aria-label=\"Filter games\" autocomplete=\"off\">")
-        if (shown.size < rows.size) sb.append("<button type=\"button\" id=\"all\" data-act=\"showall\" aria-expanded=\"false\" data-l=\"Show all ").append(rows.size).append("\">Show all ").append(rows.size).append("</button>")
-        sb.append("</div>")
         val genres = data.igdb.values.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
         GameFilter.controls(sb, data.totals.map { it.platform }.toSet(), genres, data.igdb.values.any { it.released != null }, data.story.isNotEmpty())
         sb.append("<div class=\"glist\" id=\"totals\"")
@@ -353,7 +355,7 @@ object Html {
             val g = r.game
             val perPlat = r.totals.map { it to ((it.lifetimeMinutes ?: 0) + it.trackedMinutes) }
             val grand = perPlat.sumOf { it.second }
-            sb.append("<article class=\"gc").append(if (r !in shown) " more" else "").append("\" data-n=\"").append(esc(g.name.lowercase())).append('"')
+            sb.append("<article class=\"gc\" data-n=\"").append(esc(g.name.lowercase())).append('"')
             GameFilter.attrs(sb, r.totals, data.ach[g.id], data.igdb[g.id], data.story[g.id], zone)
             sb.append('>')
             tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile, attention = data.art[g.id]?.attention)
@@ -369,14 +371,25 @@ object Html {
             // The achievement badge on its own line under the title (never after it, where it wrapped differently card to card).
             val badge = StringBuilder().also { AchView.mark(it, data.ach[g.id]); StoryView.chip(it, data.story[g.id], zone) }
             if (badge.isNotEmpty()) sb.append("<div class=\"gbadge\">").append(badge).append("</div>")
-            sb.append("<div class=\"gm muted\">")
-            if (r.last == null && r.span != null) sb.append("Played ").append(esc(r.span.years)).append(" <span title=\"From the dates of earned achievements\">(approx.)</span>")
+            sb.append("<details class=\"gm muted\"><summary>")
+            for (platform in perPlat.map { it.first.platform }.distinct()) {
+                val label = esc(Fmt.platform(platform, g.id in both))
+                sb.append("""<span aria-label="$label" role="img" title="$label">${PlatformIcons.use(platform).ifEmpty { label }}</span>""")
+            }
+            val date = r.last?.let(Fmt::parseDate)
+            when {
+                date != null -> sb.append(esc(relative(today.toEpochDay() - date.toEpochDay())?.replaceFirstChar { it.uppercase() } ?: Fmt.dateLabel(date)))
+                r.span != null -> sb.append("Played ").append(esc(r.span.years)).append(" (approx.)")
+                else -> sb.append("No tracked date")
+            }
+            sb.append("</summary>")
+            if (r.last == null && r.span != null) sb.append("Estimated from the dates of earned achievements.")
             else sb.append("Last played ").append(lastPlayed(r.last, today))
             if (!allUnk) {
                 if (r.totals.any { it.lifetimeMinutes != null || it.lifetimeAtLeast }) sb.append(" · Before tracking ").append(esc(Fmt.lifetime(r.totals)))
                 sb.append(" · Tracked ").append(esc(Fmt.minutes(r.tracked)))
             }
-            sb.append("</div>")
+            sb.append("</details>")
             if (perPlat.isNotEmpty()) {
                 // The bar: a segment per platform with time, then a small hatched grey one per platform whose time is unknown (never a coloured one, so the bar
                 // does not pretend it is zero). Hover, focus or tap a segment for its platform and time (PlatformCharts.JS, one template per segment, same order).
@@ -400,7 +413,8 @@ object Html {
             sb.append("</div></article>")
         }
         sb.append("</div>").append(GameFilter.EMPTY)
-        sb.append("<p class=\"muted small\">Total is time before tracking began plus time tracked since. \"Last played\" is the latest tracked day; games not played since tracking began show a dash. A \"+\" means at least that much (the Switch's Play Activity only gives \"N hours or more\"). \"Time unknown\" means the platform does not report it (many Xbox 360 era titles), which is not zero; for those, \"Played 2010–2012\" and the sort by first or last played use the dates of earned achievements, which are only a rough guide.</p>")
+        if (rows.size > 4) sb.append("<button type=\"button\" id=\"all\" hidden data-act=\"showall\" aria-expanded=\"false\" data-l=\"Show all ").append(rows.size).append("\">Show all ").append(rows.size).append("</button>")
+        sb.append("<details class=\"guide\"><summary>How playtime is counted</summary><p class=\"muted small\">Total is time before tracking began plus time tracked since. \"Last played\" is the latest tracked day; games not played since tracking began show a dash. A \"+\" means at least that much (the Switch's Play Activity only gives \"N hours or more\"). \"Time unknown\" means the platform does not report it (many Xbox 360 era titles), which is not zero; for those, \"Played 2010–2012\" and the sort by first or last played use the dates of earned achievements, which are only a rough guide.</p></details>")
 
         // Merge two games by hand.
         sb.append("<details class=\"merge\"><summary>Merge two games by hand</summary><div class=\"ctl\">")
@@ -603,7 +617,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 summary{cursor:pointer;color:var(--accent);font-size:.85rem}
 details.merge{margin-top:14px}
 .msg{font-size:.85rem;margin:.2em 0;min-height:0}.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}
-.gc.more{display:none}#totals.all .gc.more{display:flex}
+#totals.compact:not(.all) .gc:nth-child(n+5){display:none}
 [hidden]{display:none!important}
 .cards{display:grid;gap:8px}
 .card{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px}.card.bad{border-color:var(--bad)}

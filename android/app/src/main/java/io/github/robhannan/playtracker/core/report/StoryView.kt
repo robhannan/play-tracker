@@ -46,7 +46,7 @@ object StoryView {
         if (b == null || b.state != StoryState.FINISHED) return
         val d = day(b.finishedAt, zone)
         val label = "Finished the story" + (if (d != null) " on " + Fmt.dateLabel(d) else "") + (if (b.manual) " (set by hand)" else "")
-        sb.append("<span class=\"sty\" role=\"img\" aria-label=\"").append(esc(label)).append("\" title=\"").append(esc(label)).append("\">&#10003; Completed</span>")
+        sb.append("<span class=\"sty\" role=\"img\" aria-label=\"").append(esc(label)).append("\" title=\"").append(esc(label)).append("\">${Overview.FINISHED} Completed</span>")
     }
 
     private fun sourceRank(s: String) = when (s) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "nintendo" -> 3; else -> 9 }

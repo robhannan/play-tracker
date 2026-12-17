@@ -57,32 +57,53 @@ object Hero {
         val label = Fmt.platform(pick.platform, pick.game.id in both)
         val ago = Html.relative(today.toEpochDay() - pick.date.toEpochDay()) ?: "today"
         sb.append(if (href != null) "<a class=\"hbcap\" href=\"" + Html.esc(href) + "\">" else "<span class=\"hbcap\">")
-        sb.append("<span class=\"hbl\">Last played</span>").append(PlatformIcons.svg(pick.platform, label))
+        sb.append("<span class=\"hbl\">Last played</span>")
         val logo = data.art[pick.game.id]?.logo
         if (logo != null) {
             // The logo is wide and transparent: 28 px high, its own shape; the name is the alt text and replaces it if the image fails.
-            val h = 28
+            val h = 128
             val w = maxOf(1, Math.round(h.toDouble() * logo.width / maxOf(logo.height, 1)).toInt())
             sb.append("<span class=\"hbn\"><img class=\"hblogo\" src=\"").append(Html.esc(logo.src)).append("\" width=\"").append(w).append("\" height=\"").append(h).append("\"")
                 .append(Html.imgAttrs(Html.ON_ERROR_LOGO)).append(" alt=\"").append(Html.esc(pick.game.name)).append("\"></span>")
         } else {
             sb.append("<span class=\"hbn\">").append(Html.esc(pick.game.name)).append("</span>")
         }
-        sb.append("<span class=\"hbt\">").append(Html.esc(ago)).append("</span>").append(if (href != null) "</a>" else "</span>").append("</header>")
+        sb.append("<span class=\"hbt\">").append(PlatformIcons.svg(pick.platform, label))
+            .append(Html.esc(label)).append(" · ").append(Html.esc(ago)).append("</span>")
+        if (href != null) sb.append("<span class=\"game-link\">Game details <span aria-hidden=\"true\">›</span></span></a>")
+        else sb.append("</span>")
+        sb.append("</header>")
     }
 
     const val CSS = """
-.hb{position:relative;overflow:hidden;isolation:isolate;border-radius:var(--r);min-height:200px;padding:16px;flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:0;color:#fff;--text:#fff;--muted:#e6e3ee;--border:rgba(255,255,255,.4);background:#1b1a1f}
-.hb::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(0,0,0,.6),rgba(0,0,0,.2) 45%,rgba(0,0,0,.72))}
-.hbimg{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:50% 25%;z-index:-2}
-.hbimg.pz{inset:-24px;width:calc(100% + 48px);height:calc(100% + 48px);filter:blur(14px) brightness(.65) saturate(1.1)}
-.hbtop{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 16px;margin-bottom:16px}
-.hb h1 svg{filter:drop-shadow(0 1px 6px rgba(0,0,0,.6))}.hb header p,.hb p{text-shadow:0 1px 4px rgba(0,0,0,.6)}
-.hb nav a{background:rgba(0,0,0,.4);color:#fff;border-color:rgba(255,255,255,.4)}.hb nav a:hover{color:#fff;border-color:#fff}
-.hbcap{align-self:flex-start;margin-top:auto;display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 8px;max-width:100%;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;text-decoration:none;font-size:.85rem}
-a.hbcap:hover{background:rgba(0,0,0,.65)}a.hbcap:focus-visible{outline-color:#fff}
-.hbcap .pi{width:18px;height:18px;flex:none}.hbcap .pi.pw{width:33px}.hbl{opacity:.8}.hbn{font-weight:600;min-width:0}.hbt{opacity:.85}
-.hblogo{display:block;height:28px;width:auto;max-width:180px;object-fit:contain;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
-@media (min-width:900px){.hb{min-height:260px;padding:20px 24px}.hb h1{font-size:2rem}}
+.report header{display:block;margin:0;border-radius:18px 18px 0 0}
+.hb{position:relative;overflow:hidden;isolation:isolate;background:#181720;color:#fff;--text:#fff;--accent:#b59cff;--btnfg:#16151a;--muted:#d0cddc}
+.hb:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#11111ce8,#13111d88 32%,transparent 75%),linear-gradient(#11121b99,transparent 35%,transparent 55%,var(--bg))}
+.hbimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:63% 35%;z-index:-2}
+.hbimg.pz{inset:-24px;width:calc(100% + 48px);height:calc(100% + 48px);filter:blur(16px) brightness(.72)}
+.report header:not(.hb),.hbtop{display:flex;align-items:center;gap:4%;padding:16px 4%;flex-wrap:nowrap}
+.report header h1 svg{width:clamp(76px,11vw,108px)}
+.report nav{flex:1;align-items:center;gap:3vw;flex-wrap:nowrap}
+.report nav a{padding:8px 0;background:none;border:0;border-radius:0;font-size:.83rem}
+.report nav a:first-child{box-shadow:inset 0 -2px var(--accent)}
+.sync{display:flex;align-items:center;gap:9px;margin-left:auto}
+.sync:before{content:"";background:#73dbb8;width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 4px #73dbb820}
+.sync.warning:before{background:#ff9568}.sync.waiting:before{background:#aaa}
+.hbcap{display:flex;align-items:flex-start;flex-direction:column;gap:14px;width:fit-content;max-width:70%;padding:3% 4% 5%;text-decoration:none;color:white;text-shadow:0 2px 8px #0009}
+.hbl{color:#ded0ff;letter-spacing:1.2px;text-transform:uppercase;font-size:.71rem;font-weight:700}
+.hbn{font-size:clamp(1.6rem,4vw,3rem);line-height:1.1;font-weight:700;max-width:100%}
+.hblogo{display:block;width:auto;height:auto;max-width:min(36vw,300px);max-height:clamp(80px,14vw,148px);filter:drop-shadow(0 2px 6px #0008)}
+.hblogo[src*=".steamstatic.com/"]{filter:invert(1) brightness(.35) invert(1) drop-shadow(0 1px 4px #0009)}
+.hbt,.game-link{display:flex;align-items:center;gap:8px;font-size:.83rem}
+.hbt .pi{width:20px;height:20px}.hbt .pw{width:30px}
+.game-link{font-weight:600;background:#714dd6;border-radius:28px;padding:0 18px;min-height:39px;margin-top:6px;text-shadow:none;gap:14px}
+.game-link span{font-size:1.3rem;line-height:1}.hbcap:hover .game-link{background:#845ff0}
+@media(max-width:660px){
+ .report nav a:first-child,.sync span{display:none}
+ .report nav{justify-content:flex-end;gap:16px}.report .sync{margin:0;padding:12px 6px}
+ .report header:not(.hb),.hbtop{padding:9px 4%}
+ .hbcap{padding:20px 4% 32px;max-width:82%}.hblogo{max-width:45vw;max-height:90px}
+ .game-link{min-height:36px;padding:0 14px}
+}
 """
 }
