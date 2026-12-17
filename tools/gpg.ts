@@ -1,0 +1,174 @@
+// WP14 part B: fetch Google Play Games (games, last played, achievements) for the user's OWN account, on the Mac.
+//
+// The account's master token is the sensitive secret (it ≈ full Google-account access). It lives ONLY in the Mac Keychain
+// (service "play-tracker", account "gpg.master"), never on the SHIELD, never in argv/env, never printed or logged.
+//
+//   node tools/gpg.ts auth                 reads an oauth_token on stdin (from accounts.google.com/EmbeddedSetup), exchanges it
+//                                          for the master token, stores it in the Keychain. Prints only the account email + the
+//                                          creation time (so the user can find and revoke the device in their Google account).
+//   node tools/gpg.ts fetch [--raw DIR]    reads the master token from the Keychain, mints a short-lived games.firstparty token,
+//                                          fetches the profile, played games and unlocked achievements, writes a normalised JSON
+//                                          payload to stdout (no token). --raw also saves raw API responses under DIR (gitignored).
+//   node tools/gpg.ts revoke               reads the master token, asks Google to invalidate it, deletes it from the Keychain.
+//
+// No npm dependencies. Read-only: it never calls a Play Games write (applications/played POST of the public API, achievement
+// unlock/reveal/increment, scores, events, snapshots). The ONE POST it makes is the achievements *list* query (that endpoint is
+// a read that takes its filters in the body), exactly as the Play Games app does.
+
+import { spawnSync } from "node:child_process";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { mkdirSync, writeFileSync } from "node:fs";
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const KEYCHAIN = join(root, "tools", "keychain.swift");
+const ACCOUNT = "gpg.master";
+
+const AUTH_URL = "https://android.googleapis.com/auth";
+const GAMES = "https://www.googleapis.com/games/v1whitelisted";
+const PKG = "com.google.android.play.games";
+const SIG = "38918a453d07199354f8b19af05ec6562ced5788";
+const SCOPE = "https://www.googleapis.com/auth/games.firstparty";
+// The Play Games app's own User-Agent. Using it (rather than a browser UA) is what makes the registered session show up as a
+// games/Android device in the user's Google account "Your devices" list, alongside the creation time, for easy revocation.
+const UA = `${PKG}/323710070 (Linux; U; Android 11; en_GB; Playd; Build/RD2A.211001.002; Cronet/97.0.4692.70)`;
+
+function fail(msg: string): never { process.stderr.write(msg + "\n"); process.exit(1); }
+
+function keychainGet(): string {
+  const r = spawnSync("swift", [KEYCHAIN, "get", ACCOUNT], { encoding: "utf8" });
+  if (r.status !== 0 || !r.stdout) fail(`no ${ACCOUNT} in the Keychain — run: node tools/gpg.ts auth`);
+  return r.stdout.trim();
+}
+function keychainSet(value: string): boolean {
+  const r = spawnSync("swift", [KEYCHAIN, "set", ACCOUNT], { input: value, stdio: ["pipe", "ignore", "ignore"] });
+  return r.status === 0;
+}
+function keychainDelete(): void { spawnSync("swift", [KEYCHAIN, "delete", ACCOUNT], { stdio: "ignore" }); }
+
+/** Google's auth endpoint answers in `key=value` lines (one per line). */
+function parseKV(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.split("\n")) { const i = line.indexOf("="); if (i > 0) out[line.slice(0, i)] = line.slice(i + 1); }
+  return out;
+}
+
+async function authPost(body: Record<string, string>): Promise<Record<string, string>> {
+  const res = await fetch(AUTH_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": UA, "device": "0000000000000000" },
+    body: new URLSearchParams(body).toString(),
+  });
+  return parseKV(await res.text());
+}
+
+/** oauth_token -> master token (+ account email). */
+async function masterAuth(oauthToken: string): Promise<{ master: string; email: string }> {
+  const r = await authPost({
+    Token: oauthToken, service: "ac2dm", get_accountid: "1", ACCESS_TOKEN: "1", add_account: "1",
+    callerSig: SIG, droidguard_results: "dummy123",
+  });
+  if (!r.Token) fail("master auth failed — the oauth_token may be expired or already used. Grab a fresh one and retry.");
+  return { master: r.Token, email: r.Email ?? "?" };
+}
+
+/** master token -> short-lived games.firstparty bearer. */
+async function appToken(master: string): Promise<string> {
+  const r = await authPost({ app: PKG, service: `oauth2:${SCOPE}`, client_sig: SIG, Token: master });
+  if (!r.Auth) fail("app-token mint failed — the master token may have been revoked. Re-run: node tools/gpg.ts auth");
+  return r.Auth;
+}
+
+async function gamesGet(path: string, bearer: string, method: "GET" | "POST" = "GET", params: Record<string, string> = {}) {
+  const url = `${GAMES}${path}?${new URLSearchParams(params).toString()}`;
+  const res = await fetch(url, { method, headers: { Authorization: `OAuth ${bearer}`, "User-Agent": UA } });
+  const text = await res.text();
+  if (res.status !== 200) fail(`Play Games API ${method} ${path} -> HTTP ${res.status}. ${res.status === 401 || res.status === 403 ? "Token rejected (revoked?)." : ""}`);
+  return { text, json: JSON.parse(text) };
+}
+
+async function pagedGet(path: string, bearer: string, method: "GET" | "POST", baseParams: Record<string, string>, key: string, rawDir?: string, rawName?: string) {
+  const items: any[] = []; let pageToken = ""; let page = 0;
+  do {
+    const params = pageToken ? { ...baseParams, pageToken } : baseParams;
+    const { text, json } = await gamesGet(path, bearer, method, params);
+    if (rawDir) writeFileSync(join(rawDir, `${rawName}-${page}.json`), text);
+    for (const it of json[key] ?? []) items.push(it);
+    pageToken = json.nextPageToken ?? "";
+    page++;
+    if (pageToken) await new Promise((r) => setTimeout(r, 1100)); // <= 1 req/s
+  } while (pageToken && page < 100);
+  return items;
+}
+
+async function readStdin(): Promise<string> { let s = ""; for await (const c of process.stdin) s += c; return s.trim(); }
+
+async function cmdAuth() {
+  const oauth = (await readStdin()).replace(/^"|"$/g, "");
+  if (!oauth.startsWith("oauth2_4/")) fail("expected an oauth_token starting 'oauth2_4/' on stdin (never argv/env)");
+  const { master, email } = await masterAuth(oauth);
+  if (!keychainSet(master)) fail("failed to store the master token in the Keychain");
+  const now = new Date();
+  process.stdout.write(
+    `stored the master token for ${email} in the Mac Keychain (play-tracker / ${ACCOUNT}).\n` +
+    `A new signed-in session was created at ${now.toISOString()} (${now.toLocaleTimeString()}).\n` +
+    `To revoke it: Google Account -> Security -> Your devices, find the session from just now, Sign out;\n` +
+    `or run: node tools/gpg.ts revoke\n`,
+  );
+}
+
+async function cmdFetch(rawDir?: string) {
+  if (rawDir) mkdirSync(rawDir, { recursive: true });
+  const bearer = await appToken(keychainGet());
+  const prof = (await gamesGet("/players/me", bearer)).json;
+  if (rawDir) writeFileSync(join(rawDir, "profile.json"), JSON.stringify(prof, null, 1));
+  const dp = prof.displayPlayer ?? {};
+  const played = await pagedGet("/players/me/applications/played", bearer, "GET", {}, "games", rawDir, "played");
+  const ach = await pagedGet("/players/me/achievements", bearer, "POST", { state: "UNLOCKED", returnDefinitions: "true", sortOrder: "RECENT_FIRST" }, "items", rawDir, "achievements");
+  // Normalised payload for the SHIELD receiver (no token, no account id beyond the public player id).
+  const payload = {
+    player_id: dp.playerId ?? null,
+    gamer_tag: dp.gamerTag ?? dp.displayName ?? null,
+    fetched_at: new Date().toISOString(),
+    games: played.map((g: any) => ({
+      app_id: g.applicationId ?? g.gameData?.id ?? null,
+      // packageName lives in the market data instance; captured when present so achievements key onto the phone-session game.
+      package: g.marketData?.instances?.[0]?.instanceData?.packageName
+        ?? g.marketData?.instances?.[0]?.packageName
+        ?? g.gameData?.instanceData?.androidInstance?.packageName ?? null,
+      name: g.gameData?.name ?? g.marketData?.instances?.[0]?.title ?? null,
+      last_played: g.lastPlayedTimeMillis ? new Date(Number(g.lastPlayedTimeMillis)).toISOString() : null,
+      unlocked: g.unlockedAchievementCount ?? null,
+      icon: g.gameData?.iconUrl ?? g.marketData?.instances?.[0]?.icon?.url ?? null,
+    })),
+    achievements: ach.map((a: any) => ({
+      app_id: a.application_id ?? a.applicationId ?? null,
+      id: a.id ?? null,
+      state: a.achievementState ?? a.achievement_state ?? null,
+      unlocked_at: a.lastUpdatedTimestamp ? new Date(Number(a.lastUpdatedTimestamp)).toISOString() : null,
+      xp: a.experiencePoints ?? a.xp ?? null,
+      name: a.definition?.name ?? null,
+      description: a.definition?.description ?? null,
+      icon: a.definition?.unlockedIconUrl ?? a.definition?.revealedIconUrl ?? null,
+      total_steps: a.definition?.totalSteps ?? null,
+    })),
+  };
+  process.stdout.write(JSON.stringify(payload, null, 1) + "\n");
+  process.stderr.write(`fetched ${payload.games.length} games, ${payload.achievements.length} unlocked achievements\n`);
+}
+
+async function cmdRevoke() {
+  const master = keychainGet();
+  // Ask Google to invalidate the token, then drop it locally regardless.
+  try { await authPost({ Token: master, service: "ac2dm", revoke: "1" }); } catch {}
+  keychainDelete();
+  process.stdout.write("deleted the master token from the Keychain. Also confirm the device is gone from Google Account -> Security -> Your devices.\n");
+}
+
+const cmd = process.argv[2];
+const rawFlag = process.argv.indexOf("--raw");
+const rawDir = rawFlag > 0 ? process.argv[rawFlag + 1] : undefined;
+if (cmd === "auth") await cmdAuth();
+else if (cmd === "fetch") await cmdFetch(rawDir);
+else if (cmd === "revoke") await cmdRevoke();
+else fail("usage: node tools/gpg.ts auth | fetch [--raw DIR] | revoke");
