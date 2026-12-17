@@ -436,17 +436,21 @@ class StoryStage2Test {
     @Test fun theStorySectionSaysWhatIsKnownAndWhoSaidSo() {
         val fin = GamePage.render(detail(res(StoryState.FINISHED, name = "The End", at = "2026-12-14T23:30:00Z", members = emptyList())), "csrf")
         assertTrue(fin.contains("""class="seal" href="#story"""") && fin.contains("</svg>Completed</a>"))
-        assertTrue(fin.contains("<section id=\"story\">") && fin.contains("Finished the story on 14 Dec 2026") && fin.contains("from the achievements"))
+        assertTrue(fin.contains("<section id=\"story\"><h2>Story <span class=\"sub\">finished on 14 Dec 2026</span></h2><div class=\"card storyc done\">"))
+        assertFalse("one header: no second heading line", fin.contains("Finished the story") || fin.contains("sthead"))
         assertTrue(fin.contains("Ending achievement: &ldquo;The End&rdquo;"))
         assertTrue("before the achievements section", fin.indexOf("id=\"story\"") > 0)
         val hand = GamePage.render(detail(res(StoryState.FINISHED, true, at = "2026-12-01")), "csrf")
-        assertTrue(hand.contains("Finished the story on 1 Dec 2026") && hand.contains("set by hand") && hand.contains("Marked finished by hand"))
+        assertTrue(hand.contains("<h2>Story <span class=\"sub\">finished on 1 Dec 2026</span></h2>") && hand.contains("Marked finished by hand"))
+        assertFalse("no visible set-by-hand chip", hand.substring(hand.indexOf("id=\"story\""), hand.indexOf("id=\"storyctl\"")).contains("set by hand"))
         val handNoDate = GamePage.render(detail(res(StoryState.FINISHED, true)), "csrf")
-        assertTrue(handNoDate.contains("<strong>Finished the story</strong>") && handNoDate.contains("(no date)"))
-        assertTrue(GamePage.render(detail(res(StoryState.NOT_FINISHED, name = "The End")), "csrf").contains("Not finished yet"))
-        assertTrue(GamePage.render(detail(res(StoryState.NO_STORY, true, why = "marked as having no story by hand")), "csrf").let { it.contains("<strong>No story</strong>") && it.contains("set by hand") })
+        assertTrue(handNoDate.contains("<h2>Story <span class=\"sub\">finished</span></h2>") && handNoDate.contains("(no date)"))
+        assertTrue(GamePage.render(detail(res(StoryState.NOT_FINISHED, name = "The End")), "csrf").contains("<h2>Story <span class=\"sub\">not finished yet</span></h2>"))
+        val bare = GamePage.render(detail(res(StoryState.NOT_FINISHED)), "csrf")
+        assertTrue("no empty card", bare.contains("<span class=\"sub\">not finished yet</span></h2></section>"))
+        assertTrue(GamePage.render(detail(res(StoryState.NO_STORY, true, why = "marked as having no story by hand")), "csrf").let { it.contains("<h2>Story <span class=\"sub\">no story</span></h2>") && it.contains("Marked as having no story by hand.") })
         val unk = GamePage.render(detail(res(StoryState.UNKNOWN, why = "no achievement reads as the story's end", conf = null)), "csrf")
-        assertTrue(unk.contains("<strong>Not known</strong>") && unk.contains("No achievement reads as the story&#39;s end."))
+        assertTrue(unk.contains("<h2>Story <span class=\"sub\">not known</span></h2>") && unk.contains("No achievement reads as the story&#39;s end."))
         assertFalse(GamePage.render(detail(null), "csrf").contains("id=\"story\""))
     }
 
@@ -457,7 +461,7 @@ class StoryStage2Test {
         val allOf = GamePage.render(detail(res(StoryState.NOT_FINISHED, true, members = ms, all = true)), "csrf")
         assertTrue(allOf.contains("Finished once all of these are earned"))
         val low = GamePage.render(detail(res(StoryState.UNKNOWN, name = "Nightmare Done", members = listOf(StoryMemberRow("Nightmare Done", "steam", true, "2026-04-01T10:00:00Z")), conf = "low", why = "low-confidence guess: x")), "csrf")
-        assertTrue(low.contains("<strong>Not known</strong>") && low.contains("A low-confidence guess, not counted") && low.contains("&ldquo;Nightmare Done&rdquo; (earned)"))
+        assertTrue(low.contains("<span class=\"sub\">not known</span>") && low.contains("A low-confidence guess, not counted") && low.contains("&ldquo;Nightmare Done&rdquo; (earned)"))
     }
 
     @Test fun theControlsSitInTheAdvancedBlockAndPostToTheStoryRoute() {

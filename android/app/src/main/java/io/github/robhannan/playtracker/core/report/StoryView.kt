@@ -81,54 +81,54 @@ object StoryView {
         sb.append(if (m.earned) (if (d != null) esc(Fmt.dateLabel(d)) else "earned") else "not earned").append("</b></li>")
     }
 
-    /** The game page's Story section; nothing when there is no stored result yet. */
+    /** The Story section's one header line, after "Story": "finished on 5 Sep 2018", "finished" (no date), "not finished yet", "no story" or "not known". */
+    fun status(state: StoryState, d: LocalDate?): String = when (state) {
+        StoryState.FINISHED -> "finished" + (if (d != null) " on " + Fmt.dateLabel(d) else "")
+        StoryState.NOT_FINISHED -> "not finished yet"
+        StoryState.NO_STORY -> "no story"
+        StoryState.UNKNOWN -> "not known"
+    }
+
+    /** The game page's Story section (one header, then a card with the details when there are any); nothing when there is no stored result yet. */
     fun section(sb: StringBuilder, s: StoryDetail?, zone: ZoneId) {
         val r = s?.result ?: return
         val d = day(r.finishedAt, zone)
-        val head = when (r.state) {
-            StoryState.FINISHED -> "Finished the story" + (if (d != null) " on " + Fmt.dateLabel(d) else "")
-            StoryState.NOT_FINISHED -> "Not finished yet"
-            StoryState.NO_STORY -> "No story"
-            StoryState.UNKNOWN -> "Not known"
-        }
-        sb.append("<section id=\"story\"><h2>Story <span class=\"sub\">").append(when (r.state) { StoryState.FINISHED -> "finished"; StoryState.NOT_FINISHED -> "not finished"; StoryState.NO_STORY -> "none"; StoryState.UNKNOWN -> "not known" }).append("</span></h2><div class=\"card storyc")
-            .append(if (r.state == StoryState.FINISHED) " done" else "").append("\"><p class=\"sthead\"><strong>").append(esc(head)).append("</strong> ")
-        sb.append(if (r.manual) "<span class=\"pill name\">set by hand</span>" else if (r.state == StoryState.UNKNOWN) "" else "<span class=\"pill\">from the achievements</span>").append("</p>")
+        sb.append("<section id=\"story\"><h2>Story <span class=\"sub\">").append(esc(status(r.state, d))).append("</span></h2>")
+        val body = StringBuilder()
         // Editions of one game can share a trophy list (Horizon Zero Dawn and its Complete Edition): the same achievement then appears once per key.
         val members = distinct(r.members)
         val list = members.size > 1
         if (r.state == StoryState.FINISHED || r.state == StoryState.NOT_FINISHED) {
             if (list) {
-                sb.append("<p class=\"small muted\">").append(if (r.allOf) "Finished once all of these are earned:" else "Finished when any one of these is earned:").append("</p>")
+                body.append("<p class=\"small muted\">").append(if (r.allOf) "Finished once all of these are earned:" else "Finished when any one of these is earned:").append("</p>")
                 val gs = groups(members)
                 val many = gs.size > 1
-                if (!many) sb.append("<ul class=\"kvs stm\">")
+                if (!many) body.append("<ul class=\"kvs stm\">")
                 for (g in gs) {
-                    if (many) { heading(sb, g.source); sb.append("<ul class=\"kvs stm\">") }
-                    g.members.forEach { member(sb, it, zone, s.icons, !many) }
-                    if (many) sb.append("</ul>")
+                    if (many) { heading(body, g.source); body.append("<ul class=\"kvs stm\">") }
+                    g.members.forEach { member(body, it, zone, s.icons, !many) }
+                    if (many) body.append("</ul>")
                 }
-                if (!many) sb.append("</ul>")
+                if (!many) body.append("</ul>")
             } else if (r.achName != null) {
                 val one = members.singleOrNull()
-                sb.append("<p class=\"small\">Ending achievement: ")
-                if (one != null) { val ic = s.icons[one.source + "\u0000" + one.name]; AchIcon.img(sb, ic?.icon, ic?.iconLocked, one.earned); sb.append(" ") }
-                sb.append("&ldquo;").append(esc(r.achName)).append("&rdquo;")
-                if (one != null) sb.append(" <span class=\"muted\">").append(esc(Fmt.source(one.source))).append("</span>")
-                sb.append("</p>")
+                body.append("<p class=\"small\">Ending achievement: ")
+                if (one != null) { val ic = s.icons[one.source + "\u0000" + one.name]; AchIcon.img(body, ic?.icon, ic?.iconLocked, one.earned); body.append(" ") }
+                body.append("&ldquo;").append(esc(r.achName)).append("&rdquo;")
+                if (one != null) body.append(" <span class=\"muted\">").append(esc(Fmt.source(one.source))).append("</span>")
+                body.append("</p>")
             } else if (r.manual && r.state == StoryState.FINISHED) {
-                sb.append("<p class=\"small muted\">Marked finished by hand").append(if (d == null) " (no date)" else "").append(".</p>")
+                body.append("<p class=\"small muted\">Marked finished by hand").append(if (d == null) " (no date)" else "").append(".</p>")
             }
-            if (r.state == StoryState.FINISHED && d == null && !r.manual) sb.append("<p class=\"small muted\">The date of the unlock is not known.</p>")
+            if (r.state == StoryState.FINISHED && d == null && !r.manual) body.append("<p class=\"small muted\">The date of the unlock is not known.</p>")
         } else if (r.suggestion) {
-            sb.append("<p class=\"small muted\">A low-confidence guess, not counted: ")
-            sb.append(r.members.joinToString(" or ") { "&ldquo;" + esc(it.name) + "&rdquo;" + (if (it.earned) " (earned)" else "") }).append(". Set the ending under Advanced if it is right.</p>")
-        } else if (r.state == StoryState.UNKNOWN) {
-            sb.append("<p class=\"small muted\">").append(esc(r.why.replaceFirstChar { it.uppercase() })).append(".</p>")
-        } else if (r.state == StoryState.NO_STORY && r.why.isNotEmpty()) {
-            sb.append("<p class=\"small muted\">").append(esc(r.why.replaceFirstChar { it.uppercase() })).append(".</p>")
+            body.append("<p class=\"small muted\">A low-confidence guess, not counted: ")
+            body.append(r.members.joinToString(" or ") { "&ldquo;" + esc(it.name) + "&rdquo;" + (if (it.earned) " (earned)" else "") }).append(". Set the ending under Advanced if it is right.</p>")
+        } else if (r.why.isNotEmpty() && (r.state == StoryState.UNKNOWN || r.state == StoryState.NO_STORY)) {
+            body.append("<p class=\"small muted\">").append(esc(r.why.replaceFirstChar { it.uppercase() })).append(".</p>")
         }
-        sb.append("</div></section>")
+        if (body.isNotEmpty()) sb.append("<div class=\"card storyc").append(if (r.state == StoryState.FINISHED) " done" else "").append("\">").append(body).append("</div>")
+        sb.append("</section>")
     }
 
     /** The Advanced controls: pick the ending achievement(s), or say no story / finished / not finished by hand, or go back to the automatic answer. */
@@ -161,7 +161,7 @@ object StoryView {
     const val CSS = """
 .sty{display:inline-flex;align-items:center;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--ok);color:var(--ok);background:var(--ok-bg);white-space:nowrap;font-weight:500;vertical-align:middle}
 .gbadge>*+*{margin-left:6px}
-.storyc.done{border-color:var(--ok)}.sthead{margin:0 0 4px}.sthead strong{font-size:1.05rem}
+.storyc.done{border-color:var(--ok)}.storyc>p:first-child{margin-top:0}.storyc>p:last-child{margin-bottom:0}
 .sth{margin:10px 0 2px}.sth .chip{font-size:.78rem}.an{display:inline-flex;align-items:center;gap:8px}
 .stm{margin-top:4px}.stm li{align-items:baseline}
 .stctl{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.stctl select{width:100%;max-width:520px}
