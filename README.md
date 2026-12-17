@@ -24,6 +24,8 @@ The design, contracts and a log of what was built and verified are in [docs/PLAN
   with a "🏆 100%" chip when everything is earned. For covers Playd prefers SteamGridDB, then platform images.
   Android games can also use IGDB covers. If artwork is still missing, the paired phone supplies its installed
   game icon. The SHIELD caches these icons locally and serves them only to signed-in report viewers.
+- **Hide game** near the bottom of a game page excludes all its linked source IDs from the report, including future
+  syncs. Open **Hidden games** below the Games list and choose **Restore** to bring back the full history.
 - **Story completion**: from the achievements and IGDB data the app guesses whether a game's story ending was reached
   ("✓ Completed" chip, a Story section with the ending achievements and their icons, grouped by platform). You can pin or
   override it under **Advanced** on the game page.

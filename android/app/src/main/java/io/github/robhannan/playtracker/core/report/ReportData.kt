@@ -12,6 +12,8 @@ data class ReportKey(val source: String, val sourceGameId: String, val how: Stri
     val ref: KeyRef get() = KeyRef(source, sourceGameId)
 }
 
+data class HiddenGame(val name: String, val keys: List<KeyRef>)
+
 data class ReportGame(val id: Int, val name: String, val keys: List<ReportKey>)
 
 /** A `play_days` row. Only the last two weeks are needed by the page. */
@@ -146,6 +148,7 @@ class ReportData(
     val story: Map<Int, StoryBrief> = emptyMap(),
     /** Latest local play date reported by the platforms per game, independent of tracked minutes. */
     val reportedLast: Map<Int, LocalDate> = emptyMap(),
+    val hiddenGames: List<HiddenGame> = emptyList(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */

@@ -729,10 +729,14 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
          * (fields joined with the unit separator U+001F, which JSON text never contains raw): one JNI call a row instead of seven is
          * what makes a year of data read in a second on the SHIELD. An empty id, title or platform reads as null; `dedupe_key` isn't read.
          */
-        fun readDeriveInput(db: SQLiteDatabase): List<Observation> =
+        fun readDeriveInput(db: SQLiteDatabase): List<Observation> = readKinds(db, DERIVE_KINDS)
+
+        fun visibilityDecisions(db: SQLiteDatabase): List<Observation> = readKinds(db, "'visibility'")
+
+        private fun readKinds(db: SQLiteDatabase, kindsSql: String): List<Observation> =
             db.rawQuery(
                 "SELECT source||char(31)||kind||char(31)||observed_at||char(31)||ifnull(source_game_id,'')||char(31)||ifnull(title,'')||char(31)||ifnull(platform,'')||char(31)||payload " +
-                    "FROM observations WHERE kind IN ($DERIVE_KINDS) ORDER BY id",
+                    "FROM observations WHERE kind IN ($kindsSql) ORDER BY id",
                 null,
             ).use { c ->
                 val out = ArrayList<Observation>(c.count)

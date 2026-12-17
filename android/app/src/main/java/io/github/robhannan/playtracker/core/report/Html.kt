@@ -118,6 +118,16 @@ object Html {
         if (data.items.isNotEmpty()) resolveSection(sb, data, zone)
         if (attention > 0) sourcesSection(sb, data, zone)
         gamesSection(sb, data, gamesById, today, both, zone)
+        if (data.hiddenGames.isNotEmpty()) {
+            sb.append("""<details class="merge" id="hidden-games"><summary>Hidden games (${data.hiddenGames.size})</summary>""")
+            for (game in data.hiddenGames) {
+                val keys = esc(JSONArray(game.keys.map(::keyStr)).toString())
+                val sources = game.keys.map { it.source }.distinct().joinToString(", ")
+                sb.append("""<div class="edit"><strong>${esc(game.name)}</strong> <span class="muted">${esc(sources)}</span>""")
+                sb.append("""<button type="button" data-act="restore" data-keys="$keys">Restore</button><span class="msg" role="status"></span></div>""")
+            }
+            sb.append("</details>")
+        }
         if (attention == 0) quietSources(sb, data, zone)
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
@@ -663,10 +673,10 @@ ${IgdbId.JS}
 function key(s){var i=s.indexOf('|');return {source:s.slice(0,i),source_game_id:s.slice(i+1)};}
 function say(el,t,cls){var m=el.closest('.edit,.item,details.merge,section').querySelector('.msg');if(m){m.textContent=t;m.className='msg '+cls;}}
 function post(body,url){return fetch(url||'/v1/resolve',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF':csrf},body:JSON.stringify(body)}).then(function(r){return r.json().catch(function(){return {};}).then(function(j){return {ok:r.ok,j:j};});});}
-function send(btn,body,url){btn.disabled=true;say(btn,'Saving…','');post(body,url).then(function(r){if(r.ok){say(btn,'Saved, reloading…','ok');if(body.action==='split'&&location.pathname.indexOf('/game/')===0)location.assign('/');else location.reload();}else{btn.disabled=false;say(btn,'Failed: '+(r.j.error||'error'),'bad');}}).catch(function(){btn.disabled=false;say(btn,'Failed: network error','bad');});}
+function send(btn,body,url){btn.disabled=true;say(btn,'Saving…','');post(body,url).then(function(r){if(r.ok){say(btn,'Saved, reloading…','ok');if((body.action==='split'||body.action==='hide')&&location.pathname.indexOf('/game/')===0)location.assign('/');else location.reload();}else{btn.disabled=false;say(btn,'Failed: '+(r.j.error||'error'),'bad');}}).catch(function(){btn.disabled=false;say(btn,'Failed: network error','bad');});}
 document.addEventListener('click',function(e){
 var b=e.target.closest('button[data-act]');if(!b)return;var a=b.dataset.act;
-if(a==='split'||a==='reset'){send(b,{action:a,keys:JSON.parse(b.dataset.keys).map(key)});}
+if(a==='split'||a==='reset'||a==='hide'||a==='restore'){send(b,{action:a,keys:JSON.parse(b.dataset.keys).map(key)});}
 else if(a==='splitsel'){var ks=[].map.call(b.parentNode.querySelectorAll('input[data-k]:checked'),function(c){return key(c.dataset.k);});if(!ks.length){say(b,'Tick at least one key','bad');return;}send(b,{action:'split',keys:ks});}
 else if(a==='merge'){var A=document.getElementById('ma'),B=document.getElementById('mb');if(A.selectedOptions[0].dataset.g===B.selectedOptions[0].dataset.g){say(b,'Pick two different games','bad');return;}send(b,{action:'merge',a:key(A.value),b:key(B.value)});}
 else if(a==='assign'){var it=b.closest('.item');send(b,{action:'assign',interval:{device:it.dataset.device,start:it.dataset.start},game:key(it.querySelector('select').value)});}

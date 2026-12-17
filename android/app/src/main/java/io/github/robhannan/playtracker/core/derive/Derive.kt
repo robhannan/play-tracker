@@ -27,10 +27,30 @@ data class DeriveResult(
 
 /** Observations in, derived rows out. Pure and deterministic: the same observations (in any order) give the same rows. */
 object Derive {
-    val KINDS = listOf(Kind.TOTAL, Kind.DAILY, Kind.SESSION, Kind.ALIAS)
+    val KINDS = listOf(Kind.TOTAL, Kind.DAILY, Kind.SESSION, Kind.ALIAS, Kind.VISIBILITY)
+
+    /** Keep the winning decision so the report can offer one restore button per hidden game. */
+    fun hiddenGames(observations: List<Observation>): Map<GameKey, Observation> {
+        val hidden = mutableMapOf<GameKey, Observation>()
+        val decisions = observations.filter { it.kind == Kind.VISIBILITY && it.source == "manual" }
+        for (o in decisions.sortedWith(compareBy({ it.observedAt }, { it.payload.toString() }))) {
+            val hide = o.payload.opt("hidden") as? Boolean ?: continue
+            val keys = o.payload.optJSONArray("keys") ?: continue
+            for (i in 0 until keys.length()) {
+                val k = keys.optJSONObject(i) ?: continue
+                val key = GameKey(k.opt("source") as? String ?: continue, k.opt("source_game_id") as? String ?: continue)
+                if (hide) hidden[key] = o else hidden.remove(key)
+            }
+        }
+        return hidden
+    }
 
     fun run(observations: List<Observation>, log: (String) -> Unit = {}, zone: ZoneId = Totals.LONDON): DeriveResult {
-        val played = observations.filter { it.sourceGameId != null && (it.kind == Kind.TOTAL || it.kind == Kind.DAILY || it.kind == Kind.SESSION) }
+        val hidden = hiddenGames(observations)
+        val played = observations.filter {
+            it.sourceGameId != null && (it.kind == Kind.TOTAL || it.kind == Kind.DAILY || it.kind == Kind.SESSION) &&
+                (hidden.isEmpty() || GameKey(it.source, it.sourceGameId) !in hidden)
+        }
         val res = Games.resolve(gameInfos(played), observations.filter { it.kind == Kind.ALIAS }, log)
         val totals = Totals.compute(played, log, zone)
         fun gameId(k: SeriesKey) = res.gameOf[GameKey(k.source, k.sourceGameId)]!!

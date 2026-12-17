@@ -229,7 +229,7 @@ deriving (a session after midnight belongs to the day it started).
 CREATE TABLE observations (
   id          INTEGER PRIMARY KEY,
   source      TEXT NOT NULL,      -- 'psn' | 'xbox' | 'steam' | 'nintendo' | 'mac' | 'tv' | 'android' (phone app, WP14 A) | 'gpg' (Google Play Games, WP14 B) | 'manual' | 'import:<name>'
-  kind        TEXT NOT NULL,      -- 'total' | 'daily' | 'session' | 'console_on' | 'alias' | 'assign' | 'art' | 'story'
+  kind        TEXT NOT NULL,      -- 'total' | 'daily' | 'session' | 'console_on' | 'alias' | 'assign' | 'art' | 'story' | 'visibility'
   observed_at TEXT NOT NULL,      -- when fetched or received
   source_game_id TEXT,            -- platform's ID: PSN titleId, Xbox titleId, Steam appid, Nintendo applicationId, Mac bundle id, Android package name
   title       TEXT,               -- name as the source gives it
@@ -248,6 +248,8 @@ CREATE TABLE observations (
 --   daily:      { "date": "2026-12-14", "minutes": 95 }   (imports may add "sessions"; an import:<name> daily is dated, approximate time inside the lifetime: see WP11, Sony data report)
 --   session:    { "start": "…Z", "end": "…Z" | null }
 --   console_on: { "device": "PS5", "input": "hdmi2", "start": "…Z", "end": "…Z" | null }
+--   visibility: { "hidden": true | false, "keys": [{"source":"android","source_game_id":"…"}, …] }
+--               Manual report decision. The latest decision per key wins. A hide stores the display name in title.
 --   alias:      a user decision on game grouping, from the report (WP9, via POST /v1/resolve); source 'manual', no source_game_id,
 --               dedupe_key set by the sender. Defined in WP7:
 --                 { "action": "merge", "a": {"source": "psn", "source_game_id": "PPSA…"}, "b": {"source": "steam", "source_game_id": "123"} }
@@ -402,7 +404,7 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | `GET /v1/android-icon/<package>` | Report session cookie | Cached PNG, private for one hour |
 | `POST /v1/observations` | `Authorization: Bearer <receiver token>`, or the phone-only token (`phone.token`, 4.5) for a batch of `android` sessions only (anything else with it: 403) | JSON array of observations (4.3 shape, `source` `mac`, `tv` or `android`, or `import:<name>` (`[a-z0-9-]{1,32}`) with kind `total` or `daily`; each with a `dedupe_key`). Returns `{ "stored": n, "duplicates": m }`. Senders delete from their spool only after a 200 |
 | `GET /` | `?t=<token>` (answered with an HttpOnly, SameSite=Lax cookie and a 303 to `/`) or that cookie; otherwise a 401 page with no data | The report page (WP9) |
-| `POST /v1/resolve` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A user decision from the report (merge, split, reset, assign; body in `core/report/Resolve.kt`) → `alias`/`assign` observations, then a synchronous derive; answers `{"stored":n}` |
+| `POST /v1/resolve` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A user decision from the report (merge, split, reset, assign, hide, restore; body in `core/report/Resolve.kt`) → `alias`/`assign`/`visibility` observations, then a synchronous derive; answers `{"stored":n}` |
 | `GET /v1/export?since=<id>&limit=<n>` | bearer token only (no cookie) | Observations with id > since in id order as JSON Lines (`application/x-ndjson`), one line per stored row: `id, source, kind, observed_at, source_game_id, title, platform, payload (object), dedupe_key`. A page holds at most `limit` (default and cap 5000) rows and about 2 MB; `X-Last-Id` (id of the last row sent, or `since` when none), `X-More` (`1` when more rows follow) and `X-Count` say how to ask for the next. Streamed from a cursor, no `Content-Length`. WP10 backup |
 | `POST /v1/restore` | bearer token only | JSON array (at most 5000 rows, 1 MB) of rows as `/v1/export` writes them (`id` ignored): any stored source (`psn xbox steam nintendo mac tv android gpg manual import:<name>`) and kind, same field checks and `INSERT OR IGNORE` on `dedupe_key` (a row without one gets `restore:<sha256>`); answers `{stored, duplicates}`, then derive is requested as after any write. `tools/restore` |
 | `POST /v1/story` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/art`) | A story-completion decision from the game page's Advanced section: the payload of a `story` observation (4.2), validated by `StoryOverrides.parseBody` (64 KB, `Content-Length` required); stored after every earlier `story` row, then that one game's `story_result` is recomputed. Answers `{"stored":1}`; 400 for a bad payload or an unknown game or achievement. `tools/story-pin` sends the same payloads through `/v1/restore` instead |
@@ -1945,3 +1947,9 @@ The paired phone uses the games already seen by its session tracker and applies 
 The report reads only the package names when selecting images. It requests the actual PNG through the signed-in report session. The existing monogram still appears when no image is available. The Pokémon TCGP package now uses its full catalogue title for both SteamGridDB and IGDB searches.
 
 Verified on the paired phone and SHIELD on 2026-12-17. The phone sent three icons without new sessions. A second run skipped unchanged icons and the update restored the hourly schedule. The signed-in report returned the 144×144 Mothership icon (12,792 bytes) and an anonymous request returned 401. Desert Golfing kept its SteamGridDB cover. After pinning the supplied SteamGridDB game 5445435, Pokémon used that cover ahead of IGDB. Both debug builds installed successfully. `testDebugUnitTest assembleDebug` passed with 592 tests passing and eight skipped.
+
+### Hidden games
+
+The report stores the current source keys of a game when it is hidden. Derive skips their play observations before
+grouping games and calculating time, including when later syncs supply more play. The report lists hidden games from
+the decisions themselves so they remain restorable even with an empty library. Restoring replays the original history.
