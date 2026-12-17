@@ -191,5 +191,5 @@ object Goals {
 
     /** The sheet as one achievement list (source [SOURCE]), so cards, filters and the 100% marks treat a finished goal list like a finished achievement list. */
     fun achRow(s: GoalSheet, key: KeyRef): AchRow =
-        AchRow(SOURCE, key.source + "|" + key.sourceGameId, s.done, s.goals.size, completed = s.complete, lastUnlock = s.lastDone)
+        AchRow(SOURCE, key.source + "|" + key.sourceGameId, s.done, s.goals.size, lastUnlock = s.lastDone)   // complete when every goal is done (earned == total)
 }

@@ -161,7 +161,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             .use { if (it.moveToFirst()) it.getInt(0) else throw InvalidObservation("unknown game key") }
         val own = HashSet<Pair<String, String>>()
         db.rawQuery("SELECT source, source_game_id FROM game_aliases WHERE game_id = ?", arrayOf(gameId.toString())).use { while (it.moveToNext()) own.add(it.getString(0) to it.getString(1)) }
-        for (a in listOfNotNull(o.ach) + o.also) if ((a.source to a.sourceGameId) !in own) throw InvalidObservation("achievement is not one of this game's")
+        for (a in listOfNotNull(o.ach) + o.also + o.campaigns.mapNotNull { it.alternate }) if ((a.source to a.sourceGameId) !in own) throw InvalidObservation("achievement is not one of this game's")
         db.beginTransaction()
         try {
             val last = db.rawQuery("SELECT MAX(observed_at) FROM observations WHERE kind = 'story'", null).use { if (it.moveToFirst()) it.getString(0) else null }

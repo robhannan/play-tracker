@@ -356,7 +356,8 @@ object Html {
             return
         }
         val genres = data.igdb.values.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
-        GameFilter.controls(sb, data.totals.map { it.platform }.toSet(), genres, data.igdb.values.any { it.released != null }, data.story.isNotEmpty())
+        val links = rows.associate { it.game.id to GameFilter.missing(data.art[it.game.id]) }
+        GameFilter.controls(sb, data.totals.map { it.platform }.toSet(), genres, data.igdb.values.any { it.released != null }, data.story.isNotEmpty(), links.values.flatten().toSet())
         sb.append("<div class=\"glist\" id=\"totals\"")
         GameFilter.listAttrs(sb, today)
         sb.append('>')
@@ -365,7 +366,9 @@ object Html {
             val perPlat = r.totals.map { it to ((it.lifetimeMinutes ?: 0) + it.trackedMinutes) }
             val grand = perPlat.sumOf { it.second }
             sb.append("<article class=\"gc\" data-n=\"").append(esc(g.name.lowercase())).append('"')
+            if (g.manualPerfect) sb.append(""" data-perfect="1"""")
             GameFilter.attrs(sb, r.totals, r.last, data.ach[g.id], data.igdb[g.id], data.story[g.id], zone)
+            links[g.id]?.takeIf { it.isNotEmpty() }?.let { sb.append(" data-o=\"").append(it.joinToString(" ")).append('"') }
             sb.append('>')
             tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile, attention = data.art[g.id]?.attention)
             sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append("</span>")
@@ -378,7 +381,7 @@ object Html {
                 sb.append("</span></div>")
             }
             // The achievement badge on its own line under the title (never after it, where it wrapped differently card to card).
-            val badge = StringBuilder().also { AchView.mark(it, data.ach[g.id]); StoryView.chip(it, data.story[g.id], zone) }
+            val badge = StringBuilder().also { AchView.mark(it, data.ach[g.id], g.manualPerfect); StoryView.chip(it, data.story[g.id], zone) }
             if (badge.isNotEmpty()) sb.append("<div class=\"gbadge\">").append(badge).append("</div>")
             sb.append("<details class=\"gm muted\"><summary>")
             for (platform in perPlat.map { it.first.platform }.distinct()) {
@@ -676,6 +679,33 @@ var gfx;
 var csrf=document.querySelector('meta[name=csrf]').content;
 ${SgdbId.JS}
 ${IgdbId.JS}
+var extra=document.getElementById('stextra'),picker=document.getElementById('stach'),campaigns=document.getElementById('stcampaigns');
+function campaignFields(){
+ var selected=[].slice.call(picker.selectedOptions);
+ campaigns.hidden=selected.length<2||!document.querySelector('input[name=stneed][value=all]').checked;
+ var box=campaigns.querySelector('div');
+ box.textContent='';
+ if(campaigns.hidden)return;
+ selected.forEach(function(option){
+  var row=document.createElement('label'),field=document.createElement('input');
+  row.textContent=option.textContent+' · '+option.parentElement.label;
+  field.type='text';field.maxLength=120;field.placeholder='Campaign name';field.value=option.dataset.campaign||'';
+  field.oninput=function(){option.dataset.campaign=field.value.trim();};
+  row.appendChild(field);box.appendChild(row);
+ });
+}
+if(picker&&campaigns){
+ picker.onchange=campaignFields;
+ document.querySelectorAll('input[name=stneed]').forEach(function(r){r.onchange=campaignFields;});
+}
+
+if(extra)extra.onchange=function(){
+ document.querySelectorAll('#stach option[data-extra]').forEach(function(o){
+  o.disabled=o.hidden=!extra.checked;
+  if(o.disabled)o.selected=false;
+ });
+ campaignFields();
+};
 function key(s){var i=s.indexOf('|');return {source:s.slice(0,i),source_game_id:s.slice(i+1)};}
 function say(el,t,cls){var m=el.closest('.edit,.item,details.merge,section').querySelector('.msg');if(m){m.textContent=t;m.className='msg '+cls;}}
 function post(body,url){return fetch(url||'/v1/resolve',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF':csrf},body:JSON.stringify(body)}).then(function(r){return r.json().catch(function(){return {};}).then(function(j){return {ok:r.ok,j:j};});});}
@@ -689,9 +719,24 @@ else if(a==='assign'){var it=b.closest('.item');send(b,{action:'assign',interval
 else if(a==='artplat'||a==='artsgdb'){send(b,{use:a==='artplat'?'platform':'sgdb',keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
 else if(a==='igpin'){var tx=document.getElementById('igid').value.trim();if(!igid(tx)){say(b,'Enter an IGDB id or an igdb.com/games/... address','bad');return;}send(b,{use:'igdb',igdbId:tx,keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
 else if(a==='sgpin'){var n=sgid(document.getElementById('sgid').value);if(!n){say(b,'Enter a SteamGridDB id or a steamgriddb.com/game/... address','bad');return;}send(b,{use:'sgdb',sgdbId:n,keys:JSON.parse(b.dataset.keys).map(key)},'/v1/art');}
+else if(a==='perfect'||a==='reset_perfect'){send(b,{game:key(b.closest('.stctl').dataset.game),action:a},'/v1/story');}
 else if(a==='storyach'||a==='storyno'||a==='storynot'||a==='storyfin'||a==='storyreset'){var w=b.closest('.stctl'),body={game:key(w.dataset.game),action:{storyach:'story_ach',storyno:'no_story',storynot:'not_finished',storyfin:'finished',storyreset:'reset'}[a]};
 if(a==='storyach'){var os=[].slice.call(document.getElementById('stach').selectedOptions).map(function(o){return {source:o.dataset.s,source_game_id:o.dataset.g,ach_id:o.dataset.a};});if(!os.length){say(b,'Pick an achievement first','bad');return;}body.ach=os[0];if(os.length>1){body.also=os.slice(1);var nd=w.querySelector('input[name=stneed]:checked');if(nd&&nd.value==='all')body.need='all';}}
+if(body.need==='all'){
+ var names=[].map.call(picker.selectedOptions,function(o){return o.dataset.campaign||'';});
+ if(names.some(Boolean)){
+  if(!names.every(Boolean)||new Set(names.map(function(n){return n.toLowerCase();})).size!==names.length){say(b,'Give every campaign a different name','bad');return;}
+  if(names.length>9){say(b,'Choose up to nine campaigns','bad');return;}
+  body.campaigns=names.map(function(n){return {name:n};});
+ }
+}
 if(a==='storyfin'){var dv=document.getElementById('stdate').value;if(dv)body.date=dv;}
+send(b,body,'/v1/story');}
+else if(a==='dlctrack'||a==='dlcfin'||a==='dlcnot'||a==='dlcremove'||a==='dlcreset'){var w=b.closest('.stctl'),row=b.closest('li[data-dlc]'),nm=row?row.dataset.dlc:document.getElementById('dlcname').value.trim();
+if(!nm){say(b,'Enter the campaign name first','bad');return;}
+var body={game:key(w.dataset.game),action:'dlc',dlc:nm,mode:{dlctrack:'track',dlcfin:'finished',dlcnot:'not_finished',dlcremove:'remove',dlcreset:'reset'}[a]};
+if(a==='dlctrack'){var os=picker?[].slice.call(picker.selectedOptions).map(function(o){return {source:o.dataset.s,source_game_id:o.dataset.g,ach_id:o.dataset.a};}):[];if(!os.length){say(b,'Pick the ending in the Story picker first','bad');return;}if(os.length>9){say(b,'Pick up to nine endings','bad');return;}body.ach=os[0];if(os.length>1){body.also=os.slice(1);var nd=document.querySelector('input[name=stneed]:checked');if(nd&&nd.value==='all')body.need='all';}}
+if(a==='dlcfin'){var dd=document.getElementById('stdate');if(dd&&dd.value)body.date=dd.value;}
 send(b,body,'/v1/story');}
 else if(a==='goalsave'){var f=b.closest('.gform'),gb={game:key(f.dataset.game),action:'progress',goal:f.dataset.goal,done:f.querySelector('input[name=done]').checked};
 var gc=f.querySelector('input[name=count]').value,gn=f.querySelector('input[name=total]').value,ga=f.querySelector('input[name=at]').value;

@@ -39,7 +39,7 @@ class GamePageTest {
         ReportFact(src, id, plat, title, "2026-12-16T10:00:00Z", minutes, lp, null, category, plays, concept)
 
     @Test fun posterBadgeAcceptsAnyCompletedListAndNeverJustPlaytime() {
-        val steam = AchRow("steam", "1", 10, 10, completed = true)
+        val steam = AchRow("steam", "1", 10, 10)
         val xbox = AchRow("xbox", "2", 1, null)
         val played = page(detail(totals = listOf(ReportTotal(1, "steam", 80, 0, null, "2026-12-01", null))))
         assertFalse(played.contains("class=\"seal"))

@@ -2,6 +2,7 @@ package io.github.robhannan.playtracker.core
 
 import io.github.robhannan.playtracker.android.Db
 import io.github.robhannan.playtracker.core.ach.AchItem
+import io.github.robhannan.playtracker.core.ach.Campaign
 import io.github.robhannan.playtracker.core.ach.AchRef
 import io.github.robhannan.playtracker.core.ach.IgdbMark
 import io.github.robhannan.playtracker.core.ach.KeyStat
@@ -168,6 +169,44 @@ class StoryStage2Test {
         val back = StoryResult.parseMembers(b.membersJson())
         assertTrue(back.first); assertEquals(b.members, back.second)
         assertEquals(false to emptyList<StoryMemberRow>(), StoryResult.parseMembers("not json"))
+    }
+
+    @Test fun namedCampaignsCountOnceAcrossPlatformsAndKeepUnknownDatesUnknown() {
+        val a = item("steam", "1", "End A", "Win", true, "2026-02-03T10:00:00Z")
+        val b = item("steam", "1", "End B", "Win", true, "2026-04-01T10:00:00Z")
+        val alt = item("xbox", "9", "Other A", "Win", true, "2025-01-01T10:00:00Z")
+        fun ref(i: AchItem) = AchRef(i.source, i.sourceGameId, i.achId)
+        val pin = StoryOverride(k1, StoryAction.STORY_ACH, ref(a), also = listOf(ref(b)), needAll = true,
+            campaigns = listOf(Campaign("First <game>", alternate = ref(alt)), Campaign("Second", proofOnly = true)))
+        val restored = StoryOverrides.parseBody(pin.payload().toString())
+        assertEquals(pin, restored)
+        assertNull(StoryOverrides.parse(pin.copy(campaigns = pin.campaigns.take(1)).payload()))
+        fun result(items: List<AchItem>, rule: StoryOverride = restored): StoryResult {
+            val byKey = items.groupBy { it.source to it.sourceGameId }
+            return StoryResults.fromOutcome(StoryResults.outcomeFor("Collection", listOf(k1, KeyRef("xbox", "9")), byKey, null,
+                listOf(StoredStoryOverride(1, "2026-10-01T12:00:00Z", rule))))
+        }
+        val full = result(listOf(a, b, alt))
+        assertEquals(StoryState.FINISHED, full.state)
+        val collectionIcon = """<use href="#collection-complete"/>"""
+        val page = GamePage.render(detail(full), "csrf")
+        assertEquals(2, page.split(collectionIcon).size - 1)
+        val summary = render(mapOf(1 to StoryBrief(full.state, null, true, full.members)))
+        assertTrue(card(summary, "finished one").contains(collectionIcon))
+        assertFalse(card(render(brief), "finished one").contains(collectionIcon))
+        assertEquals(listOf(alt.earnedAt, null), full.members.map { it.at })
+        assertNull(full.finishedAt)
+        assertEquals(full.members, StoryResult.parseMembers(full.membersJson()).second)
+        assertEquals(b.earnedAt, result(listOf(a, b), pin.copy(campaigns = listOf(Campaign("One"), Campaign("Two")))).finishedAt)
+        val incomplete = result(listOf(a, alt))
+        assertEquals(StoryState.NOT_FINISHED, incomplete.state)
+        assertEquals(2, incomplete.members.size)
+        assertTrue(incomplete.members.last().missing)
+        val html = GamePage.render(detail(incomplete), "csrf")
+        assertFalse(html.contains(collectionIcon))
+        assertTrue(html.contains("1 of 2 campaigns finished") && html.contains("Awaiting data"))
+        assertTrue(html.contains("First &lt;game&gt;") && !html.contains("First <game>"))
+        assertTrue(render(mapOf(1 to StoryBrief(incomplete.state, null, true, incomplete.members))).contains("1/2 campaigns"))
     }
 
     @Test fun anAutomaticEndingGroupKeepsItsMembers() {
@@ -374,6 +413,37 @@ class StoryStage2Test {
         5 to StoryBrief(StoryState.UNKNOWN, null),
     )
 
+    @Test fun trophyAndStoryDecisionsAreIndependentAcrossAliases() {
+        val other = KeyRef("nintendo", "2")
+        val keys = setOf(k1, other)
+        fun row(id: Long, key: KeyRef, action: StoryAction, date: String? = null): StoredStoryOverride {
+            val choice = StoryOverride(key, action, date = date)
+            val obs = StoryOverrides.toObservation(choice, now)
+            return StoredStoryOverride(id, now.toString(), StoryOverrides.parseBody(obs.payload.toString()))
+        }
+        val story = row(1, k1, StoryAction.FINISHED, "2026-01-01")
+        val marked = listOf(row(2, other, StoryAction.PERFECT), story)
+        assertTrue(StoryOverrides.manualPerfect(marked, keys))
+        assertFalse(StoryOverrides.manualPerfect(marked, setOf(k1)))
+        assertEquals(story.override, StoryOverrides.latestFor(marked, keys))
+        assertTrue(StoryOverrides.manualPerfect(marked + row(3, k1, StoryAction.RESET), keys))
+        val cleared = marked + row(3, k1, StoryAction.RESET_PERFECT)
+        assertFalse(StoryOverrides.manualPerfect(cleared, keys))
+        assertEquals(story.override, StoryOverrides.latestFor(cleared, keys))
+    }
+
+    @Test fun manualTrophyNeedsNoAchievementsAndDoesNotInventAStoryOrList() {
+        val game = g(1, "Example").copy(manualPerfect = true)
+        val html = Html.render(ReportData(now, listOf(game), emptyList(), emptyList(), listOf(total(1)), emptyList(), emptyList()), "c")
+        val c = card(html, "example")
+        assertTrue(c.contains("""data-perfect="1"""") && c.contains("100%"))
+        assertFalse(c.contains("data-c=") || c.contains("data-w=") || c.contains("data-z="))
+        assertTrue(html.contains("1 at 100%"))
+        val page = GamePage.render(GameDetail(now, game, emptyList(), emptyList(), emptyList(), 0, emptyList()), "csrf")
+        assertTrue(page.contains("""href="#perfectctl"""") && page.contains("""data-act="reset_perfect""""))
+        assertTrue(GamePage.render(detail(null), "csrf").contains("""data-act="perfect""""))
+    }
+
     @Test fun onlyAFinishedGameGetsTheChipOnItsCardInTheBadgeLine() {
         val html = render(brief)
         val c = card(html, "finished one")
@@ -385,7 +455,7 @@ class StoryStage2Test {
     }
 
     @Test fun theChipSharesTheAchievementBadgeLine() {
-        val ach = mapOf(1 to listOf(io.github.robhannan.playtracker.core.ach.AchRow("steam", "1", 10, 10, completed = true)))
+        val ach = mapOf(1 to listOf(io.github.robhannan.playtracker.core.ach.AchRow("steam", "1", 10, 10)))
         val html = Html.render(ReportData(now, listOf(g(1, "Finished One")), emptyList(), emptyList(), listOf(total(1)), emptyList(), emptyList(), ach = ach, story = brief), "c")
         val c = card(html, "finished one")
         assertEquals("one badge row", 1, Regex("class=\"gbadge\"").findAll(c).count())
@@ -459,9 +529,18 @@ class StoryStage2Test {
         val anyOf = GamePage.render(detail(res(StoryState.FINISHED, name = "Ending A", at = "2026-06-03T10:00:00Z", members = ms)), "csrf")
         assertTrue(anyOf.contains("Finished when any one of these is earned") && anyOf.contains("&#10003; Ending A") && anyOf.contains("&#9675; Ending B") && anyOf.contains("3 Jun 2026") && anyOf.contains("not earned"))
         val allOf = GamePage.render(detail(res(StoryState.NOT_FINISHED, true, members = ms, all = true)), "csrf")
-        assertTrue(allOf.contains("Finished once all of these are earned"))
+        assertTrue(allOf.contains("of ${ms.size} required endings earned"))
         val low = GamePage.render(detail(res(StoryState.UNKNOWN, name = "Nightmare Done", members = listOf(StoryMemberRow("Nightmare Done", "steam", true, "2026-04-01T10:00:00Z")), conf = "low", why = "low-confidence guess: x")), "csrf")
         assertTrue(low.contains("<span class=\"sub\">not known</span>") && low.contains("A low-confidence guess, not counted") && low.contains("&ldquo;Nightmare Done&rdquo; (earned)"))
+    }
+
+    @Test fun extraGroupsAreOptInForManualEndings() {
+        val choices = listOf(StoryChoiceKey("psn", "1", listOf(StoryChoice("2", "Bonus", true, additional = true))))
+        val html = GamePage.render(detail(res(StoryState.UNKNOWN), choices), "csrf")
+        assertTrue(html.contains("""id="stextra""""))
+        assertTrue(html.contains("<option data-extra hidden disabled"))
+        assertTrue(html.contains("Bonus (extra group)"))
+        assertTrue(html.contains("if(o.disabled)o.selected=false"))
     }
 
     @Test fun theControlsSitInTheAdvancedBlockAndPostToTheStoryRoute() {

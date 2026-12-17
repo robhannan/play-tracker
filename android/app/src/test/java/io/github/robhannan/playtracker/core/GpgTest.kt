@@ -227,6 +227,6 @@ class GpgTest {
         assertTrue(html, html.contains("1500 XP"))
         assertEquals("Google Play Games", Fmt.achSource("android"))
         assertEquals("Steam", Fmt.achSource("steam"))
-        assertTrue(AchView.perfect(listOf(AchRow("android", "x.y", 1, 1, completed = true))))
+        assertTrue(AchView.perfect(listOf(AchRow("android", "x.y", 1, 1))))
     }
 }

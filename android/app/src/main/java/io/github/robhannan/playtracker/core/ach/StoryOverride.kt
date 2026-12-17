@@ -18,27 +18,48 @@ enum class StoryAction(val wire: String) {
     FINISHED("finished"),
     /** "Not finished": the story exists but was not completed, whatever the achievements say. */
     NOT_FINISHED("not_finished"),
-    /** Forget every earlier decision about this game: the rules apply again (the undo). */
+    /** A separate game-wide trophy. Neither action replaces the story decision. */
+    DLC("dlc"),
+    PERFECT("perfect"),
+    RESET_PERFECT("reset_perfect"),
+    /** Forget every earlier story decision about this game: the rules apply again (the undo). */
     RESET("reset");
+    val isTrophy: Boolean get() = this == PERFECT || this == RESET_PERFECT
     companion object { fun parse(s: String?): StoryAction? = entries.firstOrNull { it.wire == s } }
 }
 
 data class AchRef(val source: String, val sourceGameId: String, val achId: String)
+
+/** One entry per required ending, in the same order as ach + also. A platinum can prove
+ * completion without establishing when the player finished the campaign. */
+data class Campaign(val name: String, val proofOnly: Boolean = false, val alternate: AchRef? = null)
 
 /**
  * A person's decision about one game's story completion (stage 1: data model only, no screen). Stored like the artwork choices: an observation of kind `story`
  * (source `manual`, no source_game_id, dedupe key `story:<uuid>`), so a backup holds it and a restore brings it back; derive never reads kind `story`. The
  * game is named by one of its keys (any key of the merged game); the latest decision (by `observed_at`, then id) among those that name a key of the game wins.
  *
- * Payload: `{"game": {"source","source_game_id"}, "action": "story_ach"|"no_story"|"finished"|"not_finished"|"reset", "ach"?: {"source","source_game_id","ach_id"},
+ * Payload: `{"game": {"source","source_game_id"}, "action": "story_ach"|"no_story"|"finished"|"not_finished"|"reset"|"perfect"|"reset_perfect", "ach"?: {"source","source_game_id","ach_id"},
  * "also"?: [{"source","source_game_id","ach_id"}, …], "need"?: "all", "date"?: "YYYY-MM-DD"}` ("also": the other endings of an "any of" pick, story_ach only, at most
  * [StoryOverrides.MAX_ALSO]; with "need": "all" every one of them must be earned instead, as for a collection of several games).
  */
-data class StoryOverride(val game: KeyRef, val action: StoryAction, val ach: AchRef? = null, val date: String? = null, val also: List<AchRef> = emptyList(), val needAll: Boolean = false) {
+data class StoryOverride(val game: KeyRef, val action: StoryAction, val ach: AchRef? = null, val date: String? = null, val also: List<AchRef> = emptyList(), val needAll: Boolean = false,
+    val campaigns: List<Campaign> = emptyList(),
+    val dlc: DlcChoice? = null,
+) {
     fun payload(): JSONObject = JSONObject().put("game", game.toJson()).put("action", action.wire).also { o ->
+        dlc?.let { o.put("dlc", it.name).put("mode", it.mode.wire) }
         ach?.let { o.put("ach", it.toJson()) }
         if (also.isNotEmpty()) o.put("also", org.json.JSONArray().also { a -> also.forEach { a.put(it.toJson()) } })
         if (needAll && also.isNotEmpty()) o.put("need", "all")
+        if (campaigns.isNotEmpty()) o.put("campaigns", org.json.JSONArray().also { a ->
+            for (campaign in campaigns) {
+                val entry = JSONObject().put("name", campaign.name)
+                if (campaign.proofOnly) entry.put("proof_only", true)
+                campaign.alternate?.let { entry.put("alternate", it.toJson()) }
+                a.put(entry)
+            }
+        })
         date?.let { o.put("date", it) }
     }
 }
@@ -67,18 +88,52 @@ object StoryOverrides {
         if (action == StoryAction.STORY_ACH && ach == null) return null
         val date = payload.optString("date", "").takeIf { it.isNotEmpty() }
         if (date != null && (!DATE.matches(date) || runCatching { java.time.LocalDate.parse(date) }.isFailure)) return null
+        if (action == StoryAction.DLC) {
+            val name = (payload.opt("dlc") as? String)?.trim() ?: return null
+            val mode = DlcMode.entries.firstOrNull { it.wire == payload.optString("mode") } ?: return null
+            if (name.length !in 1..120 || name.none { it.isLetterOrDigit() } || payload.has("campaigns")) return null
+            if (mode != DlcMode.FINISHED && date != null) return null
+            if (mode == DlcMode.TRACK) {
+                if (ach == null || (payload.has("also") && payload.optJSONArray("also")?.length() != also.size)) return null
+                if ((listOf(ach) + also).distinct().size != 1 + also.size) return null
+                if (payload.has("need") && (payload.optString("need") != "all" || also.isEmpty())) return null
+            } else if (payload.has("ach") || payload.has("also") || payload.has("need")) return null
+            return StoryOverride(KeyRef(s, g), action, ach, date, also, payload.has("need"), dlc = DlcChoice(name, mode))
+        }
         val pick = action == StoryAction.STORY_ACH
         val more = if (pick) also.filter { it != ach }.distinct() else emptyList()
-        return StoryOverride(KeyRef(s, g), action, if (pick) ach else null, if (action == StoryAction.FINISHED) date else null, more, more.isNotEmpty() && payload.optString("need") == "all")
+        val needAll = more.isNotEmpty() && payload.optString("need") == "all"
+        val campaigns = mutableListOf<Campaign>()
+        if (payload.has("campaigns")) {
+            val entries = payload.optJSONArray("campaigns") ?: return null
+            if (!needAll || entries.length() != more.size + 1 || payload.optJSONArray("also")?.length() != more.size) return null
+            val used = (listOfNotNull(ach) + more).toMutableSet()
+            for (index in 0 until entries.length()) {
+                val entry = entries.optJSONObject(index) ?: return null
+                val name = (entry.opt("name") as? String)?.trim() ?: return null
+                if (name.isBlank() || name.length > 120 || campaigns.any { it.name.equals(name, true) }) return null
+                val alt = if (entry.has("alternate")) entry.optJSONObject("alternate")?.let(::ref) ?: return null else null
+                if (alt != null && !used.add(alt)) return null
+                campaigns.add(Campaign(name, entry.optBoolean("proof_only"), alt))
+            }
+        }
+        return StoryOverride(KeyRef(s, g), action, if (pick) ach else null, if (action == StoryAction.FINISHED) date else null, more, needAll, campaigns)
     }
 
     /** One observation, stamped [at] (a time after every stored `story` row, so the latest in time is the latest decision). */
     fun toObservation(o: StoryOverride, at: Instant, newId: () -> String = { UUID.randomUUID().toString() }): Observation =
         Observation("manual", Kind.STORY, at.iso(), null, null, null, o.payload(), "story:${newId()}")
 
-    /** The stored decision (a reset included) that applies to a game with these [keys]: the latest among those that name one of them, or null. */
+    private val order = compareBy<StoredStoryOverride>({ it.observedAt }, { it.id })
+
+    /** Resolve the two independent decisions across all aliases, including after a merge or split. */
+    fun manualPerfect(all: List<StoredStoryOverride>, keys: Set<KeyRef>): Boolean =
+        all.asSequence().filter { it.override.action.isTrophy && it.override.game in keys }
+            .maxWithOrNull(order)?.override?.action == StoryAction.PERFECT
+
+    /** The stored story decision (a reset included) that applies to a game with these [keys]: the latest among those that name one of them, or null. */
     fun latestStoredFor(all: List<StoredStoryOverride>, keys: Set<KeyRef>): StoredStoryOverride? =
-        all.filter { it.override.game in keys }.maxWithOrNull(compareBy<StoredStoryOverride>({ it.observedAt }, { it.id }))
+        all.filter { !it.override.action.isTrophy && it.override.dlc == null && it.override.game in keys }.maxWithOrNull(order)
 
     /** The decision that applies to a game with these [keys]: the latest among the stored ones that name one of them. Null when none (or when it is a reset). */
     fun latestFor(all: List<StoredStoryOverride>, keys: Set<KeyRef>): StoryOverride? =

@@ -142,12 +142,12 @@ object SteamAch {
             when (val r = (reply as AchReply.Got).r) {
                 is Reply.Ok -> {
                     g.put(id.toString(), entry("ok"))
-                    rows.add(AchRow(SOURCE, id.toString(), r.earned, r.total, null, null, r.earned == r.total, r.lastUnlock?.let { Instant.ofEpochSecond(it).iso() }, null, at))
+                    rows.add(AchRow(SOURCE, id.toString(), r.earned, r.total, null, null, r.lastUnlock?.let { Instant.ofEpochSecond(it).iso() }, null, at))
                     items.addAll(r.items)
                 }
                 Reply.NoStats -> {
                     g.put(id.toString(), entry("none"))
-                    rows.add(AchRow(SOURCE, id.toString(), 0, 0, null, null, false, null, null, at, AchStatus.NONE))
+                    rows.add(AchRow(SOURCE, id.toString(), 0, 0, null, null, null, null, at, AchStatus.NONE))
                 }
                 Reply.Private -> { error = "steam achievements: profile game details are private"; break }
                 is Reply.Failed -> {

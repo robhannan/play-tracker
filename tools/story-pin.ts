@@ -5,7 +5,9 @@
 //   [{"game": {"source": "psn", "source_game_id": "…"}, "action": "story_ach", "ach": {"source": "psn", "source_game_id": "…", "ach_id": "…"},
 //     "also"?: [{"source": …, "source_game_id": …, "ach_id": …}, …], "need"?: "all"},
 //     (also: the other endings, earning any of them finishes the game, at most 8; with "need": "all" every one must be earned, e.g. a collection)
-//    {"game": {…}, "action": "no_story" | "finished" | "not_finished" | "reset", "date"?: "YYYY-MM-DD" (finished only)}]
+//    With need=all, campaigns may name each required ending in order: [{name, proof_only?:true, alternate?:{source,source_game_id,ach_id}}, …].
+//    {"game": {…}, "action": "no_story" | "finished" | "not_finished" | "reset", "date"?: "YYYY-MM-DD" (finished only)}
+//    {"game": {…}, "action": "dlc", "dlc": "Campaign name", "mode": "track" (ach, also?, need?) | "finished" (date?) | "not_finished" | "remove" | "reset"}]
 // The game is named by any key of the merged game. Each decision becomes one observation (source manual, kind story, dedupe key story:<uuid>), all
 // stamped now (one second apart, in file order, so a later line wins over an earlier one for the same game), and is sent in one POST to the receiver's
 // /v1/restore (the route that takes any stored source and kind). The app keeps them like the art choices: in the backup, back after a restore.
@@ -19,7 +21,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ACTIONS = new Set(["story_ach", "no_story", "finished", "not_finished", "reset"]);
+const ACTIONS = new Set(["story_ach", "no_story", "finished", "not_finished", "reset", "dlc"]);
+const DLC_MODES = new Set(["track", "finished", "not_finished", "remove", "reset"]);
 const MAX_PART = 256;
 const MAX_ALSO = 8;
 
@@ -43,7 +46,16 @@ export function decision(d: unknown, i: number): Obj {
   const s = str(o.game, "source"), g = str(o.game, "source_game_id");
   if (!s || !g) throw new Error(`decision ${i}: game needs source and source_game_id`);
   const out: Obj = { game: { source: s, source_game_id: g }, action };
-  if (action === "story_ach") {
+  const mode = action === "dlc" ? str(o, "mode") : null;
+  if (action === "dlc") {
+    const name = typeof o.dlc === "string" ? o.dlc.trim() : "";
+    if (name.length < 1 || name.length > 120 || !/[\p{L}\p{N}]/u.test(name)) throw new Error(`decision ${i}: dlc needs a campaign name`);
+    if (!mode || !DLC_MODES.has(mode)) throw new Error(`decision ${i}: mode must be one of ${[...DLC_MODES].join(", ")}`);
+    if (o.campaigns !== undefined) throw new Error(`decision ${i}: campaigns do not go with dlc`);
+    out.dlc = name;
+    out.mode = mode;
+  }
+  if (action === "story_ach" || mode === "track") {
     const as = str(o.ach, "source"), ag = str(o.ach, "source_game_id"), ai = str(o.ach, "ach_id");
     if (!as || !ag || !ai) throw new Error(`decision ${i}: story_ach needs ach with source, source_game_id and ach_id`);
     out.ach = { source: as, source_game_id: ag, ach_id: ai };
@@ -59,9 +71,31 @@ export function decision(d: unknown, i: number): Obj {
       if (o.need !== "all" || o.also === undefined) throw new Error(`decision ${i}: need may only be "all", with also`);
       out.need = "all";
     }
-  } else if (o.ach !== undefined || o.also !== undefined || o.need !== undefined) throw new Error(`decision ${i}: ach, also and need only go with story_ach`);
+  } else if (o.ach !== undefined || o.also !== undefined || o.need !== undefined) throw new Error(`decision ${i}: ach, also and need only go with story_ach or dlc track`);
+  if (o.campaigns !== undefined) {
+    const refs = [out.ach, ...((out.also as Obj[]) ?? [])] as Obj[];
+    const used = new Set(refs.map(r => JSON.stringify(r)));
+    if (out.need !== "all" || !Array.isArray(o.campaigns) || o.campaigns.length !== refs.length || used.size !== refs.length)
+      throw new Error(`decision ${i}: campaigns need one distinct ending each and need=all`);
+    const names = new Set<string>();
+    out.campaigns = o.campaigns.map((c, index) => {
+      const name = str(c, "name")?.trim();
+      if (!name || name.length > 120 || names.has(name.toLowerCase())) throw new Error(`decision ${i}: campaign ${index} needs a unique name`);
+      names.add(name.toLowerCase());
+      const entry: Obj = {name};
+      if (c.proof_only === true) entry.proof_only = true;
+      if (c.alternate !== undefined) {
+        const source = str(c.alternate, "source"), source_game_id = str(c.alternate, "source_game_id"), ach_id = str(c.alternate, "ach_id");
+        const alternate = {source, source_game_id, ach_id};
+        if (!source || !source_game_id || !ach_id || used.has(JSON.stringify(alternate))) throw new Error(`decision ${i}: invalid or repeated alternate`);
+        used.add(JSON.stringify(alternate));
+        entry.alternate = alternate;
+      }
+      return entry;
+    });
+  }
   if (o.date !== undefined && o.date !== null) {
-    if (action !== "finished") throw new Error(`decision ${i}: date only goes with finished`);
+    if (action !== "finished" && mode !== "finished") throw new Error(`decision ${i}: date only goes with finished`);
     if (typeof o.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(o.date)) throw new Error(`decision ${i}: date must be YYYY-MM-DD`);
     out.date = o.date;
   }
