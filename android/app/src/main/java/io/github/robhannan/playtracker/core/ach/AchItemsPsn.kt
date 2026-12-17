@@ -4,6 +4,7 @@ import io.github.robhannan.playtracker.core.Http
 import io.github.robhannan.playtracker.core.HttpRequest
 import io.github.robhannan.playtracker.core.HttpResult
 import io.github.robhannan.playtracker.core.Secrets
+import io.github.robhannan.playtracker.core.art.ArtUrls
 import io.github.robhannan.playtracker.core.iso
 import io.github.robhannan.playtracker.core.sources.PsnAuth
 import io.github.robhannan.playtracker.core.sources.PsnTokenCall
@@ -56,7 +57,8 @@ object PsnItems {
             val grp = d.optString("trophyGroupId", "").takeIf { it.isNotEmpty() && it != "default" }
             val rarity = AchItems.percent(u?.opt("trophyEarnedRate")) ?: AchItems.percent(d.opt("trophyEarnedRate"))
             AchItem("psn", titleId, "$idPrefix$id", name, detail, done, if (done) parseTime(u?.optString("earnedDateTime", "")) else null, rarity,
-                d.optBoolean("trophyHidden", false) || u?.optBoolean("trophyHidden", false) == true, grp, at)
+                d.optBoolean("trophyHidden", false) || u?.optBoolean("trophyHidden", false) == true, grp, at,
+                icon = ArtUrls.icon(d.optString("trophyIconUrl", "").ifEmpty { u?.optString("trophyIconUrl", "") }))
         }.sortedBy { it.achId.substringAfterLast(':').toIntOrNull() ?: 0 }
     }
 

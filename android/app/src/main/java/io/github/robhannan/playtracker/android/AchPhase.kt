@@ -84,7 +84,8 @@ object AchPhase {
         fun backlog(): Int = (if (steamOn) AchItemsPlan.unfilled(cands, itemState, "steam") else 0) +
             (if (!psnBlocked) AchItemsPlan.unfilled(cands, itemState, "psn") else 0) +
             (if (xboxOk) AchItemsPlan.unfilled(cands.filter { it.id in xboxTitleIds }, itemState, "xbox") else 0)
-        if (steamPlan.isEmpty() && psn == null && psnItemPicks.isEmpty() && xboxPicks.isEmpty() && steamItemPicks.isEmpty() && steamRarityPicks.isEmpty() && xboxItemPicks.isEmpty()) return 0   // nothing to ask this run: no request, no run row
+        val steamIconPicks = if (steamOn) AchItemsPlan.iconPlan(itemState, "steam", AchItemsPlan.ICON_SCHEMA_MAX) else emptyList()
+        if (steamPlan.isEmpty() && steamIconPicks.isEmpty() && psn == null && psnItemPicks.isEmpty() && xboxPicks.isEmpty() && steamItemPicks.isEmpty() && steamRarityPicks.isEmpty() && xboxItemPicks.isEmpty()) return 0   // nothing to ask this run: no request, no run row
 
         val uid = Process.myUid()
         val startedAt = Instant.now()
@@ -96,6 +97,7 @@ object AchPhase {
         val states = LinkedHashMap<String, JSONObject>()
         val errors = ArrayList<String>()
         var spent = 0L
+        val iconCommits = ArrayList<Pair<String, Map<String, Pair<String?, String?>>>>()
         var dateRows = 0
         val deadline = started + minOf(36_000L, wallLeftMs - 8_000L)   // a request already started may still take its own timeout
 
@@ -116,7 +118,7 @@ object AchPhase {
         }
 
         // Steam: one request cap for the summary fetch, the item fill and the rarity lists.
-        if ((steamPlan.isNotEmpty() || steamItemPicks.isNotEmpty() || steamRarityPicks.isNotEmpty()) && left() > 3_000L && bytesLeft > 0) {
+        if ((steamPlan.isNotEmpty() || steamItemPicks.isNotEmpty() || steamRarityPicks.isNotEmpty() || steamIconPicks.isNotEmpty()) && left() > 3_000L && bytesLeft > 0) {
             val limits = AchLimits(budget.steamRequests, minOf(budget.steamBytes, bytesLeft), minOf(budget.steamMs, left()), clock)
             if (steamPlan.isNotEmpty()) {
                 runCatching { SteamAch.run(http, steamKey, BuildConfig.STEAM_ID, db.getState("steam"), db.getState(SteamAch.STATE), limits, now) }
@@ -155,6 +157,21 @@ object AchPhase {
                         Journal.log("steam rarity: ${o.requests} request(s), ${o.byApp.size} game(s), ${o.bytes} bytes")
                     }
                     .onFailure { errors.add("steam rarity: ${it.javaClass.simpleName}") }
+            }
+            // Icons (one schema request per game, only for games whose items have none; asked once per game). Stored after the items, which a fresh fetch only writes below.
+            val iconWanted = AchItemsPlan.iconPlan(itemState, "steam", AchItemsPlan.ICON_SCHEMA_MAX)
+            if (iconWanted.isNotEmpty() && limits.allows()) {
+                runCatching { SteamItems.runIcons(http, steamKey, iconWanted, limits) }
+                    .onSuccess { o ->
+                        spent += o.bytes
+                        o.error?.let { errors.add(it) }
+                        for ((id, m) in o.byApp) {
+                            itemState = AchItemsPlan.markIcons(itemState, "steam", id)
+                            iconCommits.add(id to m.mapValues { it.value.icon to it.value.locked })
+                        }
+                        Journal.log("steam icons: ${o.requests} request(s) in total this phase, ${o.byApp.size} game(s), ${o.bytes} bytes")
+                    }
+                    .onFailure { errors.add("steam icons: ${it.javaClass.simpleName}") }
             }
         }
         if (psn != null && left() > 3_000L && bytesLeft - spent > 0) {
@@ -201,7 +218,7 @@ object AchPhase {
                     dateRows = o.rows.size
                     val at = now.iso()
                     for ((id, list) in o.items) {
-                        val mine = list.map { AchItem("xbox", id, it.id, it.name, it.description, it.earned, it.time?.iso(), it.rarity, it.hidden, null, at) }
+                        val mine = list.map { AchItem("xbox", id, it.id, it.name, it.description, it.earned, it.time?.iso(), it.rarity, it.hidden, null, at, it.icon) }
                         items.addAll(mine); xboxItemCount += mine.size
                         val cand = candByKey["xbox:$id"] ?: ItemCand("xbox", id, null, byId[id]?.ach?.current ?: 0, byId[id]?.ach?.total)
                         itemState = AchItemsPlan.record(itemState, ItemResult(cand, if (mine.isEmpty()) "none" else "ok", Story.hasCandidate(mine)), now)
@@ -213,6 +230,7 @@ object AchPhase {
         }
         runCatching { db.commitAch(rows, states) }.onFailure { errors.add("achievements not stored: ${it.javaClass.simpleName}") }
         runCatching { db.commitAchItems(items, itemState?.let { mapOf(AchItemsPlan.STATE to it) } ?: emptyMap()) }.onFailure { errors.add("achievement items not stored: ${it.javaClass.simpleName}") }
+        for ((id, m) in iconCommits) runCatching { db.commitIcons("steam", id, m, itemState) }.onFailure { errors.add("icons not stored: ${it.javaClass.simpleName}") }
         val cpu = Process.getElapsedCpuTime() - cpu0
         db.recordRun(
             "achievements", startedAt.iso(), Instant.now().iso(), errors.isEmpty(), errors.joinToString("; ").ifEmpty { null }, rows.size + dateRows + items.size, cpu,

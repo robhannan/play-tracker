@@ -118,8 +118,8 @@ object ReportQueries {
     private fun loadStoryDetail(db: SQLiteDatabase, keys: List<ReportKey>, gameId: Int): StoryDetail? {
         val r = DbStoryStore.result(db, gameId) ?: return null
         val groups = keys.mapNotNull { k ->
-            val items = db.rawQuery("SELECT ach_id, name, earned FROM ach_items WHERE source = ? AND source_game_id = ? ORDER BY name COLLATE NOCASE", arrayOf(k.source, k.sourceGameId)).use { c ->
-                buildList { while (c.moveToNext()) add(StoryChoice(c.getString(0), c.getString(1), c.getInt(2) == 1)) }
+            val items = db.rawQuery("SELECT ach_id, name, earned, icon, icon_locked FROM ach_items WHERE source = ? AND source_game_id = ? ORDER BY name COLLATE NOCASE", arrayOf(k.source, k.sourceGameId)).use { c ->
+                buildList { while (c.moveToNext()) add(StoryChoice(c.getString(0), c.getString(1), c.getInt(2) == 1, c.getString(3), c.getString(4))) }
             }
             if (items.isEmpty()) null else StoryChoiceKey(k.source, k.sourceGameId, items)
         }
