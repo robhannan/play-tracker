@@ -9,6 +9,8 @@ import io.github.robhannan.playtracker.core.ach.AchRow
 import io.github.robhannan.playtracker.core.ach.Story
 import io.github.robhannan.playtracker.core.ach.StoryOverrides
 import io.github.robhannan.playtracker.core.ach.StoryState
+import io.github.robhannan.playtracker.core.goals.GoalSheet
+import io.github.robhannan.playtracker.core.goals.Goals
 import io.github.robhannan.playtracker.core.ach.StoryResult
 import io.github.robhannan.playtracker.core.report.StoryBrief
 import io.github.robhannan.playtracker.core.report.StoryChoice
@@ -57,7 +59,7 @@ object ReportQueries {
         val days = loadDays(db, since)
         val heat = loadHeat(db, today)
         return ReportData(
-            now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), loadAch(db),
+            now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), withGoals(loadAch(db), loadGoals(db)),
             heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
         )
     }
@@ -190,6 +192,33 @@ object ReportQueries {
     }
 
     /** The achievement rows (status ok) of every game, or of [gameId] only, through `game_aliases`; a merged game collects the rows of all its keys. */
+    /**
+     * Each game's goal sheet (core/goals), from every stored `goal` decision grouped by the game its key belongs to now; with [gameId], only that game's.
+     * A few hundred small rows at most, read whole.
+     */
+    fun loadGoals(db: SQLiteDatabase, gameId: Int? = null): Map<Int, GoalSheet> {
+        val all = Db.goalDecisions(db)
+        if (all.isEmpty()) return emptyMap()
+        val owner = HashMap<KeyRef, Int?>()
+        fun game(k: KeyRef): Int? = owner.getOrPut(k) {
+            db.rawQuery("SELECT game_id FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(k.source, k.sourceGameId)).use { if (it.moveToFirst()) it.getInt(0) else null }
+        }
+        val out = HashMap<Int, GoalSheet>()
+        for ((id, ds) in all.groupBy { game(it.decision.game) }) {
+            if (id == null || (gameId != null && id != gameId)) continue
+            Goals.sheet(ds)?.let { out[id] = it }
+        }
+        return out
+    }
+
+    /** The achievement rows with each goal sheet added as one more list (source `goals`), so the cards' marks, filters and 100% counts include it. */
+    private fun withGoals(ach: Map<Int, List<AchRow>>, goals: Map<Int, GoalSheet>): Map<Int, List<AchRow>> {
+        if (goals.isEmpty()) return ach
+        val out = HashMap(ach)
+        for ((id, s) in goals) out[id] = ach[id].orEmpty() + Goals.achRow(s, KeyRef("game", id.toString()))
+        return out
+    }
+
     fun loadAch(db: SQLiteDatabase, gameId: Int? = null): Map<Int, List<AchRow>> {
         val where = if (gameId == null) "" else " AND g.game_id = $gameId"   // an Int, never user text
         val out = HashMap<Int, MutableList<AchRow>>()
@@ -321,6 +350,7 @@ object ReportQueries {
         val sessions = db.rawQuery(
             "SELECT platform, start, end, basis FROM sessions WHERE game_id = ? ORDER BY start DESC LIMIT ${GameDetail.MAX_SESSIONS}", id,
         ).use { c -> buildList { while (c.moveToNext()) add(ReportSession(gameId, c.getString(0), c.getString(1), c.getString(2), c.getString(3))) } }
+        val goals = loadGoals(db, gameId)
         val facts = ArrayList<ReportFact>()
         for (k in keys) {
             db.rawQuery(
@@ -332,7 +362,7 @@ object ReportQueries {
             }
         }
         val perfect = StoryOverrides.manualPerfect(DbStoryStore(db).trophies(), keys.map { it.ref }.toSet())
-        return GameDetail(now, ReportGame(gameId, name, keys, perfect), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], loadAch(db, gameId)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, keys, gameId))
+        return GameDetail(now, ReportGame(gameId, name, keys, perfect), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], withGoals(loadAch(db, gameId), goals)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, keys, gameId), goals = goals[gameId])
     }
 
     fun isKnownKey(db: SQLiteDatabase, k: KeyRef): Boolean =
@@ -364,6 +394,13 @@ object ReportWeb {
             artChoice = { c ->
                 Db.get(app).storeArtChoice(c).also {
                     Journal.log(if (c.igdb != null) "art: IGDB game ${(c.igdb as? io.github.robhannan.playtracker.core.igdb.IgdbRef.Id)?.id ?: "by address"} set by the user for $it key(s)" else if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")
+                }
+            },
+            goalChoice = { d ->
+                synchronized(resolveLock) {
+                    val (gameId, story) = Db.get(app).storeGoal(d)
+                    Journal.log("goals: ${d.javaClass.simpleName.lowercase()} set by the user for a game" + if (story) ", story updated" else "")
+                    if (story) StoryRunner.forGame(app, gameId)
                 }
             },
             storyChoice = { o ->

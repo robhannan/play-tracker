@@ -738,6 +738,11 @@ var body={game:key(w.dataset.game),action:'dlc',dlc:nm,mode:{dlctrack:'track',dl
 if(a==='dlctrack'){var os=picker?[].slice.call(picker.selectedOptions).map(function(o){return {source:o.dataset.s,source_game_id:o.dataset.g,ach_id:o.dataset.a};}):[];if(!os.length){say(b,'Pick the ending in the Story picker first','bad');return;}if(os.length>9){say(b,'Pick up to nine endings','bad');return;}body.ach=os[0];if(os.length>1){body.also=os.slice(1);var nd=document.querySelector('input[name=stneed]:checked');if(nd&&nd.value==='all')body.need='all';}}
 if(a==='dlcfin'){var dd=document.getElementById('stdate');if(dd&&dd.value)body.date=dd.value;}
 send(b,body,'/v1/story');}
+else if(a==='goalsave'){var f=b.closest('.gform'),gb={game:key(f.dataset.game),action:'progress',goal:f.dataset.goal,done:f.querySelector('input[name=done]').checked};
+var gc=f.querySelector('input[name=count]').value,gn=f.querySelector('input[name=total]').value,ga=f.querySelector('input[name=at]').value;
+if(gc!=='')gb.count=parseInt(gc,10);if(gn!=='')gb.total=parseInt(gn,10);var gu=f.querySelector('input[name=unk]');if(gb.done&&gu&&gu.checked)gb.time_unknown=true;else if(gb.done&&ga){var gd=new Date(ga);if(!isNaN(gd))gb.at=gd.toISOString();}
+send(b,gb,'/v1/goals');}
+else if(a==='goallist'||a==='goalclear'){var gw=b.closest('.glctl'),gl={game:key(gw.dataset.game),action:a==='goallist'?'list':'clear'};if(a==='goallist')gl.text=document.getElementById('gltext').value;else if(!confirm('Remove the goals and their progress?'))return;send(b,gl,'/v1/goals');}
 else if(a==='showall'){var on=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',on?'true':'false');b.textContent=on?'Show fewer':b.getAttribute('data-l');if(gfx)gfx();else document.getElementById('totals').classList.toggle('all',on);}
 });
 var A=document.getElementById('ma'),B=document.getElementById('mb');if(A&&B){B.innerHTML=A.innerHTML;if(B.options.length>1)B.selectedIndex=1;}

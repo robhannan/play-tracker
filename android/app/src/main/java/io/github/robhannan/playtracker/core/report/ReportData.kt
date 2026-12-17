@@ -116,6 +116,8 @@ class GameDetail(
     val igdb: IgdbDetail? = null,
     /** The stored story answer and the achievements to pick an ending from (stage 2 of story completion); null before anything is computed. */
     val story: StoryDetail? = null,
+    /** The game's custom goals and their progress (core/goals), or null when it has none. */
+    val goals: io.github.robhannan.playtracker.core.goals.GoalSheet? = null,
 ) {
     companion object { const val MAX_SESSIONS = 200 }
 }
@@ -244,7 +246,7 @@ object Fmt {
 
     fun source(s: String): String = when (s) {
         "psn" -> "PlayStation"; "steam" -> "Steam"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"; "android" -> "Android phone"; "gpg" -> "Google Play Games"
-        "derive" -> "Derive (rebuild)"; "art" -> "Artwork"; "sgdb" -> "SteamGridDB artwork"; "igdb" -> "IGDB game details"; "achievements" -> "Achievements"; "manual" -> "Manual"
+        "derive" -> "Derive (rebuild)"; "art" -> "Artwork"; "sgdb" -> "SteamGridDB artwork"; "igdb" -> "IGDB game details"; "achievements" -> "Achievements"; "manual" -> "Manual"; "goals" -> "Goals"
         "import:switch-play-activity" -> "Switch Play Activity"; "import:psn-gdpr" -> "Sony data report"
         else -> if (s.startsWith("import:")) "Import " + s.removePrefix("import:") else s
     }

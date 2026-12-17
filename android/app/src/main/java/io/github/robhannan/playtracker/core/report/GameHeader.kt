@@ -24,7 +24,9 @@ internal object GameHeader {
         val art = d.art
         val bd = art?.backdrop
         val logo = art?.logo
-        val lists = AchView.distinctLists(d.ach)
+        val all = AchView.distinctLists(d.ach)
+        val lists = all.filter { it.source != io.github.robhannan.playtracker.core.goals.Goals.SOURCE }
+        val goals = d.goals
         val info = d.igdb?.info
         val key = GameKey.linkKey(g)?.let { Html.keyStr(it) }.orEmpty()
         sb.append("""<div class="gamehead" data-key="${esc(key)}">""")
@@ -38,11 +40,11 @@ internal object GameHeader {
         Html.tile(sb, g.name, platform, big = true, art = art?.tile, attention = art?.attention)
         if (g.manualPerfect) {
             sb.append("""<a class="seal perfect" href="#perfectctl" title="Marked by hand">${BuildConfig.PLAYD_TROPHY}100%</a>""")
-        } else if (lists.any { it.completed }) {
-            sb.append("""<a class="seal perfect" href="#achievements">${BuildConfig.PLAYD_TROPHY}100%</a>""")
+        } else if (all.any { it.completed }) {
+            sb.append("""<a class="seal perfect" href="${if (lists.any { it.completed }) "#achievements" else "#goals"}">${BuildConfig.PLAYD_TROPHY}100%</a>""")
         } else if (d.story?.result?.state == StoryState.FINISHED) {
             val icon = if (d.story.isCollection) Overview.COLLECTION else Overview.FINISHED
-            sb.append("""<a class="seal" href="#story">${icon}Completed</a>""")
+            sb.append("""<a class="seal" href="${if (goals?.story.isNullOrEmpty()) "#story" else "#goals"}">${icon}Completed</a>""")
         }
         sb.append("""</div><div class="bt">""")
         if (logo != null) {
@@ -67,13 +69,14 @@ internal object GameHeader {
             val total = lists.singleOrNull()?.total?.let { " / $it" }.orEmpty()
             sb.append("""<a href="#achievements"><small>Achievements</small>$cup${lists.sumOf { it.earned }}$total</a>""")
         }
+        if (goals != null) sb.append("""<a href="#goals"><small>Goals</small>$cup${goals.done} / ${goals.goals.size}</a>""")
         sb.append("""</div><div class="tools"><a href="#history">$history Play history</a>""")
         preference(sb, "bookmark", "Bookmark", bookmark)
         info?.trailers?.firstOrNull()?.let {
             sb.append("""<a aria-label="Watch trailer" title="Watch trailer" href="https://www.youtube.com/watch?v=${esc(it.videoId)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">$video</a>""")
         }
         sb.append("""<details class="more"><summary aria-label="More actions">•••</summary><div>""")
-        if (g.keys.isNotEmpty()) sb.append("""<a href="#storyctl">Edit story completion</a><a href="#perfectctl">Edit 100% completion</a>""")
+        if (g.keys.isNotEmpty()) sb.append("""<a href="#storyctl">Edit story completion</a><a href="#perfectctl">Edit 100% completion</a><a href="#goalsctl">${if (goals == null) "Track goals" else "Edit goals"}</a>""")
         sb.append("""<a href="#art">Change artwork</a><a href="#igdb">Match game details</a><a href="#keys">Manage linked platforms</a><a href="#platform-facts">View source data</a></div></details></div></div>""")
         sb.append("""<div class="rating" role="group" aria-label="Your rating and favourite">""")
         for (n in 1..5) preference(sb, "rating", "Rate $n out of 5", star, n)

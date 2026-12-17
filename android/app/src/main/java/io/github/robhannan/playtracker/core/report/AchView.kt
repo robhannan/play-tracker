@@ -87,7 +87,8 @@ object AchView {
     )
 
     /** The detail page's section; nothing when the game has no rows. */
-    fun section(sb: StringBuilder, rows: List<AchRow>, zone: ZoneId, today: LocalDate) {
+    fun section(sb: StringBuilder, all: List<AchRow>, zone: ZoneId, today: LocalDate) {
+        val rows = all.filter { it.source != io.github.robhannan.playtracker.core.goals.Goals.SOURCE }   // goals have their own section (GoalView)
         if (rows.isEmpty()) return
         val ordered = ordered(distinctLists(rows))
         sb.append("<section id=\"achievements\"><h2>Achievements <span class=\"sub\">").append(Fmt.achSummary(ordered)).append("</span></h2><div class=\"cards\">")

@@ -48,7 +48,7 @@ object GamePage {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>").append(esc(g.name)).append(" - Playd</title><style>").append(Html.CSS).append(AchView.CSS).append(StoryView.CSS).append(IgdbView.CSS).append(GameHeader.CSS).append(CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append(Overview.marks).append("<main>")
+        sb.append("<title>").append(esc(g.name)).append(" - Playd</title><style>").append(Html.CSS).append(AchView.CSS).append(StoryView.CSS).append(GoalView.CSS).append(IgdbView.CSS).append(GameHeader.CSS).append(CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append(Overview.marks).append("<main>")
         val total = when {
             allUnk -> Fmt.UNKNOWN
             someUnk -> Fmt.total(lifetime, tracked, anyAtLeast) + " + ?"
@@ -60,7 +60,9 @@ object GamePage {
         platformsSection(sb, d, perPlat.sortedByDescending { it.second }, both, zone)
         sb.append("</div><div class=\"col\">")
         AchView.section(sb, d.ach, zone, today)
-        StoryView.section(sb, d.story, zone)
+        GoalView.section(sb, d.goals, GameKey.linkKey(g), zone)
+        // A goal list with a story goal says whether the story is finished (and sets it), so the Story section would only repeat it.
+        if (d.goals?.story.isNullOrEmpty()) StoryView.section(sb, d.story, zone)
         StoryView.dlcSection(sb, d.story, zone)
         sb.append("</div></div>")
         IgdbView.about(sb, d.igdb)
@@ -107,7 +109,7 @@ object GamePage {
         advanced(sb, d, platforms = d.facts.groupBy { it.source to it.sourceGameId }.mapValues { e -> e.value.map { it.platform }.toSet() })
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("). A day's minutes come from each platform's own totals, so they are exact only where a session is listed. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
-        sb.append("</main><script>").append(Html.JS).append(GameHeader.JS).append("</script></body></html>")
+        sb.append("</main><script>").append(Html.JS).append(GameHeader.JS).append(GoalView.JS).append("</script></body></html>")
         return sb.toString()
     }
 
@@ -391,7 +393,7 @@ object GamePage {
     /** Everything about how this game was put together (keys, name merge, Split/Reset, art choice), collapsed at the bottom of the page. */
     private fun advanced(sb: StringBuilder, d: GameDetail, platforms: Map<Pair<String, String>, Set<String>>) {
         // Open when the warning badge is on: the box that fixes it is in here.
-        sb.append("<details class=\"adv\" id=\"advanced\"").append(if (d.art?.attention != null) " open" else "").append("><summary>Advanced: keys, merging and story</summary>")
+        sb.append("<details class=\"adv\" id=\"advanced\"").append(if (d.art?.attention != null) " open" else "").append("><summary>Advanced: keys, merging, story and goals</summary>")
         val how = listOfNotNull(
             if (d.game.keys.any { it.how == "name" }) "<span class=\"pill name\">merged by name</span>" else null,
             if (d.game.keys.any { it.how == "user" }) "<span class=\"pill\">edited by you</span>" else null,
@@ -399,6 +401,7 @@ object GamePage {
         if (how.isNotEmpty()) sb.append("<p>").append(how.joinToString(" ")).append("</p>")
         keysSection(sb, d, platforms)
         StoryView.controls(sb, d.game, d.story, d.igdb?.info?.addons.orEmpty().map { it.name.substringAfter(": ").trim() })
+        GoalView.controls(sb, d.game, d.goals)
         IgdbView.box(sb, d.igdb, d.game.name, d.game.keys)
         artSection(sb, d)
         sb.append("</details>")

@@ -175,6 +175,56 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         return gameId
     }
 
+    /** The time for a new decision of [kind]: [now], or one second after the latest stored one when that is not earlier (so the newest decision sorts last). */
+    private fun stampAfter(db: SQLiteDatabase, kind: Kind, now: Instant): Instant {
+        val last = db.rawQuery("SELECT MAX(observed_at) FROM observations WHERE kind = ?", arrayOf(kind.wire)).use { if (it.moveToFirst()) it.getString(0) else null }
+            ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        return if (last != null && !last.isBefore(now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) last.plusSeconds(1) else now
+    }
+
+    /**
+     * `POST /v1/goals`: stores a goal decision for the game of its key, in one transaction. Progress must name a goal of the game's current list. A new list,
+     * or progress on a story goal, also stores the story decision the list implies when it differs from the one in force ([Goals.storyDecision]). Returns the
+     * game id and whether a story decision was stored (the caller then recomputes that game's story).
+     */
+    fun storeGoal(d: io.github.robhannan.playtracker.core.goals.GoalDecision, now: Instant = Instant.now()): Pair<Int, Boolean> {
+        val goals = io.github.robhannan.playtracker.core.goals.Goals
+        val db = writableDatabase
+        val gameId = db.rawQuery("SELECT game_id FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(d.game.source, d.game.sourceGameId))
+            .use { if (it.moveToFirst()) it.getInt(0) else throw InvalidObservation("unknown game key") }
+        val keys = HashSet<io.github.robhannan.playtracker.core.report.KeyRef>()
+        db.rawQuery("SELECT source, source_game_id FROM game_aliases WHERE game_id = ?", arrayOf(gameId.toString())).use {
+            while (it.moveToNext()) keys.add(io.github.robhannan.playtracker.core.report.KeyRef(it.getString(0), it.getString(1)))
+        }
+        var story = false
+        db.beginTransaction()
+        try {
+            val stored = goalDecisions(db).filter { it.decision.game in keys }
+            val before = goals.sheet(stored)
+            if (d is io.github.robhannan.playtracker.core.goals.GoalDecision.Progress) {
+                if (before == null) throw InvalidObservation("this game has no goals")
+                if (before.goals.none { it.def.id == d.goal }) throw InvalidObservation("unknown goal")
+            }
+            val obs = goals.toObservation(d, stampAfter(db, Kind.GOAL, now))
+            insertIn(db, listOf(obs))
+            if (goals.touchesStory(d, before)) {
+                val after = goals.sheet(stored + io.github.robhannan.playtracker.core.goals.StoredGoal(Long.MAX_VALUE, obs.observedAt, d))
+                val want = after?.let { goals.storyDecision(it, d.game) }
+                if (want != null) {
+                    val current = io.github.robhannan.playtracker.core.ach.StoryOverrides.latestFor(DbStoryStore(db).overrides(), keys)
+                    if (goals.storyDiffers(want, current)) {
+                        insertIn(db, listOf(io.github.robhannan.playtracker.core.ach.StoryOverrides.toObservation(want, stampAfter(db, Kind.STORY, now))))
+                        story = true
+                    }
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return gameId to story
+    }
+
     /**
      * Brings `sgdb_game` and the SteamGridDB `art` rows in line with the stored `art` observations: for each key whose latest decision is newer than what
      * was applied (`source_state` `art_applied`, the highest observation id handled), the pin or art choice is applied as [pinSgdb] / [setArtChoice]
@@ -757,6 +807,18 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         fun readDeriveInput(db: SQLiteDatabase): List<Observation> = readKinds(db, DERIVE_KINDS)
 
         fun visibilityDecisions(db: SQLiteDatabase): List<Observation> = readKinds(db, "'visibility'")
+
+        /** Every stored goal decision (kind `goal`), in id order; unreadable payloads are skipped. */
+        fun goalDecisions(db: SQLiteDatabase): List<io.github.robhannan.playtracker.core.goals.StoredGoal> {
+            val out = ArrayList<io.github.robhannan.playtracker.core.goals.StoredGoal>()
+            db.rawQuery("SELECT id, observed_at, payload FROM observations WHERE kind = 'goal' ORDER BY id", null).use { c ->
+                while (c.moveToNext()) {
+                    val o = try { JSONObject(c.getString(2)) } catch (e: org.json.JSONException) { continue }
+                    io.github.robhannan.playtracker.core.goals.Goals.parse(o)?.let { out.add(io.github.robhannan.playtracker.core.goals.StoredGoal(c.getLong(0), c.getString(1), it)) }
+                }
+            }
+            return out
+        }
 
         private fun readKinds(db: SQLiteDatabase, kindsSql: String): List<Observation> =
             db.rawQuery(
