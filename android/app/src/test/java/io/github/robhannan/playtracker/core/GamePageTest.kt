@@ -38,14 +38,14 @@ class GamePageTest {
     private fun fact(src: String, id: String, plat: String, minutes: Int?, lp: String? = null, title: String? = null, category: String? = null, plays: Int? = null, concept: Long? = null) =
         ReportFact(src, id, plat, title, "2026-12-16T10:00:00Z", minutes, lp, null, category, plays, concept)
 
-    @Test fun posterBadgeRequiresAllDistinctAchievementListsAndNeverJustPlaytime() {
+    @Test fun posterBadgeAcceptsAnyCompletedListAndNeverJustPlaytime() {
         val steam = AchRow("steam", "1", 10, 10, completed = true)
         val xbox = AchRow("xbox", "2", 1, null)
         val played = page(detail(totals = listOf(ReportTotal(1, "steam", 80, 0, null, "2026-12-01", null))))
         assertFalse(played.contains("class=\"seal"))
         assertTrue(played.substringBefore("</section>").contains("1 Dec 2026"))
         val mixed = page(detail(ach = listOf(steam, xbox)))
-        assertFalse(mixed.contains("class=\"seal"))
+        assertTrue(mixed.contains("class=\"seal perfect\""))
         assertTrue(mixed.contains("</svg>11</a>"))
         val perfect = page(detail(ach = listOf(steam)))
         assertTrue(perfect.contains("class=\"seal perfect\" href=\"#achievements\""))

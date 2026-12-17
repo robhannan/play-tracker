@@ -36,8 +36,7 @@ internal object GameHeader {
         sb.append("<section class=\"band ").append(Html.pcls(platform)).append(if (bd != null || logo != null) " hasbd" else "").append("\">")
         sb.append("""<div class="poster">""")
         Html.tile(sb, g.name, platform, big = true, art = art?.tile, attention = art?.attention)
-        // A combined game is only at 100% when every reported list is complete.
-        if (lists.isNotEmpty() && lists.all { it.completed }) {
+        if (lists.any { it.completed }) {
             sb.append("""<a class="seal perfect" href="#achievements">${BuildConfig.PLAYD_TROPHY}100%</a>""")
         } else if (d.story?.result?.state == StoryState.FINISHED) {
             sb.append("""<a class="seal" href="#story">${BuildConfig.PLAYD_COMPLETED}Completed</a>""")

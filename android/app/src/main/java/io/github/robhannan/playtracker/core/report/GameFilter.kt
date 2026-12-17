@@ -51,8 +51,9 @@ internal object GameFilter {
         val days = totals.sumOf { it.trackedDays }
         if (days > 0) sb.append(" data-d=\"").append(days).append('"')
         if (!ach.isNullOrEmpty()) {
-            if (AchView.perfect(ach)) sb.append(" data-z=\"1\"")
-            sb.append(" data-a=\"").append(ach.maxOf { if (it.completed) 100 else it.percent }).append("\" data-c=\"").append(if (ach.any { it.completed }) 1 else 0).append('"')
+            val lists = AchView.distinctLists(ach)
+            if (lists.all { it.completed }) sb.append(" data-z=\"1\"")
+            sb.append(" data-a=\"").append(lists.maxOf { if (it.completed) 100 else it.percent }).append("\" data-c=\"").append(if (lists.any { it.completed }) 1 else 0).append('"')
         }
     }
 

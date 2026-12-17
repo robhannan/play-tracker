@@ -22,7 +22,7 @@ internal object Overview {
         val completed = data.games.count { finished(data, it.id) }
         val perfect = data.games.count { AchView.perfect(data.ach[it.id]) }
         sb.append("""<div class="stat completed"><a href="#games" data-filter="w=f"><span class="muted">${FINISHED}Completed</span>
-            <strong>$completed</strong></a><a href="#games" data-filter="c=perfect" class="perfect">${PERFECT}$perfect at 100%</a></div>""")
+            <strong>$completed</strong></a><a href="#games" data-filter="c=done" class="perfect">${PERFECT}$perfect at 100%</a></div>""")
     }
 
     const val WEEK_SWITCH = """<div class="weekly"><div class="weekhead"><h2>Weekly play</h2>

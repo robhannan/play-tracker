@@ -39,8 +39,8 @@ class GameFilterTest {
             3 to listOf(AchRow("steam", "3", 10, 10, completed = true)),
         )
         val html = render(games, totals, ach)
-        assertTrue(html.contains("1 of 2 at 100%"))
-        assertTrue(html.contains("1 at 100%"))
+        assertTrue(html.contains("data-filter=\"c=done\""))
+        assertTrue(html.contains("2 at 100%"))
         val both = card(html, "both")
         assertTrue(both, both.contains("data-p=\"ps5 steam\"") && both.contains("data-t=\"780\"") && both.contains("data-k=\"120\""))
         assertTrue(both, both.contains("data-l=\"2026-12-14\"") && both.contains("data-f=\"2026-01-02\"") && both.contains("data-d=\"3\""))
