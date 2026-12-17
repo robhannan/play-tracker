@@ -99,6 +99,10 @@ object GamePage {
         sessionsSection(sb, d, both, zone)
         factsSection(sb, d, both, zone, today)
         sb.append("</div></div>")
+        if (g.keys.isNotEmpty()) {
+            sb.append("""<div class="edit"><button type="button" class="quiet" data-act="hide" data-keys="${esc(Html.keysJson(g.keys))}">Hide game</button>""")
+            sb.append("""<span class="muted small">Exclude all linked platforms from reports and totals. Restore from Hidden games on the report.</span><span class="msg" role="status"></span></div>""")
+        }
         advanced(sb, d, platforms = d.facts.groupBy { it.source to it.sourceGameId }.mapValues { e -> e.value.map { it.platform }.toSet() })
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("). A day's minutes come from each platform's own totals, so they are exact only where a session is listed. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
@@ -282,6 +286,7 @@ object GamePage {
                     minutes != null -> esc(Fmt.minutes(minutes, atLeast)) + if (atLeast) " <span class=\"muted\">or more</span>" else ""
                     atLeast -> "<span class=\"muted\">${esc(Fmt.LITTLE_WHILE)}</span>"
                     source == "xbox" -> "<span class=\"muted\">not reported for this title</span>"
+                    source == "android" -> "<span class=\"muted\">not reported by Google Play Games</span>"
                     else -> "<span class=\"muted\">not reported</span>"
                 }
                 rows.append("<li><span class=\"k\">"); Html.chip(rows, platform, both); rows.append("</span><b>").append(time).append("</b></li>")

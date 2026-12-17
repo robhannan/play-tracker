@@ -25,6 +25,26 @@ class ResolveTest {
     private val k1 = """{"source":"psn","source_game_id":"A"}"""
     private val k2 = """{"source":"steam","source_game_id":"1"}"""
 
+    @Test fun hidingFollowsThePackageAcrossSyncsAndRestoreReplaysAllHistory() {
+        val key = KeyRef("android", "app.companion")
+        fun decision(action: String, at: Instant) = Resolve.toObservations(
+            Resolve.parse("""{"action":"$action","keys":[${key.toJson()}]}"""), at,
+            { it == key && action == "hide" }, isHidden = { it == key }, gameName = { "Mothership" },
+        ).single()
+        fun session(id: String, at: Instant) = Observation(
+            "android", Kind.SESSION, at.iso(), id, "Mothership", "android",
+            JSONObject().put("start", at.minusSeconds(600).iso()).put("end", at.iso()), id + at,
+        )
+        val play = listOf(session(key.sourceGameId, t0.minusSeconds(3600)), session(key.sourceGameId, t0.plusSeconds(3600)))
+        val hide = Observation.fromJson(decision("hide", t0).toJson())
+        assertEquals("Mothership", hide.title)
+        assertEquals(Derive.run(emptyList()), Derive.run(play + hide))
+        val other = session("another.package", t0)
+        assertEquals(Derive.run(listOf(other)), Derive.run(play + hide + other))
+        val restore = decision("restore", t0.plusSeconds(7200))
+        assertEquals(Derive.run(play), Derive.run(listOf(restore, hide) + play))
+    }
+
     @Test fun parsesEachAction() {
         assertEquals(ResolveAction.Merge(KeyRef("psn", "A"), KeyRef("steam", "1")), Resolve.parse("""{"action":"merge","a":$k1,"b":$k2}""").single())
         assertEquals(ResolveAction.Split(listOf(KeyRef("psn", "A")), true), Resolve.parse("""{"action":"split","a":$k1}""").single())

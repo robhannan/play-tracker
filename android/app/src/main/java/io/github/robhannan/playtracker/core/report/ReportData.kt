@@ -12,6 +12,8 @@ data class ReportKey(val source: String, val sourceGameId: String, val how: Stri
     val ref: KeyRef get() = KeyRef(source, sourceGameId)
 }
 
+data class HiddenGame(val name: String, val keys: List<KeyRef>)
+
 data class ReportGame(val id: Int, val name: String, val keys: List<ReportKey>)
 
 /** A `play_days` row. Only the last two weeks are needed by the page. */
@@ -146,6 +148,7 @@ class ReportData(
     val story: Map<Int, StoryBrief> = emptyMap(),
     /** Latest local play date reported by the platforms per game, independent of tracked minutes. */
     val reportedLast: Map<Int, LocalDate> = emptyMap(),
+    val hiddenGames: List<HiddenGame> = emptyList(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */
@@ -235,6 +238,9 @@ object Fmt {
         val atLeast = totals.any { it.lifetimeAtLeast }
         return if (m == 0 && atLeast) LITTLE_WHILE else minutes(m, atLeast)
     }
+
+    /** Whose achievements a list holds: the phone's `android` key holds Google Play Games achievements (WP14 part B), every other source its own. */
+    fun achSource(s: String): String = if (s == "android") source("gpg") else source(s)
 
     fun source(s: String): String = when (s) {
         "psn" -> "PlayStation"; "steam" -> "Steam"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"; "android" -> "Android phone"; "gpg" -> "Google Play Games"

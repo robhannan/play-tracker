@@ -188,7 +188,7 @@ play-tracker/
         Http.kt Inbox.kt Export.kt NetBytes.kt ReceiverHttp.kt   HTTP abstraction, secrets inbox rules, export/restore paging, the receiver's request handling (4.4)
         sources/            SteamParse, PsnParse, XboxParse, NintendoParse, PsnTokenCall, FakeSource (pure parsing/diffing)
         derive/             Derive, Totals, Games, ImportDays, Debounce, Synthetic (benchmark data)
-        ach/                achievements and story: Ach, AchSteam, AchPsn, AchItems, AchItemsPsn, XboxDates, Story, StoryResults, StoryOverride, StoryCoverage
+        ach/                achievements and story: Ach, AchSteam, AchPsn, AchItems, AchItemsPsn, AchGpg (the Mac's Google Play Games push), XboxDates, Story, StoryResults, StoryOverride, StoryCoverage
         art/                Art (image-host allow-list, platform URLs), Sgdb (SteamGridDB), ArtDecision
         igdb/               Igdb, IgdbMeta, IgdbPin, IgdbRun
         report/             Html (the report), GamePage, GameHeader, AchView, StoryView, IgdbView, ArtView, Hero, Heatmap, PlatformCharts, GameFilter,
@@ -229,7 +229,7 @@ deriving (a session after midnight belongs to the day it started).
 CREATE TABLE observations (
   id          INTEGER PRIMARY KEY,
   source      TEXT NOT NULL,      -- 'psn' | 'xbox' | 'steam' | 'nintendo' | 'mac' | 'tv' | 'android' (phone app, WP14 A) | 'gpg' (Google Play Games, WP14 B) | 'manual' | 'import:<name>'
-  kind        TEXT NOT NULL,      -- 'total' | 'daily' | 'session' | 'console_on' | 'alias' | 'assign' | 'art' | 'story'
+  kind        TEXT NOT NULL,      -- 'total' | 'daily' | 'session' | 'console_on' | 'alias' | 'assign' | 'art' | 'story' | 'visibility'
   observed_at TEXT NOT NULL,      -- when fetched or received
   source_game_id TEXT,            -- platform's ID: PSN titleId, Xbox titleId, Steam appid, Nintendo applicationId, Mac bundle id, Android package name
   title       TEXT,               -- name as the source gives it
@@ -243,11 +243,15 @@ CREATE TABLE observations (
 --   total:      { "minutes": 1234 | null, "last_played": "…Z" | null, "first_played": "…Z" | null, "at_least"?: true }
 --               (imports: at_least = minutes is a lower bound; null minutes = played, how long unknown. An import:<name>
 --               series gives a lifetime row from its latest snapshot and never a delta or play_days row.)
+--               (android, from the Mac's Google Play Games push (WP14 B, `POST /v1/gpg`): { "minutes": null, "last_played": "…Z", "first_played": null }, the Xbox
+--                unknown-minutes shape (decision 7), dedupe_key `gpg:<package>:<last_played>`; it shares the phone sessions' series, so sessions outrank its marker days.)
 --               (psn adds "category", "play_count", and "concept_id": the PSN concept id | null — the same for the PS4 and PS5
 --                versions and the regional titleIds of one game; derive links keys sharing it as how='exact'. Added in WP7.)
 --   daily:      { "date": "2026-12-14", "minutes": 95 }   (imports may add "sessions"; an import:<name> daily is dated, approximate time inside the lifetime: see WP11, Sony data report)
 --   session:    { "start": "…Z", "end": "…Z" | null }
 --   console_on: { "device": "PS5", "input": "hdmi2", "start": "…Z", "end": "…Z" | null }
+--   visibility: { "hidden": true | false, "keys": [{"source":"android","source_game_id":"…"}, …] }
+--               Manual report decision. The latest decision per key wins. A hide stores the display name in title.
 --   alias:      a user decision on game grouping, from the report (WP9, via POST /v1/resolve); source 'manual', no source_game_id,
 --               dedupe_key set by the sender. Defined in WP7:
 --                 { "action": "merge", "a": {"source": "psn", "source_game_id": "PPSA…"}, "b": {"source": "steam", "source_game_id": "123"} }
@@ -342,7 +346,7 @@ CREATE TABLE ach_dates (          -- rough "when played" for Xbox titles of unkn
   PRIMARY KEY (source, source_game_id)
 );
 CREATE TABLE ach_items (          -- one row per achievement / trophy of a source key (schema v13, "Story completion (stage 1)" in section 8): not observations, not exported (a restore refetches), not derived
-  source TEXT NOT NULL, source_game_id TEXT NOT NULL, ach_id TEXT NOT NULL,   -- steam apiname | psn trophyId | xbox achievement id
+  source TEXT NOT NULL, source_game_id TEXT NOT NULL, ach_id TEXT NOT NULL,   -- steam apiname | psn trophyId | xbox achievement id | 'android' package + Play Games achievement id (WP14 B; unlocked ones only)
   name TEXT NOT NULL, description TEXT,                 -- description trimmed to 300 characters
   earned INTEGER NOT NULL DEFAULT 0, earned_at TEXT,    -- ISO UTC; NULL when not earned, or earned at an unknown time (Xbox 360 offline unlocks)
   rarity REAL, hidden INTEGER NOT NULL DEFAULT 0,       -- percent of players who earned it | NULL
@@ -359,11 +363,11 @@ CREATE TABLE story_result (       -- the story answer per derived game id (schem
   sig TEXT NOT NULL
 );
 CREATE TABLE achievements (       -- achievements / trophies (schema v6, "Achievements" in section 8): not observations, not exported (a restore refetches), not derived, never play days
-  source TEXT NOT NULL, source_game_id TEXT NOT NULL,   -- one row per source key: 'steam' appid | 'psn' titleId | 'xbox' titleId
+  source TEXT NOT NULL, source_game_id TEXT NOT NULL,   -- one row per source key: 'steam' appid | 'psn' titleId | 'xbox' titleId | 'android' package (Google Play Games, WP14 B, from POST /v1/gpg)
   earned INTEGER NOT NULL, total INTEGER,               -- achievements / trophies; total NULL when the source does not say (Xbox quirk)
   points_earned INTEGER, points_total INTEGER,          -- Xbox gamerscore; NULL elsewhere
   completed INTEGER NOT NULL DEFAULT 0, last_unlock TEXT,   -- ISO UTC or NULL
-  detail_json TEXT,                                     -- PSN {pct,np,plat,b,s,g,p,db,ds,dg,dp}; Xbox {pct,base_done}; Steam NULL
+  detail_json TEXT,                                     -- PSN {pct,np,plat,b,s,g,p,db,ds,dg,dp}; Xbox {pct,base_done}; Google Play Games {xp} (sum of the unlocked ones' XP) or NULL; Steam NULL
   fetched_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ok',   -- 'ok' | 'none' (the game has none; hidden)
   PRIMARY KEY (source, source_game_id)
 );
@@ -402,13 +406,14 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | `GET /v1/android-icon/<package>` | Report session cookie | Cached PNG, private for one hour |
 | `POST /v1/observations` | `Authorization: Bearer <receiver token>`, or the phone-only token (`phone.token`, 4.5) for a batch of `android` sessions only (anything else with it: 403) | JSON array of observations (4.3 shape, `source` `mac`, `tv` or `android`, or `import:<name>` (`[a-z0-9-]{1,32}`) with kind `total` or `daily`; each with a `dedupe_key`). Returns `{ "stored": n, "duplicates": m }`. Senders delete from their spool only after a 200 |
 | `GET /` | `?t=<token>` (answered with an HttpOnly, SameSite=Lax cookie and a 303 to `/`) or that cookie; otherwise a 401 page with no data | The report page (WP9) |
-| `POST /v1/resolve` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A user decision from the report (merge, split, reset, assign; body in `core/report/Resolve.kt`) → `alias`/`assign` observations, then a synchronous derive; answers `{"stored":n}` |
+| `POST /v1/resolve` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A user decision from the report (merge, split, reset, assign, hide, restore; body in `core/report/Resolve.kt`) → `alias`/`assign`/`visibility` observations, then a synchronous derive; answers `{"stored":n}` |
 | `GET /v1/export?since=<id>&limit=<n>` | bearer token only (no cookie) | Observations with id > since in id order as JSON Lines (`application/x-ndjson`), one line per stored row: `id, source, kind, observed_at, source_game_id, title, platform, payload (object), dedupe_key`. A page holds at most `limit` (default and cap 5000) rows and about 2 MB; `X-Last-Id` (id of the last row sent, or `since` when none), `X-More` (`1` when more rows follow) and `X-Count` say how to ask for the next. Streamed from a cursor, no `Content-Length`. WP10 backup |
 | `POST /v1/restore` | bearer token only | JSON array (at most 5000 rows, 1 MB) of rows as `/v1/export` writes them (`id` ignored): any stored source (`psn xbox steam nintendo mac tv android gpg manual import:<name>`) and kind, same field checks and `INSERT OR IGNORE` on `dedupe_key` (a row without one gets `restore:<sha256>`); answers `{stored, duplicates}`, then derive is requested as after any write. `tools/restore` |
 | `POST /v1/story` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/art`) | A story-completion decision from the game page's Advanced section: the payload of a `story` observation (4.2), validated by `StoryOverrides.parseBody` (64 KB, `Content-Length` required); stored after every earlier `story` row, then that one game's `story_result` is recomputed. Answers `{"stored":1}`; 400 for a bad payload or an unknown game or achievement. `tools/story-pin` sends the same payloads through `/v1/restore` instead |
 | `GET /game/<source>%7C<source_game_id>` | the page's cookie only (not `?t=`); otherwise a 401 page with no data | One game's detail page (`core/report/GamePage.kt`). The key is any source key of the game, resolved through `game_aliases`, so links survive merges and rebuilds; an unknown or malformed key gives a 404 page with a link back. Same CSP and headers as `GET /` (CSP `img-src` lists the exact image hosts of `ArtUrls.IMG_HOSTS`, plus `*.nintendo.net`/`*.nintendo.com` until Nintendo's real host is seen, plus `'self'` for the page's own `/favicon.svg`; `Referrer-Policy: no-referrer`) |
 | `POST /v1/art` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/resolve`) | `{"use":"platform"|"sgdb","keys":[KEY,...]}` (body parsed by `Resolve.parseArt`; `use` may also be `sgdb` with `sgdbId`, or `igdb` with `igdbId` (a number or an igdb.com/games/ address), to pin a match by hand): "platform" makes the game of those keys use the platforms' images instead of its SteamGridDB match (`sgdb_game.status = 'cleared'`), "sgdb" undoes it; answers `{"changed":n}`. Each key's decision is stored as an `art` observation (kept in the backup), then applied to `sgdb_game` and the art rows (`Db.storeArtChoice`). The earlier `GET /art/...` image route is gone: images are links, not files (schema v7) |
 | `GET /favicon.svg` | none | The Playd mark as an SVG (`core/report/Favicon.kt`; the pages link it with `<link rel="icon" type="image/svg+xml" href="/favicon.svg">`, including the 401 and 404 pages). A constant string with no data, `Cache-Control: public, max-age=604800`, its own CSP (`default-src 'none'; style-src 'unsafe-inline'`), `nosniff`, no cookie. Only a GET of this exact path |
+| `POST /v1/gpg` | bearer receiver token only (no cookie; the phone token gets 401) | The Mac's Google Play Games push (WP14 part B, `tools/gpg.ts push`, daily by launchd): `{"player_id","gamer_tag","fetched_at","games":[{"app_id","package","name","last_played","unlocked","total","icon"}],"achievements":[{"app_id","package","id","unlocked_at","xp","name","description","icon","rarity"}]}` (unlocked achievements only; any field may be null; `player_id`/`gamer_tag` ignored). `Content-Length` required (411), at most 1 MB (413), at most 2000 games and 20000 achievements (400). Parsed by `core/ach/AchGpg.kt`; stored in one transaction (`Db.commitGpg`: `achievements` and `ach_items` rows keyed `('android', <package>)`, and one `total` observation per game with a last played), then a `runs` row (source `gpg`, count = achievements new to the db) and a derive request. Answers `{"games":n,"achievements":n,"skipped":n,"stored":n}` (games and achievements accepted, entries skipped for having no package / id / name or being duplicates, new `total` observations); 400 `{"error":…}` for a bad payload |
 | `GET /v1/health` | none | `{ "ok": true }` only, no data |
 
 The receiver token is a random 32-byte value generated by the app on first start, stored like other secrets, and read
@@ -793,7 +798,11 @@ Researched 2026-12-17 (documentation only; nothing run against Google):
 
      Whatever is chosen: Keystore only, never logged, and the source stops with a run error (no retry storm) when it is
      rejected.
-  3. **Build it as a SHIELD source** (`core/sources/GpgParse.kt`, `android/sources/GpgSource.kt`, source `gpg`), and its
+  3. **Amended 2026-12-17 (decision 9a): the Mac fetches, the SHIELD consumes.** The credential stays on the Mac, so there is no SHIELD source
+     and no `AchPhase` part: `tools/gpg.ts push` (launchd, daily) fetches and sends the normalised payload to `POST /v1/gpg` (4.4), parsed by
+     `core/ach/AchGpg.kt` and stored by `Db.commitGpg`. The bullets below still hold for what is stored; the planner and request limits are the Mac
+     tool's (it makes a handful of requests a day, ≤ 1 a second), and the SHIELD makes no Google request at all. See "WP14 · Part B: SHIELD consumer"
+     in section 8. Originally: *build it as a SHIELD source* (`core/sources/GpgParse.kt`, `android/sources/GpgSource.kt`, source `gpg`), and its
      achievements as a part of `AchPhase` (`core/ach/AchGpg.kt`):
      - `achievements` and `ach_items` rows keyed `('android', <package>)`, the same key as part A's sessions, so they land
        on the same game. If the profile doesn't give package names, map its game ids to packages and record how.
@@ -867,7 +876,7 @@ WP13 TV Home card: later, only when the user asks
 | WP11 backfill | Done: Switch Play Activity and Sony GDPR importers; the Nintendo GDPR export is not imported |
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
-| WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B (Google Play Games achievements, unofficial; spike first) open |
+| WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
 Parental Controls app linked plus a Nintendo sign-in (WP4); a short test session per platform (WP1–WP6); whether the TV
@@ -887,6 +896,9 @@ watcher joins input-home (WP6).
    last unlock and the number of distinct unlock days (Europe/London). Shown as "Played 2010–2012" on cards and a line on the detail page. Never observations, play days, streaks, weeks or totals.
 9. Android phone (2026-12-17): the user plays Google Play games on an Android phone. Track them with a phone app reading Android's usage events (exact sessions, WP14 part A),
    and get their Google Play Games achievements (WP14 part B). **Achievements are required, not optional**, even though no official route exists and the source will be unofficial.
+   - 9a (amendment, 2026-12-17): the only working route needs the user's own-account Android master token (≈ access to the whole Google account). It **stays on the Mac**
+     (Keychain, `tools/gpg.ts`), never on the SHIELD: the Mac fetches the Play Games games, last played and unlocked achievements and **pushes them daily** to the receiver
+     (`POST /v1/gpg`, receiver token). Updates therefore arrive when the Mac is on (decision 1: it is off most of the day), not hourly; the SHIELD only stores what it is sent.
 
 ## 8. Findings
 
@@ -1787,6 +1799,56 @@ Each achievement's icon address is stored (`ach_items.icon`, and `icon_locked` f
 
 **Tests.** `AchIconsTest`: URL mapping and rejection, PSN, Steam schema, Xbox One and 360 parsing, the schema request count and limits, the backfill plan for both paths, the migration, rendering (icon, locked, missing) and the grouping.
 
+### WP14 · Part B: SHIELD consumer (2026-12-17)
+
+Per decision 9a the Google credential never reaches the SHIELD: `tools/gpg.ts push` on the Mac fetches and posts the normalised payload, and the SHIELD only stores it. **Not done on purpose: no adb, no install, no push to the SHIELD, no Google request.** Verified by unit tests and the build, then live (below).
+
+**What was built**
+- `core/ach/AchGpg.kt` (no `android.*`): `parse(body, now)` → `Parsed(rows, items, totals, games, achievements, skipped)`. Lenient on fields (any may be null; `xp`, `unlocked`, `total` and `rarity` as numbers or numeric strings; times normalised to whole-second UTC), strict on shape (the body must be an object, `games`/`achievements` arrays or absent) and size (> 2000 games or > 20000 achievements: `InvalidObservation`, a 400 with a safe message naming no value).
+  - **Key** `('android', <package>)`, the phone sessions' key. The package must look like an Android application id (`[A-Za-z][A-Za-z0-9_]*` segments joined by dots, at least two, ≤ 200 characters so `gpg:<package>:<time>` stays inside `Observation.MAX_KEY` and a backup restores). An achievement without a package takes its game's package through `app_id` **from the same payload** (exactly what `tools/gpg.ts` does itself; not a guess). Anything still without a package is **skipped and counted** (`skipped`, logged and returned), as are achievements with no id or name and duplicates (first wins). On the live data that is 8 of 45 games (the payload has no package for them) and their achievements.
+  - **`achievements` row** per game with a package and achievements: earned = the game's `unlocked` (else the number listed), total = `total` when > 0 and ≥ earned (else NULL), completed = total known and earned ≥ total, `last_unlock` = the latest `unlocked_at` of its listed items, `detail_json` `{"xp": sum}` when any XP is given, status ok. A game with total 0/null and nothing unlocked gets no row.
+  - **`ach_items`** per unlocked achievement: earned, `earned_at` = `unlocked_at` (NULL when absent), name and description through `AchItems.name`/`desc` (no name: skipped), rarity through `AchItems.percent`, not hidden, no group, icon through `ArtUrls.icon` (allow-listed hosts only; others stored as NULL). Locked achievements are not in the payload, so the game page's per-achievement lists hold only unlocked ones.
+  - **Icon hosts** added to `ArtUrls.IMG_HOSTS` (so the CSP): `lh3.googleusercontent.com` (most achievement icons and the games' icons) and `lh3`–`lh6.ggpht.com` (older games' achievement icons). Taken from the user's own raw answer of 2026-12-17 (`data/gpg-raw/`, hosts only were read: 142 icons on lh3.googleusercontent.com, 53/25/46/40 on lh3/lh4/lh5/lh6.ggpht.com, none with a query).
+- **Last played → `total` observations.** One per game with a package and a `last_played`: source `android`, platform `android`, kind `total`, title the game's name, `observed_at` the payload's `fetched_at` (else now), payload `{"minutes": null, "last_played": …, "first_played": null}` — **the exact shape Xbox writes for titles without `MinutesPlayed` (decision 7)** — dedupe key `gpg:<package>:<last_played>`, so a daily push with nothing new stores nothing. Derive already handles it: the first one of a series is a lifetime of **unknown** minutes (NULL, never 0); a later one with a newer `last_played` is a marker day (0 minutes, `minutes_known` 0, basis `delta`). It shares the series `android/<package>/android` with the phone's sessions, and `sessions` outranks `delta` on a date, so a day with phone sessions keeps exactly the session minutes; a day the phone sent nothing for (another device, Play Games on PC, before part A) shows "played, time unknown". No minutes and no known play day are ever made from it. A game only Play Games knows is created by it (named from the payload); a game with sessions and a NULL gpg lifetime is not "unknown" (its tracked minutes are known), so it shows its session time without "+ ?".
+- **Receiver** `POST /v1/gpg` (`core/ReceiverHttp.kt`, 4.4): full receiver token as a bearer only (the phone token and the report's cookie get 401, checked before the body is read), `Content-Length` required (411, also for `Transfer-Encoding`), ≤ 1 MB (413), parsed in core (400 on a bad payload), stored by the hook (500 `storage failed` on an exception). Answer `{"games":n,"achievements":n,"skipped":n,"stored":n}` (`stored` = new `total` observations). The live payload is about 45 games and 305 achievements, roughly 150 KB.
+- **Android** (`Receiver.kt`, `Db.commitGpg`): one transaction (Android nests transactions, so the existing `insertRows`, `commitAch` and `commitAchItems` all join it and roll back together), then a `runs` row (source `gpg`, ok, count = achievements new to the db; a failure records a failed run with the exception's class name only), a Journal line (`gpg: N game(s), M achievement(s) (K new), S skipped, last played T new`; no names or ids), and `DeriveRunner.request` (derive when the totals changed, and always the story results, which pick up new items).
+- **Report.** `ReportQueries.loadUnknownDays` takes `android` too, for earned `ach_items` and for `total` last-played times, so Play Games unlocks and last-played days show as "time unknown" evidence in the heatmap (a day with phone sessions already has play and is not listed). Achievements card: "Google Play Games" (`Fmt.achSource`), "N of M", and "· N XP"; sorted after Steam, PlayStation and Xbox. Story: `android` items are candidates like any other (ranked after Xbox; the ending list's heading is the Android chip with "Google Play Games"); since only unlocked achievements are listed, story can recognise an earned ending but never offer an unearned one. "From the platforms" shows the Android card's time as "not reported by Google Play Games" plus its last played. Sources card: "Google Play Games · Last send" (like the phone). The other hard-coded source lists (`Db.sgdbGames`/`igdbGames` rank, `ArtView`/`IgdbView` rank) only order keys for display or matching and are left alone; `AchPhase` plans only steam/psn/xbox, so the `android` rows in `achItemCands` are never fetched.
+
+**Tests (2026-12-17)** `cd android && ./gradlew --console=plain -q testDebugUnitTest assembleDebug` (Bash sandbox off): no output, exit 0, both APKs built. JUnit: `app` 565 tests, 8 skipped (as before), 0 failures (557 before; 8 new in `GpgTest`); `phone` 36, 0 failures. `GpgTest`: the real-shaped fixture (made-up ids, names and addresses) — rows, completed, percent, last unlock, XP, items (whitespace, rarity as a string, http upgraded, a foreign host dropped), package through `app_id`, the totals' exact payload and dedupe key and that they restore; skipping of package-less and malformed packages; shape and size errors; the route (full token 200 with the exact answer, phone token / no token / wrong token / the report's cookie with CSRF all 401 and never reach the store, 411 without a length or with chunked, 413, 400 with the message, 404 when not wired or a GET, 500 when storing fails); derive with phone sessions and gpg totals on one key (30 session minutes kept on the shared day, a marker day where only Play Games knows, nothing double counted, lifetime NULL) and games created from totals alone; the achievements card. `HtmlTest.thePhonesCardShowsItsLastSend` also checks the Google Play Games card.
+
+**Not covered by Mac tests:** `Db.commitGpg` (SQLite on Android; the nested transaction is Android's documented behaviour) and the two `loadUnknownDays` queries (only `'android'` added to their `IN` lists).
+
+**Still to check live (ask the user before touching the SHIELD)**
+1. Install the SHIELD build (check `playtracker.steamId` first). 2. On the Mac: `node tools/gpg.ts push --dry-run`, then `node tools/gpg.ts push`; expected answer about `{"games":37,"achievements":…,"skipped":…,"stored":37}` the first time and `"stored":0` on an immediate second push. 3. The SHIELD log line `gpg: …`, Sources "Google Play Games · Last send". 4. Acceptance B: for three games, the game page's "N of M" matches the Play Games app; a game played on the phone shows its sessions and the Google Play Games achievements on one page. 5. Install `tools/gpg.plist` for the daily push.
+
+**Live check (2026-12-17, with the user's OK).** Installed on the SHIELD, then `node tools/gpg.ts push` from the Mac: `{"games":37,"achievements":245,"skipped":68,"stored":37}` (68 = the 8 package-less games and their 60 achievements); an immediate second push `"stored":0`. SHIELD log `gpg: 37 game(s), 245 achievement(s) (245 new), 68 skipped, last played 37 new`; two `gpg` runs rows (245, then 0 new). Every `android` achievements row has a game (no orphan keys). Pokémon TCG Pocket: 21 of 24, 21 items, on the same game as its phone sessions; its six play days all stay `sessions` with their session minutes (no marker day, no double count). Others: Plague Inc. 28/231, Balatro 15/31, Bloons TD 6 12/151, Kingdoms of Pixeland/Paradox 1/33.
+- **Gotcha found:** the first install was this branch at schema 16 while the SHIELD already ran `main` at schema 18 (#25, #26), so Android refused to open the db (`Can't downgrade database from version 18 to 16`) and the push answered 500 (the data was untouched). Fixed by merging `main` into the branch before installing. The failure log line now carries the SQLite message (text only, no bound values). **Before installing a branch build, merge `main` first.**
+
+### WP14 · Part B spike: Route B works, Route A dead — decision pending (2026-12-17)
+
+Tested with real tokens.
+
+**Route A (throwaway reads the user's public profile): DEAD.** With the user's player_id `g08463356391705319536` (obtained via Route B below; it is g-prefixed, not the numeric ids seen earlier), the throwaway account's `GET players/<id>`, `.../applications/played` and `.../achievements` all return **404 "player not found"**, although the profile is public. The first-party `v1whitelisted` API only serves the **authenticated** account's own data (`me`); cross-account public reads went through the gateway that Google broke in 2025. No low-risk route exists.
+
+**Route B (user's own-account master token): WORKS, returns everything part B needs.** One-time: an `oauth_token` from `accounts.google.com/EmbeddedSetup` → `android_master_auth` → master token → `PlayGames` first-party API (needs only the master token, no cookies). Results for the user's account (raw saved under `data/gpg-spike/own/`, gitignored):
+- **Profile:** gamerTag "Galanex", title, avatar/banner URLs, `lastPlayedApp`, `playerId g08463356391705319536`.
+- **45 played games**, each with `applicationId` (Google's game id, e.g. 1043467476867 — NOT the Android package; a mapping to part A's package keys must be worked out when building the source), `lastPlayedTimeMillis` (e.g. 2026-12-17 11:58 = the Pokémon TCGP session from part A), and `unlockedAchievementCount`.
+- **305 achievements**, each with `id`, `UNLOCKED` state, `lastUpdatedTimestamp` (the unlock time), `app_id`, `xp`, and a `definition` (name/description/icon).
+- **No per-game total playtime** — expected; playtime comes from part A's sessions. Part B supplies achievements, last-played and the game list.
+
+**Implication:** an ongoing feed REQUIRES the user's own-account master token on the SHIELD (Keystore-encrypted). That token ≈ full Google-account access if the SHIELD is compromised; it is revocable from the Google account's device list. No narrower ongoing route was found. The alternative is a one-time import from the snapshot already fetched (no stored token) plus manual refreshes. **Awaiting the user's decision.** The own-account token minted during the spike was not persisted (creds.m holds only the throwaway account); the user should still revoke it from their Google account devices.
+
+### WP14 · Part B spike: Route A tested and blocked (2026-12-17)
+
+Goal: an *ongoing* Play Games achievements feed (Takeout is one-time only). Only a master-token route works ongoing (cookies rotate). Two variants: **A** a throwaway account reading the user's public profile (low blast radius), **B** the user's own-account master token (full Google-account access on the SHIELD).
+
+**Route A spiked with a throwaway Google account (GHunt creds):**
+- The first-party read API is **alive**: `GET games/v1whitelisted/players/<id>` and `.../applications/played`, `.../achievements` return proper HTTP (a real `404 player not found` for the empty throwaway account), not the dead gateway.
+- But Route A needs the user's **player_id**, and it is **unobtainable**: the Play Games app and web profile never show it (both checked); modern Android hides other apps' logcat and the GMS `GamesContentProviderProxy` needs Google's signature; GHunt's resolver (email/name → player_id via the `playgateway` `GetPage` gRPC) is **dead** — every query returns `grpc-status 14, 502 Bad Gateway` (Google's 2025 profile overhaul). A HAR of the signed-in profile page carried no usable id (SPA; the data RPC's body was empty; the only long numbers were analytics ids that 404'd against the read endpoint). The user's profile is public and "find by email" is on, but the lookup that would use that is the broken gateway.
+- Conclusion: **Route A cannot start** without the player_id, and the id only comes from an authenticated call on the user's own account. Cross-account read (throwaway reading the user's public achievements) remains unverified because we never got an id to try.
+
+**Remaining options:** (B) the user generates an own-account master token once on the Mac; `players/me` then returns the id and the full data in one call. Best sequence to minimise risk: use the own-token **once** to fetch the id + a data snapshot (confirming games / last played / achievements / unlock times / icons, and whether per-game playtime is present), then test whether the throwaway token can read `players/<that id>`; if yes, the ongoing SHIELD feed uses the throwaway token (low risk) and the own-token is discarded; if no, the ongoing feed needs the own-account token on the SHIELD (full-account-access risk — the user's call). Everything unofficial here is fragile (the gateway already broke once). Awaiting the user's decision on generating an own-account token.
+
 ### WP14 · Part B spike: recon (2026-12-17)
 
 Credential-free stage, done on the Mac. No sign-in, no credential, no device, no write. Public unauthenticated GETs only, ≥ 1.1 s apart. Raw downloads in `data/gpg-spike/` (gitignored, not committed). Tool and capture guide written but **not run against any credential** (we have none yet).
@@ -1946,9 +2008,15 @@ The report reads only the package names when selecting images. It requests the a
 
 Verified on the paired phone and SHIELD on 2026-12-17. The phone sent three icons without new sessions. A second run skipped unchanged icons and the update restored the hourly schedule. The signed-in report returned the 144×144 Mothership icon (12,792 bytes) and an anonymous request returned 401. Desert Golfing kept its SteamGridDB cover. After pinning the supplied SteamGridDB game 5445435, Pokémon used that cover ahead of IGDB. Both debug builds installed successfully. `testDebugUnitTest assembleDebug` passed with 592 tests passing and eight skipped.
 
+### Hidden games
+
+The report stores the current source keys of a game when it is hidden. Derive skips their play observations before
+grouping games and calculating time, including when later syncs supply more play. The report lists hidden games from
+the decisions themselves so they remain restorable even with an empty library. Restoring replays the original history.
+
 ### WP9 · Game page: achievements order, trophy pill and one Story header (2026-12-17)
 
-- **Achievements order.** The game page's cards are sorted furthest along first (`AchView.ordered`): the shown per cent, then the exact share earned (the shown figure rounds down, so 199/200 beats 99/100), then more earned, then the old order (Steam, PlayStation, Xbox, list id) so ties stay stable. Steam 22/23, PS4 22/24 and PS5 24/24 now show as PS5, Steam, PS4. The game cards' mark and the header's figures are unchanged.
+- **Achievements order.** The game page's cards are sorted furthest along first (`AchView.ordered`): the shown per cent, then the exact share earned (the shown figure rounds down, so 199/200 beats 99/100), then more earned, then the old order (Steam, PlayStation, Xbox, Android, list id) so ties stay stable. Steam 22/23, PS4 22/24 and PS5 24/24 now show as PS5, Steam, PS4. The game cards' mark and the header's figures are unchanged.
 - **Trophy pill.** A complete list's `100%` pill uses the app's own trophy (`Overview.PERFECT`, `<use href="#perfect">`) instead of the 🏆 emoji. The game page now includes `Overview.marks` (the `#perfect` and `#finished` symbols, defined once) after the platform sprite, as the main report already did.
 - **Story section.** One header: "Story" with a subtitle of "finished on 5 Sep 2018", "finished" (no date), "not finished yet", "no story" or "not known" (`StoryView.status`). The separate "Finished the story on ..." line is gone, and with it the "set by hand" and "from the achievements" pills. "Marked finished by hand." and the ending achievement or list stay in the card. The card is left out when it would be empty, for example "not finished" with no ending. The game cards' `Completed` chip still says "(set by hand)" in its tooltip.
 - **Tests and sample.** `AchTest.detailPageSortsListsByCompletionHighestFirst`, with updated `AchTest` and `StoryStage2Test` assertions. `AchSampleTest` also writes `game-ach-3.html` (made up: Steam, PS4 and PS5, complete only on PS5, story finished by hand). `./gradlew --console=plain -q testDebugUnitTest assembleDebug` passes. Checked in headless Chrome at 390 px, dark, 2x. Headless Chrome on macOS will not make a window narrower than about 500 px, so the page was loaded in a 390 px iframe.

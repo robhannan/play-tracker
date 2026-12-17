@@ -28,7 +28,7 @@ object AchView {
     /** A game earns the trophy when any distinct reported list is complete. */
     fun perfect(rows: List<AchRow>?): Boolean = !rows.isNullOrEmpty() && distinctLists(rows).any { it.completed }
 
-    private fun label(r: AchRow) = when (r.source) { "psn" -> "PlayStation"; else -> Fmt.source(r.source) }
+    private fun label(r: AchRow) = when (r.source) { "psn" -> "PlayStation"; else -> Fmt.achSource(r.source) }
 
     private fun counts(r: AchRow): String =
         if (r.total != null) "${r.earned} of ${r.total}" else "${r.earned} unlocked"
@@ -79,7 +79,7 @@ object AchView {
      */
     internal fun ordered(lists: List<AchRow>): List<AchRow> = lists.sortedWith(
         compareByDescending<AchRow> { it.percent }.thenByDescending { fraction(it) }.thenByDescending { it.earned }
-            .thenBy { when (it.source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; else -> 9 } }.thenBy { it.sourceGameId },
+            .thenBy { when (it.source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "android" -> 3; else -> 9 } }.thenBy { it.sourceGameId },
     )
 
     /** The detail page's section; nothing when the game has no rows. */
@@ -103,6 +103,8 @@ object AchView {
         val d = r.detail
         if (r.pointsTotal != null && r.pointsTotal > 0) sb.append(" · Gamerscore ").append(r.pointsEarned ?: 0).append(" of ").append(r.pointsTotal).append(" G")
         else if (r.pointsEarned != null && r.pointsEarned > 0) sb.append(" · Gamerscore ").append(r.pointsEarned).append(" G")
+        // Google Play Games: the XP of the unlocked achievements (only unlocked ones are listed, so there is no "of" figure)
+        if (r.source == "android" && d != null && d.optLong("xp", 0L) > 0) sb.append(" · ").append(d.optLong("xp")).append(" XP")
         val last = r.lastUnlock?.let { Html.parseInstant(it) }?.atZone(zone)?.toLocalDate()
         if (last != null && r.firstUnlock == null) sb.append(" · Last unlock ").append(Html.lastPlayed(last.toString(), today))
         sb.append("</p>")

@@ -9,7 +9,9 @@ import java.io.ByteArrayOutputStream
 /** Local artwork only. Never exported, and the overview reads package names without loading any image bytes. */
 object PhoneIcons {
     fun store(db: SQLiteDatabase, pkg: String, bytes: ByteArray): Boolean {
-        if (!ReportQueries.isKnownKey(db, KeyRef("android", pkg))) return false
+        // A hidden game has no derived alias. Accept its icon so the phone does not retry it every hour.
+        val key = KeyRef("android", pkg)
+        if (!ReportQueries.isKnownKey(db, key) && ReportQueries.hiddenGames(db).none { key in it.keys }) return false
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
         if (opts.outMimeType != "image/png" || opts.outWidth != 144 || opts.outHeight != 144) return false

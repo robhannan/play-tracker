@@ -4,6 +4,7 @@ import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.report.Fixes
 import io.github.robhannan.playtracker.core.report.PlatformIcons
 import io.github.robhannan.playtracker.core.report.Fmt
+import io.github.robhannan.playtracker.core.report.HiddenGame
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.ReportCandidate
@@ -28,6 +29,14 @@ import java.time.LocalDate
 
 class HtmlTest {
     private val now = Instant.parse("2026-12-16T12:00:00Z")  // a Wednesday
+
+    @Test fun hiddenGamesCanBeRestoredEvenWhenTheLibraryIsEmpty() {
+        val hidden = HiddenGame("Mothership <app>", listOf(KeyRef("android", "app.companion")))
+        val html = Html.render(ReportData(now, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), hiddenGames = listOf(hidden)), "csrf")
+        assertTrue(html.contains("Hidden games (1)"))
+        assertTrue(html.contains("Mothership &lt;app&gt;"))
+        assertTrue(html.contains("""data-act="restore" data-keys="[&quot;android|app.companion&quot;]""""))
+    }
 
     private fun game(id: Int, name: String, vararg keys: ReportKey) = ReportGame(id, name, keys.toList())
     private fun key(src: String, id: String, how: String = "exact") = ReportKey(src, id, how)
@@ -130,8 +139,11 @@ class HtmlTest {
     @Test fun thePhonesCardShowsItsLastSend() {
         val phone = ReportSource("android", "2026-12-16T11:00:00Z", "2026-12-16T11:00:00Z", true, null, 2)
         val steam = ReportSource("steam", "2026-12-16T11:00:00Z", "2026-12-16T11:00:00Z", true, null, 3)
-        val html = Html.render(data(sources = listOf(phone, steam)), "c")
+        val gpg = ReportSource("gpg", "2026-12-16T11:00:00Z", "2026-12-16T11:00:00Z", true, null, 1)
+        val html = Html.render(data(sources = listOf(phone, steam, gpg)), "c")
         assertTrue(html.contains("<h3>Android phone <span class=\"pill ok\">ok</span></h3><p>Last send: "))
+        // the Mac's Google Play Games push (WP14 part B) is a send too
+        assertTrue(html.contains("<h3>Google Play Games <span class=\"pill ok\">ok</span></h3><p>Last send: "))
         assertTrue(html.contains("<h3>Steam <span class=\"pill ok\">ok</span></h3><p>Last good run: "))
     }
 

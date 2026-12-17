@@ -37,17 +37,20 @@ sealed class ResolveAction {
     /** Forget the user's earlier merges and splits of [keys]; the automatic rules apply again (this is the undo). */
     data class Reset(val keys: List<KeyRef>) : ResolveAction()
 
+    data class Visibility(val keys: List<KeyRef>, val hidden: Boolean) : ResolveAction()
+
     /** Name the game of an unknown-game interval (WP8): the console [device] interval that began at [start]. */
     data class Assign(val device: String, val start: String, val game: KeyRef) : ResolveAction()
 }
 
 /**
- * `POST /v1/resolve`: parsing and validating the body, and turning it into `alias` / `assign` observations (4.2). No `android.*`.
+ * `POST /v1/resolve`: parsing and validating the body, and turning it into `alias`, `assign` or `visibility` observations (4.2). No `android.*`.
  *
  * Body: one JSON object, or an array of up to [MAX_ACTIONS], each with an `action`:
  *  - `{"action":"merge","a":KEY,"b":KEY}`
  *  - `{"action":"split","keys":[KEY,...],"together":true}` (or `"a":KEY` for one key)
  *  - `{"action":"reset","keys":[KEY,...]}`
+ *  - `{"action":"hide"|"restore","keys":[KEY,...]}`
  *  - `{"action":"assign","interval":{"device":"PS5","start":"...Z"},"game":KEY}`
  * where KEY is `{"source":"psn","source_game_id":"PPSA…"}`.
  */
@@ -81,6 +84,7 @@ object Resolve {
         }
         "split" -> ResolveAction.Split(keys(o), o.opt("together") != false)
         "reset" -> ResolveAction.Reset(keys(o))
+        "hide", "restore" -> ResolveAction.Visibility(keys(o), o.getString("action") == "hide")
         "assign" -> {
             val iv = o.opt("interval") as? JSONObject ?: throw InvalidObservation("interval must be an object")
             val device = (iv.opt("device") as? String)?.trim()
@@ -89,7 +93,7 @@ object Resolve {
             try { Instant.parse(start) } catch (e: DateTimeParseException) { throw InvalidObservation("interval.start must be an ISO-8601 UTC time") }
             ResolveAction.Assign(device, start, key(o.opt("game"), "game"))
         }
-        else -> throw InvalidObservation("action must be merge, split, reset or assign")
+        else -> throw InvalidObservation("action must be merge, split, reset, hide, restore or assign")
     }
 
     /**
@@ -158,10 +162,11 @@ object Resolve {
      */
     fun toObservations(
         actions: List<ResolveAction>, startAt: Instant, isKnown: (KeyRef) -> Boolean, newId: () -> String = { UUID.randomUUID().toString() },
+        isHidden: (KeyRef) -> Boolean = { false }, gameName: (KeyRef) -> String? = { null },
     ): List<Observation> {
         val out = ArrayList<Observation>()
-        fun add(kind: Kind, payload: JSONObject) {
-            out.add(Observation("manual", kind, startAt.plusSeconds(out.size.toLong()).iso(), null, null, null, payload, "resolve:${newId()}"))
+        fun add(kind: Kind, payload: JSONObject, title: String? = null) {
+            out.add(Observation("manual", kind, startAt.plusSeconds(out.size.toLong()).iso(), null, title, null, payload, "resolve:${newId()}"))
         }
         fun known(k: KeyRef) { if (!isKnown(k)) throw InvalidObservation("unknown game key") }
         for (a in actions) when (a) {
@@ -177,6 +182,14 @@ object Resolve {
             is ResolveAction.Reset -> {
                 a.keys.forEach(::known)
                 a.keys.forEach { add(Kind.ALIAS, JSONObject().put("action", "reset").put("a", it.toJson())) }
+            }
+            is ResolveAction.Visibility -> {
+                if (a.hidden) a.keys.forEach(::known)
+                else if (!a.keys.all(isHidden)) throw InvalidObservation("game is not hidden")
+                val keys = JSONArray().apply { a.keys.forEach { put(it.toJson()) } }
+                val payload = JSONObject().put("hidden", a.hidden).put("keys", keys)
+                if (payload.toString().length > Observation.MAX_PAYLOAD) throw InvalidObservation("too many game keys")
+                add(Kind.VISIBILITY, payload, if (a.hidden) gameName(a.keys.first()) else null)
             }
             is ResolveAction.Assign -> {
                 known(a.game)

@@ -341,7 +341,7 @@ object Story {
         return m.none { it in STORY_FRIENDLY_MODES } && m.any { it in NO_STORY_MODES }
     }
 
-    private fun order(source: String) = when (source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; else -> 9 }
+    private fun order(source: String) = when (source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "android" -> 3; else -> 9 }
 
     /** The result for a game: the person's latest decision if there is one, else the rules. */
     fun classify(g: StoryGame): StoryOutcome {

@@ -1,6 +1,8 @@
 package io.github.robhannan.playtracker.android
 
 import android.content.Context
+import io.github.robhannan.playtracker.core.derive.Derive
+import io.github.robhannan.playtracker.core.report.HiddenGame
 import android.database.sqlite.SQLiteDatabase
 import io.github.robhannan.playtracker.core.ach.AchRow
 import io.github.robhannan.playtracker.core.ach.StoryState
@@ -52,9 +54,14 @@ object ReportQueries {
         val heat = loadHeat(db, today)
         return ReportData(
             now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), loadAch(db),
-            heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db),
+            heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
         )
     }
+
+    fun hiddenGames(db: SQLiteDatabase): List<HiddenGame> =
+        Derive.hiddenGames(Db.visibilityDecisions(db)).entries.groupBy({ it.value }, { KeyRef(it.key.source, it.key.sourceGameId) })
+            .map { (decision, keys) -> HiddenGame(decision.title ?: keys.first().sourceGameId, keys) }
+            .sortedBy { it.name.lowercase() }
 
     /** Match the detail page's latest total per alias and platform, including dates before the heatmap window. */
     private fun loadReportedLast(db: SQLiteDatabase): Map<Int, java.time.LocalDate> {
@@ -99,8 +106,9 @@ object ReportQueries {
     }
 
     /**
-     * Evidence of play without time, per game and local day: earned achievements and trophies (Steam, PlayStation, Xbox: `ach_items`, earned with a time) and
-     * the last-played times the platforms reported (every distinct `last_played` of the stored `total` snapshots of Steam, PSN and Xbox, not just the latest).
+     * Evidence of play without time, per game and local day: earned achievements and trophies (Steam, PlayStation, Xbox, and Google Play Games under the phone's
+     * `android` key: `ach_items`, earned with a time) and the last-played times the platforms reported (every distinct `last_played` of the stored `total` snapshots
+     * of Steam, PSN, Xbox and `android`, the last one from Google Play Games, not just the latest). A day with the phone's sessions already has play, so it is not listed.
      * Two aggregate queries by game and UTC hour (some hundreds of rows, not one per item or snapshot, and no JSON function: the hour is cut out of the payload
      * text); [Heatmap.unknownDays] converts each hour to its Europe/London day.
      */
@@ -109,13 +117,13 @@ object ReportQueries {
         val ach = ArrayList<Heatmap.HourRow>()
         db.rawQuery(
             "SELECT g.game_id, substr(a.earned_at, 1, 13), COUNT(*) FROM ach_items a JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id " +
-                "WHERE a.earned = 1 AND a.earned_at >= ? AND a.source IN ('steam', 'psn', 'xbox') GROUP BY g.game_id, substr(a.earned_at, 1, 13)", arrayOf(since),
+                "WHERE a.earned = 1 AND a.earned_at >= ? AND a.source IN ('steam', 'psn', 'xbox', 'android') GROUP BY g.game_id, substr(a.earned_at, 1, 13)", arrayOf(since),
         ).use { c -> while (c.moveToNext()) ach.add(Heatmap.HourRow(c.getInt(0), c.getString(1), c.getInt(2))) }
         val last = ArrayList<Heatmap.HourRow>()
         val tag = "\"last_played\":\""
         db.rawQuery(
             "SELECT g.game_id, substr(o.payload, instr(o.payload, ?) + ${tag.length}, 13) AS h FROM observations o JOIN game_aliases g ON g.source = o.source AND g.source_game_id = o.source_game_id " +
-                "WHERE o.kind = 'total' AND o.source IN ('steam', 'psn', 'xbox') AND instr(o.payload, ?) > 0 GROUP BY g.game_id, h HAVING h >= ?", arrayOf(tag, tag, since),
+                "WHERE o.kind = 'total' AND o.source IN ('steam', 'psn', 'xbox', 'android') AND instr(o.payload, ?) > 0 GROUP BY g.game_id, h HAVING h >= ?", arrayOf(tag, tag, since),
         ).use { c -> while (c.moveToNext()) last.add(Heatmap.HourRow(c.getInt(0), c.getString(1))) }
         return Heatmap.unknownDays(ach, last)
     }
@@ -305,9 +313,15 @@ object ReportQueries {
     fun isKnownKey(db: SQLiteDatabase, k: KeyRef): Boolean =
         db.rawQuery("SELECT 1 FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(k.source, k.sourceGameId)).use { it.moveToFirst() }
 
-    /** The latest `observed_at` among stored decisions (alias and assign), or null. New decisions are stamped after it so they sort last. */
+    fun gameName(db: SQLiteDatabase, k: KeyRef): String? =
+        db.rawQuery(
+            "SELECT name FROM games JOIN game_aliases ON games.id = game_aliases.game_id WHERE source = ? AND source_game_id = ?",
+            arrayOf(k.source, k.sourceGameId),
+        ).use { if (it.moveToFirst()) it.getString(0) else null }
+
+    /** The latest `observed_at` among stored report decisions, or null. New decisions are stamped after it so they sort last. */
     fun lastDecisionAt(db: SQLiteDatabase): String? =
-        db.rawQuery("SELECT MAX(observed_at) FROM observations WHERE kind IN ('alias', 'assign')", null).use { if (it.moveToFirst()) it.getString(0) else null }
+        db.rawQuery("SELECT MAX(observed_at) FROM observations WHERE kind IN ('alias', 'assign', 'visibility')", null).use { if (it.moveToFirst()) it.getString(0) else null }
 }
 
 /** The receiver's report hooks: render the page, and store a decision then rebuild before answering. */
@@ -349,7 +363,11 @@ object ReportWeb {
         val last = ReportQueries.lastDecisionAt(rdb)?.let { runCatching { Instant.parse(it) }.getOrNull() }
         val now = Instant.now()
         val start = if (last != null && !last.isBefore(now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) last.plusSeconds(1) else now
-        val obs = Resolve.toObservations(actions, start, { ReportQueries.isKnownKey(rdb, it) })
+        val hidden by lazy { ReportQueries.hiddenGames(rdb).flatMap { it.keys }.toSet() }
+        val obs = Resolve.toObservations(
+            actions, start, { ReportQueries.isKnownKey(rdb, it) },
+            isHidden = { it in hidden }, gameName = { ReportQueries.gameName(rdb, it) },
+        )
         val r = db.insertObservations(obs)
         Journal.log("resolve: stored ${r.stored} decision(s) (${actions.joinToString(",") { it.javaClass.simpleName }})")
         DeriveRunner.runNow(c)
