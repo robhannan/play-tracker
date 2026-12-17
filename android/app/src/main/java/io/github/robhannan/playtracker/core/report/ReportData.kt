@@ -69,6 +69,13 @@ data class ReportFact(
     val atLeast: Boolean = false,
 ) {
     companion object {
+        /** The overview only needs this one field from each latest total. */
+        fun lastPlayedDay(payload: String, zone: ZoneId = Totals.LONDON): LocalDate? {
+            if (!payload.contains("\"last_played\"")) return null
+            val iso = try { org.json.JSONObject(payload).optString("last_played") } catch (_: org.json.JSONException) { return null }
+            return Fmt.localDate(iso, zone)
+        }
+
         /** Reads the stored payload (4.2); null when it is not JSON. Only the fields listed above are kept. */
         fun parse(source: String, sourceGameId: String, platform: String?, title: String?, observedAt: String, payload: String): ReportFact? {
             val j = try { org.json.JSONObject(payload) } catch (e: org.json.JSONException) { return null }
@@ -137,6 +144,8 @@ class ReportData(
     val unknownDays: Map<java.time.LocalDate, List<HeatUnk>> = emptyMap(),
     /** The stored story answer by game id (`story_result`): the finished chip on a card, the Story filter and the sort by finish date. A game without one has none of these. */
     val story: Map<Int, StoryBrief> = emptyMap(),
+    /** Latest local play date reported by the platforms per game, independent of tracked minutes. */
+    val reportedLast: Map<Int, LocalDate> = emptyMap(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */
@@ -150,6 +159,12 @@ object Weeks {
 
 /** Formatting shared by the page and the TV screen. */
 object Fmt {
+    fun localDate(iso: String?, zone: ZoneId): LocalDate? {
+        if (iso == null) return null
+        val i = Html.parseInstant(iso)
+        return if (i != null) i.atZone(zone).toLocalDate() else if (iso.length >= 10) Fmt.parseDate(iso.substring(0, 10)) else null
+    }
+
     /** "1 h 25 m", "2 h", "40 m", "0 m". */
     fun minutes(m: Int): String {
         val v = if (m < 0) 0 else m

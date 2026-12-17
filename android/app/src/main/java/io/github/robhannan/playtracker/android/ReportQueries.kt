@@ -53,8 +53,24 @@ object ReportQueries {
         val heat = loadHeat(db, today)
         return ReportData(
             now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), loadAch(db),
-            heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db),
+            heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db),
         )
+    }
+
+    /** Match the detail page's latest total per alias and platform, including dates before the heatmap window. */
+    private fun loadReportedLast(db: SQLiteDatabase): Map<Int, java.time.LocalDate> {
+        val out = HashMap<Int, java.time.LocalDate>()
+        db.rawQuery(
+            "SELECT g.game_id, o.payload FROM observations o JOIN game_aliases g ON g.source = o.source AND g.source_game_id = o.source_game_id " +
+                "WHERE o.id IN (SELECT MAX(id) FROM observations WHERE kind = 'total' GROUP BY source, source_game_id, platform)",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                val day = ReportFact.lastPlayedDay(c.getString(1)) ?: continue
+                out.merge(c.getInt(0), day) { a, b -> maxOf(a, b) }
+            }
+        }
+        return out
     }
 
     private class Heat(val daily: Map<java.time.LocalDate, Int>, val imported: Map<java.time.LocalDate, Int>, val games: Map<java.time.LocalDate, List<HeatPlay>>)

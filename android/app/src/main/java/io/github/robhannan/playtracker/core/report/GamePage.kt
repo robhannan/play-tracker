@@ -17,12 +17,6 @@ object GamePage {
     private const val WEEKS = 26
     private const val OPEN_MONTHS = 6
 
-    private fun localDate(iso: String?, zone: ZoneId): LocalDate? {
-        if (iso == null) return null
-        val i = Html.parseInstant(iso)
-        return if (i != null) i.atZone(zone).toLocalDate() else if (iso.length >= 10) Fmt.parseDate(iso.substring(0, 10)) else null
-    }
-
     private fun basisLabel(b: String) = when (b) {
         "daily" -> "daily report"; "delta" -> "from total change"; "sessions" -> "from sessions"; "import" -> "Sony data report"; else -> ""
     }
@@ -45,8 +39,8 @@ object GamePage {
         val orderedPlatforms = platforms.sortedWith(compareByDescending<String> { p -> perPlat.firstOrNull { it.first.platform == p }?.second ?: 0 }.thenBy { it })
 
         val dayDates = d.days.map { it.date }
-        val firstPlayed = (d.totals.mapNotNull { localDate(it.firstPlayed, zone) } + dayDates.mapNotNull(Fmt::parseDate)).minOrNull()
-        val lastPlayed = (d.totals.mapNotNull { localDate(it.lastPlayed, zone) } + dayDates.mapNotNull(Fmt::parseDate) + d.facts.mapNotNull { localDate(it.lastPlayed, zone) }).maxOrNull()
+        val firstPlayed = (d.totals.mapNotNull { Fmt.localDate(it.firstPlayed, zone) } + dayDates.mapNotNull(Fmt::parseDate)).minOrNull()
+        val lastPlayed = (d.totals.mapNotNull { Fmt.localDate(it.lastPlayed, zone) } + dayDates.mapNotNull(Fmt::parseDate) + d.facts.mapNotNull { Fmt.localDate(it.lastPlayed, zone) }).maxOrNull()
         val daysPlayed = dayDates.toSet().size
 
         val sb = StringBuilder(32 * 1024)
@@ -192,7 +186,7 @@ object GamePage {
             parts.add("Tracked " + esc(Fmt.minutes(t.trackedMinutes)))
             if (ds.isNotEmpty()) parts.add(ds.map { it.date }.toSet().size.let { "$it ${if (it == 1) "day" else "days"}" })
             sb.append(parts.joinToString(" · ")).append("</p>")
-            val first = localDate(t.firstPlayed, zone)
+            val first = Fmt.localDate(t.firstPlayed, zone)
             if (first != null) sb.append("<p class=\"muted small\">First played ").append(esc(Fmt.dateLabel(first))).append("</p>")
             sb.append("</details>")
         }
@@ -298,8 +292,8 @@ object GamePage {
             if (playCount != null) kv(rows, "Times played (PlayStation's count)", playCount.toString())
             if (category != null) kv(rows, "Category", esc(pretty(category)))
             if (concept != null) kv(rows, "PlayStation concept", concept.toString())
-            val first = facts.mapNotNull { localDate(it.firstPlayed, zone) }.minOrNull()
-            val last = facts.mapNotNull { localDate(it.lastPlayed, zone) }.maxOrNull()
+            val first = facts.mapNotNull { Fmt.localDate(it.firstPlayed, zone) }.minOrNull()
+            val last = facts.mapNotNull { Fmt.localDate(it.lastPlayed, zone) }.maxOrNull()
             if (first != null) kv(rows, "First played", esc(Fmt.dateLabel(first)))
             if (last != null) kv(rows, "Last played", Html.lastPlayed(last.toString(), today))
             if (source == "nintendo") {

@@ -9,6 +9,7 @@ import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.ReportCandidate
 import io.github.robhannan.playtracker.core.report.ReportData
 import io.github.robhannan.playtracker.core.report.ReportDay
+import io.github.robhannan.playtracker.core.report.ReportFact
 import io.github.robhannan.playtracker.core.report.ReportGame
 import io.github.robhannan.playtracker.core.report.ReportItem
 import io.github.robhannan.playtracker.core.report.ReportKey
@@ -34,6 +35,28 @@ class HtmlTest {
         games: List<ReportGame> = emptyList(), days: List<ReportDay> = emptyList(), sessions: List<ReportSession> = emptyList(),
         totals: List<ReportTotal> = emptyList(), sources: List<ReportSource> = emptyList(), items: List<ReportItem> = emptyList(), at: Instant = now,
     ) = ReportData(at, games, days, sessions, totals, sources, items)
+
+    @Test fun overviewUsesTheLatestTrackedOrReportedDayForDisplayAndSorting() {
+        val reported = requireNotNull(ReportFact.lastPlayedDay("""{"last_played":"2024-06-10T23:30:00Z"}"""))
+        assertEquals(LocalDate.parse("2024-06-11"), reported)
+        val games = listOf(game(1, "Destiny 2"), game(2, "Tracked"), game(3, "Older"))
+        val totals = listOf(
+            ReportTotal(1, "steam", 100, 0, null, null, null),
+            ReportTotal(2, "steam", 100, 10, null, "2024-06-12", null),
+            ReportTotal(3, "steam", 100, 10, null, "2024-06-09", null),
+        )
+        val report = ReportData(now, games, emptyList(), emptyList(), totals, emptyList(), emptyList(),
+            reportedLast = games.associate { it.id to reported })
+        val cards = Html.render(report, "c").split("<article class=\"gc\"").drop(1).map { it.substringBefore("</article>") }
+        assertEquals(3, cards.size)
+        assertTrue(cards[0].contains("data-l=\"2024-06-12\""))
+        assertTrue(cards[2].contains("Destiny 2"))
+        for (card in cards.drop(1)) {
+            assertTrue(card.contains("data-l=\"2024-06-11\""))
+            assertTrue(card.contains("Last played " + Fmt.dateLabel(reported)))
+            assertFalse(card.contains("No tracked date"))
+        }
+    }
 
     @Test fun weeklyCoversCombinePlatformsAndKeepPartialTimesAndDailyDetails() {
         val games = listOf(game(1, "A & B", key("steam", "1")), game(2, "Other", key("psn", "2")))

@@ -329,17 +329,17 @@ object Html {
 
     // ---- games ----
 
-    private class Row(val game: ReportGame, val totals: List<ReportTotal>, val span: AchView.Span? = null) {
+    private class Row(val game: ReportGame, val totals: List<ReportTotal>, val span: AchView.Span?, reportedLast: LocalDate?) {
         val lifetime: Int get() = totals.sumOf { it.lifetimeMinutes ?: 0 }
         val tracked: Int get() = totals.sumOf { it.trackedMinutes }
-        val last: String? get() = totals.mapNotNull { it.lastPlayed }.maxOrNull()
-        /** Only for ordering: tracked last play, else the last achievement unlock (rough; games of unknown time). */
+        val last: String? = (totals.mapNotNull { it.lastPlayed } + listOfNotNull(reportedLast?.toString())).maxOrNull()
+        /** Only for ordering: last play, else the last achievement unlock (rough; games of unknown time). */
         val sortLast: String? get() = last ?: span?.last?.toString()
     }
 
     private fun gamesSection(sb: StringBuilder, data: ReportData, byId: Map<Int, ReportGame>, today: LocalDate, both: Set<Int>, zone: ZoneId) {
         val totalsByGame = data.totals.groupBy { it.gameId }
-        val rows = data.games.map { Row(it, (totalsByGame[it.id] ?: emptyList()).sortedBy { t -> t.platform }, AchView.span(data.ach[it.id])) }
+        val rows = data.games.map { Row(it, (totalsByGame[it.id] ?: emptyList()).sortedBy { t -> t.platform }, AchView.span(data.ach[it.id], zone), data.reportedLast[it.id]) }
             .sortedWith(compareByDescending<Row> { it.sortLast ?: "" }.thenByDescending { it.lifetime + it.tracked }.thenBy { it.game.name.lowercase() })
         sb.append("<section id=\"games\"><h2>Games <span class=\"sub\">").append(rows.size).append("</span></h2>")
         if (rows.isEmpty()) {
@@ -356,7 +356,7 @@ object Html {
             val perPlat = r.totals.map { it to ((it.lifetimeMinutes ?: 0) + it.trackedMinutes) }
             val grand = perPlat.sumOf { it.second }
             sb.append("<article class=\"gc\" data-n=\"").append(esc(g.name.lowercase())).append('"')
-            GameFilter.attrs(sb, r.totals, data.ach[g.id], data.igdb[g.id], data.story[g.id], zone)
+            GameFilter.attrs(sb, r.totals, r.last, data.ach[g.id], data.igdb[g.id], data.story[g.id], zone)
             sb.append('>')
             tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile, attention = data.art[g.id]?.attention)
             sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append("</span>")
@@ -414,7 +414,7 @@ object Html {
         }
         sb.append("</div>").append(GameFilter.EMPTY)
         if (rows.size > 4) sb.append("<button type=\"button\" id=\"all\" hidden data-act=\"showall\" aria-expanded=\"false\" data-l=\"Show all ").append(rows.size).append("\">Show all ").append(rows.size).append("</button>")
-        sb.append("<details class=\"guide\"><summary>How playtime is counted</summary><p class=\"muted small\">Total is time before tracking began plus time tracked since. \"Last played\" is the latest tracked day; games not played since tracking began show a dash. A \"+\" means at least that much (the Switch's Play Activity only gives \"N hours or more\"). \"Time unknown\" means the platform does not report it (many Xbox 360 era titles), which is not zero; for those, \"Played 2010–2012\" and the sort by first or last played use the dates of earned achievements, which are only a rough guide.</p></details>")
+        sb.append("<details class=\"guide\"><summary>How playtime is counted</summary><p class=\"muted small\">Total is time before tracking began plus time tracked since. \"Last played\" is the latest day tracked here or reported by a platform. A \"+\" means at least that much (the Switch's Play Activity only gives \"N hours or more\"). \"Time unknown\" means the platform does not report it (many Xbox 360 era titles), which is not zero; for those, \"Played 2010–2012\" and the sort by first or last played use the dates of earned achievements, which are only a rough guide.</p></details>")
 
         // Merge two games by hand.
         sb.append("<details class=\"merge\"><summary>Merge two games by hand</summary><div class=\"ctl\">")
