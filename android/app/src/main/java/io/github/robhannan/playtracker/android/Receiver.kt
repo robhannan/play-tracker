@@ -125,7 +125,7 @@ class ReceiverService : Service() {
             db.commitGpg(parsed)
         } catch (e: Exception) {
             runCatching { db.recordRun(run, started, java.time.Instant.now().iso(), false, "not stored: ${e.javaClass.simpleName}", null, null) }
-            Journal.log("gpg: not stored (${e.javaClass.simpleName})")
+            Journal.log("gpg: not stored (${e.javaClass.simpleName}: ${e.message?.substringBefore(", while compiling")?.take(160)})")
             throw e
         }
         Journal.log("gpg: ${parsed.games} game(s), ${parsed.achievements} achievement(s) (${s.newItems} new), ${parsed.skipped} skipped, last played ${s.observations.stored} new")
