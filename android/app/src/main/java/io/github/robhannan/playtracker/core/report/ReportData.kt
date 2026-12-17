@@ -14,7 +14,7 @@ data class ReportKey(val source: String, val sourceGameId: String, val how: Stri
 
 data class HiddenGame(val name: String, val keys: List<KeyRef>)
 
-data class ReportGame(val id: Int, val name: String, val keys: List<ReportKey>)
+data class ReportGame(val id: Int, val name: String, val keys: List<ReportKey>, val manualPerfect: Boolean = false)
 
 /** A `play_days` row. Only the last two weeks are needed by the page. */
 data class ReportDay(val gameId: Int, val platform: String, val date: String, val minutes: Int, val known: Boolean, val basis: String = "")

@@ -9,6 +9,7 @@ import io.github.robhannan.playtracker.core.ach.IgdbMark
 import io.github.robhannan.playtracker.core.ach.KeyStat
 import io.github.robhannan.playtracker.core.ach.StoredStoryOverride
 import io.github.robhannan.playtracker.core.ach.StoryGameRef
+import io.github.robhannan.playtracker.core.ach.Dlc
 import io.github.robhannan.playtracker.core.ach.StoryOverrides
 import io.github.robhannan.playtracker.core.ach.StoryResult
 import io.github.robhannan.playtracker.core.ach.StoryResults
@@ -84,9 +85,15 @@ class DbStoryStore(private val db: SQLiteDatabase) : StoryStore {
         return out
     }
 
-    override fun overrides(): List<StoredStoryOverride> {
+    override fun overrides(): List<StoredStoryOverride> = readDecisions(false)
+
+    /** Avoid decoding the whole story history on each report request. The parser checks the actual action. */
+    fun trophies(): List<StoredStoryOverride> = readDecisions(true).filter { it.override.action.isTrophy }
+
+    private fun readDecisions(trophiesOnly: Boolean): List<StoredStoryOverride> {
+        val filter = if (trophiesOnly) " AND payload LIKE '%perfect%'" else ""
         val out = ArrayList<StoredStoryOverride>()
-        db.rawQuery("SELECT id, observed_at, payload FROM observations WHERE kind = 'story' ORDER BY id", null).use { c ->
+        db.rawQuery("SELECT id, observed_at, payload FROM observations WHERE kind = 'story'$filter ORDER BY id", null).use { c ->
             while (c.moveToNext()) {
                 val o = try { JSONObject(c.getString(2)) } catch (e: JSONException) { continue }
                 StoryOverrides.parse(o)?.let { out.add(StoredStoryOverride(c.getLong(0), c.getString(1), it)) }
@@ -152,7 +159,7 @@ class DbStoryStore(private val db: SQLiteDatabase) : StoryStore {
                 if (!c.moveToFirst()) return null
                 val state = StoryState.parse(c.getString(0)) ?: return null
                 val (all, members) = StoryResult.parseMembers(if (c.isNull(5)) null else c.getString(5))
-                StoryResult(state, if (c.isNull(1)) null else c.getString(1), c.getInt(2) == 1, if (c.isNull(3)) null else c.getString(3), if (c.isNull(4)) null else c.getString(4), members, all, c.getString(6))
+                StoryResult(state, if (c.isNull(1)) null else c.getString(1), c.getInt(2) == 1, if (c.isNull(3)) null else c.getString(3), if (c.isNull(4)) null else c.getString(4), members, all, c.getString(6), Dlc.decode(c.getString(5)))
             }
     }
 }

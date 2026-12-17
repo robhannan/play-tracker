@@ -29,6 +29,19 @@ The design, contracts and a log of what was built and verified are in [docs/PLAN
 - **Story completion**: from the achievements and IGDB data the app guesses whether a game's story ending was reached
   ("✓ Completed" chip, a Story section with the ending achievements and their icons, grouped by platform). You can pin or
   override it under **Advanced** on the game page.
+- **Achievement progress** uses unlock counts including DLC, with Gamerscore as a fallback when Xbox omits the
+  total count. PlayStation and Xbox can show a separate **✓ Base game** badge while add-ons remain.
+  The story picker hides identified add-ons by default.
+- **Collections** show campaign progress in the Games list and a checklist with individual dates on the game page.
+  Under **Edit story completion**, select one ending per campaign, choose **All are required (collections)** and
+  name each campaign. Enable extra trophy groups if an included game has its own group. The collection counts as
+  completed when every campaign is finished. Its 100% trophy still depends on achievement progress or a manual mark.
+- **DLC campaigns** are tracked separately from the story and 100%: the Games list shows `1/2 DLC` and the game page a
+  checklist with dates. Endings such as "Complete the Arrival campaign" are found automatically (IGDB add-on names only
+  help spell and suggest them). Under **DLC campaigns** on the game page you can track one from the Story picker, mark it
+  finished or not by hand, or remove a false match.
+- **Manual 100%** — Open a game’s menu, choose **Edit 100% completion**, then **Mark as 100%**. This adds a trophy
+  even on Switch. Removing the manual mark leaves story dates and platform achievements intact.
 - **Backup and restore**: observations are the source of truth; the Mac agent copies them to the Mac daily and
   `tools/restore` puts them back after a reinstall.
 - **Gentle on the SHIELD**: one short hourly job, no polling, a 40 MB memory budget when idle, and it waits (up to 8 times,

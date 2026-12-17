@@ -56,7 +56,11 @@ object AchView {
     }
 
     /** `<span class="ach">` for a game card, or nothing. */
-    fun mark(sb: StringBuilder, rows: List<AchRow>?) {
+    fun mark(sb: StringBuilder, rows: List<AchRow>?, manualPerfect: Boolean = false) {
+        if (manualPerfect) {
+            sb.append("""<span class="ach done" title="Marked by hand">${Overview.PERFECT} 100%</span>""")
+            return
+        }
         val lists = distinctLists(rows.orEmpty())
         val r = markRow(lists) ?: return
         val title = lists.filter { it.completed || it.earned > 0 }.joinToString("; ") { label(it) + ": " + counts(it) + (if (it.completed) ", 100%" else " (${it.percent}%)") }
@@ -96,6 +100,7 @@ object AchView {
         val name = r.detail?.optString("plat", "")?.takeIf { it.isNotEmpty() }?.let { Fmt.platform(it) } ?: label(r)
         sb.append("<div class=\"card achc").append(if (r.completed) " done" else "").append("\"><h3>").append(esc(name))
         if (r.completed) sb.append(" <span class=\"pill gold\">").append(Overview.PERFECT).append("100%</span>")
+        else if (r.baseOnly) sb.append(""" <span class="pill" title="All base game achievements earned">✓ Base game</span>""")
         sb.append("<span class=\"total\">").append(esc(counts(r))).append("</span></h3>")
         sb.append("<div class=\"meter\" role=\"progressbar\" aria-label=\"").append(esc(name)).append(" progress\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"")
             .append(r.percent).append("\"><i style=\"width:").append(r.percent).append("%\"></i></div>")
@@ -103,6 +108,7 @@ object AchView {
         val d = r.detail
         if (r.pointsTotal != null && r.pointsTotal > 0) sb.append(" · Gamerscore ").append(r.pointsEarned ?: 0).append(" of ").append(r.pointsTotal).append(" G")
         else if (r.pointsEarned != null && r.pointsEarned > 0) sb.append(" · Gamerscore ").append(r.pointsEarned).append(" G")
+        if (r.total != null) r.scorePercent?.let { sb.append(" (").append(it).append("%)") }
         // Google Play Games: the XP of the unlocked achievements (only unlocked ones are listed, so there is no "of" figure)
         if (r.source == "android" && d != null && d.optLong("xp", 0L) > 0) sb.append(" · ").append(d.optLong("xp")).append(" XP")
         val last = r.lastUnlock?.let { Html.parseInstant(it) }?.atZone(zone)?.toLocalDate()

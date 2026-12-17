@@ -61,6 +61,7 @@ object GamePage {
         sb.append("</div><div class=\"col\">")
         AchView.section(sb, d.ach, zone, today)
         StoryView.section(sb, d.story, zone)
+        StoryView.dlcSection(sb, d.story, zone)
         sb.append("</div></div>")
         IgdbView.about(sb, d.igdb)
 
@@ -397,7 +398,7 @@ object GamePage {
         )
         if (how.isNotEmpty()) sb.append("<p>").append(how.joinToString(" ")).append("</p>")
         keysSection(sb, d, platforms)
-        StoryView.controls(sb, d.game, d.story)
+        StoryView.controls(sb, d.game, d.story, d.igdb?.info?.addons.orEmpty().map { it.name.substringAfter(": ").trim() })
         IgdbView.box(sb, d.igdb, d.game.name, d.game.keys)
         artSection(sb, d)
         sb.append("</details>")

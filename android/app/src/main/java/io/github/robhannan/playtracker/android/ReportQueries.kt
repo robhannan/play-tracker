@@ -4,8 +4,12 @@ import android.content.Context
 import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.report.HiddenGame
 import android.database.sqlite.SQLiteDatabase
+import io.github.robhannan.playtracker.core.ach.Dlc
 import io.github.robhannan.playtracker.core.ach.AchRow
+import io.github.robhannan.playtracker.core.ach.Story
+import io.github.robhannan.playtracker.core.ach.StoryOverrides
 import io.github.robhannan.playtracker.core.ach.StoryState
+import io.github.robhannan.playtracker.core.ach.StoryResult
 import io.github.robhannan.playtracker.core.report.StoryBrief
 import io.github.robhannan.playtracker.core.report.StoryChoice
 import io.github.robhannan.playtracker.core.report.StoryChoiceKey
@@ -128,11 +132,14 @@ object ReportQueries {
         return Heatmap.unknownDays(ach, last)
     }
 
-    /** The stored story answer of every game (one small table, no JSON parsed). */
+    /** The stored story answer of every game. Only collections and DLC need their members here. */
     private fun loadStory(db: SQLiteDatabase): Map<Int, StoryBrief> {
         val out = HashMap<Int, StoryBrief>()
-        db.rawQuery("SELECT game_id, state, finished_at, manual FROM story_result", null).use { c ->
-            while (c.moveToNext()) StoryState.parse(c.getString(1))?.let { out[c.getInt(0)] = StoryBrief(it, if (c.isNull(2)) null else c.getString(2), c.getInt(3) == 1) }
+        db.rawQuery("SELECT game_id, state, finished_at, manual, CASE WHEN instr(members, '\"campaign\"') > 0 OR instr(members, '\"dlc\"') > 0 THEN members END FROM story_result", null).use { c ->
+            while (c.moveToNext()) StoryState.parse(c.getString(1))?.let { state ->
+                val campaigns = if (c.isNull(4)) emptyList() else StoryResult.parseMembers(c.getString(4)).second.filter { it.campaign != null }
+                out[c.getInt(0)] = StoryBrief(state, c.getString(2), c.getInt(3) == 1, campaigns, Dlc.decode(c.getString(4)))
+            }
         }
         return out
     }
@@ -141,8 +148,14 @@ object ReportQueries {
     private fun loadStoryDetail(db: SQLiteDatabase, keys: List<ReportKey>, gameId: Int): StoryDetail? {
         val r = DbStoryStore.result(db, gameId) ?: return null
         val groups = keys.mapNotNull { k ->
-            val items = db.rawQuery("SELECT ach_id, name, earned, icon, icon_locked FROM ach_items WHERE source = ? AND source_game_id = ? ORDER BY name COLLATE NOCASE", arrayOf(k.source, k.sourceGameId)).use { c ->
-                buildList { while (c.moveToNext()) add(StoryChoice(c.getString(0), c.getString(1), c.getInt(2) == 1, c.getString(3), c.getString(4))) }
+            val items = db.rawQuery("SELECT ach_id, name, earned, icon, icon_locked, grp, description FROM ach_items WHERE source = ? AND source_game_id = ? ORDER BY name COLLATE NOCASE", arrayOf(k.source, k.sourceGameId)).use { c ->
+                buildList {
+                    while (c.moveToNext()) {
+                        val name = c.getString(1)
+                        val extra = Story.isAdditional(c.getString(5), name, c.getString(6))
+                        add(StoryChoice(c.getString(0), name, c.getInt(2) == 1, c.getString(3), c.getString(4), extra))
+                    }
+                }
             }
             if (items.isEmpty()) null else StoryChoiceKey(k.source, k.sourceGameId, items)
         }
@@ -181,7 +194,13 @@ object ReportQueries {
         val where = if (gameId == null) "" else " AND g.game_id = $gameId"   // an Int, never user text
         val out = HashMap<Int, MutableList<AchRow>>()
         db.rawQuery(
-            "SELECT g.game_id, a.source, a.source_game_id, a.earned, a.total, a.points_earned, a.points_total, a.completed, a.last_unlock, a.detail_json, a.fetched_at, " +
+            "SELECT g.game_id, a.source, a.source_game_id, a.earned, a.total, a.points_earned, a.points_total, " +
+                // A partial trophy fetch must never certify a base game. Match both counts to the summary.
+                "CASE WHEN a.source = 'psn' AND a.earned < a.total THEN (" +
+                "SELECT COUNT(*) = a.total AND SUM(i.earned) = a.earned AND COUNT(i.grp) BETWEEN 1 AND COUNT(*) - 1 " +
+                "AND MIN(CASE WHEN i.grp IS NULL THEN i.earned ELSE 1 END) = 1 " +
+                "FROM ach_items i WHERE i.source = a.source AND i.source_game_id = a.source_game_id) END, " +
+                "a.last_unlock, a.detail_json, a.fetched_at, " +
                 "d.first_unlock, d.last_unlock, d.unlock_days " +
                 "FROM achievements a JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id " +
                 "LEFT JOIN ach_dates d ON d.source = a.source AND d.source_game_id = a.source_game_id AND d.status = 'ok' WHERE a.status = 'ok'$where ORDER BY a.source, a.source_game_id",
@@ -189,10 +208,11 @@ object ReportQueries {
         ).use { c ->
             while (c.moveToNext()) {
                 val detail = if (c.isNull(9)) null else runCatching { JSONObject(c.getString(9)) }.getOrNull()
+                if (c.getInt(7) == 1) detail?.put("base_done", 1)
                 out.getOrPut(c.getInt(0)) { ArrayList() }.add(
                     AchRow(
                         c.getString(1), c.getString(2), c.getInt(3), if (c.isNull(4)) null else c.getInt(4), if (c.isNull(5)) null else c.getInt(5), if (c.isNull(6)) null else c.getInt(6),
-                        c.getInt(7) == 1, c.getString(8) ?: (if (c.isNull(12)) null else c.getString(12)), detail, c.getString(10),
+                        c.getString(8) ?: (if (c.isNull(12)) null else c.getString(12)), detail, c.getString(10),
                         firstUnlock = if (c.isNull(11)) null else c.getString(11), unlockDays = if (c.isNull(13)) null else c.getInt(13),
                     ),
                 )
@@ -212,7 +232,11 @@ object ReportQueries {
         db.rawQuery("SELECT game_id, source, source_game_id, how FROM game_aliases ORDER BY game_id, source, source_game_id", null).use { c ->
             while (c.moveToNext()) keys.getOrPut(c.getInt(0)) { ArrayList() }.add(ReportKey(c.getString(1), c.getString(2), c.getString(3)))
         }
-        return names.map { ReportGame(it.key, it.value, keys[it.key] ?: emptyList()) }
+        val trophies = DbStoryStore(db).trophies()
+        return names.map { (id, name) ->
+            val aliases = keys[id].orEmpty()
+            ReportGame(id, name, aliases, trophies.isNotEmpty() && StoryOverrides.manualPerfect(trophies, aliases.map { it.ref }.toSet()))
+        }
     }
 
     private fun loadDays(db: SQLiteDatabase, since: String): List<ReportDay> =
@@ -307,7 +331,8 @@ object ReportQueries {
                 while (c.moveToNext()) ReportFact.parse(k.source, k.sourceGameId, c.getString(0), c.getString(1), c.getString(2), c.getString(3))?.let(facts::add)
             }
         }
-        return GameDetail(now, ReportGame(gameId, name, keys), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], loadAch(db, gameId)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, keys, gameId))
+        val perfect = StoryOverrides.manualPerfect(DbStoryStore(db).trophies(), keys.map { it.ref }.toSet())
+        return GameDetail(now, ReportGame(gameId, name, keys, perfect), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], loadAch(db, gameId)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, keys, gameId))
     }
 
     fun isKnownKey(db: SQLiteDatabase, k: KeyRef): Boolean =
@@ -346,7 +371,7 @@ object ReportWeb {
                     val db = Db.get(app)
                     val gameId = db.storeStoryOverride(o)
                     Journal.log("story: ${o.action.wire} set by the user for a game")
-                    StoryRunner.forGame(app, gameId)
+                    if (!o.action.isTrophy) StoryRunner.forGame(app, gameId)
                 }
             },
         )

@@ -19,6 +19,7 @@ import io.github.robhannan.playtracker.core.report.ReportSession
 import io.github.robhannan.playtracker.core.report.ReportSource
 import io.github.robhannan.playtracker.core.report.ReportTotal
 import io.github.robhannan.playtracker.core.ach.AchRow
+import io.github.robhannan.playtracker.core.ach.DlcProgress
 import io.github.robhannan.playtracker.core.ach.StoryMemberRow
 import io.github.robhannan.playtracker.core.ach.StoryResult
 import io.github.robhannan.playtracker.core.ach.StoryState
@@ -105,7 +106,7 @@ class SampleReportTest {
         val withDays = totals.mapIndexed { i, t ->
             t.copy(trackedDays = if (t.trackedMinutes > 0) t.trackedMinutes / 70 + 1 else 0, firstPlayed = if (t.lifetimeMinutes != null) "20${15 + i % 10}-0${1 + i % 9}-1${i % 9}T10:00:00Z" else null)
         }
-        fun ar(src: String, n: Int, of: Int) = AchRow(src, "x$n", n, of, completed = n == of)
+        fun ar(src: String, n: Int, of: Int) = AchRow(src, "x$n", n, of)
         val ach = mutableMapOf(
             helldivers to listOf(ar("steam", 40, 40), ar("psn", 20, 30)), destiny to listOf(ar("psn", 45, 100)), hades to listOf(ar("steam", 49, 49)),
             astro to listOf(ar("psn", 30, 30)), balatro to listOf(ar("steam", 12, 40)), ck3 to listOf(ar("steam", 100, 100), ar("xbox", 10, 100)),
@@ -167,7 +168,7 @@ class SampleReportTest {
         }
         // Made-up story answers: finished games (one by hand), not finished, no story, unknown.
         val story = mutableMapOf(
-            helldivers to StoryBrief(StoryState.FINISHED, "2026-11-02T19:20:00Z"), destiny to StoryBrief(StoryState.NOT_FINISHED, null), hades to StoryBrief(StoryState.FINISHED, "2026-12-14T21:45:00Z"),
+            helldivers to StoryBrief(StoryState.FINISHED, "2026-11-02T19:20:00Z"), destiny to StoryBrief(StoryState.FINISHED, "2014-12-15", true, dlc = listOf(DlcProgress("The Taken King", true, "2015-09-20", null, true), DlcProgress("Rise of Iron", true, "2016-09-25", null, true))), hades to StoryBrief(StoryState.FINISHED, "2026-12-14T21:45:00Z", dlc = listOf(DlcProgress("The Lake House", true, "2026-12-10T21:00:00Z", "Lake House ending", false), DlcProgress("Night Springs", false, null, null, false))),
             astro to StoryBrief(StoryState.FINISHED, "2026-12-01", true), balatro to StoryBrief(StoryState.NO_STORY, null), ck3 to StoryBrief(StoryState.NO_STORY, null, true),
             mario to StoryBrief(StoryState.UNKNOWN, null), zelda to StoryBrief(StoryState.FINISHED, null),
         )
@@ -252,6 +253,10 @@ class SampleReportTest {
         fun storyPage(file: String, r: StoryResult) = File(dir, file).writeText(GamePage.render(GameDetail(now, ReportGame(5, "Crusader Kings III", keys5), totals, days, sessions, 9, facts, story = StoryDetail(r, choices)), "sample-csrf"))
         storyPage("game-sample-5.html", StoryResult(StoryState.FINISHED, "medium", false, "A Crown Of Ash", "2026-11-02T19:20:00Z", endings, false, "several endings"))
         storyPage("game-sample-6.html", StoryResult(StoryState.UNKNOWN, "low", false, "Nightmare Done", null, listOf(StoryMemberRow("Nightmare Done", "steam", true, "2026-04-01T10:00:00Z")), false, "low-confidence guess: only difficulty-specific"))
+        // DLC: a finished story with two DLC campaigns, one detected and finished, one set by hand as not finished, plus IGDB name suggestions.
+        val dlc = listOf(DlcProgress("Arrival", true, "2014-03-02T20:10:00Z", "Last Stand", false), DlcProgress("Lair of the Shadow Broker", false, null, null, true))
+        File(dir, "game-sample-8.html").writeText(GamePage.render(GameDetail(now, ReportGame(5, "Crusader Kings III", keys5), totals, days, sessions, 9, facts,
+            story = StoryDetail(StoryResult(StoryState.FINISHED, "medium", false, "A Crown Of Ash", "2026-11-02T19:20:00Z", emptyList(), false, "", dlc), choices)), "sample-csrf"))
         storyPage("game-sample-7.html", StoryResult(StoryState.NOT_FINISHED, "high", true, null, null, endings.take(2), true, "chosen by hand (all of 2, 1 earned)"))
     }
 }

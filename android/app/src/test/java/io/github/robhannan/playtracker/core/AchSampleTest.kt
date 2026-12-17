@@ -48,10 +48,10 @@ class AchSampleTest {
         // A: one game on PlayStation (PS5 trophies) and Steam (merged); B: Xbox only (gamerscore, count total unknown); C: Steam completed; D: Steam partway; E: no data.
         val astro = TrophyTitle("NPWR00001_00", "trophy2", "Starfall Odyssey", "ps5", 62, TrophyCounts(14, 5, 2, 0), TrophyCounts(22, 9, 4, 1), "2026-12-14T21:30:00Z")
         val psn = PsnAch.toRow("PPSA00001_00", "ps5", astro, now)
-        val steamA = AchRow("steam", "900001", 31, 52, null, null, false, "2026-12-09T19:12:00Z", null, "2026-12-16T11:00:00Z")
+        val steamA = AchRow("steam", "900001", 31, 52, null, null, "2026-12-09T19:12:00Z", null, "2026-12-16T11:00:00Z")
         val xbox = XboxAch.row("1000001", XboxAchievement(24, 0, 430, 1250, 34, false), now)!!
-        val steamC = AchRow("steam", "900003", 40, 40, null, null, true, "2026-11-20T18:00:00Z", null, "2026-12-16T11:00:00Z")
-        val steamD = AchRow("steam", "900004", 7, 35, null, null, false, "2026-12-15T22:40:00Z", null, "2026-12-16T11:00:00Z")
+        val steamC = AchRow("steam", "900003", 40, 40, null, null, "2026-11-20T18:00:00Z", null, "2026-12-16T11:00:00Z")
+        val steamD = AchRow("steam", "900004", 7, 35, null, null, "2026-12-15T22:40:00Z", null, "2026-12-16T11:00:00Z")
         val xboxDone = XboxAch.row("1000002", XboxAchievement(50, 50, 1000, 1000, 100, true), now)!!
 
         val games = listOf(
@@ -96,7 +96,7 @@ class AchSampleTest {
         // F: one game on Steam, PS4 and PS5 (in that source order), complete only on PS5, so the achievements sort puts PS5 first; its story was marked finished by hand.
         val ps4F = PsnAch.toRow("CUSA00006_00", "ps4", TrophyTitle("NPWR00006_00", "trophy", "Clockwork Lighthouse", "ps4", 92, TrophyCounts(15, 5, 1, 1), TrophyCounts(16, 5, 2, 1), "2018-09-02T20:10:00Z"), now)
         val ps5F = PsnAch.toRow("PPSA00006_00", "ps5", TrophyTitle("NPWR00007_00", "trophy2", "Clockwork Lighthouse", "ps5", 100, TrophyCounts(16, 5, 2, 1), TrophyCounts(16, 5, 2, 1), "2021-03-11T21:40:00Z"), now)
-        val steamF = AchRow("steam", "900006", 22, 23, null, null, false, "2024-07-19T18:25:00Z", null, "2026-12-16T11:00:00Z")
+        val steamF = AchRow("steam", "900006", 22, 23, null, null, "2024-07-19T18:25:00Z", null, "2026-12-16T11:00:00Z")
         val gameF = ReportGame(7, "Clockwork Lighthouse", listOf(ReportKey("steam", "900006", "name"), ReportKey("psn", "CUSA00006_00", "name"), ReportKey("psn", "PPSA00006_00", "name")))
         val totalsF = listOf(ReportTotal(7, "ps4", 1860, 0, null, "2018-09-05", "2018-08-20"), ReportTotal(7, "ps5", 960, 0, null, "2021-03-11", "2021-03-01"), ReportTotal(7, "steam", 420, 0, null, "2024-07-19", "2024-07-10"))
         val storyF = StoryDetail(StoryResult(StoryState.FINISHED, null, true, null, "2018-09-05", emptyList(), false, "marked finished by hand"), emptyList())

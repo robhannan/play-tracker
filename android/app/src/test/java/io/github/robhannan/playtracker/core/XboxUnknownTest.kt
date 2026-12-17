@@ -57,7 +57,7 @@ class XboxUnknownTest {
     private fun t(id: Int, p: String, life: Int?, tracked: Int, last: String? = null, known: Boolean = false) =
         ReportTotal(id, p, life, tracked, null, last, if (tracked > 0) "2026-11-01" else null, false, if (tracked > 0) 2 else 0, known)
     private fun dates(id: String, first: String, last: String, days: Int) =
-        AchRow("xbox", id, 20, null, 300, null, false, last, null, "2026-12-15T00:00:00Z", firstUnlock = first, unlockDays = days)
+        AchRow("xbox", id, 20, null, 300, null, last, null, "2026-12-15T00:00:00Z", firstUnlock = first, unlockDays = days)
 
     private val games = listOf(
         g(1, "Unknown Reach", key("xbox", "1")), g(2, "Half Known", key("xbox", "2"), key("steam", "22")), g(3, "Known Zero", key("steam", "3")),
