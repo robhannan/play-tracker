@@ -13,6 +13,7 @@ import android.os.IBinder
 import io.github.robhannan.playtracker.core.Export
 import io.github.robhannan.playtracker.core.ReceiverLogic
 import io.github.robhannan.playtracker.core.WebHooks
+import io.github.robhannan.playtracker.core.iso
 import java.io.BufferedInputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -34,6 +35,7 @@ class ReceiverService : Service() {
         startForegroundNow()
         val secrets = KeystoreSecrets.get(this)
         secrets.ensureReceiverToken()
+        secrets.ensurePhoneToken()
         CollectJob.ensureScheduled(this)
         startServer()
         // Also whenever the UI (re)starts the service: this process is the only one that ingests the inbox.
@@ -88,12 +90,18 @@ class ReceiverService : Service() {
                     { list ->
                         db.insertObservations(list).also { r ->
                             Journal.log("receiver: stored ${r.stored}, duplicates ${r.duplicates}")
+                            // The phone's sends show in the report's Sources section as its "last send" (WP14 part A): one runs row per accepted batch.
+                            if (list.any { o -> o.source == ReceiverLogic.PHONE_SOURCE }) {
+                                val now = java.time.Instant.now().iso()
+                                runCatching { db.recordRun(ReceiverLogic.PHONE_SOURCE, now, now, true, null, r.stored, null) }
+                            }
                             if (r.stored > 0) DeriveRunner.request(this)
                             if (r.stored > 0 && list.any { o -> o.kind == io.github.robhannan.playtracker.core.Kind.ART }) db.replayArt()  // a restore brings art choices back
                         }
                     },
                     web,
                     { since, limit -> Export.page(db, since, limit).also { p -> Journal.log("export: ${p.count} row(s) after $since") } },
+                    { secrets.get(KeystoreSecrets.PHONE_TOKEN) },
                 )
                 if (resp.isNone) return@use
                 if (resp.status == 401) Journal.log("receiver: 401 from ${it.inetAddress.hostAddress}")

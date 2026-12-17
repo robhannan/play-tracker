@@ -53,18 +53,18 @@ data class Observation(
     }
 
     /**
-     * The extra rules for what the receiver accepts: source `mac` or `tv`, or `import:<name>` (name `[a-z0-9-]{1,32}`) with kind `total`
+     * The extra rules for what the receiver accepts: source `mac`, `tv` or `android` (the phone app, WP14), or `import:<name>` (name `[a-z0-9-]{1,32}`) with kind `total`
      * (a lifetime figure) or `daily` (a dated day of an import, kept out of tracked play, see derive/ImportDays.kt); and a dedupe key.
      */
     fun validateForReceiver() {
         if (isImportSource(source)) {
             if (kind != Kind.TOTAL && kind != Kind.DAILY) throw InvalidObservation("an import source accepts only kind total or daily")
-        } else if (source !in RECEIVER_SOURCES) throw InvalidObservation("source must be mac, tv or import:<name>")
+        } else if (source !in RECEIVER_SOURCES) throw InvalidObservation("source must be mac, tv, android or import:<name>")
         if (dedupeKey.isNullOrEmpty()) throw InvalidObservation("dedupe_key is required")
     }
 
     companion object {
-        val RECEIVER_SOURCES = setOf("mac", "tv")
+        val RECEIVER_SOURCES = setOf("mac", "tv", "android")
         private val IMPORT_SOURCE = Regex("import:[a-z0-9-]{1,32}")
 
         /** `import:<name>`: a one-off import of a personal-data export or screen (4.2); the receiver accepts these as lifetime totals. */
@@ -110,7 +110,7 @@ data class Observation(
         }
 
         /** Every source the app stores (4.2); `POST /v1/restore` accepts these and `import:<name>` with any kind, as a backup holds them. */
-        val RESTORE_SOURCES = setOf("psn", "xbox", "steam", "nintendo", "mac", "tv", "manual")
+        val RESTORE_SOURCES = setOf("psn", "xbox", "steam", "nintendo", "mac", "tv", "android", "gpg", "manual")
 
         /**
          * A backup chunk for `POST /v1/restore`: a JSON array of rows as `GET /v1/export` writes them (the `id` is ignored: rows get new ids in the

@@ -178,12 +178,12 @@ class HtmlTest {
             assertTrue(m.groupValues[1], (a + .05) / (b + .05) >= 4.5)
             fills[m.groupValues[1]] = m.groupValues[2]
         }
-        assertEquals(10, fills.size)
+        assertEquals(11, fills.size)
         assertEquals(fills.size, fills.values.toSet().size)
     }
 
     @Test fun platformsGetTheirOwnColourClassAndOnlyKnownOnesBecomeClasses() {
-        val ps = listOf("steam", "deck", "mac", "ps5", "ps4", "switch2", "switch", "xbox", "pc")
+        val ps = listOf("steam", "deck", "mac", "ps5", "ps4", "switch2", "switch", "xbox", "pc", "android")
         val games = ps.mapIndexed { i, p -> game(i + 1, "Game $p", key(p, "$i")) }
         val days = ps.mapIndexed { i, p -> ReportDay(i + 1, p, "2026-12-16", 10, true) }
         val html = Html.render(data(games = games, days = days), "c")
