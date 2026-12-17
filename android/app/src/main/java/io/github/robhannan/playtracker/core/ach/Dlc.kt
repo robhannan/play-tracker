@@ -19,7 +19,7 @@ object Dlc {
     private val expansion = Regex("""^(?:complete|completed|finish|finished) (?:the )?["“]?(.+?)["”]? (?:expansion|dlc pack)[.!]?$""", RegexOption.IGNORE_CASE)
     private val last = Regex("""^beat the last mission of the (.+?) expansion and complete the story arc[.!]?$""", RegexOption.IGNORE_CASE)
     private val exact = Regex("""^(?:complete|completed|finish|finished|clear) ["“]?(.+?)["”]?[.!]?$""", RegexOption.IGNORE_CASE)
-    private val other = Regex("""\b(new game|all|every|challenge|scenarios?|multiplayer|difficulty|co-op|tutorial|missions?|main|original|solo|bonus mode)\b""", RegexOption.IGNORE_CASE)
+    private val other = Regex("""\b(new game|all|every|challenge|scenarios?|multiplayer|difficulty|co-op|tutorial|missions?|main|original|solo|bonus mode|event|goal)\b""", RegexOption.IGNORE_CASE)
     private fun key(name: String) = name.trim().lowercase().removePrefix("the ").replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
     private fun detect(i: AchItem, titles: Map<String, String>): String? {
@@ -39,7 +39,9 @@ object Dlc {
         val titles = IgdbMeta.parse(igdbJson)?.addons.orEmpty().map { it.name.substringAfter(": ").trim() }
             .filter { it.length in 3..120 }.associateBy(::key)
         val result = linkedMapOf<String, DlcProgress>()
+        // An unearned ending is not shown: trophy lists carry DLC groups whether or not the add-on was bought. Track one by hand to see it unfinished.
         val auto = items.mapNotNull { item -> detect(item, titles)?.let { it to item } }
+            .groupBy { key(it.first) }.values.filter { g -> g.any { it.second.earned } }.flatten()
         for (group in auto.groupBy { key(it.first) }.values) {
             val (name, item) = group.minWith(compareBy({ !it.second.earned }, { it.second.earnedAt ?: "9999" }))
             result[key(name)] = DlcProgress(name, item.earned, item.earnedAt.takeIf { item.earned }, item.name, false)

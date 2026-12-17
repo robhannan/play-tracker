@@ -39,9 +39,10 @@ class DlcTest {
         val arrival = item("Last Stand", "Complete the Arrival campaign", earned = true, at = "2014-03-02T20:00:00Z", group = "1")
         val lair = item("Shadow Broker", "Finish the Lair of the Shadow Broker expansion")
         val rows = Dlc.resolve(listOf(arrival, lair, item("Gunner", "Complete all missions on Insanity")), igdb, emptyList())
-        assertEquals(listOf("Arrival", "Lair of the Shadow Broker"), rows.map { it.name })
+        assertEquals(listOf("Arrival"), rows.map { it.name })
         assertTrue(rows[0].finished); assertEquals("2014-03-02T20:00:00Z", rows[0].date); assertEquals("Last Stand", rows[0].evidence)
-        assertFalse(rows[1].finished)
+        val events = listOf(item("Beep Beep", "Complete the Unleashed Goal of an Event of the HOT WHEELS - Looney Tunes expansion", true, "2022-01-01T00:00:00Z", "1"))
+        assertTrue(Dlc.resolve(events, null, emptyList()).isEmpty())
     }
 
     @Test fun anIgdbListingAloneNeverCounts() {
@@ -54,7 +55,7 @@ class DlcTest {
     }
 
     @Test fun manualDecisionsOverrideDetectionAndTheLatestWins() {
-        val arrival = item("Last Stand", "Complete the Arrival campaign", group = "1")
+        val arrival = item("Last Stand", "Complete the Arrival campaign", true, "2014-03-01T00:00:00Z", group = "1")
         val rows = Dlc.resolve(listOf(arrival), igdb, listOf(
             decision(1, "Arrival", DlcMode.FINISHED, date = "2014-03-02"),
             decision(2, "The Taken King", DlcMode.FINISHED),
@@ -62,7 +63,7 @@ class DlcTest {
         ))
         assertEquals(listOf("Arrival"), rows.map { it.name })
         assertTrue(rows[0].manual); assertEquals("2014-03-02", rows[0].date)
-        assertEquals(1, Dlc.resolve(listOf(arrival), igdb, listOf(decision(1, "Arrival", DlcMode.FINISHED), decision(2, "arrival", DlcMode.RESET))).count { !it.manual && !it.finished })
+        assertEquals(1, Dlc.resolve(listOf(arrival), igdb, listOf(decision(1, "Arrival", DlcMode.FINISHED), decision(2, "arrival", DlcMode.RESET))).count { !it.manual && it.finished })
     }
 
     @Test fun trackedEndingsNeedAllWhenAsked() {

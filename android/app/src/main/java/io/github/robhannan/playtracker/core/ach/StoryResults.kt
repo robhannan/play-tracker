@@ -84,7 +84,7 @@ class StoryStats(val games: Int, val stale: Int, val computed: Int, val deferred
 
 object StoryResults {
     /** Bump when the classifier or this mapping changes meaning: every stored result is then recomputed once. */
-    const val VERSION = 3
+    const val VERSION = 4
 
     /**
      * The outcome for one merged game, assembled the way `tools/story-coverage` does: the items of all its keys, IGDB's modes and time to beat, and the latest
