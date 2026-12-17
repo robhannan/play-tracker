@@ -25,7 +25,7 @@ object DeriveRunner {
     private val runLock = Any()
     private val debounce = Debounce(MIN_GAP_MS)
 
-    class Stats(val games: Int, val playDays: Int, val lifetime: Int, val readMs: Long, val deriveMs: Long, val writeMs: Long)
+    class Stats(val games: Int, val playDays: Int, val lifetime: Int, val sessions: Int, val readMs: Long, val deriveMs: Long, val writeMs: Long)
 
     /**
      * Derive when the observations it reads changed, then the story results ([StoryRunner]) whether or not derive had anything to do: new achievement items, IGDB
@@ -47,7 +47,7 @@ object DeriveRunner {
             val s = rebuild(db.writableDatabase, force) ?: return null
             val cpu = Process.getElapsedCpuTime() - cpu0
             db.recordRun("derive", started.iso(), Instant.now().iso(), true, null, s.playDays, cpu)
-            Journal.log("derive: ${s.games} games, ${s.playDays} play days, ${s.lifetime} lifetime (read ${s.readMs}, derive ${s.deriveMs}, write ${s.writeMs} ms), cpu $cpu ms")
+            Journal.log("derive: ${s.games} games, ${s.playDays} play days, ${s.lifetime} lifetime, ${s.sessions} sessions (read ${s.readMs}, derive ${s.deriveMs}, write ${s.writeMs} ms), cpu $cpu ms")
             s
         } catch (e: Exception) {
             val cpu = Process.getElapsedCpuTime() - cpu0
@@ -68,7 +68,7 @@ object DeriveRunner {
         val t2 = SystemClock.elapsedRealtime()
         Db.replaceDerived(db, r, sig)
         val t3 = SystemClock.elapsedRealtime()
-        return Stats(r.games.size, r.playDays.size, r.lifetime.size, t1 - t0, t2 - t1, t3 - t2)
+        return Stats(r.games.size, r.playDays.size, r.lifetime.size, r.sessions.size, t1 - t0, t2 - t1, t3 - t2)
     }
 
     fun request(c: Context) {
