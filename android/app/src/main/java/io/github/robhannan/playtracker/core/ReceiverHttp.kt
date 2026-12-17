@@ -85,6 +85,8 @@ class WebHooks(
     val artChoice: ((Resolve.ArtChoice) -> Int)? = null,
     /** `POST /v1/story`: stores a story-completion decision ([io.github.robhannan.playtracker.core.ach.StoryOverride]) and recomputes that game's result; may throw [InvalidObservation] (a 400 with its message). */
     val storyChoice: ((io.github.robhannan.playtracker.core.ach.StoryOverride) -> Unit)? = null,
+    /** `POST /v1/goals`: stores a goal decision ([io.github.robhannan.playtracker.core.goals.GoalDecision]); may throw [InvalidObservation] (a 400 with its message). */
+    val goalChoice: ((io.github.robhannan.playtracker.core.goals.GoalDecision) -> Unit)? = null,
     val readIcon: ((String) -> ByteArray?)? = null,
     val storeIcon: ((String, ByteArray) -> Boolean)? = null,
 )
@@ -315,6 +317,20 @@ object ReceiverLogic {
         }
     }
 
+    /** `POST /v1/goals`: a game's goal list or progress on one goal (core/goals/Goals.kt). Same auth, CSRF and size limits as `/v1/story`. */
+    private fun goalChoice(head: RequestHead, input: InputStream, tok: String?, web: WebHooks): Response {
+        val (body, err) = writeBody(head, input, tok)
+        if (body == null) return err!!
+        return try {
+            web.goalChoice!!.invoke(io.github.robhannan.playtracker.core.goals.Goals.parseBody(String(body, Charsets.UTF_8)))
+            Response(200, """{"stored":1}""")
+        } catch (e: InvalidObservation) {
+            Response(400, org.json.JSONObject().put("error", e.message).toString())
+        } catch (e: Exception) {
+            Response(500, """{"error":"storage failed"}""")
+        }
+    }
+
     /** `GET /v1/export?since=<id>&limit=<n>`: bearer token only (no cookie), JSON Lines; `X-Last-Id` and `X-More` say where the next page starts. */
     private fun exportRoute(head: RequestHead, tok: String?, export: (Long, Int) -> ExportPage): Response {
         if (!tokenMatches(tok, bearer(head.headers["authorization"]))) return Response(401, """{"error":"unauthorized"}""")
@@ -416,6 +432,7 @@ object ReceiverLogic {
         if (web != null && head.method == "POST" && head.path == "/v1/resolve") return resolve(head, input, token(), web)
         if (web?.artChoice != null && head.method == "POST" && head.path == "/v1/art") return artChoice(head, input, token(), web)
         if (web?.storyChoice != null && head.method == "POST" && head.path == "/v1/story") return storyChoice(head, input, token(), web)
+        if (web?.goalChoice != null && head.method == "POST" && head.path == "/v1/goals") return goalChoice(head, input, token(), web)
         if (export != null && head.method == "GET" && head.path == "/v1/export") return exportRoute(head, token(), export)
         if (gpg != null && head.method == "POST" && head.path == "/v1/gpg") return gpgRoute(head, input, token(), gpg)
         val restore = head.method == "POST" && head.path == "/v1/restore"
