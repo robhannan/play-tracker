@@ -118,16 +118,6 @@ object Html {
         if (data.items.isNotEmpty()) resolveSection(sb, data, zone)
         if (attention > 0) sourcesSection(sb, data, zone)
         gamesSection(sb, data, gamesById, today, both, zone)
-        if (data.hiddenGames.isNotEmpty()) {
-            sb.append("""<details class="merge" id="hidden-games"><summary>Hidden games (${data.hiddenGames.size})</summary>""")
-            for (game in data.hiddenGames) {
-                val keys = esc(JSONArray(game.keys.map(::keyStr)).toString())
-                val sources = game.keys.map { it.source }.distinct().joinToString(", ")
-                sb.append("""<div class="edit"><strong>${esc(game.name)}</strong> <span class="muted">${esc(sources)}</span>""")
-                sb.append("""<button type="button" data-act="restore" data-keys="$keys">Restore</button><span class="msg" role="status"></span></div>""")
-            }
-            sb.append("</details>")
-        }
         if (attention == 0) quietSources(sb, data, zone)
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
@@ -360,7 +350,9 @@ object Html {
             .sortedWith(compareByDescending<Row> { it.sortLast ?: "" }.thenByDescending { it.lifetime + it.tracked }.thenBy { it.game.name.lowercase() })
         sb.append("<section id=\"games\"><h2>Games <span class=\"sub\">").append(rows.size).append("</span></h2>")
         if (rows.isEmpty()) {
-            sb.append("<p class=\"muted\">No games yet. They appear after the first collection run.</p></section>")
+            if (data.hiddenGames.isEmpty()) sb.append("""<p class="muted">No games yet. They appear after the first collection run.</p>""")
+            else hiddenGames(sb, data)
+            sb.append("</section>")
             return
         }
         val genres = data.igdb.values.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
@@ -442,7 +434,21 @@ object Html {
         }
         sb.append("</select><select id=\"mb\" aria-label=\"Second game\"></select><button type=\"button\" data-act=\"merge\">Merge</button></div>")
         sb.append("<p class=\"msg\" role=\"status\"></p><p class=\"muted small\">Merging joins the two games and everything tracked for them. Undo it with \"Reset\" on the merged game.</p></details>")
+        hiddenGames(sb, data)
         sb.append("</section>")
+    }
+
+    private fun hiddenGames(sb: StringBuilder, data: ReportData) {
+        if (data.hiddenGames.isNotEmpty()) {
+            sb.append("""<details class="merge" id="hidden-games"><summary>Hidden games (${data.hiddenGames.size})</summary>""")
+            for (game in data.hiddenGames) {
+                val keys = esc(JSONArray(game.keys.map(::keyStr)).toString())
+                val sources = game.keys.map { it.source }.distinct().joinToString(", ")
+                sb.append("""<div class="edit"><strong>${esc(game.name)}</strong> <span class="muted">${esc(sources)}</span>""")
+                sb.append("""<button type="button" data-act="restore" data-keys="$keys">Restore</button><span class="msg" role="status"></span></div>""")
+            }
+            sb.append("</details>")
+        }
     }
 
     /** A game's name as a link to its detail page (plain text for a game with no keys). */
