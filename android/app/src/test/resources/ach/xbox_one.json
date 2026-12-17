@@ -1,5 +1,5 @@
 {"content":{"achievements":[
-{"id":"1","name":"Welcome","description":"Start the game.","isSecret":false,"progressState":"Achieved","progression":{"timeUnlocked":"2023-05-01T10:00:00.0000000Z"},"rarity":{"currentCategory":"Common","currentPercentage":88.4}},
+{"id":"1","name":"Welcome","description":"Start the game.","isSecret":false,"progressState":"Achieved","progression":{"timeUnlocked":"2023-05-01T10:00:00.0000000Z"},"mediaAssets":[{"name":"tile01","type":"Icon","url":"https://images-eds-ssl.xboxlive.com/image?url=SYNTHETICHASH&format=png"}],"rarity":{"currentCategory":"Common","currentPercentage":88.4}},
 {"id":"2","name":"Credits","description":"Watch the credits roll.","isSecret":false,"progressState":"Achieved","progression":{"timeUnlocked":"0001-01-01T00:00:00.0000000Z"},"rarity":{"currentPercentage":30.1}},
 {"id":"3","name":"Mystery","description":"","lockedDescription":"Keep playing.","isSecret":true,"progressState":"NotStarted","progression":{"timeUnlocked":"0001-01-01T00:00:00.0000000Z"},"rarity":{"currentPercentage":2.2}}
 ]}}

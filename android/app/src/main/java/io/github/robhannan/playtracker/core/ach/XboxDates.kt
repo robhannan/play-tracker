@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.core.ach
 
 import io.github.robhannan.playtracker.core.Http
+import io.github.robhannan.playtracker.core.art.ArtUrls
 import io.github.robhannan.playtracker.core.HttpRequest
 import io.github.robhannan.playtracker.core.HttpResult
 import io.github.robhannan.playtracker.core.derive.Totals
@@ -71,7 +72,7 @@ object XboxDates {
      * One achievement of the list, for `ach_items` (the same fetch serves the dates and the items, so a title is never fetched twice). [time] is null when the
      * unlock time is unknown (year 0001 / 1753: Xbox 360 offline unlocks) although [earned] is true.
      */
-    class XItem(val id: String, val name: String, val description: String?, val earned: Boolean, val time: Instant?, val rarity: Double?, val hidden: Boolean)
+    class XItem(val id: String, val name: String, val description: String?, val earned: Boolean, val time: Instant?, val rarity: Double?, val hidden: Boolean, val icon: String? = null)
 
     /**
      * Reads either shape leniently: `content.achievements[]` (Xbox One and later: `progressState` "Achieved", `progression.timeUnlocked`) or the 360
@@ -79,7 +80,7 @@ object XboxDates {
      * counts when no unlocked-flag says otherwise and it has a valid time (after 2001: year 0001 is Xbox's "never"). Times may lack the `Z`.
      * Throws [IllegalArgumentException] for a body that is not JSON or holds no achievements array.
      */
-    fun parsePage(body: String): Page {
+    fun parsePage(body: String, titleId: String? = null): Page {
         val root = try { JSONObject(body) } catch (e: JSONException) { throw IllegalArgumentException("not an OpenXBL response") }
         val content = root.opt("content")
         val holder = content as? JSONObject ?: root
@@ -97,12 +98,28 @@ object XboxDates {
             val desc = AchItems.desc(a.optString("description", "")) ?: AchItems.desc(a.optString("lockedDescription", ""))
             val id = a.opt("id")?.toString()?.takeIf { it.isNotEmpty() && it != "null" } ?: name
             val rarity = AchItems.percent(a.optJSONObject("rarity")?.opt("currentPercentage"))
-            items.add(XItem(id, name, desc, earned, if (earned) time else null, rarity, a.optBoolean("isSecret", false)))
+            items.add(XItem(id, name, desc, earned, if (earned) time else null, rarity, a.optBoolean("isSecret", false), icon(a, titleId)))
         }
         val paging = holder.optJSONObject("pagingInfo") ?: root.optJSONObject("pagingInfo")
         val token = listOf(paging?.opt("continuationToken"), holder.opt("continuationToken"), root.opt("continuationToken"))
             .firstNotNullOfOrNull { (it as? String)?.trim()?.takeIf { s -> s.isNotEmpty() && s != "null" } }
         return Page(out, token, items)
+    }
+
+    /**
+     * The icon address: the `Icon` entry of `mediaAssets` (Xbox One and later), else for a 360 achievement (`imageId`, no URL) the address Microsoft's image server
+     * still answers, `https://image-ssl.xboxlive.com/global/t.<title id in hex>/ach/0/<image id in hex>` (checked 2026-12-17 for Fallout: New Vegas; the same path
+     * on `image.xboxlive.com` has no TLS certificate, so only plain http works there). Null when neither is there.
+     */
+    fun icon(a: JSONObject, titleId: String?): String? {
+        val assets = a.optJSONArray("mediaAssets")
+        if (assets != null) for (i in 0 until assets.length()) {
+            val m = assets.optJSONObject(i) ?: continue
+            if (m.optString("type", "").equals("Icon", ignoreCase = true)) ArtUrls.icon(m.optString("url", ""))?.let { return it }
+        }
+        val img = a.opt("imageId")?.toString()?.trim()?.toLongOrNull()?.takeIf { it > 0 } ?: return null
+        val t = titleId?.trim()?.toLongOrNull()?.takeIf { it > 0 } ?: return null
+        return ArtUrls.icon("https://image-ssl.xboxlive.com/global/t.${t.toString(16).padStart(8, '0')}/ach/0/${img.toString(16)}")
     }
 
     /** True / false when the item says so (`progressState` or an unlocked flag); null when it does not say. */
@@ -179,7 +196,7 @@ object XboxDates {
             return r
         }
 
-        fun list(path: String): Got {
+        fun list(path: String, titleId: String? = null): Got {
             val all = ArrayList<Instant>()
             val allItems = ArrayList<XItem>()
             var token: String? = null
@@ -188,7 +205,7 @@ object XboxDates {
                 val r = get(BASE + path + (token?.let { "?continuationToken=" + enc(it) } ?: ""))
                 when (r) {
                     is HttpResult.Ok -> {
-                        val p = try { parsePage(r.body) } catch (e: IllegalArgumentException) { return Got.Fail("response not understood") }
+                        val p = try { parsePage(r.body, titleId) } catch (e: IllegalArgumentException) { return Got.Fail("response not understood") }
                         all.addAll(p.unlocks); allItems.addAll(p.items)
                         token = p.next
                         if (token == null) return Got.Times(all, allItems)
@@ -210,12 +227,12 @@ object XboxDates {
             // A title with a 360 version (also on One/Series by backward compatibility) keeps its unlocks in the 360 list: the One list comes back empty for
             // it (seen for Halo: Reach and Halo 4), so ask the 360 list first and the other only as a fallback.
             val first = if (t.legacy360) x360 else one
-            var got = list(first)
+            var got = list(first, t.id)
             val empty = got is Got.Fail || (got is Got.Times && got.unlocks.isEmpty() && got.items.none { it.earned })
             if (t.legacy360 && t.modernDevices && empty) {
                 // Out of budget before the fallback: no row, so the title is asked again next run instead of being stored as "none" for good.
                 if (!limits.allows()) { notes.add("budget reached"); break }
-                got = list(one)
+                got = list(one, t.id)
             }
             val at = now.iso()
             when (val g = got) {

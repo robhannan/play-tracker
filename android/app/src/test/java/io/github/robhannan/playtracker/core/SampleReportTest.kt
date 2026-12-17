@@ -239,12 +239,16 @@ class SampleReportTest {
         )
         File(dir, "game-sample-2.html").writeText(GamePage.render(sparse, "sample-csrf"))
         // Story: a finished game with several endings, a game with a low-confidence suggestion, and one not known; each with the controls.
+        // Sample icons point at real public Steam / Xbox 360 CDN files (other games' art) only so the screenshot shows the layout; the data is synthetic.
+        val st = "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/440/"
+        val x3 = "https://image-ssl.xboxlive.com/global/t.425307e0/ach/0/"
         val choices = listOf(
-            StoryChoiceKey("steam", "1158310", listOf(StoryChoice("ENDING_A", "A Crown Of Ash", true), StoryChoice("ENDING_B", "A Crown Of Oak", false), StoryChoice("ENDING_C", "The Long Peace", false), StoryChoice("COINS", "Pocket Change", true))),
-            StoryChoiceKey("xbox", "1234567", listOf(StoryChoice("7", "Complete the campaign", false))),
+            StoryChoiceKey("steam", "1158310", listOf(StoryChoice("ENDING_A", "A Crown Of Ash", true, st + "tf_kill_nemesis.jpg", st + "tf_kill_nemesis_bw.jpg"), StoryChoice("ENDING_B", "A Crown Of Oak", false, st + "tf_burn_playersinminimumtime.jpg", st + "tf_burn_playersinminimumtime_bw.jpg"), StoryChoice("ENDING_C", "The Long Peace", false), StoryChoice("COINS", "Pocket Change", true))),
+            StoryChoiceKey("xbox", "1234567", listOf(StoryChoice("7", "Complete the campaign", true, x3 + "1"), StoryChoice("8", "Reach the throne", false, x3 + "2"))),
         )
         val keys5 = listOf(k("steam", "1158310"), k("xbox", "1234567", "name"))
-        val endings = listOf(StoryMemberRow("A Crown Of Ash", "steam", true, "2026-11-02T19:20:00Z"), StoryMemberRow("A Crown Of Oak", "steam", false, null), StoryMemberRow("The Long Peace", "steam", false, null))
+        val endings = listOf(StoryMemberRow("A Crown Of Ash", "steam", true, "2026-11-02T19:20:00Z"), StoryMemberRow("A Crown Of Oak", "steam", false, null), StoryMemberRow("The Long Peace", "steam", false, null),
+            StoryMemberRow("Complete the campaign", "xbox", true, "2026-10-20T18:00:00Z"), StoryMemberRow("Reach the throne", "xbox", false, null))
         fun storyPage(file: String, r: StoryResult) = File(dir, file).writeText(GamePage.render(GameDetail(now, ReportGame(5, "Crusader Kings III", keys5), totals, days, sessions, 9, facts, story = StoryDetail(r, choices)), "sample-csrf"))
         storyPage("game-sample-5.html", StoryResult(StoryState.FINISHED, "medium", false, "A Crown Of Ash", "2026-11-02T19:20:00Z", endings, false, "several endings"))
         storyPage("game-sample-6.html", StoryResult(StoryState.UNKNOWN, "low", false, "Nightmare Done", null, listOf(StoryMemberRow("Nightmare Done", "steam", true, "2026-04-01T10:00:00Z")), false, "low-confidence guess: only difficulty-specific"))

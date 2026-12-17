@@ -119,6 +119,8 @@ object ArtUrls {
         "cdn.cloudflare.steamstatic.com", "cdn.akamai.steamstatic.com",
         "image.api.playstation.com",
         "store-images.s-microsoft.com", "images-eds.xboxlive.com", "images-eds-ssl.xboxlive.com",
+        // achievement icons: PSN trophy icons (PS3/PS4 sets; PS5 sets use image.api.playstation.com) and Xbox 360 achievement images (https only here, see icon())
+        "psnobj.prod.dl.playstation.net", "image-ssl.xboxlive.com",
     )
 
     /** Nintendo's image host is not verified yet (no real game with an image has been seen), so its domains are allowed as wildcards until it is. */
@@ -151,6 +153,30 @@ object ArtUrls {
         if (q != null && SIGNED.containsMatchIn(q)) return null
         val path = u.rawPath?.takeIf { it.startsWith("/") } ?: return null
         return "https://" + u.host.lowercase() + path + (if (q.isNullOrEmpty()) "" else "?$q")
+    }
+
+    /** Steam's other hosts for the same files (all serve identical paths, checked 2026-12-17); stored as the one allowed host. */
+    private val STEAM_ALIASES = setOf("cdn.fastly.steamstatic.com", "cdn.cloudflare.steamstatic.com", "steamcdn-a.akamaihd.net", "media.steampowered.com", "cdn.steamstatic.com")
+    private const val STEAM_ICON_HOST = "cdn.akamai.steamstatic.com"
+
+    /**
+     * An achievement icon address to store: [normalize] after Steam's alternative hosts are mapped to the allowed one. [steamAppId] is given for Steam, whose
+     * schema may carry just a file name or hash (`<hash>` or `<hash>.jpg`), which is expanded to the community images path of that app. Null when not allowed.
+     */
+    fun icon(url: String?, steamAppId: String? = null): String? {
+        val raw = url?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        if (steamAppId != null && !raw.contains('/') && !raw.contains(':') && steamAppId.all { it.isDigit() } && raw.all { it.isLetterOrDigit() || it == '_' || it == '.' || it == '-' }) {
+            val file = if (raw.contains('.')) raw else "$raw.jpg"
+            return normalize("https://$STEAM_ICON_HOST/steamcommunity/public/images/apps/$steamAppId/$file")
+        }
+        val u = try { URI(raw) } catch (e: java.net.URISyntaxException) { return null }
+        val host = u.host?.lowercase()
+        if (host != null && host in STEAM_ALIASES && (u.rawPath ?: "").startsWith("/steamcommunity/")) {
+            return normalize("https://$STEAM_ICON_HOST${u.rawPath}" + (u.rawQuery?.let { "?$it" } ?: ""))
+        }
+        if (host == "image.xboxlive.com") return normalize("https://image-ssl.xboxlive.com${u.rawPath ?: ""}" + (u.rawQuery?.let { "?$it" } ?: ""))   // the plain host has no TLS certificate
+        return normalize(raw)
     }
 
     /**

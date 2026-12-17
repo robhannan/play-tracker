@@ -1,0 +1,6 @@
+{"game":{"gameName":"Synthetic","gameVersion":"1","availableGameStats":{"achievements":[
+{"name":"ACH_ONE","defaultvalue":0,"displayName":"One","hidden":0,"icon":"https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/4000/aaa111.jpg","icongray":"https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/4000/aaa111_gray.jpg"},
+{"name":"ACH_TWO","displayName":"Two","icon":"bbb222","icongray":"bbb222_gray"},
+{"name":"ACH_BAD","displayName":"Bad","icon":"https://evil.example/x.jpg","icongray":"http://169.254.1.1/y.jpg"},
+{"name":"ACH_NONE","displayName":"None"}
+]}}}
