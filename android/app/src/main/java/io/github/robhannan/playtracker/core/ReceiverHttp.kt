@@ -400,6 +400,30 @@ object ReceiverLogic {
     }
 
     /**
+     * `POST /v1/refresh`: the TV watcher's nudge that a console stopped being used ([Refresh]). No token: it carries and reveals nothing and only
+     * books one early collect run, bounded by [Refresh.COOLDOWN]. `Content-Length` required, at most [Refresh.MAX_BODY]. Answers `{"console","run_at"}`.
+     */
+    private fun refreshRoute(head: RequestHead, input: InputStream, book: (Refresh.Console) -> java.time.Instant): Response {
+        if (head.headers.containsKey("transfer-encoding")) return Response(411, """{"error":"content-length required"}""")
+        val length = head.headers["content-length"]?.toLongOrNull()
+        if (length == null || length < 0) return Response(411, """{"error":"content-length required"}""")
+        if (length > Refresh.MAX_BODY) return Response(413, """{"error":"body too large"}""")
+        val (body, err) = readBody(input, length.toInt())
+        if (body == null) return err!!
+        val console = try {
+            Refresh.parseBody(String(body, Charsets.UTF_8))
+        } catch (e: InvalidObservation) {
+            return Response(400, org.json.JSONObject().put("error", e.message).toString())
+        }
+        return try {
+            val at = book(console)
+            Response(200, org.json.JSONObject().put("console", console.wire).put("run_at", at.iso()).toString())
+        } catch (e: Exception) {
+            Response(500, """{"error":"not booked"}""")
+        }
+    }
+
+    /**
      * Handles one request. [token] supplies the current receiver token (null if none yet); [sink] stores observations; [web]
      * (the report page and `POST /v1/resolve`) is null where the report isn't wired in. Anything unknown is 404; auth is
      * checked before the body is read.
@@ -415,6 +439,8 @@ object ReceiverLogic {
         phoneToken: () -> String? = { null },
         /** `POST /v1/gpg` (null where it is not wired in, then a 404): stores a parsed Google Play Games payload and returns how many observations were new. */
         gpg: ((AchGpg.Parsed) -> Int)? = null,
+        /** `POST /v1/refresh` (null where it is not wired in, then a 404): books an early collect run for a console ([Refresh]) and returns when it starts. */
+        refresh: ((Refresh.Console) -> java.time.Instant)? = null,
     ): Response {
         val head = try {
             readHead(input)
@@ -435,6 +461,7 @@ object ReceiverLogic {
         if (web?.goalChoice != null && head.method == "POST" && head.path == "/v1/goals") return goalChoice(head, input, token(), web)
         if (export != null && head.method == "GET" && head.path == "/v1/export") return exportRoute(head, token(), export)
         if (gpg != null && head.method == "POST" && head.path == "/v1/gpg") return gpgRoute(head, input, token(), gpg)
+        if (refresh != null && head.method == "POST" && head.path == "/v1/refresh") return refreshRoute(head, input, refresh)
         val restore = head.method == "POST" && head.path == "/v1/restore"
         if (!restore && !(head.method == "POST" && head.path == "/v1/observations")) return Response(404, """{"error":"not found"}""")
 

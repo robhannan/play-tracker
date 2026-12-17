@@ -8,9 +8,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.media.AudioManager
 import android.net.TrafficStats
+import android.os.PersistableBundle
 import android.os.Process
 import android.os.SystemClock
 import io.github.robhannan.playtracker.BuildConfig
+import io.github.robhannan.playtracker.core.Refresh
 import io.github.robhannan.playtracker.core.SourceContext
 import io.github.robhannan.playtracker.core.SourceException
 import io.github.robhannan.playtracker.core.byteDelta
@@ -40,17 +42,25 @@ class CollectJob : JobService() {
         val ctx = applicationContext
         // One run at a time: the hourly job and a catch-up or deferred run can come due together, and two runs would ask every source twice.
         if (!RUNNING.compareAndSet(false, true)) {
+            // An early run (the TV's nudge) is retried after the backoff rather than lost: the run in progress may have read the PSN state before the nudge.
+            if (params.jobId in REFRESH_IDS) {
+                Journal.log("collect job ${params.jobId}: another run is in progress, retrying later")
+                jobFinished(params, true)
+                return true
+            }
             Journal.log("collect job ${params.jobId}: another run is in progress, skipped")
             return false
         }
+        if (params.jobId in REFRESH_IDS) REFRESH_RUNNING.set(params.jobId)
         val t = Thread {
             try {
-                runOnce(ctx, params.jobId)
+                runOnce(ctx, params.jobId, params.extras)
             } catch (e: Throwable) {
                 Journal.log("collect job failed: ${e.javaClass.simpleName}")
             } finally {
                 // Stopped by the system (device idle, constraints): the run was cut short and may not have booked its next catch-up run, so book one.
                 if (stopped) runCatching { catchUp(ctx, -1, params.jobId) }
+                REFRESH_RUNNING.set(0)
                 RUNNING.set(false)
                 jobFinished(params, false)
             }
@@ -74,6 +84,12 @@ class CollectJob : JobService() {
         const val DEFER_ID = 2
         const val CATCHUP_ID = 3
         const val CATCHUP_ID_2 = 4
+        /** The early run the TV watcher asks for when a console stops being used (`POST /v1/refresh`, [bookRefresh]); two ids that take turns, as [catchUp]'s. */
+        const val REFRESH_ID = 5
+        const val REFRESH_ID_2 = 6
+        private val REFRESH_IDS = setOf(REFRESH_ID, REFRESH_ID_2)
+        /** The early run's id while one is executing, else 0. */
+        private val REFRESH_RUNNING = java.util.concurrent.atomic.AtomicInteger(0)
         const val CATCHUP_MS = 10 * 60_000L
         const val STALE_MS = 2 * 60 * 60_000L
         const val PERIOD_MS = 60 * 60_000L
@@ -121,6 +137,40 @@ class CollectJob : JobService() {
             Journal.log("$why, catch-up run in ${CATCHUP_MS / 60_000} min${if (r == JobScheduler.RESULT_SUCCESS) "" else " (FAILED to book)"}")
         }
 
+        /** When the last early run ([REFRESH_IDS]) started, for [Refresh.COOLDOWN]. In memory: the receiver and the job share this process. */
+        private val lastRefreshStart = java.util.concurrent.atomic.AtomicReference<Instant?>(null)
+
+        /**
+         * Books the early run for [console] (`POST /v1/refresh`), replacing one already booked: [Refresh.DELAY] from now, never sooner than [Refresh.COOLDOWN]
+         * after the last early run started, so requests can move it but never add runs. A PS5 nudge, or one already booked, asks the run to force the PSN
+         * titles fetch. The run is an ordinary collect run (audio deferral, caps); it leaves the hourly job's timing alone. Returns when it starts.
+         * Scheduling the id of a run in progress would stop it, so while one runs the booking takes the other id (and the cooldown puts it 10 minutes on).
+         */
+        @Synchronized
+        fun bookRefresh(c: Context, console: Refresh.Console): Instant {
+            val js = c.getSystemService(JobScheduler::class.java)
+            val now = Instant.now()
+            val at = Refresh.runAt(now, lastRefreshStart.get())
+            val running = REFRESH_RUNNING.get()
+            val id = if (running == REFRESH_ID) REFRESH_ID_2 else REFRESH_ID
+            val other = if (id == REFRESH_ID) REFRESH_ID_2 else REFRESH_ID
+            val waiting = listOf(id, other).filter { it != running }.mapNotNull { js.getPendingJob(it) }
+            val force = console == Refresh.Console.PS5 || waiting.any { it.extras.getBoolean(Refresh.EXTRA_FORCE_PSN, false) }
+            if (other != running && js.getPendingJob(other) != null) js.cancel(other)
+            val info = JobInfo.Builder(id, component(c))
+                .setMinimumLatency(java.time.Duration.between(now, at).toMillis())
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setBackoffCriteria(60_000L, JobInfo.BACKOFF_POLICY_LINEAR)
+                .setPersisted(true)
+                .setExtras(PersistableBundle().apply { putBoolean(Refresh.EXTRA_FORCE_PSN, force) })
+                .build()
+            val r = js.schedule(info)
+            val local = at.atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+            Journal.log("refresh: ${console.wire} stopped, early run at %02d:%02d${if (force) " (PSN forced)" else ""}${if (r == JobScheduler.RESULT_SUCCESS) "" else " (FAILED to book)"}".format(local.hour, local.minute))
+            if (r != JobScheduler.RESULT_SUCCESS) throw IllegalStateException("not booked")
+            return at
+        }
+
         fun pending(c: Context): JobInfo? = c.getSystemService(JobScheduler::class.java).getPendingJob(PERIODIC_ID)
 
         /** Job bookkeeping (deferrals in a row, last start) in files/collect.json: a file, not SharedPreferences, so the UI process never reads a stale cache. */
@@ -134,7 +184,7 @@ class CollectJob : JobService() {
             tmp.renameTo(f)
         }
 
-        private fun runOnce(c: Context, jobId: Int) {
+        private fun runOnce(c: Context, jobId: Int, extras: PersistableBundle) {
             Journal.init(c)
             val secrets = KeystoreSecrets.get(c)
             secrets.ingestInbox()
@@ -154,16 +204,23 @@ class CollectJob : JobService() {
             val n = st.optInt("deferrals", 0)
             if (playing && n < MAX_DEFERRALS) {
                 save(c, n + 1, st.optLong("last_start", 0))
+                val js = c.getSystemService(JobScheduler::class.java)
+                // An early run's PSN request goes with it into the deferred run (kept if a deferred run is already booked with it).
+                val force = extras.getBoolean(Refresh.EXTRA_FORCE_PSN, false) ||
+                    js.getPendingJob(DEFER_ID)?.extras?.getBoolean(Refresh.EXTRA_FORCE_PSN, false) == true
                 val info = JobInfo.Builder(DEFER_ID, component(c))
                     .setMinimumLatency(DEFER_MS)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setPersisted(true)
+                    .setExtras(PersistableBundle().apply { putBoolean(Refresh.EXTRA_FORCE_PSN, force) })
                     .build()
-                c.getSystemService(JobScheduler::class.java).schedule(info)
+                js.schedule(info)
                 Journal.log("audio playing: deferred 15 min (${n + 1}/$MAX_DEFERRALS)")
                 return
             }
             save(c, 0, System.currentTimeMillis())
+            if (jobId in REFRESH_IDS) lastRefreshStart.set(Instant.now())
+            val refreshPsn = extras.getBoolean(Refresh.EXTRA_FORCE_PSN, false)
             if (playing) Journal.log("audio still playing after $MAX_DEFERRALS deferrals: running anyway")
 
             val db = Db.get(c)
@@ -184,9 +241,12 @@ class CollectJob : JobService() {
                 val pool = Executors.newSingleThreadExecutor { r -> Thread(r, "source-${source.name}").apply { isDaemon = true } }
                 try {
                     // Debug builds only: files/debug-force-psn (made with run-as) makes this run fetch the PSN titles now ("force_next"); one-shot.
-                    val forcePsn = source.name == "psn" && BuildConfig.DEBUG &&
+                    // An early run from the TV (or its deferral) asks for it too, unless the titles were fetched in the last few minutes (Refresh.PSN_MIN_GAP).
+                    val debugPsn = source.name == "psn" && BuildConfig.DEBUG &&
                         java.io.File(c.filesDir, "debug-force-psn").let { f -> f.exists().also { if (it) f.delete() } }
-                    val state = db.getState(source.name).let { if (forcePsn) io.github.robhannan.playtracker.core.sources.PsnSchedule.withForceNext(it) else it }
+                    val stored = db.getState(source.name)
+                    val forcePsn = debugPsn || (source.name == "psn" && refreshPsn && Refresh.forcePsn(stored, Instant.now()))
+                    val state = stored.let { if (forcePsn) io.github.robhannan.playtracker.core.sources.PsnSchedule.withForceNext(it) else it }
                     val future = pool.submit(Callable { source.collect(sctx, state) })
                     val (obs, newState) = try {
                         future.get(minOf(SOURCE_TIMEOUT_MS, left), TimeUnit.MILLISECONDS)
