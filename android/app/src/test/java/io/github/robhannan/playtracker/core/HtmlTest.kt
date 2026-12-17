@@ -117,6 +117,14 @@ class HtmlTest {
         assertTrue(bad.contains("class=\"sync warning\"") && bad.contains("1 source needs attention"))
     }
 
+    @Test fun thePhonesCardShowsItsLastSend() {
+        val phone = ReportSource("android", "2026-12-16T11:00:00Z", "2026-12-16T11:00:00Z", true, null, 2)
+        val steam = ReportSource("steam", "2026-12-16T11:00:00Z", "2026-12-16T11:00:00Z", true, null, 3)
+        val html = Html.render(data(sources = listOf(phone, steam)), "c")
+        assertTrue(html.contains("<h3>Android phone <span class=\"pill ok\">ok</span></h3><p>Last send: "))
+        assertTrue(html.contains("<h3>Steam <span class=\"pill ok\">ok</span></h3><p>Last good run: "))
+    }
+
     @Test fun theEmptyPageHasEveryEmptyState() {
         val html = Html.render(data(), "c")
         assertFalse("no items: no resolve section", html.contains("id=\"resolve\""))
