@@ -96,6 +96,9 @@ late; everything else works without it.
 And it should defer to the user: when the job starts while audio is playing (`AudioManager.isMusicActive()`, which needs
 no permission, true during video or game audio), it reschedules itself 15 minutes later, at most 8 times in a row; the
 data sources are cumulative, so nothing is lost by waiting.
+Since 2026-12-17 it also needs a started player (`AudioManager.getActivePlaybackConfigurations()`, which for an ordinary app
+lists only active players): Kodi keeps a silent track open after playback stops ("keep audio device alive"), which made
+`isMusicActive()` true for hours with nothing playing.
 
 ### Code
 
