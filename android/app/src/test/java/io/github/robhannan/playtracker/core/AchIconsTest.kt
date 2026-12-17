@@ -222,6 +222,16 @@ class AchIconsTest {
         assertTrue(s.contains("<img class=\"ai\" src=\"$steamIcon\"") && s.contains("src=\"$steamGrey\""))
     }
 
+    @Test fun theSameTrophyOnTwoEditionsIsShownOnce() {
+        val t = "2018-02-18T17:23:23Z"
+        val twice = listOf(m("Ended the war machine threat", "psn", true, t), m("Ended the war machine threat", "psn", true, t))
+        assertEquals(1, StoryView.distinct(twice).size)
+        assertEquals("a different unlock time is another achievement", 2, StoryView.distinct(twice + m("Ended the war machine threat", "psn", true, "2019-01-01T00:00:00Z")).size)
+        val s = page(twice, listOf(StoryChoiceKey("psn", "CUSA1", listOf(StoryChoice("51", "Ended the war machine threat", true)))))
+        assertEquals(1, Regex("Ended the war machine threat").findAll(s).count())
+        assertFalse("one row is not a list", s.contains("any one of these"))
+    }
+
     @Test fun theSingleEndingLineShowsItsIcon() {
         val s = page(listOf(m("Eureka!", "steam", true, "2013-01-02T10:00:00Z")), choices)
         assertTrue(s.contains("Ending achievement: <img class=\"ai\" src=\"$steamIcon\""))

@@ -34,15 +34,24 @@ import java.util.concurrent.TimeoutException
  */
 class CollectJob : JobService() {
     @Volatile private var worker: Thread? = null
+    @Volatile private var stopped = false
 
     override fun onStartJob(params: JobParameters): Boolean {
         val ctx = applicationContext
+        // One run at a time: the hourly job and a catch-up or deferred run can come due together, and two runs would ask every source twice.
+        if (!RUNNING.compareAndSet(false, true)) {
+            Journal.log("collect job ${params.jobId}: another run is in progress, skipped")
+            return false
+        }
         val t = Thread {
             try {
                 runOnce(ctx, params.jobId)
             } catch (e: Throwable) {
                 Journal.log("collect job failed: ${e.javaClass.simpleName}")
             } finally {
+                // Stopped by the system (device idle, constraints): the run was cut short and may not have booked its next catch-up run, so book one.
+                if (stopped) runCatching { catchUp(ctx, -1, params.jobId) }
+                RUNNING.set(false)
                 jobFinished(params, false)
             }
         }
@@ -52,11 +61,15 @@ class CollectJob : JobService() {
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
+        stopped = true
+        Journal.log("collect job ${params.jobId}: stopped by the system")
         worker?.interrupt()
         return false
     }
 
     companion object {
+        /** True while a run is executing in this process (see [onStartJob]). */
+        private val RUNNING = java.util.concurrent.atomic.AtomicBoolean(false)
         const val PERIODIC_ID = 1
         const val DEFER_ID = 2
         const val CATCHUP_ID = 3
@@ -90,7 +103,7 @@ class CollectJob : JobService() {
         }
 
         /**
-         * Books one catch-up run [CATCHUP_MS] from now unless one is already booked. The two ids take turns: a running job still counts as pending until it
+         * Books one catch-up run [CATCHUP_MS] from now unless one is already booked ([waiting] < 0: after a run the system stopped). The two ids take turns: a running job still counts as pending until it
          * finishes, and scheduling its own id again would stop it, so catch-up run 3 books 4 and 4 books 3.
          */
         private fun catchUp(c: Context, waiting: Int, runningId: Int) {
@@ -104,7 +117,8 @@ class CollectJob : JobService() {
                 .setPersisted(true)
                 .build()
             val r = js.schedule(info)
-            Journal.log("achievement items: $waiting game(s) still to fetch, catch-up run in ${CATCHUP_MS / 60_000} min${if (r == JobScheduler.RESULT_SUCCESS) "" else " (FAILED to book)"}")
+            val why = if (waiting < 0) "run cut short" else "achievement items: $waiting game(s) still to fetch"
+            Journal.log("$why, catch-up run in ${CATCHUP_MS / 60_000} min${if (r == JobScheduler.RESULT_SUCCESS) "" else " (FAILED to book)"}")
         }
 
         fun pending(c: Context): JobInfo? = c.getSystemService(JobScheduler::class.java).getPendingJob(PERIODIC_ID)

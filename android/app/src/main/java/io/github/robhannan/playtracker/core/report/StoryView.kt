@@ -62,6 +62,9 @@ object StoryView {
             .sortedWith(compareBy<StoryGroup>({ first(it.members) == null }, { first(it.members) ?: "" }, { sourceRank(it.source) }, { it.source }))
     }
 
+    /** One row per achievement: the same source, name, state and unlock time is the same achievement on another edition's key. */
+    fun distinct(members: List<StoryMemberRow>): List<StoryMemberRow> = members.distinctBy { listOf(it.source, it.name, it.earned, it.at) }
+
     /** A platform's label with its icon (PlayStation's list is not told apart as PS4 or PS5 here: the stored row has the source only). */
     private fun heading(sb: StringBuilder, source: String) {
         val id = when (source) { "steam" -> "steam"; "xbox" -> "xbox"; "psn" -> "ps5"; else -> "" }
@@ -91,11 +94,13 @@ object StoryView {
         sb.append("<section id=\"story\"><h2>Story <span class=\"sub\">").append(when (r.state) { StoryState.FINISHED -> "finished"; StoryState.NOT_FINISHED -> "not finished"; StoryState.NO_STORY -> "none"; StoryState.UNKNOWN -> "not known" }).append("</span></h2><div class=\"card storyc")
             .append(if (r.state == StoryState.FINISHED) " done" else "").append("\"><p class=\"sthead\"><strong>").append(esc(head)).append("</strong> ")
         sb.append(if (r.manual) "<span class=\"pill name\">set by hand</span>" else if (r.state == StoryState.UNKNOWN) "" else "<span class=\"pill\">from the achievements</span>").append("</p>")
-        val list = r.members.size > 1
+        // Editions of one game can share a trophy list (Horizon Zero Dawn and its Complete Edition): the same achievement then appears once per key.
+        val members = distinct(r.members)
+        val list = members.size > 1
         if (r.state == StoryState.FINISHED || r.state == StoryState.NOT_FINISHED) {
             if (list) {
                 sb.append("<p class=\"small muted\">").append(if (r.allOf) "Finished once all of these are earned:" else "Finished when any one of these is earned:").append("</p>")
-                val gs = groups(r.members)
+                val gs = groups(members)
                 val many = gs.size > 1
                 if (!many) sb.append("<ul class=\"kvs stm\">")
                 for (g in gs) {
@@ -105,7 +110,7 @@ object StoryView {
                 }
                 if (!many) sb.append("</ul>")
             } else if (r.achName != null) {
-                val one = r.members.singleOrNull()
+                val one = members.singleOrNull()
                 sb.append("<p class=\"small\">Ending achievement: ")
                 if (one != null) { val ic = s.icons[one.source + "\u0000" + one.name]; AchIcon.img(sb, ic?.icon, ic?.iconLocked, one.earned); sb.append(" ") }
                 sb.append("&ldquo;").append(esc(r.achName)).append("&rdquo;")
