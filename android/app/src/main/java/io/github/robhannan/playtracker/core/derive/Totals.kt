@@ -20,7 +20,10 @@ data class DayEntry(val key: SeriesKey, val date: String, val minutes: Int, val 
 /** The first total seen for a series: play from before tracking began. [minutes] null when the source didn't say. */
 data class LifetimeEntry(val key: SeriesKey, val minutes: Int?, val firstPlayed: String?, val asOf: String, val atLeast: Boolean = false)
 
-class TotalsResult(val days: List<DayEntry>, val lifetime: List<LifetimeEntry>)
+/** One closed session of a series, as whole-second UTC ISO times (`sessions` rows of basis `exact`). */
+data class SessionEntry(val key: SeriesKey, val start: String, val end: String)
+
+class TotalsResult(val days: List<DayEntry>, val lifetime: List<LifetimeEntry>, val sessions: List<SessionEntry> = emptyList())
 
 /**
  * `total` / `daily` / `session` observations -> per-series dated minutes (no `android.*`, no I/O).
@@ -128,17 +131,19 @@ object Totals {
         for ((k, v) in daily) days.add(DayEntry(k.first, k.second, v.second ?: 0, v.second != null, if (Observation.isImportSource(k.first.source)) Basis.IMPORT else Basis.DAILY))
 
         val seconds = HashMap<Pair<SeriesKey, String>, Long>()
+        val closed = ArrayList<SessionEntry>()
         for ((k, v) in sessions) {
             val end = v.second
-            if (end == NONE) continue  // still open: not counted yet
+            if (end == NONE) continue  // still open: not counted yet, and not listed either (it is once its closed copy arrives)
             val start = k.second
             if (end < start) { log("session ends before it starts ignored: ${k.first.source}/${k.first.platform}"); continue }
             val dk = k.first to clock.date(start)
             seconds[dk] = (seconds[dk] ?: 0L) + (end - start)
+            closed.add(SessionEntry(k.first, Instant.ofEpochSecond(start).toString(), Instant.ofEpochSecond(end).toString()))
         }
         for ((k, sec) in seconds) days.add(DayEntry(k.first, k.second, ((sec + 30) / 60).toInt(), true, Basis.SESSIONS))
 
-        return TotalsResult(days, lifetime)
+        return TotalsResult(days, lifetime, closed)
     }
 
     fun date(i: Instant, zone: ZoneId = LONDON): String = Clock(zone).date(i.epochSecond)
