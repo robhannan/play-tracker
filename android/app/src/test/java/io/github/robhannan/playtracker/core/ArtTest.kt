@@ -15,6 +15,7 @@ import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.GameDetail
 import io.github.robhannan.playtracker.core.report.GamePage
 import io.github.robhannan.playtracker.core.report.Html
+import io.github.robhannan.playtracker.core.report.IgdbMatchInfo
 import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.ReportData
 import io.github.robhannan.playtracker.core.report.ReportDay
@@ -308,7 +309,7 @@ class ArtTest {
     }
 
     @Test fun theFooterNamesTheImageHostsAndOnlyThose() {
-        val want = "Game artwork loads from SteamGridDB and the platforms' image servers; nothing else leaves your network."
+        val want = "Game artwork loads from SteamGridDB, IGDB and the platforms' image servers."
         val r = Html.render(reportData(emptyMap()), "c")
         assertTrue(r.contains(want)); assertFalse(r.contains("Nothing on this page leaves your network"))
         assertTrue(GamePage.render(detail(null), "c").contains(want))
@@ -368,7 +369,7 @@ class ArtTest {
         assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS sgdb_game") && sql.contains("PRIMARY KEY (source, source_game_id, role, origin)"))
         // The source: version 7, the cache directory deleted on upgrade from an older version, and nothing left that writes files.
         val db = source("android/Db.kt")
-        assertTrue(db.contains("const val VERSION = 16") && db.contains("7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) }"))
+        assertTrue(db.contains("const val VERSION = 18") && db.contains("7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) }"))
         assertTrue(db.contains("if (oldVersion < 7) runCatching { File(appContext.filesDir, \"art\").deleteRecursively() }"))
         for (gone in listOf("ArtFetcher", "ArtStore", "ArtImage")) assertFalse(gone, File("src/main/java/io/github/robhannan/playtracker/android/$gone.kt").exists() || File("app/src/main/java/io/github/robhannan/playtracker/android/$gone.kt").exists())
     }
@@ -384,5 +385,32 @@ class ArtTest {
         assertFalse(http.contains("BitmapFactory") || http.contains("inSampleSize") || http.contains("files/art"))
         val rx = source("core/ReceiverHttp.kt")
         assertFalse(rx.contains("ArtRoute") || rx.contains("/art/") || rx.contains("ArtBlob"))
+    }
+
+    @Test fun onlyMatchedAndroidGamesUseIgdbBehindExistingPosters() {
+        val match = IgdbMatchInfo("android", "app.id", ArtStatus.OK, 42, "Example", "android", "co123")
+        val art = ArtPick.choose(emptyList(), igdb = listOf(match))
+        assertEquals("https://images.igdb.com/igdb/image/upload/t_cover_big/co123.jpg", art.tile?.src)
+        assertTrue(GamePage.render(detail(art), "c").contains("Cover from IGDB"))
+        assertTrue(Html.render(reportData(mapOf(1 to art)), "c").contains(art.tile!!.src))
+        for (bad in listOf(match.copy(status = ArtStatus.FAILED), match.copy(source = "steam"), match.copy(coverId = null))) {
+            assertNull(ArtPick.choose(emptyList(), igdb = listOf(bad)).poster)
+        }
+        val platform = row("steam", "620", ArtRole.POSTER, ArtShape.PORTRAIT)
+        assertEquals(platform.url, ArtPick.choose(listOf(platform), igdb = listOf(match)).poster?.src)
+        val grid = sg("android", "app.id", ArtRole.POSTER, ArtShape.PORTRAIT, 600, 900)
+        assertEquals(grid.url, ArtPick.choose(listOf(grid), listOf(m("android", "app.id")), listOf(match)).poster?.src)
+    }
+
+    @Test fun phoneIconIsLastResortAndNeverReplacesExistingTileArt() {
+        val image = GameArt().withPhoneIcon("com.example.game")
+        assertEquals(ArtRef("/v1/android-icon/com.example.game", 144, 144), image.tile)
+        assertEquals(image.tile, image.icon)
+        assertTrue(GamePage.render(detail(image), "c").contains("App icon from your Android phone"))
+        assertTrue(Html.render(reportData(mapOf(1 to image)), "c").contains(image.tile!!.src))
+        for (art in listOf(GameArt(poster = posterRef), GameArt(backdrop = posterRef))) {
+            assertEquals(art, art.withPhoneIcon("com.example.game"))
+        }
+        assertNull(GameArt().withPhoneIcon(null).tile)
     }
 }

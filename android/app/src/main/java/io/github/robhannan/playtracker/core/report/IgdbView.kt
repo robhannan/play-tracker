@@ -10,7 +10,7 @@ import io.github.robhannan.playtracker.core.report.Html.esc
 import java.util.Locale
 
 /** A stored IGDB match (`igdb_game`) of one of a game's keys. A user row with no [igdbId] and a [name] is a slug pin still to be looked up. */
-data class IgdbMatchInfo(val source: String, val sourceGameId: String, val status: ArtStatus, val igdbId: Long?, val name: String?, val how: String? = null)
+data class IgdbMatchInfo(val source: String, val sourceGameId: String, val status: ArtStatus, val igdbId: Long?, val name: String?, val how: String? = null, val coverId: String? = null)
 
 /**
  * IGDB data for one game's page: the match in use, its details ([info], null when not fetched yet or IGDB has nothing), and [library]: IGDB id to the key of the
@@ -157,6 +157,7 @@ object IgdbView {
         }
         else -> when (m.how) {
             "steam" -> "matched by Steam id"; "psn" -> "matched by PlayStation id"; "xbox" -> "matched by Xbox 360 title id"
+            "android" -> "matched by Android package name"
             "exact" -> "matched by name"; "near" -> "matched by a close name"; else -> "matched"
         }
     }

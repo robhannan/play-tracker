@@ -13,8 +13,6 @@ import io.github.robhannan.playtracker.core.derive.Totals
 import org.json.JSONObject
 import io.github.robhannan.playtracker.core.report.ArtPick
 import io.github.robhannan.playtracker.core.report.GameArt
-import io.github.robhannan.playtracker.core.report.IgdbPick
-import io.github.robhannan.playtracker.core.report.SgdbAttention
 import io.github.robhannan.playtracker.core.report.GameDetail
 import io.github.robhannan.playtracker.core.report.GamePage
 import io.github.robhannan.playtracker.core.report.Html
@@ -159,16 +157,16 @@ object ReportQueries {
 
     /**
      * The artwork of every game (or of [gameId] only): stored image addresses chosen per game from all its keys by [ArtPick] (SteamGridDB first, then the
-     * platforms'). Games with none are absent.
+     * platforms, then IGDB for Android).
      */
     fun loadArt(db: SQLiteDatabase, gameId: Int? = null): Map<Int, GameArt> {
         val (rows, matches) = Db.artRows(db, gameId)
-        // One warning badge for both sources: IGDB's reason is combined with SteamGridDB's here (a game with only an IGDB reason gets a GameArt with just the badge).
-        val igdb = Db.igdbMatches(db, gameId).mapValues { IgdbPick.attention(it.value) }.filterValues { it != null }
-        return (rows.keys + matches.keys + igdb.keys).associateWith {
-            val art = ArtPick.choose(rows[it].orEmpty(), matches[it].orEmpty())
-            art.copy(attention = SgdbAttention.combine(art.attention, igdb[it]))
-        }
+        val igdb = Db.igdbMatches(db, gameId)
+        val icons = PhoneIcons.packages(db, gameId)
+        val empty = GameArt()
+        return (rows.keys + matches.keys + igdb.keys + icons.keys).associateWith {
+            ArtPick.choose(rows[it].orEmpty(), matches[it].orEmpty(), igdb[it].orEmpty()).withPhoneIcon(icons[it])
+        }.filterValues { it != empty }
     }
 
     /** The achievement rows (status ok) of every game, or of [gameId] only, through `game_aliases`; a merged game collects the rows of all its keys. */
@@ -321,6 +319,8 @@ object ReportWeb {
         val app = c.applicationContext
         return WebHooks(
             page = { csrf -> Html.render(ReportQueries.load(Db.get(app).readableDatabase, Instant.now(), Sources.enabled(app).map { it.name } + "derive"), csrf) },
+            readIcon = { PhoneIcons.read(Db.get(app).readableDatabase, it) },
+            storeIcon = { pkg, bytes -> PhoneIcons.store(Db.get(app).writableDatabase, pkg, bytes) },
             resolve = { actions -> resolve(app, actions) },
             game = { key, csrf -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { GamePage.render(it, csrf) } },
             artChoice = { c ->

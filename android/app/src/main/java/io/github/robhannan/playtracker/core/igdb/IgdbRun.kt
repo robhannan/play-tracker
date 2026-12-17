@@ -105,7 +105,7 @@ class IgdbLimits(val maxRequests: Int = 30, val maxBytes: Long = 300_000, val ma
 /** What to store after a run. [Meta.json] is the trimmed JSON (`{}` when IGDB has no such game); [genres] and [released] feed the Games list without parsing it. */
 sealed class IgdbWrite {
     data class Match(val key: KeyRef, val status: ArtStatus, val igdbId: Long?, val name: String?, val how: String, val tries: Int, val nextTry: String?, val at: String) : IgdbWrite()
-    data class Meta(val igdbId: Long, val json: String, val genres: String?, val released: String?, val at: String) : IgdbWrite()
+    data class Meta(val igdbId: Long, val json: String, val genres: String?, val released: String?, val at: String, val coverId: String? = null) : IgdbWrite()
 }
 
 /** [error] is a safe message (no key, no token, no URL) or null; [blockUntil] asks the job to stay away until then (keys rejected, rate limit). */
@@ -259,7 +259,7 @@ object IgdbRun {
             for (g in list) {
                 val id = g.optLong("id"); got.add(id)
                 val json = IgdbMeta.trim(g, ttb[id])
-                writes.add(IgdbWrite.Meta(id, json.toString(), IgdbMeta.genresColumn(json), IgdbMeta.releasedColumn(json), at))
+                writes.add(IgdbWrite.Meta(id, json.toString(), IgdbMeta.genresColumn(json), IgdbMeta.releasedColumn(json), at, IgdbMeta.coverId(g)))
             }
             for (id in ids) if (id !in got) {
                 writes.add(IgdbWrite.Meta(id, "{}", null, null, at))
@@ -310,6 +310,9 @@ object IgdbRun {
             external("steam", "steam", plan.steam, { it.steamAppId }) { IgdbApi.steam(it.map { g -> g.steamAppId!! }) }
             external("psn", "psn", plan.psn, { it.psnConceptId?.toString() }) { IgdbApi.psn(it.map { g -> g.psnConceptId!! }) }
             external("xbox", "xbox", plan.xbox, { it.xboxTitleId?.let(IgdbApi::x360Uid) }) { IgdbApi.xbox(it.map { g -> g.xboxTitleId!! }) }
+            external("android", "android", plan.search.filter { it.key.source == "android" }, { it.key.sourceGameId }) {
+                IgdbApi.android(it.map { g -> g.key.sourceGameId })
+            }
             val searches = plan.search.filter { it.key !in resolved }.iterator()
             // Rounds: one details batch, then a few searches; stops when a cap is reached or nothing is left.
             while (limits.allows()) {
@@ -319,10 +322,13 @@ object IgdbRun {
                     val g = searches.next()
                     if (g.key in resolved) continue
                     n++
-                    val r = api("games", IgdbApi.search(g.name))
+                    val title = g.key.catalogueTitle(g.name)
+                    val r = api("games", IgdbApi.search(title))
                     val list = (r as? Reply.Body)?.let { IgdbParse.search(it.text) }
                     if (list == null) { failed(g); continue }
-                    val m = IgdbMatch.choose(g.name, g.year, IgdbPlatforms.idsFor(g.platforms), list)
+                    // A short launcher label can exactly match an unrelated game on another platform.
+                    val candidates = if (g.key.source == "android") list.filter { IgdbPlatforms.ANDROID in it.platforms } else list
+                    val m = IgdbMatch.choose(title, g.year, IgdbPlatforms.idsFor(g.platforms), candidates)
                     when (m.confidence) {
                         IgdbConfidence.EXACT, IgdbConfidence.NEAR -> matched(g, m.game!!.id, m.game.name, m.confidence.name.lowercase())
                         else -> writes.add(IgdbWrite.Match(g.key, ArtStatus.NONE, null, null, m.confidence.name.lowercase(), 0, now.plus(IgdbPlanner.NONE_RETRY).toString(), at))
