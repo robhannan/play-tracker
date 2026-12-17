@@ -39,8 +39,8 @@ class HeroTest {
     private fun g(id: Int, name: String) = ReportGame(id, name, listOf(ReportKey("steam", "$id", "exact")))
     private fun data(
         games: List<ReportGame>, days: List<ReportDay> = emptyList(), totals: List<ReportTotal> = emptyList(), sessions: List<ReportSession> = emptyList(),
-        art: Map<Int, GameArt> = emptyMap(), sources: List<ReportSource> = emptyList(),
-    ) = ReportData(now, games, days, sessions, totals, sources, emptyList(), art)
+        art: Map<Int, GameArt> = emptyMap(), sources: List<ReportSource> = emptyList(), seenAt: Map<Pair<Int, String>, Instant> = emptyMap(),
+    ) = ReportData(now, games, days, sessions, totals, sources, emptyList(), art, seenAt = seenAt)
     private fun total(id: Int, p: String, last: String?) = ReportTotal(id, p, null, 10, null, last, null)
 
     // ---- which game ----
@@ -59,6 +59,28 @@ class HeroTest {
         // a later session start decides first
         val s = listOf(ReportSession(2, "ps5", "2026-12-15T21:00:00Z", null, "exact"), ReportSession(1, "steam", "2026-12-15T10:00:00Z", "2026-12-15T11:30:00Z", "exact"))
         assertEquals(2, Hero.lastPlayed(data(games, days, sessions = s), zone)!!.game.id)
+    }
+
+    @Test fun aDayWithoutSessionsTiesByWhenItsPlayWasSeen() {
+        // Zelda on the Switch 2 (Nintendo: minutes per day, no sessions) and Pokémon on the phone (a session), both on the 16th
+        val games = listOf(g(1, "Zelda"), g(2, "Pokémon"))
+        val days = listOf(ReportDay(1, "switch2", "2026-12-16", 30, true, "daily"), ReportDay(2, "android", "2026-12-16", 12, true, "sessions"))
+        val phone = listOf(ReportSession(2, "android", "2026-12-16T11:58:00Z", "2026-12-16T12:10:00Z", "exact"))
+        fun pick(seen: String?) = Hero.lastPlayed(data(games, days, sessions = phone, seenAt = seen?.let { mapOf((1 to "switch2") to Instant.parse(it)) } ?: emptyMap()), zone)!!.game.name
+        assertEquals("Zelda", pick("2026-12-16T15:04:00Z"))       // Zelda's minutes grew after the phone session ended
+        assertEquals("Zelda", pick("2026-12-17T00:20:00Z"))       // late play, seen just after midnight
+        assertEquals("Pokémon", pick("2026-12-16T10:04:00Z"))     // Zelda in the morning, then the phone
+        assertEquals("Pokémon", pick("2026-12-16T12:05:00Z"))     // seen before the session ended
+        assertEquals("Pokémon", pick(null))                       // never seen: a session still wins, as before
+        assertEquals("Pokémon", pick("2026-12-18T09:00:00Z"))     // seen two days later: not about this day
+    }
+
+    @Test fun aSessionsLatestMomentIsItsEnd() {
+        val games = listOf(g(1, "A"), g(2, "B"))
+        val days = listOf(ReportDay(1, "mac", "2026-12-15", 120, true), ReportDay(2, "android", "2026-12-15", 10, true))
+        // A started first but ran past B's short session
+        val s = listOf(ReportSession(1, "mac", "2026-12-15T10:00:00Z", "2026-12-15T13:00:00Z", "exact"), ReportSession(2, "android", "2026-12-15T11:00:00Z", "2026-12-15T11:10:00Z", "exact"))
+        assertEquals(1, Hero.lastPlayed(data(games, days, sessions = s), zone)!!.game.id)
     }
 
     @Test fun noDaysFallsBackToTotalsAndNothingMeansNoBanner() {

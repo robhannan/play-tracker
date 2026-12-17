@@ -61,6 +61,7 @@ object ReportQueries {
         return ReportData(
             now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), withGoals(loadAch(db), loadGoals(db)),
             heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
+            loadSeenAt(db, since),
         )
     }
 
@@ -68,6 +69,25 @@ object ReportQueries {
         Derive.hiddenGames(Db.visibilityDecisions(db)).entries.groupBy({ it.value }, { KeyRef(it.key.source, it.key.sourceGameId) })
             .map { (decision, keys) -> HiddenGame(decision.title ?: keys.first().sourceGameId, keys) }
             .sortedBy { it.name.lowercase() }
+
+    /**
+     * When each game's day-only play (Nintendo's daily minutes, platform totals) was last seen per platform since [since]: the latest `observed_at` of a
+     * `daily` or `total` observation. Sources store these only when something changed (the dedupe key holds the minutes), so it is when new play arrived.
+     */
+    private fun loadSeenAt(db: SQLiteDatabase, since: String): Map<Pair<Int, String>, Instant> {
+        val out = HashMap<Pair<Int, String>, Instant>()
+        db.rawQuery(
+            "SELECT g.game_id, o.platform, MAX(o.observed_at) FROM observations o JOIN game_aliases g ON g.source = o.source AND g.source_game_id = o.source_game_id " +
+                "WHERE o.kind IN ('daily', 'total') AND o.source NOT LIKE 'import:%' AND o.platform IS NOT NULL AND o.observed_at >= ? GROUP BY g.game_id, o.platform",
+            arrayOf(since),
+        ).use { c ->
+            while (c.moveToNext()) {
+                val at = runCatching { Instant.parse(c.getString(2)) }.getOrNull() ?: continue
+                out.merge(c.getInt(0) to c.getString(1), at) { a, b -> maxOf(a, b) }
+            }
+        }
+        return out
+    }
 
     /** Match the detail page's latest total per alias and platform, including dates before the heatmap window. */
     private fun loadReportedLast(db: SQLiteDatabase): Map<Int, java.time.LocalDate> {
