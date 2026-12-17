@@ -63,6 +63,7 @@ class IgdbPageTest {
         listOf(ReportTotal(1, "steam", 100, 60, null, "2026-12-15", "2026-12-01")), listOf(ReportDay(1, "steam", "2026-12-15", 60, true)), emptyList(), 0, emptyList(), art, igdb = igdb,
     )
 
+    private fun header(html: String) = html.substringAfter("<section class=\"band", "").substringBefore("</section>")
     private fun about(html: String) = html.substringAfter("<section class=\"about\"", "").substringBefore("</section>")
 
     // ---- About ----
@@ -88,7 +89,9 @@ class IgdbPageTest {
         assertEquals("every link in it opens in a new tab with noopener", Regex("<a ").findAll(a).count(), Regex("<a [^>]*target=\"_blank\" rel=\"noopener noreferrer\"").findAll(a).count())
         assertFalse(a.contains("<iframe") || a.contains("<img") || a.contains("<script") || a.contains("src=") || a.contains("<link "))
         assertTrue(a.contains("<b>Expansions &amp; DLC</b> Portal 2: Peer Review · Portal 2: In Motion") && a.contains("<b>Similar games</b> Human: Fall Flat"))
-        assertTrue("short enough: no toggle", !a.contains("sumt") || a.contains("class=\"sum1\"") || a.contains("class=\"sumw\""))
+        assertTrue(header(html).contains("Developed by <b>Valve</b>"))
+        assertTrue(header(html).contains("2011 · Platform · Puzzle"))
+        assertTrue(header(html).contains("aria-label=\"Watch trailer\""))
     }
 
     @Test fun similarGamesAndDlcLinkOnlyWhenTheyAreInTheLibrary() {
@@ -102,11 +105,11 @@ class IgdbPageTest {
 
     @Test fun aLongSummaryIsClampedWithAMoreToggleAndAShortOneIsNot() {
         val long = portal().copy(summary = "A long summary. ".repeat(40))
-        val a = about(GamePage.render(detail(ig(long)), "c"))
+        val a = header(GamePage.render(detail(ig(long)), "c"))
         assertTrue(a.contains("<input type=\"checkbox\" id=\"sumt\" class=\"sumt\"") && a.contains("<p class=\"sum\">A long summary.") && a.contains("<label for=\"sumt\" class=\"sumb\"></label>"))
         val css = IgdbView.CSS
         assertTrue(css.contains("-webkit-line-clamp:4") && css.contains(".sumt:checked~.sum") && css.contains("content:\"More\"") && css.contains("content:\"Less\""))
-        val short = about(GamePage.render(detail(ig(portal().copy(summary = "Short."))), "c"))
+        val short = header(GamePage.render(detail(ig(portal().copy(summary = "Short."))), "c"))
         assertTrue(short.contains("<p class=\"sum1\">Short.</p>") && !short.contains("sumt"))
     }
 
@@ -117,6 +120,7 @@ class IgdbPageTest {
             trailers = listOf(IgdbTrailer("abc_DEF-123", "<i>Trailer</i>")), similar = listOf(IgdbRelated(1, "<u>x</u>")), addons = emptyList(),
         )
         val html = GamePage.render(detail(ig(evil), name = "Name"), "c")
+        assertTrue(header(html).contains("&lt;img src=x") && header(html).contains("&lt;b&gt;Dev&lt;/b&gt;"))
         val a = about(html)
         assertFalse(a.contains("<script") || a.contains("<img") || a.contains("<b>Dev") || a.contains("<i>Trailer") || a.contains("<u>x"))
         assertTrue(a.contains("&lt;b&gt;Dev&lt;/b&gt;") && a.contains("A&amp;B") && a.contains("&quot;quoted&quot;") && a.contains("&lt;u&gt;x&lt;/u&gt;"))

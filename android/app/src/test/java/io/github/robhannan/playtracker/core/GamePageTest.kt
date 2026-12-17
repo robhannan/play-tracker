@@ -38,6 +38,30 @@ class GamePageTest {
     private fun fact(src: String, id: String, plat: String, minutes: Int?, lp: String? = null, title: String? = null, category: String? = null, plays: Int? = null, concept: Long? = null) =
         ReportFact(src, id, plat, title, "2026-12-16T10:00:00Z", minutes, lp, null, category, plays, concept)
 
+    @Test fun posterBadgeRequiresAllDistinctAchievementListsAndNeverJustPlaytime() {
+        val steam = AchRow("steam", "1", 10, 10, completed = true)
+        val xbox = AchRow("xbox", "2", 1, null)
+        val played = page(detail(totals = listOf(ReportTotal(1, "steam", 80, 0, null, "2026-12-01", null))))
+        assertFalse(played.contains("class=\"seal"))
+        assertTrue(played.substringBefore("</section>").contains("1 Dec 2026"))
+        val mixed = page(detail(ach = listOf(steam, xbox)))
+        assertFalse(mixed.contains("class=\"seal"))
+        assertTrue(mixed.contains("</svg>11</a>"))
+        val perfect = page(detail(ach = listOf(steam)))
+        assertTrue(perfect.contains("class=\"seal perfect\" href=\"#achievements\""))
+        assertTrue(perfect.contains("</svg>100%</a>"))
+        assertTrue(perfect.contains("</svg>10 / 10</a>"))
+    }
+
+    @Test fun platformSharesUseKnownTotalsInDescendingOrder() {
+        val rows = listOf(ReportTotal(1, "mac", 30, 0, null, null, null), ReportTotal(1, "steam", 90, 0, null, null, null))
+        val html = page(detail(totals = rows))
+        assertTrue(html.indexOf("75.0%") in 0 until html.indexOf("25.0%"))
+        assertTrue(html.contains("2 platforms</a>"))
+        assertFalse(page(detail(totals = rows + rows[0].copy(platform = "pc", lifetimeMinutes = null))).contains("75.0%"))
+        assertFalse(page(detail(totals = listOf(rows[0].copy(lifetimeAtLeast = true), rows[1]))).contains("75.0%"))
+    }
+
     // ---- keys in addresses ----
 
     @Test fun keysRoundTripThroughTheAddress() {

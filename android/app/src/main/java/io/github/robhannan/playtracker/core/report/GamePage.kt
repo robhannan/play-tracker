@@ -10,13 +10,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-/**
- * One game's detail page (`GET /game/<key>`, WP9 follow-up): a header band with a large monogram tile in the game's main platform colour,
- * a stats row, a 26-week activity chart (plain HTML and CSS), per-platform totals, the tracked history by month, exact sessions, what the
- * platforms themselves reported, and the game's keys with the same Split / Reset actions as the report. Same tokens, CSS and script as
- * [Html] (the layout, a title band over a stats row over sections, follows the open-source Trakt web client's movie and show pages as a
- * design reference only; no code or CSS was copied; see the note in [Html]). Pure: no `android.*`, no I/O, nothing fetched.
- */
+/** Server-rendered game details. Uses only cached report data and the report's shared styles and controls. */
 object GamePage {
     private val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
     private val SHORT = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -45,14 +39,14 @@ object GamePage {
         val anyAtLeast = d.totals.any { it.lifetimeAtLeast }
         val allUnk = Fmt.allUnknown(d.totals)
         val someUnk = Fmt.someUnknown(d.totals)
-        val span = AchView.span(d.ach)
+        val span = AchView.span(d.ach, zone)
         val mainPlatform = perPlat.maxByOrNull { it.second }?.takeIf { it.second > 0 }?.first?.platform
             ?: d.days.groupingBy { it.platform }.eachCount().maxByOrNull { it.value }?.key ?: d.facts.firstOrNull()?.platform ?: ""
         val orderedPlatforms = platforms.sortedWith(compareByDescending<String> { p -> perPlat.firstOrNull { it.first.platform == p }?.second ?: 0 }.thenBy { it })
 
         val dayDates = d.days.map { it.date }
         val firstPlayed = (d.totals.mapNotNull { localDate(it.firstPlayed, zone) } + dayDates.mapNotNull(Fmt::parseDate)).minOrNull()
-        val lastPlayed = (dayDates.mapNotNull(Fmt::parseDate) + d.facts.mapNotNull { localDate(it.lastPlayed, zone) }).maxOrNull()
+        val lastPlayed = (d.totals.mapNotNull { localDate(it.lastPlayed, zone) } + dayDates.mapNotNull(Fmt::parseDate) + d.facts.mapNotNull { localDate(it.lastPlayed, zone) }).maxOrNull()
         val daysPlayed = dayDates.toSet().size
 
         val sb = StringBuilder(32 * 1024)
@@ -60,34 +54,23 @@ object GamePage {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>").append(esc(g.name)).append(" - Playd</title><style>").append(Html.CSS).append(AchView.CSS).append(StoryView.CSS).append(IgdbView.CSS).append(CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append("<main>")
-        sb.append("<nav class=\"crumbs\" aria-label=\"Back\">").append(Html.BACK).append("</nav>")
+        sb.append("<title>").append(esc(g.name)).append(" - Playd</title><style>").append(Html.CSS).append(AchView.CSS).append(StoryView.CSS).append(IgdbView.CSS).append(GameHeader.CSS).append(CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append("<main>")
+        val total = when {
+            allUnk -> Fmt.UNKNOWN
+            someUnk -> Fmt.total(lifetime, tracked, anyAtLeast) + " + ?"
+            anyMinutes -> Fmt.total(lifetime, tracked, anyAtLeast)
+            else -> "–"
+        }
+        GameHeader.render(sb, d, mainPlatform, orderedPlatforms, total, lastPlayed)
+        sb.append("<div class=\"cols overview\"><div class=\"col\">")
+        platformsSection(sb, d, perPlat.sortedByDescending { it.second }, both, zone)
+        sb.append("</div><div class=\"col\">")
+        AchView.section(sb, d.ach, zone, today)
+        StoryView.section(sb, d.story, zone)
+        sb.append("</div></div>")
+        IgdbView.about(sb, d.igdb)
 
-        // Header band.
-        // With artwork: the backdrop (wide, blurred and dimmed) behind the band, the poster at the side, and the logo in place of the written title.
-        // The heading stays a heading with the game's name as the logo's alt text, so it reads the same without the image.
-        val art = d.art
-        val bd = art?.backdrop
-        val logo = art?.logo
-        sb.append("<section class=\"band ").append(Html.pcls(mainPlatform)).append(if (bd != null || logo != null) " hasbd" else "").append("\">")
-        if (bd != null) {
-            sb.append("<img class=\"bdimg\" src=\"").append(esc(bd.src)).append("\" width=\"").append(bd.width).append("\" height=\"").append(bd.height)
-                .append("\" alt=\"\" aria-hidden=\"true\"").append(Html.imgAttrs(Html.ON_ERROR_DROP)).append(">")
-        }
-        Html.tile(sb, g.name, mainPlatform, big = true, art = art?.poster ?: art?.tile, attention = art?.attention)
-        sb.append("<div class=\"bt\">")
-        if (logo != null) {
-            // Logos are wide and transparent: shown at most 280 px wide and 90 px high, at their own shape.
-            val w = minOf(280, logo.width, maxOf(1, logo.width * 90 / maxOf(logo.height, 1)))
-            val h = maxOf(1, Math.round(w.toDouble() * logo.height / maxOf(logo.width, 1)).toInt())
-            sb.append("<h1 class=\"logoh\"><img class=\"logo\" src=\"").append(esc(logo.src)).append("\" width=\"").append(w).append("\" height=\"").append(h)
-                .append("\"").append(Html.imgAttrs(Html.ON_ERROR_LOGO)).append(" alt=\"").append(esc(g.name)).append("\"></h1>")
-        } else {
-            sb.append("<h1>").append(esc(g.name)).append("</h1>")
-        }
-        sb.append("<div class=\"chips\">")
-        for (p in orderedPlatforms) Html.chip(sb, p, both)
-        sb.append("</div><p class=\"muted\">")
+        sb.append("<details class=\"tracking\"><summary>Tracking details</summary><p class=\"muted\">")
         if (firstPlayed == null && lastPlayed == null && span != null) {
             sb.append("Played ").append(esc(span.years)).append(" <span title=\"From the dates of earned achievements\">(approx.)</span>")
         } else if (firstPlayed == null && lastPlayed == null) {
@@ -97,18 +80,14 @@ object GamePage {
             if (firstPlayed != null && lastPlayed != null) sb.append(" · ")
             if (lastPlayed != null) sb.append("Last played ").append(Html.lastPlayed(lastPlayed.toString(), today))
         }
-        sb.append("</p></div></section>")
-
-        // About (IGDB): only when details are stored for the game.
-        IgdbView.about(sb, d.igdb)
-
+        sb.append("</p>")
         // Stats.
         sb.append("<div class=\"hero stats\">")
         val knownTrackedSince = dayDates.minOrNull()?.let { Fmt.parseDate(it) }
-        if (allUnk) Html.stat(sb, "Total", Fmt.UNKNOWN, Fmt.unknownWhy(d.totals.first().platform), true)
-        else if (someUnk) Html.stat(sb, "Total", Fmt.total(lifetime, tracked, anyAtLeast) + " + ?",
+        if (allUnk) Html.stat(sb, "Total", total, Fmt.unknownWhy(d.totals.first().platform), true)
+        else if (someUnk) Html.stat(sb, "Total", total,
             "at least; " + d.totals.filter { it.unknown }.joinToString(" and ") { Fmt.platform(it.platform, both) } + " time is unknown", true)
-        else Html.stat(sb, "Total", if (anyMinutes) Fmt.total(lifetime, tracked, anyAtLeast) else "–", if (anyMinutes) (if (anyAtLeast) "at least; imported figures are lower bounds" else "") else "time not reported", true)
+        else Html.stat(sb, "Total", total, if (anyMinutes) (if (anyAtLeast) "at least; imported figures are lower bounds" else "") else "time not reported", true)
         Html.stat(sb, "Before tracking", if (allUnk) Fmt.UNKNOWN else if (d.totals.any { it.lifetimeMinutes != null || it.lifetimeAtLeast }) Fmt.lifetime(d.totals) else "–",
             if (allUnk) "" else if (d.importedDays.isNotEmpty()) "${Fmt.minutes(d.importedDays.sumOf { it.minutes })} dated" else "undated", false)
         Html.stat(sb, "Tracked", if (allUnk && dayDates.isNotEmpty()) Fmt.UNKNOWN else Fmt.minutes(tracked), if (knownTrackedSince != null) "since " + Fmt.dateLabel(knownTrackedSince) else "no tracked play yet", false)
@@ -117,14 +96,11 @@ object GamePage {
         val ago = lastPlayed?.let { today.toEpochDay() - it.toEpochDay() }
         Html.stat(sb, "Last played", if (lastPlayed == null) "–" else (Html.relative(ago!!) ?: Fmt.dateLabel(lastPlayed)).replaceFirstChar { it.uppercase() },
             if (lastPlayed != null) Fmt.dateLabel(lastPlayed) else "", false)
-        sb.append("</div>")
+        sb.append("</div></details>")
 
         sb.append("<div class=\"cols\"><div class=\"col\">")
-        StoryView.section(sb, d.story, zone)
-        AchView.section(sb, d.ach, zone, today)
-        activity(sb, d, today)
-        platformsSection(sb, d, perPlat, both, zone)
         history(sb, d, both, today)
+        activity(sb, d, today)
         sb.append("</div><div class=\"col\">")
         sessionsSection(sb, d, both, zone)
         factsSection(sb, d, both, zone, today)
@@ -132,7 +108,7 @@ object GamePage {
         advanced(sb, d, platforms = d.facts.groupBy { it.source to it.sourceGameId }.mapValues { e -> e.value.map { it.platform }.toSet() })
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("). A day's minutes come from each platform's own totals, so they are exact only where a session is listed. Game artwork loads from SteamGridDB and the platforms' image servers; nothing else leaves your network.</footer>")
-        sb.append("</main><script>").append(Html.JS).append("</script></body></html>")
+        sb.append("</main><script>").append(Html.JS).append(GameHeader.JS).append("</script></body></html>")
         return sb.toString()
     }
 
@@ -182,12 +158,13 @@ object GamePage {
     // ---- per platform ----
 
     private fun platformsSection(sb: StringBuilder, d: GameDetail, perPlat: List<Pair<ReportTotal, Int>>, both: Boolean, zone: ZoneId) {
-        sb.append("<section id=\"platforms\"><h2>By platform</h2>")
+        sb.append("<section id=\"platforms\"><h2>Playtime by platform</h2>")
         if (perPlat.isEmpty()) {
             sb.append("<p class=\"muted\">No totals yet.</p></section>")
             return
         }
         val grand = perPlat.sumOf { it.second }
+        val showShare = perPlat.size > 1 && grand > 0 && perPlat.none { it.first.unknown || it.first.lifetimeAtLeast }
         if (grand > 0) {
             sb.append("<div class=\"bar\" aria-hidden=\"true\">")
             for ((t, m) in perPlat) if (m > 0) sb.append("<i class=\"").append(Html.pcls(t.platform)).append("\" style=\"flex:").append(m).append("\"></i>")
@@ -195,16 +172,20 @@ object GamePage {
             sb.append("</div>")
         }
         sb.append("<div class=\"cards\">")
-        for ((t, m) in perPlat.sortedByDescending { it.second }) {
+        for ((t, m) in perPlat) {
             val ds = d.days.filter { it.platform == t.platform }
-            sb.append("<div class=\"card pl\"><h3>"); Html.chip(sb, t.platform, both)
+            sb.append("<details class=\"card pl\"><summary>"); Html.chip(sb, t.platform, both)
             if (t.unknown) {
-                sb.append("<span class=\"total unkt\">").append(Fmt.UNKNOWN).append("</span></h3><p class=\"muted\">").append(esc(Fmt.unknownWhy(t.platform))).append("</p>")
+                sb.append("<span class=\"total unkt\">").append(Fmt.UNKNOWN).append("</span></summary><p class=\"muted\">").append(esc(Fmt.unknownWhy(t.platform))).append("</p>")
                 if (ds.isNotEmpty()) sb.append("<p class=\"muted small\">").append(ds.map { it.date }.toSet().size.let { "$it ${if (it == 1) "day" else "days"} marked as played" }).append("</p>")
-                sb.append("</div>")
+                sb.append("</details>")
                 continue
             }
-            sb.append("<span class=\"total\">").append(esc(Fmt.total(t, m))).append("</span></h3><p class=\"muted\">")
+            sb.append("<span class=\"total\">").append(esc(Fmt.total(t, m))).append("</span>")
+            if (showShare) {
+                sb.append("<small class=\"muted\">").append(String.format(java.util.Locale.ROOT, "%.1f%%", 100.0 * m / grand)).append("</small>")
+            }
+            sb.append("</summary><p class=\"muted\">")
             val parts = ArrayList<String>()
             if (t.lifetimeMinutes != null) parts.add("Before tracking " + esc(Fmt.minutes(t.lifetimeMinutes, t.lifetimeAtLeast)))
             else if (t.lifetimeAtLeast) parts.add("Before tracking: " + Fmt.LITTLE_WHILE.removePrefix("played "))
@@ -213,7 +194,7 @@ object GamePage {
             sb.append(parts.joinToString(" · ")).append("</p>")
             val first = localDate(t.firstPlayed, zone)
             if (first != null) sb.append("<p class=\"muted small\">First played ").append(esc(Fmt.dateLabel(first))).append("</p>")
-            sb.append("</div>")
+            sb.append("</details>")
         }
         sb.append("</div></section>")
     }
@@ -434,17 +415,17 @@ object GamePage {
 
     private const val CSS = """
 details.adv{margin:16px 0}details.adv>summary{padding:4px 0}details.adv section{margin:8px 0 0}
-.crumbs{margin:0 0 8px}
-.band{display:flex;gap:16px;align-items:center;margin:0 0 12px;border-top:4px solid var(--pf,var(--border));background:linear-gradient(160deg,var(--accent-bg),var(--surface) 65%)}
-.band h1{font-size:1.7rem;line-height:1.2;margin:0 0 6px}
-.band .bt{min-width:0;flex:1}.band p{margin:8px 0 0}
-.chips{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
-.band.hasbd{position:relative;overflow:hidden;isolation:isolate;border-top-color:transparent;color:#fff;--text:#fff;--muted:#d4d1dc;--border:rgba(255,255,255,.35);background:#1b1a1f}
-.bdimg{position:absolute;inset:-12px;width:calc(100% + 24px);height:calc(100% + 24px);max-width:none;object-fit:cover;filter:blur(10px) brightness(.45) saturate(1.1);z-index:-1}
-.band.hasbd::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(0,0,0,.5),rgba(0,0,0,.1))}
-.band .logoh{margin:0 0 8px;line-height:0}
-.logo{display:block;max-width:100%;height:auto;object-fit:contain;filter:drop-shadow(0 1px 4px rgba(0,0,0,.5))}
-.tile.big{width:96px;height:120px;border-radius:14px;font-size:2rem;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.tracking{margin:16px 0}
+.overview .card{background:none;padding:8px 0;border:0}
+.overview .cards{gap:0}
+.overview .card p{font-size:.82rem}
+.overview .bar{height:8px;margin-bottom:12px}
+.overview .pl small{min-width:48px;text-align:right}
+@media(min-width:701px){
+ .cols.overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+ .overview section:first-child{margin-top:0}
+ .overview>.col:first-child:has(+ .col:empty){grid-column:1/-1}
+}
 .stats{grid-template-columns:repeat(5,1fr)}
 .wk{display:flex;gap:3px;align-items:flex-end;height:96px;margin:4px 0 22px}
 .wk span{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative}
@@ -458,7 +439,16 @@ details.mon summary::before{content:"\25B8";color:var(--muted);font-size:.8rem}
 details.mon[open] summary::before{content:"\25BE"}
 details.mon ul.rows{padding:0 8px 8px}
 .hrow{background:var(--surface)}
-.card.pl h3{margin:0 0 4px}.card.pl p{margin:2px 0 0}
+.pl summary{display:flex;align-items:center;gap:8px;font-size:.92rem;color:var(--text);list-style:none}
+.pl summary::-webkit-details-marker{display:none}
+.pl summary:after{content:"›";color:var(--muted);font-size:1.2rem;line-height:1}
+.pl[open] summary:after{transform:rotate(90deg)}
+.pl .chip{color:inherit;background:none;font-size:.88rem;padding:0;white-space:normal}
+.pl .ci{color:var(--pf);margin:0 8px 0 0}
+.pl .total{margin-left:auto}
+#platforms .steam{--pf:#af92ff}#platforms .pc{--pf:#71d6a0}#platforms .mac{--pf:#80baff}#platforms .deck{--pf:#ffb879}
+@media(prefers-color-scheme:light){#platforms .steam{--pf:#6843bd}#platforms .pc{--pf:#198045}#platforms .mac{--pf:#206cab}#platforms .deck{--pf:#a65417}}
+.card.pl p{margin:2px 0 0}
 .kvs,.kl{list-style:none;margin:0;padding:0}
 .kvs li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:5px 0;border-top:1px solid var(--border);font-size:.88rem}
 .kvs li:first-child{border-top:0}.kvs .k{color:var(--muted)}.kvs b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
@@ -467,10 +457,6 @@ details.mon ul.rows{padding:0 8px 8px}
 @media (max-width:900px){.stats{grid-template-columns:repeat(3,1fr)}}
 @media (max-width:640px){
  .stats{grid-template-columns:1fr 1fr}.stats .stat:last-child{grid-column:1/-1}
- .band{gap:12px;align-items:flex-start}.band h1{font-size:1.35rem}
- .tile.big{width:64px;height:84px;font-size:1.4rem;border-radius:12px}
- .tile.art.big{width:calc(var(--w)*.65);height:calc(var(--h)*.65)}
- .logo{max-width:200px}
  .wk{gap:2px}
 }
 """

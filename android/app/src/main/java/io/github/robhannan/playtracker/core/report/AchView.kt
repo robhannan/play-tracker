@@ -12,7 +12,7 @@ import java.time.ZoneId
  */
 object AchView {
     /** Editions can share a PSN trophy list. Keep its newest snapshot, including its grade breakdown. */
-    private fun distinctLists(rows: List<AchRow>): List<AchRow> {
+    internal fun distinctLists(rows: List<AchRow>): List<AchRow> {
         if (rows.count { it.source == "psn" } < 2) return rows
         return rows.groupBy { row ->
             // a title with several trophy sets is one list by all its set ids (`nps`); one set by `np`

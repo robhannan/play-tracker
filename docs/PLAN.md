@@ -1015,6 +1015,8 @@ ISO parser, the debounce policy, and PSN `concept_id`. A year of synthetic data 
 
 ### WP9 · Report (2026-12-15)
 
+**Game details (2026-12-17).** The game page uses the cached poster, backdrop and logo with the existing platform and text fallbacks. The poster carries a white Playd mark for a finished story or a gold trophy when every distinct reported achievement list is complete. Playtime alone earns no badge. The platform breakdown hides percentages when any total is unknown or a lower bound. Tracking details and individual platform rows expand in place. The actions menu links to existing controls. Ratings, favourites and bookmarks live in browser storage under the game's canonical source key, so they are specific to the browser and report origin and can change after a merge or split. Share sends the title only.
+
 Built `core/report/` (`Html.kt`, `ReportData.kt` with `Weeks`/`Fmt`/`Summary`/`Fixes`, `Resolve.kt`, `Qr.kt`), extended `core/ReceiverHttp.kt` (page, auth, `/v1/resolve`), and on the Android side
 `ReportQueries.kt` (thin SQL to data classes, plus the receiver hooks `ReportWeb`), `Receiver.kt`, `MainActivity.kt`, `Db.kt` (migration 2), `Sources.kt`, `DeriveBenchReceiver.kt`, and `tools/open-report`.
 `./gradlew testDebugUnitTest assembleDebug`: pass, 119 tests (new: `HtmlTest` 18, `ResolveTest` 9, `ReceiverWebTest` 14, `QrTest` 9, `SampleReportTest` which only writes a file when `REPORT_SAMPLE_OUT` is set).
