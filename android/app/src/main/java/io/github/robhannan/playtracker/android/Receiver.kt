@@ -103,6 +103,7 @@ class ReceiverService : Service() {
                     { since, limit -> Export.page(db, since, limit).also { p -> Journal.log("export: ${p.count} row(s) after $since") } },
                     { secrets.get(KeystoreSecrets.PHONE_TOKEN) },
                     { parsed -> storeGpg(db, parsed) },
+                    { console -> CollectJob.bookRefresh(this, console) },
                 )
                 if (resp.isNone) return@use
                 if (resp.status == 401) Journal.log("receiver: 401 from ${it.inetAddress.hostAddress}")
