@@ -874,7 +874,7 @@ WP13 TV Home card: later, only when the user asks
 | WP11 backfill | Done: Switch Play Activity and Sony GDPR importers; the Nintendo GDPR export is not imported |
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
-| WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built and unit-tested 2026-12-17, see "WP14 · Part B: SHIELD consumer"); **not yet installed or pushed live** |
+| WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
 Parental Controls app linked plus a Nintendo sign-in (WP4); a short test session per platform (WP1–WP6); whether the TV
@@ -1799,7 +1799,7 @@ Each achievement's icon address is stored (`ach_items.icon`, and `icon_locked` f
 
 ### WP14 · Part B: SHIELD consumer (2026-12-17)
 
-Per decision 9a the Google credential never reaches the SHIELD: `tools/gpg.ts push` on the Mac fetches and posts the normalised payload, and the SHIELD only stores it. **Not done on purpose: no adb, no install, no push to the SHIELD, no Google request.** Verified by unit tests and the build only.
+Per decision 9a the Google credential never reaches the SHIELD: `tools/gpg.ts push` on the Mac fetches and posts the normalised payload, and the SHIELD only stores it. **Not done on purpose: no adb, no install, no push to the SHIELD, no Google request.** Verified by unit tests and the build, then live (below).
 
 **What was built**
 - `core/ach/AchGpg.kt` (no `android.*`): `parse(body, now)` → `Parsed(rows, items, totals, games, achievements, skipped)`. Lenient on fields (any may be null; `xp`, `unlocked`, `total` and `rarity` as numbers or numeric strings; times normalised to whole-second UTC), strict on shape (the body must be an object, `games`/`achievements` arrays or absent) and size (> 2000 games or > 20000 achievements: `InvalidObservation`, a 400 with a safe message naming no value).
@@ -1818,6 +1818,9 @@ Per decision 9a the Google credential never reaches the SHIELD: `tools/gpg.ts pu
 
 **Still to check live (ask the user before touching the SHIELD)**
 1. Install the SHIELD build (check `playtracker.steamId` first). 2. On the Mac: `node tools/gpg.ts push --dry-run`, then `node tools/gpg.ts push`; expected answer about `{"games":37,"achievements":…,"skipped":…,"stored":37}` the first time and `"stored":0` on an immediate second push. 3. The SHIELD log line `gpg: …`, Sources "Google Play Games · Last send". 4. Acceptance B: for three games, the game page's "N of M" matches the Play Games app; a game played on the phone shows its sessions and the Google Play Games achievements on one page. 5. Install `tools/gpg.plist` for the daily push.
+
+**Live check (2026-12-17, with the user's OK).** Installed on the SHIELD, then `node tools/gpg.ts push` from the Mac: `{"games":37,"achievements":245,"skipped":68,"stored":37}` (68 = the 8 package-less games and their 60 achievements); an immediate second push `"stored":0`. SHIELD log `gpg: 37 game(s), 245 achievement(s) (245 new), 68 skipped, last played 37 new`; two `gpg` runs rows (245, then 0 new). Every `android` achievements row has a game (no orphan keys). Pokémon TCG Pocket: 21 of 24, 21 items, on the same game as its phone sessions; its six play days all stay `sessions` with their session minutes (no marker day, no double count). Others: Plague Inc. 28/231, Balatro 15/31, Bloons TD 6 12/151, Kingdoms of Pixeland/Paradox 1/33.
+- **Gotcha found:** the first install was this branch at schema 16 while the SHIELD already ran `main` at schema 18 (#25, #26), so Android refused to open the db (`Can't downgrade database from version 18 to 16`) and the push answered 500 (the data was untouched). Fixed by merging `main` into the branch before installing. The failure log line now carries the SQLite message (text only, no bound values). **Before installing a branch build, merge `main` first.**
 
 ### WP14 · Part B spike: Route B works, Route A dead — decision pending (2026-12-17)
 
