@@ -2029,7 +2029,7 @@ the decisions themselves so they remain restorable even with an empty library. R
 
 ### Custom goals (2026-12-17)
 
-**Why.** Nintendo has no achievements API, and the user wants to track a 100% run of Ocarina of Time (the story, then Pieces of Heart, Gold Skulltulas, Magic Beans, item upgrades, Great Fairy boons, hidden grottos, scarecrow spots, business scrubs, treasure chests and selling every Great Poe soul), in a way that works for later games too.
+**Why.** Nintendo has no achievements API, and the user wants to track a 100% run of Ocarina of Time (the story, then Pieces of Heart, Gold Skulltulas, Magic Beans, item upgrades, Great Fairy boons, hidden grottos, scarecrow spots, business scrubs, treasure chests and selling every Big Poe soul), in a way that works for later games too.
 
 **Model.** A per-game goal list and progress, stored as user decisions: kind `goal`, source `manual`, dedupe key `goal:<uuid>` (4.2), so a backup holds them and a restore brings them back; derive never reads them and no table or schema change is needed. `Goals.sheet` replays a game's decisions (by `observed_at`, then id): the latest list, with the latest progress per goal id; a cleared list drops its progress. A goal is done when marked done or when its count reaches its total; its time is the one given (`at`) or the decision's. Goal ids are slugs of the names, so editing the list keeps a goal's progress as long as its name stays.
 

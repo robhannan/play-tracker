@@ -81,7 +81,7 @@ object GoalTemplates {
             Find all scarecrow spots
             Find all business scrubs
             Open all treasure chests
-            Sell every Great Poe soul
+            Sell every Big Poe soul
             """.trimIndent(),
             listOf("ocarina of time"),
         ),
