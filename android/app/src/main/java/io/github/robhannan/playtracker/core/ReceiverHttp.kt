@@ -107,6 +107,12 @@ object ReceiverLogic {
         return MessageDigest.isEqual(a, b)
     }
 
+    /** The phone app's source and platform (WP14 part A). */
+    const val PHONE_SOURCE = "android"
+
+    /** What a batch sent with the phone-only token may hold: `android` sessions only (never aliases, art or anything a report action writes). */
+    fun phoneMayStore(list: List<Observation>): Boolean = list.all { it.source == PHONE_SOURCE && it.kind == Kind.SESSION }
+
     /** Reads the request line and headers; null when malformed or over the limits. */
     /** The connection closed or timed out before sending a single byte. */
     class EmptyConnection : IOException("no request")
@@ -330,6 +336,11 @@ object ReceiverLogic {
         input: InputStream, token: () -> String?, sink: (List<Observation>) -> IngestResult, web: WebHooks? = null,
         /** `GET /v1/export` (null where the backup is not wired in): `since`, a row limit -> the page. */
         export: ((since: Long, limit: Int) -> ExportPage)? = null,
+        /**
+         * The phone-only token (`phone.token`, WP14 part A; null if none yet). It is accepted only for `POST /v1/observations` and only for a batch
+         * that is all `android` sessions ([phoneMayStore]); everything else it is sent with gets the same 401 as a wrong token, or a 403 for a batch it may not send.
+         */
+        phoneToken: () -> String? = { null },
     ): Response {
         val head = try {
             readHead(input)
@@ -350,7 +361,10 @@ object ReceiverLogic {
         val restore = head.method == "POST" && head.path == "/v1/restore"
         if (!restore && !(head.method == "POST" && head.path == "/v1/observations")) return Response(404, """{"error":"not found"}""")
 
-        if (!tokenMatches(token(), bearer(head.headers["authorization"]))) {
+        val given = bearer(head.headers["authorization"])
+        val full = tokenMatches(token(), given)
+        val phone = !full && !restore && tokenMatches(phoneToken(), given)
+        if (!full && !phone) {
             return Response(401, """{"error":"unauthorized"}""")
         }
         if (head.headers.containsKey("transfer-encoding")) return Response(411, """{"error":"content-length required"}""")
@@ -365,6 +379,7 @@ object ReceiverLogic {
         } catch (e: InvalidObservation) {
             return Response(400, org.json.JSONObject().put("error", e.message).toString())
         }
+        if (phone && !phoneMayStore(list)) return Response(403, """{"error":"the phone token may only send android sessions"}""")
         return try {
             val r = sink(list)
             Response(200, """{"stored":${r.stored},"duplicates":${r.duplicates}}""")

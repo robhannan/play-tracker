@@ -303,7 +303,7 @@ class IgdbTest {
         val undated = c(5, "Zorp Jr", dated = false, year = null); val dated = c(6, "Zorp Jr")
         assertEquals("a fan project with no release date loses", 6L, pick("Zorp Jr", undated, dated).game!!.id)
         assertEquals(IgdbConfidence.AMBIGUOUS, pick("Zorp Jr", undated, c(7, "Zorp Jr", dated = false, year = null)).confidence)
-        assertEquals(setOf(167, 48), IgdbPlatforms.idsFor(listOf("ps5", "ps4"))); assertEquals(setOf(49, 169, 12), IgdbPlatforms.idsFor(listOf("xbox")))
+        assertEquals(setOf(167, 48), IgdbPlatforms.idsFor(listOf("ps5", "ps4"))); assertEquals(setOf(49, 169, 12), IgdbPlatforms.idsFor(listOf("xbox"))); assertEquals(setOf(34), IgdbPlatforms.idsFor(listOf("android")))
         assertEquals(setOf(6), IgdbPlatforms.idsFor(listOf("pc", "steam", "deck"))); assertEquals(emptySet<Int>(), IgdbPlatforms.idsFor(listOf("tv")))
     }
 

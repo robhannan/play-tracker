@@ -110,6 +110,19 @@ class KeystoreSecrets private constructor(context: Context) : Secrets {
     }
 
     /**
+     * Generates phone.token (32 random bytes, hex) on first start: the phone app's own token (WP14 part A), which the receiver accepts only for
+     * `android` sessions on `POST /v1/observations`. It reaches the phone only in the pairing QR code on the TV screen. To revoke it, push a new
+     * value with `tools/push-secret phone.token` (any 64 hex characters) and pair the phone again.
+     */
+    @Synchronized
+    fun ensurePhoneToken() {
+        if (has(PHONE_TOKEN)) return
+        val b = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        put(PHONE_TOKEN, b.joinToString("") { "%02x".format(it) })
+        Journal.log("phone token generated")
+    }
+
+    /**
      * Debug builds only. Writes the receiver token to files/outbox/receiver.token (dir 0700, file 0600) for the
      * coordinator to read once with run-as and delete. Returns whether it wrote.
      */
@@ -137,6 +150,7 @@ class KeystoreSecrets private constructor(context: Context) : Secrets {
     companion object {
         const val ALIAS = "play-tracker"
         const val RECEIVER_TOKEN = "receiver.token"
+        const val PHONE_TOKEN = "phone.token"
         private const val TRANSFORM = "AES/GCM/NoPadding"
         private const val IV_BYTES = 12
         @Volatile private var instance: KeystoreSecrets? = null

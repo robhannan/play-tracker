@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "play-tracker"
 include(":app")
+include(":phone")
