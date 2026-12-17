@@ -49,7 +49,7 @@ object StoryView {
         sb.append("<span class=\"sty\" role=\"img\" aria-label=\"").append(esc(label)).append("\" title=\"").append(esc(label)).append("\">${Overview.FINISHED} Completed</span>")
     }
 
-    private fun sourceRank(s: String) = when (s) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "nintendo" -> 3; else -> 9 }
+    private fun sourceRank(s: String) = when (s) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "android" -> 3; "nintendo" -> 4; else -> 9 }
 
     /**
      * An ending list by platform: groups with an earned member first (the one earned earliest first; an earned member of unknown time sorts after dated ones), then
@@ -67,15 +67,15 @@ object StoryView {
 
     /** A platform's label with its icon (PlayStation's list is not told apart as PS4 or PS5 here: the stored row has the source only). */
     private fun heading(sb: StringBuilder, source: String) {
-        val id = when (source) { "steam" -> "steam"; "xbox" -> "xbox"; "psn" -> "ps5"; else -> "" }
-        sb.append("<p class=\"sth small\"><span class=\"chip ").append(if (id.isEmpty()) "px" else Html.pcls(id)).append("\">").append(if (id.isEmpty()) "" else PlatformIcons.use(id)).append(esc(Fmt.source(source))).append("</span></p>")
+        val id = when (source) { "steam" -> "steam"; "xbox" -> "xbox"; "psn" -> "ps5"; "android" -> "android"; else -> "" }
+        sb.append("<p class=\"sth small\"><span class=\"chip ").append(if (id.isEmpty()) "px" else Html.pcls(id)).append("\">").append(if (id.isEmpty()) "" else PlatformIcons.use(id)).append(esc(Fmt.achSource(source))).append("</span></p>")
     }
 
     private fun member(sb: StringBuilder, m: StoryMemberRow, zone: ZoneId, icons: Map<String, StoryChoice>, showSource: Boolean) {
         val ic = icons[m.source + "\u0000" + m.name]
         sb.append("<li><span class=\"an\">"); AchIcon.img(sb, ic?.icon, ic?.iconLocked, m.earned)
         sb.append("<span>").append(if (m.earned) "&#10003; " else "&#9675; ").append(esc(m.name))
-        if (showSource) sb.append(" <span class=\"muted\">").append(esc(Fmt.source(m.source))).append("</span>")
+        if (showSource) sb.append(" <span class=\"muted\">").append(esc(Fmt.achSource(m.source))).append("</span>")
         sb.append("</span></span><b>")
         val d = if (m.earned) day(m.at, zone) else null
         sb.append(if (m.earned) (if (d != null) esc(Fmt.dateLabel(d)) else "earned") else "not earned").append("</b></li>")
@@ -114,7 +114,7 @@ object StoryView {
                 sb.append("<p class=\"small\">Ending achievement: ")
                 if (one != null) { val ic = s.icons[one.source + "\u0000" + one.name]; AchIcon.img(sb, ic?.icon, ic?.iconLocked, one.earned); sb.append(" ") }
                 sb.append("&ldquo;").append(esc(r.achName)).append("&rdquo;")
-                if (one != null) sb.append(" <span class=\"muted\">").append(esc(Fmt.source(one.source))).append("</span>")
+                if (one != null) sb.append(" <span class=\"muted\">").append(esc(Fmt.achSource(one.source))).append("</span>")
                 sb.append("</p>")
             } else if (r.manual && r.state == StoryState.FINISHED) {
                 sb.append("<p class=\"small muted\">Marked finished by hand").append(if (d == null) " (no date)" else "").append(".</p>")
@@ -139,7 +139,7 @@ object StoryView {
         if (n > 0) {
             sb.append("<label for=\"stach\" class=\"small\">Ending achievement</label><select id=\"stach\" multiple size=\"8\" aria-describedby=\"sthint\">")
             for (k in s!!.choices) {
-                sb.append("<optgroup label=\"").append(esc(Fmt.source(k.source) + " " + k.sourceGameId)).append("\">")
+                sb.append("<optgroup label=\"").append(esc(Fmt.achSource(k.source) + " " + k.sourceGameId)).append("\">")
                 for (i in k.items) sb.append("<option data-s=\"").append(esc(k.source)).append("\" data-g=\"").append(esc(k.sourceGameId)).append("\" data-a=\"").append(esc(i.achId)).append("\">")
                     .append(if (i.earned) "&#10003; " else "").append(esc(i.name)).append("</option>")
                 sb.append("</optgroup>")

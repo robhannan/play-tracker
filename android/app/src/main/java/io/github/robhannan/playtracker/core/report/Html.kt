@@ -523,8 +523,8 @@ object Html {
             sb.append("<div class=\"card").append(if (bad) " bad" else "").append("\"><h3>").append(esc(Fmt.source(s.name)))
                 .append(" <span class=\"pill ").append(if (bad) "bad" else if (s.lastRunOk == true) "ok" else "").append("\">")
                 .append(if (bad) "needs attention" else if (s.lastRunOk == true) "ok" else "not run yet").append("</span></h3>")
-            // A source the receiver is sent to (the phone app) has sends, not runs: each accepted batch is one runs row (Receiver.kt).
-            sb.append(if (s.name == "android") "<p>Last send: " else "<p>Last good run: ")
+            // A source the receiver is sent to (the phone app; the Mac's Google Play Games push) has sends, not runs: each accepted batch is one runs row (Receiver.kt).
+            sb.append(if (s.name == "android" || s.name == "gpg") "<p>Last send: " else "<p>Last good run: ")
             val ok = s.lastOk?.let(::parseInstant)
             sb.append(if (ok != null) esc(Fmt.dateTime(ok, zone)) else "<span class=\"muted\">never</span>")
             if (s.lastRunOk == true && s.lastCount != null) sb.append(" <span class=\"muted\">(").append(s.lastCount).append(" new)</span>")

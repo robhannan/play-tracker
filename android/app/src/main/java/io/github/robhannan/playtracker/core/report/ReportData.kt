@@ -239,6 +239,9 @@ object Fmt {
         return if (m == 0 && atLeast) LITTLE_WHILE else minutes(m, atLeast)
     }
 
+    /** Whose achievements a list holds: the phone's `android` key holds Google Play Games achievements (WP14 part B), every other source its own. */
+    fun achSource(s: String): String = if (s == "android") source("gpg") else source(s)
+
     fun source(s: String): String = when (s) {
         "psn" -> "PlayStation"; "steam" -> "Steam"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"; "android" -> "Android phone"; "gpg" -> "Google Play Games"
         "derive" -> "Derive (rebuild)"; "art" -> "Artwork"; "sgdb" -> "SteamGridDB artwork"; "igdb" -> "IGDB game details"; "achievements" -> "Achievements"; "manual" -> "Manual"

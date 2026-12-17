@@ -102,6 +102,7 @@ class ReceiverService : Service() {
                     web,
                     { since, limit -> Export.page(db, since, limit).also { p -> Journal.log("export: ${p.count} row(s) after $since") } },
                     { secrets.get(KeystoreSecrets.PHONE_TOKEN) },
+                    { parsed -> storeGpg(db, parsed) },
                 )
                 if (resp.isNone) return@use
                 if (resp.status == 401) Journal.log("receiver: 401 from ${it.inetAddress.hostAddress}")
@@ -110,6 +111,27 @@ class ReceiverService : Service() {
                 Journal.log("receiver request failed: ${e.javaClass.simpleName}")
             }
         }
+    }
+
+    /**
+     * `POST /v1/gpg` (WP14 part B): the Mac's Google Play Games push, stored in one transaction ([Db.commitGpg]), then a `runs` row for source `gpg` (the
+     * Sources card's "Google Play Games" last send; count = achievements new to the db) and a derive request (which also brings the story results up to date,
+     * new items or not). A failure records a failed run with the exception's class name only, and the receiver answers 500.
+     */
+    private fun storeGpg(db: Db, parsed: io.github.robhannan.playtracker.core.ach.AchGpg.Parsed): Int {
+        val started = java.time.Instant.now().iso()
+        val run = io.github.robhannan.playtracker.core.ach.AchGpg.RUN_SOURCE
+        val s = try {
+            db.commitGpg(parsed)
+        } catch (e: Exception) {
+            runCatching { db.recordRun(run, started, java.time.Instant.now().iso(), false, "not stored: ${e.javaClass.simpleName}", null, null) }
+            Journal.log("gpg: not stored (${e.javaClass.simpleName}: ${e.message?.substringBefore(", while compiling")?.take(160)})")
+            throw e
+        }
+        Journal.log("gpg: ${parsed.games} game(s), ${parsed.achievements} achievement(s) (${s.newItems} new), ${parsed.skipped} skipped, last played ${s.observations.stored} new")
+        runCatching { db.recordRun(run, started, java.time.Instant.now().iso(), true, null, s.newItems, null) }
+        DeriveRunner.request(this)
+        return s.observations.stored
     }
 
     override fun onDestroy() {
