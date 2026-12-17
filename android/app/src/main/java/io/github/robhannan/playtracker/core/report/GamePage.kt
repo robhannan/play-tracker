@@ -61,7 +61,7 @@ object GamePage {
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
         sb.append("<title>").append(esc(g.name)).append(" - Playd</title><style>").append(Html.CSS).append(AchView.CSS).append(StoryView.CSS).append(IgdbView.CSS).append(CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append("<main>")
-        sb.append("<nav class=\"crumbs\" aria-label=\"Back\"><a class=\"back\" href=\"/\">&larr; Back to report</a></nav>")
+        sb.append("<nav class=\"crumbs\" aria-label=\"Back\">").append(Html.BACK).append("</nav>")
 
         // Header band.
         // With artwork: the backdrop (wide, blurred and dimmed) behind the band, the poster at the side, and the logo in place of the written title.
@@ -434,7 +434,7 @@ object GamePage {
 
     private const val CSS = """
 details.adv{margin:16px 0}details.adv>summary{padding:4px 0}details.adv section{margin:8px 0 0}
-.crumbs{margin:0 0 8px}.back{display:inline-block;text-decoration:none;font-size:.88rem;font-weight:500;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text)}.back:hover{border-color:var(--accent);color:var(--accent)}
+.crumbs{margin:0 0 8px}
 .band{display:flex;gap:16px;align-items:center;margin:0 0 12px;border-top:4px solid var(--pf,var(--border));background:linear-gradient(160deg,var(--accent-bg),var(--surface) 65%)}
 .band h1{font-size:1.7rem;line-height:1.2;margin:0 0 6px}
 .band .bt{min-width:0;flex:1}.band p{margin:8px 0 0}
