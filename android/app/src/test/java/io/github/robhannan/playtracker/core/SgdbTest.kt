@@ -250,6 +250,17 @@ class SgdbTest {
         assertTrue(out.bytes > 0 && out.requests == 5)
     }
 
+    @Test fun androidLauncherAbbreviationUsesTheCatalogueTitle() {
+        val title = "Pokémon Trading Card Game Pocket"
+        val http = Fake { url ->
+            if (url == SgdbApi.search(title)) ok("""{"success":true,"data":[{"id":5445435,"name":"$title"}]}""")
+            else ok("""{"success":true,"data":[]}""")
+        }
+        val game = named("jp.pokemon.pokemontcgp", "Pokémon TCGP", src = "android")
+        val out = SgdbRun.run(http, "KEY", SgdbPlanner.plan(listOf(game), now), now)
+        assertEquals(5445435L, out.writes.filterIsInstance<SgdbWrite.Match>().single().sgdbId)
+    }
+
     @Test fun otherGamesAreSearchedByNameAndOnlyConfidentMatchesAreKept() {
         val http = Fake(::answers)
         val plan = SgdbPlanner.plan(listOf(named("P1", "Astro Bot"), named("P2", "Zzzqx Nonexistent Game", "2026-12-13"), named("S9", "Gone", "2026-12-12", "steam", "9999")), now)

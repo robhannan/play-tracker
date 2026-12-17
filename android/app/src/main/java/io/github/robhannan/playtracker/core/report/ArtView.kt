@@ -36,6 +36,12 @@ enum class SgdbAttention(val label: String) {
 data class GameArt(val poster: ArtRef? = null, val backdrop: ArtRef? = null, val logo: ArtRef? = null, val sgdb: SgdbInfo? = null, val match: SgdbMatchInfo? = null, val attention: SgdbAttention? = null, val icon: ArtRef? = null) {
     /** What a small tile shows: the poster, else the wide image cropped. */
     val tile: ArtRef? get() = poster ?: backdrop
+
+    fun withPhoneIcon(pkg: String?): GameArt {
+        if (pkg == null || tile != null) return this
+        val image = ArtRef(io.github.robhannan.playtracker.core.ReceiverLogic.ICON_PATH + pkg, 144, 144)
+        return copy(poster = image, icon = icon ?: image)
+    }
 }
 
 /** A stored image address of one key, as the page chooser sees it. [width]/[height] are 0 when not known (platform hints). */
@@ -63,7 +69,7 @@ object ArtPick {
     }
 
     /** [rows] are the stored images of all of one game's keys; [matches] its keys' SteamGridDB matches. */
-    fun choose(rows: List<ArtRow>, matches: List<SgdbMatchInfo> = emptyList()): GameArt {
+    fun choose(rows: List<ArtRow>, matches: List<SgdbMatchInfo> = emptyList(), igdb: List<IgdbMatchInfo> = emptyList()): GameArt {
         val cleared = matches.any { it.status == ArtStatus.CLEARED }
         val tie = compareBy<ArtRow>({ sourceRank(it.source) }, { it.source }, { it.sourceGameId })
         // A match the user set (how "user") wins over automatic ones on the game's other keys.
@@ -73,18 +79,20 @@ object ArtPick {
         val plat = rows.filter { it.origin == ArtOrigin.PLATFORM && ArtUrls.normalize(it.url) != null }
         fun best(role: ArtRole, order: Comparator<ArtRow>): ArtRef? =
             (sg.firstOrNull { it.role == role } ?: plat.filter { it.role == role }.minWithOrNull(order))?.let(::ref)
+        val poster = best(ArtRole.POSTER, compareBy<ArtRow> { shapeRank(it.shape) }.then(tie))
+        val cover = IgdbPick.select(igdb)?.takeIf { it.source == "android" && it.status == ArtStatus.OK && it.igdbId != null }?.coverId
         return GameArt(
-            poster = best(ArtRole.POSTER, compareBy<ArtRow> { shapeRank(it.shape) }.then(tie)),
+            poster = poster ?: cover?.let { ArtRef("https://images.igdb.com/igdb/image/upload/t_cover_big/$it.jpg", 264, 374) },
             backdrop = best(ArtRole.BACKDROP, compareBy<ArtRow> { backdropRank(it.shape) }.then(tie)),
             logo = best(ArtRole.LOGO, tie),
             icon = sg.firstOrNull { it.role == ArtRole.ICON }?.let(::ref),   // SteamGridDB only; the platforms have no icon (the day card falls back to the tile)
             // The row the page's Artwork section describes: the one in use, else a user's pin that failed, else any other (ambiguous, none, ...).
             // A badge only while nothing is in use and the user has not chosen the platform art: a pin that came back 404, else an ambiguous name.
-            attention = if (sel != null || cleared) null else when {
+            attention = SgdbAttention.combine(if (sel != null || cleared) null else when {
                 matches.any { it.how == "user" && it.status == ArtStatus.FAILED } -> SgdbAttention.FAILED_PIN
                 matches.any { it.how == "ambiguous" && it.status != ArtStatus.OK } -> SgdbAttention.AMBIGUOUS
                 else -> null
-            },
+            }, IgdbPick.attention(igdb)),
             match = sel ?: matches.minWithOrNull(compareBy({ if (it.how == "user" && it.sgdbId != null) 0 else 1 }, { sourceRank(it.source) }, { it.source }, { it.sourceGameId })),
             sgdb = when {
                 cleared -> SgdbInfo(matches.firstOrNull { it.status == ArtStatus.CLEARED && it.sgdbId != null }?.sgdbId, matches.firstOrNull { it.status == ArtStatus.CLEARED && it.name != null }?.name, true)

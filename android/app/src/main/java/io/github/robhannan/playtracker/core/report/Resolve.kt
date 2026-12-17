@@ -16,6 +16,10 @@ import java.util.UUID
 
 /** A game's id in a source (Steam appid, PSN titleId, Mac bundle id), as the page and the alias payloads name it. */
 data class KeyRef(val source: String, val sourceGameId: String) {
+    /** Some launcher labels are abbreviated. Use the catalogue title for artwork and metadata searches only. */
+    fun catalogueTitle(label: String): String =
+        if (source == "android" && sourceGameId == "jp.pokemon.pokemontcgp") "Pokémon Trading Card Game Pocket" else label
+
     fun toJson(): JSONObject = JSONObject().put("source", source).put("source_game_id", sourceGameId)
 }
 

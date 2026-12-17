@@ -120,7 +120,7 @@ object Html {
         gamesSection(sb, data, gamesById, today, both, zone)
         if (attention == 0) quietSources(sb, data, zone)
 
-        sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB and the platforms' image servers; nothing else leaves your network.</footer>")
+        sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
         sb.append("</main><script>").append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append("</script></body></html>")
         return sb.toString()
     }
@@ -579,6 +579,7 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .tile.art{position:relative;overflow:hidden;width:var(--w,42px);height:var(--h,62px)}
 .tile.art.big{width:var(--w);height:var(--h)}
 .tile.art img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
+.tile.art img[src^="/v1/android-icon/"]{object-fit:contain}
 .tile.art b{display:none;font-weight:600}.tile.art.na b{display:inline}
 .tile{flex:none;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:1rem;letter-spacing:.02em;color:#fff;background:#586069}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}

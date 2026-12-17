@@ -54,7 +54,7 @@ class RunRow(
     val error: String?, val count: Int?, val cpuMs: Long?, val rxBytes: Long? = null, val txBytes: Long? = null,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations, 12: IGDB game details, `igdb_game` and `igdb_meta`, 13: `ach_items`, per-achievement items for story completion, 14: `story_result`, the precomputed story answer per game, 15: `ach_items.icon` and `icon_locked`, achievement icon addresses, 16: rebuild once so derive fills the `exact` rows of `sessions`). */
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations, 12: IGDB game details, `igdb_game` and `igdb_meta`, 13: `ach_items`, per-achievement items for story completion, 14: `story_result`, the precomputed story answer per game, 15: `ach_items.icon` and `icon_locked`, achievement icon addresses, 16: rebuild exact sessions, 17: IGDB covers, 18: Android icons). */
 class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION), ExportSource {
     private val appContext = context.applicationContext
 
@@ -494,8 +494,8 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                     )
                 }
                 is IgdbWrite.Meta -> db.execSQL(
-                    "INSERT OR REPLACE INTO igdb_meta(id, json, fetched_at, genres, released) VALUES(?, ?, ?, ?, ?)",
-                    arrayOf<Any?>(w.igdbId, w.json, w.at, w.genres, w.released),
+                    "INSERT OR REPLACE INTO igdb_meta(id, json, fetched_at, genres, released, cover_id) VALUES(?, ?, ?, ?, ?, ?)",
+                    arrayOf<Any?>(w.igdbId, w.json, w.at, w.genres, w.released, w.coverId),
                 )
             }
             db.setTransactionSuccessful()
@@ -712,7 +712,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 16
+        const val VERSION = 18
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -998,17 +998,29 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
          */
         val MIGRATION_V16_SQL = listOf("DELETE FROM source_state WHERE source = 'derive'")
 
+        // Recheck old Android name matches and misses once. Keep pins and refresh their details for the new field.
+        val MIGRATION_V17_SQL = listOf(
+            "ALTER TABLE igdb_meta ADD COLUMN cover_id TEXT",
+            "UPDATE igdb_meta SET fetched_at = '' WHERE id IN (SELECT igdb_id FROM igdb_game WHERE source = 'android')",
+            "DELETE FROM igdb_game WHERE source = 'android' AND how IS NOT 'user'",
+        )
+
+        val MIGRATION_V18_SQL = listOf(
+            "CREATE TABLE IF NOT EXISTS android_icons (package TEXT PRIMARY KEY, png BLOB NOT NULL) WITHOUT ROWID",
+        )
+
         /** The stored IGDB matches of every game (or of [gameId] only), through `game_aliases`. */
         fun igdbMatches(db: SQLiteDatabase, gameId: Int?): Map<Int, List<IgdbMatchInfo>> {
             val where = if (gameId == null) "" else " WHERE g.game_id = $gameId"   // an Int, never user text
             val out = HashMap<Int, MutableList<IgdbMatchInfo>>()
             db.rawQuery(
-                "SELECT g.game_id, m.source, m.source_game_id, m.status, m.igdb_id, m.name, m.how FROM igdb_game m " +
+                "SELECT g.game_id, m.source, m.source_game_id, m.status, m.igdb_id, m.name, m.how, i.cover_id FROM igdb_game m " +
+                    "LEFT JOIN igdb_meta i ON i.id = m.igdb_id AND m.source = 'android' " +
                     "JOIN game_aliases g ON g.source = m.source AND g.source_game_id = m.source_game_id$where",
                 null,
             ).use { c ->
                 while (c.moveToNext()) out.getOrPut(c.getInt(0)) { ArrayList() }.add(
-                    IgdbMatchInfo(c.getString(1), c.getString(2), ArtStatus.parse(c.getString(3)), if (c.isNull(4)) null else c.getLong(4), c.getString(5), c.getString(6)),
+                    IgdbMatchInfo(c.getString(1), c.getString(2), ArtStatus.parse(c.getString(3)), if (c.isNull(4)) null else c.getLong(4), c.getString(5), c.getString(6), c.getString(7)),
                 )
             }
             return out
@@ -1107,6 +1119,8 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             14 to { db -> MIGRATION_V14_SQL.forEach(db::execSQL) },
             15 to { db -> MIGRATION_V15_SQL.forEach(db::execSQL) },
             16 to { db -> MIGRATION_V16_SQL.forEach(db::execSQL) },
+            17 to { db -> MIGRATION_V17_SQL.forEach(db::execSQL) },
+            18 to { db -> MIGRATION_V18_SQL.forEach(db::execSQL) },
         )
 
         val SCHEMA_V1 = listOf(

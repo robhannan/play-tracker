@@ -27,7 +27,7 @@ object IgdbApi {
     const val X360_PREFIX = "66acd000-77fe-1000-9115-d802"
 
     /** What the page uses, nothing else (the answer for one game is about 6 KB pretty-printed, 1.5 KB on the wire). */
-    const val GAME_FIELDS = "name,summary,first_release_date,release_dates.date,release_dates.platform,genres.name,themes.name,game_modes.name,player_perspectives.name," +
+    const val GAME_FIELDS = "name,summary,cover.image_id,first_release_date,release_dates.date,release_dates.platform,genres.name,themes.name,game_modes.name,player_perspectives.name," +
         "involved_companies.company.name,involved_companies.developer,involved_companies.publisher,franchises.name,collections.name," +
         "aggregated_rating,aggregated_rating_count,rating,rating_count,url,websites.url,websites.type,videos.video_id,videos.name,similar_games.name,dlcs.name,expansions.name,game_type"
 
@@ -49,6 +49,8 @@ object IgdbApi {
 
     /** `where external_game_source = 1 & uid = ("620","72850")`: Portal 2 and Skyrim in one request. */
     fun steam(appIds: List<String>) = uidQuery("1", appIds)
+
+    fun android(packages: List<String>) = uidQuery("15", packages)
 
     /** The PlayStation Store's concept id is the uid (39 of 40 real concepts matched on 2026-12-16). */
     fun psn(conceptIds: List<Long>) = uidQuery("36", conceptIds.map { it.toString() })
@@ -163,9 +165,10 @@ object IgdbParse {
 
 /** Our platform ids to IGDB's (`/v4/platforms`, looked up once on 2026-12-16 and kept here: no request at run time). */
 object IgdbPlatforms {
+    const val ANDROID = 34
     private val MAP = mapOf(
         "ps5" to setOf(167), "ps4" to setOf(48), "switch2" to setOf(508), "switch" to setOf(130),
-        "xbox" to setOf(49, 169, 12), "pc" to setOf(6), "steam" to setOf(6), "deck" to setOf(6), "mac" to setOf(14), "android" to setOf(34),
+        "xbox" to setOf(49, 169, 12), "pc" to setOf(6), "steam" to setOf(6), "deck" to setOf(6), "mac" to setOf(14), "android" to setOf(ANDROID),
     )
 
     fun idsFor(platforms: Collection<String>): Set<Int> = platforms.flatMap { MAP[it].orEmpty() }.toSet()

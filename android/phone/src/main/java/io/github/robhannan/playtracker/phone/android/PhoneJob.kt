@@ -4,6 +4,8 @@ import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
+import android.content.BroadcastReceiver
+import android.content.Intent
 import android.content.ComponentName
 import android.content.Context
 import io.github.robhannan.playtracker.phone.core.HttpResult
@@ -39,9 +41,9 @@ class PhoneJob : JobService() {
         private const val FLEX_MS = 15 * 60_000L
 
         /** Schedules the periodic job unless it already is (called whenever the screen opens; the job itself survives reboots and updates). */
-        fun ensureScheduled(c: Context) {
+        fun ensureScheduled(c: Context, replace: Boolean = false) {
             val js = c.getSystemService(JobScheduler::class.java)
-            if (js.getPendingJob(PERIODIC) != null) return
+            if (!replace && js.getPendingJob(PERIODIC) != null) return
             val r = js.schedule(
                 JobInfo.Builder(PERIODIC, ComponentName(c, PhoneJob::class.java))
                     .setPeriodic(PERIOD_MS, FLEX_MS)
@@ -59,6 +61,15 @@ class PhoneJob : JobService() {
         }
 
         fun pending(c: Context): JobInfo? = c.getSystemService(JobScheduler::class.java).getPendingJob(PERIODIC)
+    }
+}
+
+/** Refresh existing installations on upgrade so a quiet phone can backfill icons without opening Playd. */
+class PhoneUpdate : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED || PhoneJob.pending(context) == null) return
+        PhoneJob.ensureScheduled(context, replace = true)
+        PhoneJob.runSoon(context)
     }
 }
 
@@ -97,14 +108,17 @@ object Runner {
             Store.saveStatus(c, status)
             return@synchronized
         }
-        if (state.spool.isEmpty()) { Store.saveStatus(c, status); return@synchronized }
-        val out = Send.run(state, pairing) { url, body -> Http.post(url, body, pairing.token) }
-        val line = out.line(state.gapNote)
-        if (out.ok) state.gapNote = null   // a gap is named in the line of the first send that gets through after it
-        Store.saveState(c, state)
-        Log.add(c, line)
-        status.put("send_at", now).put("send_ok", out.ok).put("send_note", line)
-        Store.saveStatus(c, status)
+        if (state.spool.isNotEmpty()) {
+            val out = Send.run(state, pairing) { url, body -> Http.post(url, body, pairing.token) }
+            val line = out.line(state.gapNote)
+            if (out.ok) state.gapNote = null   // a gap is named in the line of the first send that gets through after it
+            Store.saveState(c, state)
+            Log.add(c, line)
+            status.put("send_at", now).put("send_ok", out.ok).put("send_note", line)
+            Store.saveStatus(c, status)
+            if (!out.ok) return@synchronized
+        } else Store.saveStatus(c, status)
+        AppIcons.sync(c, pairing, state.known.keys, rules)
     }
 }
 
@@ -113,7 +127,9 @@ object Http {
     private const val CONNECT_MS = 5_000
     private const val READ_MS = 15_000
 
-    fun post(url: String, body: String, token: String): HttpResult? = request(url, "POST", body, token)
+    fun post(url: String, body: String, token: String): HttpResult? = request(url, "POST", body.toByteArray(Charsets.UTF_8), token)
+
+    fun icon(url: String, png: ByteArray, token: String): HttpResult? = request(url, "POST", png, token, "image/png")
 
     /** `GET /v1/health` (no auth, no data): whether the receiver answers. */
     fun healthy(base: String): Boolean = request("$base/v1/health", "GET", null, null)?.status == 200
@@ -130,7 +146,7 @@ object Http {
         return buf.toString("UTF-8")
     }
 
-    private fun request(url: String, method: String, body: String?, token: String?): HttpResult? {
+    private fun request(url: String, method: String, bytes: ByteArray?, token: String?, type: String = "application/json"): HttpResult? {
         val conn = try { URL(url).openConnection() as HttpURLConnection } catch (e: IOException) { return null }
         return try {
             conn.connectTimeout = CONNECT_MS
@@ -139,10 +155,9 @@ object Http {
             conn.useCaches = false
             conn.requestMethod = method
             if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
-            if (body != null) {
-                val bytes = body.toByteArray(Charsets.UTF_8)
+            if (bytes != null) {
                 conn.doOutput = true
-                conn.setRequestProperty("Content-Type", "application/json")
+                conn.setRequestProperty("Content-Type", type)
                 conn.setFixedLengthStreamingMode(bytes.size)
                 conn.outputStream.use { it.write(bytes) }
             }

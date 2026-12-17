@@ -58,6 +58,7 @@ object SecretStore {
         val tmp = File(f.parentFile, "$PAIRING.tmp")
         FileOutputStream(tmp).use { it.write(cipher.iv + ct); it.fd.sync() }
         if (!tmp.renameTo(f)) throw IllegalStateException("could not store the pairing")
+        AppIcons.reset(c)
     }
 
     @Synchronized

@@ -84,10 +84,14 @@ class WebHooks(
     val artChoice: ((Resolve.ArtChoice) -> Int)? = null,
     /** `POST /v1/story`: stores a story-completion decision ([io.github.robhannan.playtracker.core.ach.StoryOverride]) and recomputes that game's result; may throw [InvalidObservation] (a 400 with its message). */
     val storyChoice: ((io.github.robhannan.playtracker.core.ach.StoryOverride) -> Unit)? = null,
+    val readIcon: ((String) -> ByteArray?)? = null,
+    val storeIcon: ((String, ByteArray) -> Boolean)? = null,
 )
 
 /** The receiver's request handling (4.4), on plain streams so it is tested on the Mac. */
 object ReceiverLogic {
+    const val ICON_PATH = "/v1/android-icon/"
+    private val packageName = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
     const val MAX_HEAD = 16 * 1024
     const val MAX_HEADERS = 64
     const val MAX_BODY = 1024 * 1024
@@ -327,6 +331,30 @@ object ReceiverLogic {
         }
     }
 
+    private fun icon(head: RequestHead, input: InputStream, web: WebHooks, token: () -> String?, phoneToken: () -> String?): Response {
+        val pkg = head.path.removePrefix(ICON_PATH)
+        if (pkg.length > 255 || !packageName.matches(pkg)) return Response(400, "{}")
+        if (head.method == "GET") {
+            val tok = token()
+            if (tok.isNullOrEmpty() || !tokenMatches(sessionValue(tok), cookie(head.headers["cookie"], COOKIE))) return Response(401, "{}")
+            val png = web.readIcon?.invoke(pkg) ?: return Response(404, "{}")
+            return Response(200, "", "image/png", listOf("X-Content-Type-Options" to "nosniff"), bytes = png, cacheControl = "private, max-age=3600")
+        }
+        if (head.method != "POST" || web.storeIcon == null) return Response(404, "{}")
+        if (!tokenMatches(phoneToken(), bearer(head.headers["authorization"]))) return Response(401, "{}")
+        if (head.headers["content-type"] != "image/png") return Response(400, "{}")
+        val n = head.headers["content-length"]?.toLongOrNull()
+        if (n == null || n < 1 || "transfer-encoding" in head.headers) return Response(411, "{}")
+        if (n > 96 * 1024) return Response(413, "{}")
+        val (bytes, error) = readBody(input, n.toInt())
+        if (bytes == null) return error!!
+        return try {
+            if (web.storeIcon(pkg, bytes)) Response(200, """{"stored":1}""") else Response(400, "{}")
+        } catch (e: Exception) {
+            Response(500, "{}")
+        }
+    }
+
     /**
      * Handles one request. [token] supplies the current receiver token (null if none yet); [sink] stores observations; [web]
      * (the report page and `POST /v1/resolve`) is null where the report isn't wired in. Anything unknown is 404; auth is
@@ -337,7 +365,7 @@ object ReceiverLogic {
         /** `GET /v1/export` (null where the backup is not wired in): `since`, a row limit -> the page. */
         export: ((since: Long, limit: Int) -> ExportPage)? = null,
         /**
-         * The phone-only token (`phone.token`, WP14 part A; null if none yet). It is accepted only for `POST /v1/observations` and only for a batch
+         * The phone-only token (`phone.token`, WP14 part A; null if none yet). It can upload Android icons and is accepted for `POST /v1/observations` and only for a batch
          * that is all `android` sessions ([phoneMayStore]); everything else it is sent with gets the same 401 as a wrong token, or a 403 for a batch it may not send.
          */
         phoneToken: () -> String? = { null },
@@ -351,6 +379,7 @@ object ReceiverLogic {
         } ?: return Response(400, """{"error":"bad request"}""")
 
         if (head.method == "GET" && head.path == "/v1/health") return Response(200, """{"ok":true}""")
+        if (web != null && head.path.startsWith(ICON_PATH)) return icon(head, input, web, token, phoneToken)
         if (web != null && head.method == "GET" && head.path == Favicon.PATH) return favicon()
         if (web != null && head.method == "GET" && head.path == "/") return page(head, token(), web)
         if (web != null && head.method == "GET" && head.path.startsWith(GameKey.PREFIX)) return gamePage(head, token(), web)

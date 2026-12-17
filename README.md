@@ -20,9 +20,10 @@ The design, contracts and a log of what was built and verified are in [docs/PLAN
   several platforms is merged (name matches are tagged "merged by name" and can be split).
 - **Report page** on port 8473, opened from a phone or the Mac: this week, a heatmap of play days, hero banner,
   per-platform charts, and a Games list with filter and sort (platform, genre, achievements, story, release date and so on).
-- **Game pages** with artwork (SteamGridDB first, then the platforms' own images; the browser loads them from the image
-  host, the SHIELD downloads nothing), an "About" section from IGDB, playtime per platform, and achievement lists per
-  platform with a "🏆 100%" chip when everything is earned.
+- **Game pages** with an "About" section from IGDB, playtime per platform, and achievement lists per platform
+  with a "🏆 100%" chip when everything is earned. For covers Playd prefers SteamGridDB, then platform images.
+  Android games can also use IGDB covers. If artwork is still missing, the paired phone supplies its installed
+  game icon. The SHIELD caches these icons locally and serves them only to signed-in report viewers.
 - **Story completion**: from the achievements and IGDB data the app guesses whether a game's story ending was reached
   ("✓ Completed" chip, a Story section with the ending achievements and their icons, grouped by platform). You can pin or
   override it under **Advanced** on the game page.
@@ -110,8 +111,8 @@ time it starts or runs (opening the app does it at once). Push only what you wan
 | Key | Needed for | Where to get it |
 |---|---|---|
 | `steam.apikey` | Steam | steamcommunity.com/dev/apikey (any domain name) |
-| `steamgriddb.apikey` | Artwork (without it, platform images only) | steamgriddb.com, Profile, Preferences, API |
-| `igdb.clientid`, `igdb.secret` | The "About" section and genre filter | A Twitch application at dev.twitch.tv/console (client credentials); push the client id and the secret as two keys |
+| `steamgriddb.apikey` | Primary artwork source | steamgriddb.com, Profile, Preferences, API |
+| `igdb.clientid`, `igdb.secret` | The "About" section, genre filter and fallback Android covers | A Twitch application at dev.twitch.tv/console (client credentials); push the client id and the secret as two keys |
 | `psn.npsso` | PlayStation | Sign in at playstation.com, then open `https://ca.account.sony.com/api/v1/ssocookie` and copy the `npsso` value |
 | `xbox.openxbl` | Xbox | Sign in at xbl.io with your Xbox account and create an API key |
 | `nintendo.session` | Nintendo | Not pushed by hand: run `node tools/auth-nintendo.ts start`, sign in at the printed address, then pipe the "Select this account" link into `node tools/auth-nintendo.ts finish` (it keeps the session token in the Keychain and pushes it for you) |

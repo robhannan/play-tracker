@@ -101,7 +101,7 @@ object GamePage {
         sb.append("</div></div>")
         advanced(sb, d, platforms = d.facts.groupBy { it.source to it.sourceGameId }.mapValues { e -> e.value.map { it.platform }.toSet() })
 
-        sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("). A day's minutes come from each platform's own totals, so they are exact only where a session is listed. Game artwork loads from SteamGridDB and the platforms' image servers; nothing else leaves your network.</footer>")
+        sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("). A day's minutes come from each platform's own totals, so they are exact only where a session is listed. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
         sb.append("</main><script>").append(Html.JS).append(GameHeader.JS).append("</script></body></html>")
         return sb.toString()
     }
@@ -353,15 +353,23 @@ object GamePage {
         val m = a.match
         val keys = esc(Html.keysJson(d.game.keys))
         sb.append("<section id=\"art\"><h2>Artwork</h2><p class=\"small\">")
-        if (sg != null && !sg.cleared && sg.id != null) {
-            sb.append("Art: SteamGridDB")
+        val igdbCover = a.poster?.src?.startsWith("https://images.igdb.com/") == true
+        val useGrid = sg != null && !sg.cleared && sg.id != null
+        sb.append(when {
+            igdbCover -> "Cover from IGDB."
+            a.poster?.src?.startsWith("/v1/android-icon/") == true -> "App icon from your Android phone."
+            a.poster == null && d.game.keys.any { it.source == "android" } -> "No cover available."
+            useGrid -> "Art: SteamGridDB"
+            sg?.cleared == true -> "Art: the platforms' images (you chose these)"
+            else -> "Art: the platforms' images (no SteamGridDB art)"
+        })
+        if (useGrid) {
             sb.append("</p><div class=\"edit\"><button type=\"button\" class=\"quiet\" data-act=\"artplat\" data-keys=\"").append(keys).append("\">Use platform art</button><span class=\"msg\" role=\"status\"></span></div>")
             sb.append("<p class=\"muted small\">Wrong game? Use the platforms' own images for this game, or set the SteamGridDB game below.</p>")
-        } else if (sg != null && sg.cleared) {
-            sb.append("Art: the platforms' images (you chose these)")
+        } else if (sg?.cleared == true) {
             sb.append("</p><div class=\"edit\"><button type=\"button\" class=\"quiet\" data-act=\"artsgdb\" data-keys=\"").append(keys).append("\">Use SteamGridDB art</button><span class=\"msg\" role=\"status\"></span></div>")
         } else {
-            sb.append("Art: the platforms' images (no SteamGridDB art)</p>")
+            sb.append("</p>")
         }
         val id = m?.sgdbId
         sb.append("<p class=\"small\" id=\"sgnow\">SteamGridDB game: ")
