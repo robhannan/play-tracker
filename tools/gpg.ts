@@ -123,35 +123,57 @@ async function cmdFetch(rawDir?: string) {
   const prof = (await gamesGet("/players/me", bearer)).json;
   if (rawDir) writeFileSync(join(rawDir, "profile.json"), JSON.stringify(prof, null, 1));
   const dp = prof.displayPlayer ?? {};
-  const played = await pagedGet("/players/me/applications/played", bearer, "GET", {}, "games", rawDir, "played");
-  const ach = await pagedGet("/players/me/achievements", bearer, "POST", { state: "UNLOCKED", returnDefinitions: "true", sortOrder: "RECENT_FIRST" }, "items", rawDir, "achievements");
-  // Normalised payload for the SHIELD receiver (no token, no account id beyond the public player id).
+  const played = await pagedGet("/players/me/applications/played", bearer, "GET", {}, "items", rawDir, "played");
+  // The achievements call returns unlocked `items` plus a parallel `definitions` list (name/icon/rarity), joined by id.
+  const achItems: any[] = []; const defs = new Map<string, any>();
+  {
+    let pageToken = ""; let page = 0;
+    do {
+      const params: Record<string, string> = { state: "UNLOCKED", returnDefinitions: "true", sortOrder: "RECENT_FIRST" };
+      if (pageToken) params.pageToken = pageToken;
+      const { text, json } = await gamesGet("/players/me/achievements", bearer, "POST", params);
+      if (rawDir) writeFileSync(join(rawDir, `achievements-${page}.json`), text);
+      for (const it of json.items ?? []) achItems.push(it);
+      for (const d of json.definitions ?? []) defs.set(d.id, d);
+      pageToken = json.nextPageToken ?? ""; page++;
+      if (pageToken) await new Promise((r) => setTimeout(r, 1100));
+    } while (pageToken && page < 100);
+  }
+  // app_id (Google game id) -> Android package, from the games list, so achievements key onto the phone-session game.
+  const pkgOf = new Map<string, string>();
+  for (const g of played) { const id = g.gamesData?.id; const pkg = g.marketData?.instances?.[0]?.id; if (id && pkg) pkgOf.set(String(id), String(pkg)); }
+  const toIso = (ms: any) => (ms ? new Date(Number(ms)).toISOString() : null);
   const payload = {
     player_id: dp.playerId ?? null,
     gamer_tag: dp.gamerTag ?? dp.displayName ?? null,
     fetched_at: new Date().toISOString(),
-    games: played.map((g: any) => ({
-      app_id: g.applicationId ?? g.gameData?.id ?? null,
-      // packageName lives in the market data instance; captured when present so achievements key onto the phone-session game.
-      package: g.marketData?.instances?.[0]?.instanceData?.packageName
-        ?? g.marketData?.instances?.[0]?.packageName
-        ?? g.gameData?.instanceData?.androidInstance?.packageName ?? null,
-      name: g.gameData?.name ?? g.marketData?.instances?.[0]?.title ?? null,
-      last_played: g.lastPlayedTimeMillis ? new Date(Number(g.lastPlayedTimeMillis)).toISOString() : null,
-      unlocked: g.unlockedAchievementCount ?? null,
-      icon: g.gameData?.iconUrl ?? g.marketData?.instances?.[0]?.icon?.url ?? null,
-    })),
-    achievements: ach.map((a: any) => ({
-      app_id: a.application_id ?? a.applicationId ?? null,
-      id: a.id ?? null,
-      state: a.achievementState ?? a.achievement_state ?? null,
-      unlocked_at: a.lastUpdatedTimestamp ? new Date(Number(a.lastUpdatedTimestamp)).toISOString() : null,
-      xp: a.experiencePoints ?? a.xp ?? null,
-      name: a.definition?.name ?? null,
-      description: a.definition?.description ?? null,
-      icon: a.definition?.unlockedIconUrl ?? a.definition?.revealedIconUrl ?? null,
-      total_steps: a.definition?.totalSteps ?? null,
-    })),
+    games: played.map((g: any) => {
+      const inst = g.marketData?.instances?.[0] ?? {};
+      return {
+        app_id: g.gamesData?.id ?? null,
+        package: inst.id ?? null, // the Android package name (marketData.instances[].id)
+        name: g.gamesData?.name ?? inst.title ?? null,
+        last_played: toIso(g.lastPlayedTimeMillis),
+        unlocked: g.unlockedAchievementCount ?? null,
+        total: g.gamesData?.achievement_count ?? null,
+        icon: (inst.images ?? []).find((im: any) => /icon/i.test(im.imageType ?? ""))?.url ?? inst.images?.[0]?.url ?? null,
+      };
+    }),
+    achievements: achItems.map((a: any) => {
+      const app = String(a.application_id ?? "");
+      const d = defs.get(a.id) ?? {};
+      return {
+        app_id: a.application_id ?? null,
+        package: pkgOf.get(app) ?? null,
+        id: a.id ?? null,
+        unlocked_at: toIso(a.lastUpdatedTimestamp),
+        xp: a.experiencePoints ?? null,
+        name: d.name ?? null,
+        description: d.description ?? null,
+        icon: d.unlockedIconUrl ?? d.revealedIconUrl ?? null,
+        rarity: d.rarityPercent ?? null,
+      };
+    }),
   };
   process.stdout.write(JSON.stringify(payload, null, 1) + "\n");
   process.stderr.write(`fetched ${payload.games.length} games, ${payload.achievements.length} unlocked achievements\n`);
