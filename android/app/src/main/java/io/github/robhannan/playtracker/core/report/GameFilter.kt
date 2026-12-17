@@ -26,7 +26,7 @@ internal object GameFilter {
     internal val ORDER = listOf("ps5", "ps4", "switch2", "switch", "xbox", "steam", "pc", "deck", "mac")
 
     /** The ` data-p=".." data-t=".."` run for one game's card; [totals] are all its platform totals. */
-    fun attrs(sb: StringBuilder, totals: List<ReportTotal>, ach: List<AchRow>?, igdb: IgdbBrief? = null, story: StoryBrief? = null, zone: java.time.ZoneId = io.github.robhannan.playtracker.core.derive.Totals.LONDON) {
+    fun attrs(sb: StringBuilder, totals: List<ReportTotal>, last: String?, ach: List<AchRow>?, igdb: IgdbBrief? = null, story: StoryBrief? = null, zone: java.time.ZoneId = io.github.robhannan.playtracker.core.derive.Totals.LONDON) {
         if (story != null && story.state != StoryState.UNKNOWN) {
             sb.append(" data-w=\"").append(when (story.state) { StoryState.FINISHED -> "f"; StoryState.NOT_FINISHED -> "n"; else -> "x" }).append('"')
             if (story.state == StoryState.FINISHED) StoryView.day(story.finishedAt, zone)?.let { sb.append(" data-e=\"").append(it).append('"') }
@@ -41,11 +41,11 @@ internal object GameFilter {
         val total = totals.sumOf { it.lifetimeMinutes ?: 0 } + tracked
         if (total > 0) sb.append(" data-t=\"").append(total).append('"')
         if (tracked > 0) sb.append(" data-k=\"").append(tracked).append('"')
-        totals.mapNotNull { it.lastPlayed?.take(10) }.maxOrNull()?.let { sb.append(" data-l=\"").append(esc(it)).append('"') }
+        last?.let { sb.append(" data-l=\"").append(esc(it)).append('"') }
         totals.flatMap { listOfNotNull(it.firstPlayed, it.trackedSince) }.map { it.take(10) }.filter { it.length == 10 }.minOrNull()
             ?.let { sb.append(" data-f=\"").append(esc(it)).append('"') }
             ?: AchView.span(ach)?.let { sb.append(" data-f=\"").append(it.first).append('"') }
-        val span = if (totals.none { it.lastPlayed != null }) AchView.span(ach) else null
+        val span = if (last == null) AchView.span(ach, zone) else null
         if (Fmt.allUnknown(totals)) sb.append(" data-u=\"1\"")
         if (span != null) sb.append(" data-l=\"").append(span.last).append("\" data-x=\"1\"")
         val days = totals.sumOf { it.trackedDays }
