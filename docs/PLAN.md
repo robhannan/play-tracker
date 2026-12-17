@@ -1783,6 +1783,20 @@ Each achievement's icon address is stored (`ach_items.icon`, and `icon_locked` f
 
 **Tests.** `AchIconsTest`: URL mapping and rejection, PSN, Steam schema, Xbox One and 360 parsing, the schema request count and limits, the backfill plan for both paths, the migration, rendering (icon, locked, missing) and the grouping.
 
+### WP14 · Part B spike: Route B works, Route A dead — decision pending (2026-12-17)
+
+Tested with real tokens.
+
+**Route A (throwaway reads the user's public profile): DEAD.** With the user's player_id `g08463356391705319536` (obtained via Route B below; it is g-prefixed, not the numeric ids seen earlier), the throwaway account's `GET players/<id>`, `.../applications/played` and `.../achievements` all return **404 "player not found"**, although the profile is public. The first-party `v1whitelisted` API only serves the **authenticated** account's own data (`me`); cross-account public reads went through the gateway that Google broke in 2025. No low-risk route exists.
+
+**Route B (user's own-account master token): WORKS, returns everything part B needs.** One-time: an `oauth_token` from `accounts.google.com/EmbeddedSetup` → `android_master_auth` → master token → `PlayGames` first-party API (needs only the master token, no cookies). Results for the user's account (raw saved under `data/gpg-spike/own/`, gitignored):
+- **Profile:** gamerTag "Galanex", title, avatar/banner URLs, `lastPlayedApp`, `playerId g08463356391705319536`.
+- **45 played games**, each with `applicationId` (Google's game id, e.g. 1043467476867 — NOT the Android package; a mapping to part A's package keys must be worked out when building the source), `lastPlayedTimeMillis` (e.g. 2026-12-17 11:58 = the Pokémon TCGP session from part A), and `unlockedAchievementCount`.
+- **305 achievements**, each with `id`, `UNLOCKED` state, `lastUpdatedTimestamp` (the unlock time), `app_id`, `xp`, and a `definition` (name/description/icon).
+- **No per-game total playtime** — expected; playtime comes from part A's sessions. Part B supplies achievements, last-played and the game list.
+
+**Implication:** an ongoing feed REQUIRES the user's own-account master token on the SHIELD (Keystore-encrypted). That token ≈ full Google-account access if the SHIELD is compromised; it is revocable from the Google account's device list. No narrower ongoing route was found. The alternative is a one-time import from the snapshot already fetched (no stored token) plus manual refreshes. **Awaiting the user's decision.** The own-account token minted during the spike was not persisted (creds.m holds only the throwaway account); the user should still revoke it from their Google account devices.
+
 ### WP14 · Part B spike: Route A tested and blocked (2026-12-17)
 
 Goal: an *ongoing* Play Games achievements feed (Takeout is one-time only). Only a master-token route works ongoing (cookies rotate). Two variants: **A** a throwaway account reading the user's public profile (low blast radius), **B** the user's own-account master token (full Google-account access on the SHIELD).
