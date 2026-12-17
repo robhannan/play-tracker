@@ -1,23 +1,73 @@
 package io.github.robhannan.playtracker.core.goals
 
-/**
- * Small coloured icons for goals, drawn here (24 x 24, inline SVG, no external images). They are simple shapes in the spirit of a field guide's map
- * legend (a heart piece, a gold skull, a mound of soil, a fairy fountain's shell...), not copies of any game's artwork.
- */
+/** Inline 24 × 24 goal markers, sized for the report's 26 px rows. */
 object GoalIcons {
+    private fun marker(vararg shapes: String) =
+        """<g fill="#491f12" stroke="#491f12" stroke-width="1.4" stroke-linejoin="round">""" +
+            shapes.joinToString("") + "</g>"
+
+    private val completedEvent = marker(
+        """<path d="M9 2H15L14 6 20 12 14 18 15 22H9L10 18 4 12 10 6Z"/>""",
+        """<path stroke="#e7a471" stroke-width=".85" fill="none" d="M10 2 14 6 19 12 12 19 10 17V20L14 22M14 2 10 6 5 12 12 19 14 17V20L10 22"/>""",
+        """<path fill="#f06e39" stroke="none" d="M12 7 17 12 12 17 7 12Z"/>""",
+    )
+
     private val SHAPES = linkedMapOf(
-        "story" to """<path d="M18.5 2.5 21.5 5.5 10 17 7 14Z" fill="#d7dde6" stroke="#6b7280" stroke-width=".8"/><path d="M5 12.5 11.5 19 10 20.5 3.5 14Z" fill="#d9a520"/><path d="M6.2 17.8 3 21" stroke="#7a4b21" stroke-width="2.6" stroke-linecap="round"/>""",
-        "heart" to """<path d="M12 20.5S3 15 3 9.2C3 5.6 5.5 4 7.8 4c1.9 0 3.3 1.1 4.2 2.6C12.9 5.1 14.3 4 16.2 4 18.5 4 21 5.6 21 9.2 21 15 12 20.5 12 20.5Z" fill="#e5484d" stroke="#8fd6c6" stroke-width="2"/><path d="M12 6.6V20" stroke="#8fd6c6" stroke-width="1.2"/>""",
-        "skull" to """<path d="M12 3c-4.6 0-7.5 3.1-7.5 7.1 0 2.4 1.1 4.1 2.7 5.1V19c0 .9.7 1.6 1.6 1.6h6.4c.9 0 1.6-.7 1.6-1.6v-3.8c1.6-1 2.7-2.7 2.7-5.1C19.5 6.1 16.6 3 12 3Z" fill="#e8b923" stroke="#8a5a12" stroke-width="1"/><circle cx="9.1" cy="11" r="2" fill="#3a2410"/><circle cx="14.9" cy="11" r="2" fill="#3a2410"/><path d="M10.3 17.5v2M12 17.5v2M13.7 17.5v2" stroke="#8a5a12" stroke-width="1"/>""",
-        "bean" to """<path d="M2.5 19.5C4 14 8 12 12 12s8 2 9.5 7.5Z" fill="#d6b08a" stroke="#8b6243" stroke-width="1"/><path d="M12 12V7" stroke="#4f9a3a" stroke-width="1.6"/><path d="M12 8.5C10 6 7.5 6.5 7 7.5c1.5 1.5 3.5 1.5 5 1ZM12 8C13.5 5.5 16.5 5.5 17 6.5 15.5 8.5 13.5 8.5 12 8Z" fill="#6cc04a"/>""",
-        "upgrade" to """<path d="M7 8h10l2 11.5c.1.8-.5 1.5-1.3 1.5H6.3c-.8 0-1.4-.7-1.3-1.5Z" fill="#b8793a" stroke="#6e4317" stroke-width="1"/><path d="M8.5 8c0-2.5 1.6-4 3.5-4s3.5 1.5 3.5 4" fill="none" stroke="#6e4317" stroke-width="1.4"/><path d="M12 18.5v-6M9.3 15l2.7-2.8 2.7 2.8" fill="none" stroke="#fff3c4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>""",
-        "fairy" to """<path d="M3.5 14C3.5 8 7.3 4 12 4s8.5 4 8.5 10Z" fill="#f2b75b" stroke="#a5622a" stroke-width="1"/><path d="M12 14V4.5M12 14 7.2 5.6M12 14 16.8 5.6M12 14 4.4 9.2M12 14 19.6 9.2" stroke="#a5622a" stroke-width=".9"/><ellipse cx="12" cy="16.2" rx="8.7" ry="4" fill="#c97b4a"/><ellipse cx="12" cy="15.8" rx="6.8" ry="2.6" fill="#5bc0eb"/><path d="M9 15.5h3" stroke="#e6f7ff" stroke-width="1" stroke-linecap="round"/>""",
-        "hole" to """<ellipse cx="12" cy="13" rx="9.5" ry="6.5" fill="#9cc17a" stroke="#5d7d3f" stroke-width="1"/><ellipse cx="12" cy="13.4" rx="6.3" ry="3.9" fill="#2b211a"/><ellipse cx="12" cy="12.2" rx="4.5" ry="1.6" fill="#4a3a2c"/>""",
-        "scarecrow" to """<path d="M12 9v12" stroke="#7a4b21" stroke-width="2"/><path d="M4 12.5 20 10.5" stroke="#c0392b" stroke-width="3" stroke-linecap="round"/><circle cx="12" cy="7" r="3" fill="#f0d9b5" stroke="#7a4b21" stroke-width=".8"/><path d="M7.5 5.2 12 1.8l4.5 3.4Z" fill="#9b5e2b"/><path d="M8.5 17l3.5-3 3.5 3" fill="none" stroke="#e1b453" stroke-width="1.6" stroke-linecap="round"/>""",
-        "scrub" to """<path d="M12 7.5C9.6 4 7 4.5 6.4 5.8c1.8.4 3.6 1 5.6 2.7ZM12 7.5c2.4-3.5 5-3 5.6-1.7-1.8.4-3.6 1-5.6 2.7ZM12 7.5V3.5" fill="#5fae45" stroke="#3d7d2c" stroke-width=".8"/><circle cx="12" cy="14" r="6.7" fill="#a8693a" stroke="#5e3416" stroke-width="1"/><circle cx="9.5" cy="12.5" r="1.4" fill="#f5c542"/><circle cx="14.5" cy="12.5" r="1.4" fill="#f5c542"/><ellipse cx="12" cy="16.6" rx="2" ry="2.2" fill="#2d1608" stroke="#e0a66b" stroke-width="1"/>""",
-        "chest" to """<path d="M3.5 10c0-3 2-4.5 4-4.5h9c2 0 4 1.5 4 4.5v1.5h-17Z" fill="#f08a3c" stroke="#8a3d12" stroke-width="1"/><rect x="3.5" y="11.5" width="17" height="8" rx="1.2" fill="#e0712a" stroke="#8a3d12" stroke-width="1"/><rect x="10.3" y="10" width="3.4" height="4.3" rx=".6" fill="#f6d36b" stroke="#8a3d12" stroke-width=".8"/>""",
-        "poe" to """<path d="M12 3C8 3 5.5 6 5.5 10v8.5l2-1.6 1.8 1.6 1.8-1.6 1.8 1.6 1.8-1.6 1.8 1.6 2-1.6V10C18.5 6 16 3 12 3Z" fill="#b9a7e8" stroke="#5b4a99" stroke-width="1"/><circle cx="9.6" cy="10" r="1.5" fill="#f5c542"/><circle cx="14.4" cy="10" r="1.5" fill="#f5c542"/><path d="M19.5 12.5v2.2" stroke="#5b4a99" stroke-width=".9"/><rect x="18.2" y="14.6" width="2.6" height="3.4" rx=".8" fill="#f5a524" stroke="#8a4b12" stroke-width=".7"/>""",
-        "event" to """<path d="M12 2.5 20 12l-8 9.5L4 12Z" fill="#e0553b" stroke="#7b1e12" stroke-width="1"/><path d="M12 7l4 5-4 5-4-5Z" fill="#f7a35c"/>""",
+        "story" to completedEvent,
+        "heart" to marker(
+            """<path fill="#c9e6c5" d="M12 21C10 19 2.6 15.8 2.6 9A5.7 5.7 0 0 1 12 4.7 5.7 5.7 0 0 1 21.4 9C21.4 15.8 14 19 12 21Z"/>""",
+            """<path fill="#91bc9a" stroke="none" d="M4 12Q7 16 12 17.6Q17 16 20 12Q18 16 12 20Q6 16 4 12"/>""",
+            """<path fill="#e75b52" stroke="none" d="M12 15.5Q7.7 13 8 10Q8.1 7 12 9Q15.9 7 16 10Q16.3 13 12 15.5"/>""",
+        ),
+        "skull" to marker(
+            """<path fill="#ebc347" d="M5.5 16Q3.2 14.5 4 9C4.5 5 8 2.5 12 2.5S19.5 5 20 9Q20.8 14.5 18.5 16L16 17 17 19 14 20 12 21 10 20 7 19 8 17Z"/>""",
+            """<path stroke="none" d="M10.4 13C10 9 7 10 6.6 13S10.8 16.6 10.4 13M13.6 13C14 9 17 10 17.4 13S13.2 16.6 13.6 13M10.7 17.4 12 15 13.3 17.4 12 17Z"/>""",
+            """<path stroke-width=".8" d="M10 20.5V18.6M14 20.5V18.6"/>""",
+        ),
+        "bean" to marker(
+            """<path fill="#e1b889" d="M1 14C5 12 6 5.5 12 5.5S19 12 23 14Q21 18.5 12 18.5T1 14Z"/>""",
+            """<path fill="#b98253" stroke="none" d="M2.3 14Q6 16 9 15L10 16 14 15.4 16 16 21.7 14Q20 17.7 12 17.7T2.3 14"/>""",
+            """<ellipse cx="12" cy="8.6" rx="2.6" ry=".85" stroke="none"/>""",
+        ),
+        "upgrade" to marker(
+            """<path fill="#f4c365" d="M10.5 2Q14 5 19 5V12Q18 18 10.5 22Q3 18 2 12V5Q7 5 10.5 2Z"/>""",
+            """<path fill="#267774" stroke="none" d="M10.5 4.6Q14 7 16.8 7V12Q16 16.3 10.5 19.5Q5 16.3 4.2 12V7Q7 7 10.5 4.6"/>""",
+            """<path fill="#fff1a5" stroke="none" d="M6 10 10.5 6.5 15 10V12.8L10.5 9.5 6 12.8ZM7 14.1 10.5 11.5 14 14.1V16.7L10.5 14.3 7 16.7Z"/>""",
+            """<path fill="#ffdc69" stroke-width="1" d="M19 1 20.3 4.2 23.5 5.5 20.3 6.8 19 10 17.7 6.8 14.5 5.5 17.7 4.2Z"/>""",
+        ),
+        "fairy" to marker(
+            """<path fill="#ffe1a0" d="M5.5 14 1 11 1.5 9 3 8.5 2.5 7 5 5.5 6 6 6.5 4 9.5 4.5 11 2.5H13L14.5 4.5 17.5 4 18 6 19 5.5 21.5 7 21 8.5 22.5 9 23 11 18.5 14Z"/>""",
+            """<path fill="none" stroke="#a65c27" stroke-width=".85" d="M3 8.5 7 12M6 6 9 11M9.5 4.5 11 11M14.5 4.5 13 11M18 6 15 11M21 8.5 17 12"/>""",
+            """<path fill="#c99c60" d="M5 14H19L18.5 19Q12 21.5 5.5 19Z"/>""",
+            """<ellipse cx="12" cy="14" rx="6.6" ry="3.4" fill="#487fca" stroke="#fbdfac" stroke-width="1.1"/>""",
+            """<path fill="none" stroke="#8ad5ff" stroke-width=".8" d="M8 13Q6 15.5 12 15.5"/>""",
+            """<path fill="#ffeb78" stroke="none" d="M15 11 15.6 13 17.5 13.6 15.6 14.2 15 16 14.4 14.2 12.5 13.6 14.4 13ZM12 13.4 12.4 14.6 13.5 15 12.4 15.4 12 16.6 11.6 15.4 10.5 15 11.6 14.6Z"/>""",
+        ),
+        "hole" to marker(
+            """<ellipse cx="12" cy="12" rx="10.7" ry="7.4" fill="#9eb376"/>""",
+            """<ellipse cx="12" cy="12" rx="8" ry="5.1" fill="#715846" stroke="#f4d99a" stroke-width="1.1"/>""",
+            """<path fill="#241715" stroke="none" d="M5 13Q12 8.2 19 13C17.5 17.6 6.5 17.6 5 13"/>""",
+        ),
+        "scarecrow" to marker(
+            """<path fill="#b36c39" d="M10 13H12L13 22H10Z"/>""",
+            """<path fill="#e9c28d" d="M9 9 6 6 3.5 6 5.5 11 9 12 7 17 12 18 15 16 13 13 19 16 21 15 18 11 14 10Z"/>""",
+            """<path fill="#ae3020" stroke="none" d="M9 9 15 10 10 15Z"/>""",
+            """<circle cx="12.5" cy="7.6" r="3" fill="#f1d39c"/>""",
+            """<path fill="#a34a26" d="M6 5 11 4 12 1.7 16 3 16 5 19 8Z"/>""",
+        ),
+        "scrub" to marker(
+            """<circle cx="12" cy="14.6" r="7.1" fill="#a35024"/>""",
+            """<path fill="#68a143" d="M12 8 6 10 2 7 4 5 9 6 8 3 12 2 15 3 14 6 20 4.5 22 7.5 19 9Z"/>""",
+            """<path fill="#ffe36d" stroke="none" d="M8.5 12Q9 10 11.2 10Q11.2 12 8.5 12M15.5 12Q15 10 12.8 10Q12.8 12 15.5 12"/>""",
+            """<circle cx="12" cy="17.5" r="3.4" fill="#35140e" stroke="#ffbd5a"/>""",
+        ),
+        "chest" to marker(
+            """<path fill="#ed8b31" d="M4 12V9Q4 5.8 7 5.8H17Q20 5.8 20 9V12L18 18.5H6Z"/>""",
+            """<path fill="#c76321" stroke="none" d="M5 12 7 16.4H17L19 12 17.5 17.8H6.5Z"/>""",
+            """<path d="M4 12H20M10.6 12H13.4Q12 16 10.6 12Z"/>""",
+        ),
+        "poe" to """<path d="M12 3C8 3 5.5 6 5.5 10v8.5l2-1.6 1.8 1.6 1.8-1.6 1.8 1.6 1.8-1.6 1.8 1.6 2-1.6V10C18.5 6 16 3 12 3Z" fill="#baa4c9" stroke="#491f12" stroke-width="1"/><circle cx="9.6" cy="10" r="1.5" fill="#f5c542"/><circle cx="14.4" cy="10" r="1.5" fill="#f5c542"/><path d="M19.5 12.5v2.2" stroke="#491f12" stroke-width=".9"/><rect x="18.2" y="14.6" width="2.6" height="3.4" rx=".8" fill="#f5a524" stroke="#491f12" stroke-width=".7"/>""",
+        "event" to completedEvent,
         "star" to """<path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9Z" fill="#f2c94c" stroke="#a87b12" stroke-width="1"/>""",
     )
 
@@ -37,7 +87,7 @@ object GoalIcons {
         "event" to listOf("event", "quest", "side "),
     )
 
-    /** The icon the words of a goal suggest; story goals without a better match get the sword, everything else a star. */
+    /** The icon the words of a goal suggest; story goals without a better match get the completed event diamond, everything else a star. */
     fun guess(name: String, group: GoalGroup): String {
         val n = " " + name.lowercase() + " "
         return WORDS.firstOrNull { (_, ws) -> ws.any { n.contains(it) } }?.first ?: if (group == GoalGroup.STORY) "story" else "star"
