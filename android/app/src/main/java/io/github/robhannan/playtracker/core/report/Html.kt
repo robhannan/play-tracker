@@ -90,14 +90,12 @@ object Html {
 
         // Hero strip.
         sb.append("<div class=\"hero\">")
-        val delta = thisTotal - lastTotal
-        val deltaText = when {
-            thisTotal == 0 && lastTotal == 0 -> ""
-            delta > 0 -> "+" + Fmt.minutes(delta) + " vs last week"
-            delta < 0 -> "−" + Fmt.minutes(-delta) + " vs last week"
-            else -> "same as last week"
+        val comparison = when {
+            thisTotal == 0 && lastTotal == 0 -> if (thisGames == 1) "1 game" else "$thisGames games"
+            thisTotal == lastTotal -> "Same as last week"
+            else -> "vs last week"
         }
-        stat(sb, "This week", Fmt.minutes(thisTotal), listOf(if (thisGames == 1) "1 game" else "$thisGames games", deltaText).filter { it.isNotEmpty() }.joinToString(" · "), true, GameHeader.calendar, "#this-week")
+        stat(sb, "This week", Fmt.minutes(thisTotal), comparison, true, GameHeader.calendar, "#this-week", thisTotal - lastTotal)
         totalTile(sb, data.totals)
         PlatformCharts.gamesTile(sb, data)
         Overview.completion(sb, data)
@@ -166,14 +164,23 @@ object Html {
         stat(sb, "Total playtime", value, sub, false, GameHeader.clock, "#activity")
     }
 
-    internal fun stat(sb: StringBuilder, label: String, value: String, sub: String, lead: Boolean, icon: String? = null, href: String? = null) {
+    internal fun stat(sb: StringBuilder, label: String, value: String, sub: String, lead: Boolean, icon: String? = null, href: String? = null, delta: Int = 0) {
         sb.append("<div class=\"stat").append(if (lead) " lead" else "").append("\">")
         if (href != null) sb.append("<a href=\"").append(esc(href)).append("\">")
         if (icon != null) sb.append("<span class=\"metric-icon\">").append(icon)
         sb.append("<span class=\"muted\">").append(esc(label)).append("</span>")
         if (icon != null) sb.append("</span>")
         sb.append("<strong>").append(esc(value)).append("</strong>")
-        if (sub.isNotEmpty()) sb.append("<span class=\"muted\">").append(esc(sub)).append("</span>")
+        if (sub.isNotEmpty()) {
+            sb.append("""<span class="muted">""")
+            if (delta != 0) {
+                val up = delta > 0
+                val time = Fmt.minutes(kotlin.math.abs(delta))
+                val direction = if (up) "up" else "down"
+                sb.append("""<span class="trend $direction" role="img" aria-label="$direction $time">${if (up) "↗" else "↘"}&#xfe0e; $time</span> """)
+            }
+            sb.append(esc(sub)).append("</span>")
+        }
         if (href != null) sb.append("</a>")
         sb.append("</div>")
     }
@@ -374,7 +381,7 @@ object Html {
             sb.append("<details class=\"gm muted\"><summary>")
             for (platform in perPlat.map { it.first.platform }.distinct()) {
                 val label = esc(Fmt.platform(platform, g.id in both))
-                sb.append("""<span aria-label="$label" role="img" title="$label">${PlatformIcons.use(platform).ifEmpty { label }}</span>""")
+                sb.append("""<span class="${pcls(platform)}" aria-label="$label" role="img" title="$label">${PlatformIcons.use(platform).ifEmpty { label }}</span>""")
             }
             val date = r.last?.let(Fmt::parseDate)
             when {
@@ -575,8 +582,12 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .tile{flex:none;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:1rem;letter-spacing:.02em;color:#fff;background:#586069}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
 .chip .ci{width:1.1em;height:1.1em;vertical-align:-.2em;margin:0 4px 0 -2px;fill:currentColor}.chip .ci.pw{width:2em}
-.steam{--pf:#2a475e;--pt:#fff}.deck{--pf:#66c0f4;--pt:#0f1115}.mac{--pf:#86868b;--pt:#0f1115}.ps5{--pf:#0070d1;--pt:#fff}.ps4{--pf:#003791;--pt:#fff}
-.switch2{--pf:#e60012;--pt:#fff}.switch{--pf:#ff3c28;--pt:#0f1115}.xbox{--pf:#107c10;--pt:#fff}.pc{--pf:#52b043;--pt:#0f1115}.px{--pf:#586069;--pt:#fff}
+.steam{--pf:#af92ff;--pt:#0f1115}.deck{--pf:#ffb879;--pt:#0f1115}.mac{--pf:#80baff;--pt:#0f1115}.ps5{--pf:#70deeb;--pt:#0f1115}.ps4{--pf:#919cff;--pt:#0f1115}
+.switch2{--pf:#ff8193;--pt:#0f1115}.switch{--pf:#ffa183;--pt:#0f1115}.xbox{--pf:#b2dc75;--pt:#0f1115}.pc{--pf:#71d6a0;--pt:#0f1115}.px{--pf:#b3afbe;--pt:#0f1115}
+@media(prefers-color-scheme:light){
+.steam{--pf:#6843bd;--pt:#fff}.deck{--pf:#a65417;--pt:#fff}.mac{--pf:#206cab;--pt:#fff}.ps5{--pf:#007180;--pt:#fff}.ps4{--pf:#434db0;--pt:#fff}
+.switch2{--pf:#bc294b;--pt:#fff}.switch{--pf:#b34120;--pt:#fff}.xbox{--pf:#51751c;--pt:#fff}.pc{--pf:#198045;--pt:#fff}.px{--pf:#586069;--pt:#fff}
+}
 .tile,.chip,.bar i,i.d{color:var(--pt,#fff);background:var(--pf,#586069)}
 .pill{display:inline-block;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);vertical-align:middle;white-space:nowrap;font-weight:500}
 .pill.name{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}

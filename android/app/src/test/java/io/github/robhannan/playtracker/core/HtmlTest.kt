@@ -165,7 +165,7 @@ class HtmlTest {
         val rows = html.replace(Regex("<template class=\"ptt\">.*?</template>"), "")   // the Games tracked tooltips label platforms library-wide
         assertFalse(rows.contains("<span class=\"chip pc\">" + PlatformIcons.use("pc") + "PC (Xbox)</span>"))  // no pc day for the game that has both
         assertFalse(html.contains(">Steam</span>")); assertFalse(html.contains("</i>Steam "))
-        assertTrue(html.contains(".steam{--pf:#2a475e") && html.contains(".xbox{--pf:#107c10"))
+        assertTrue(html.contains(".steam{--pf:#af92ff") && html.contains(".xbox{--pf:#b2dc75"))
     }
 
     @Test fun platformFillsKeepReadableTextAndDistinctHues() {
@@ -204,7 +204,11 @@ class HtmlTest {
         )
         val html = Html.render(data(games = listOf(g), days = days), "c")   // Wednesday with no play yet
         assertTrue(html.contains("<strong>1 h 30 m</strong>"))
-        assertTrue(html.contains("+1 h 10 m vs last week"))
+        assertTrue(html.contains("↗&#xfe0e; 1 h 10 m</span> vs last week"))
+        val down = Html.render(data(games = listOf(g), days = days.takeLast(1)), "c")
+        assertTrue(down.contains("↘&#xfe0e; 20 m</span> vs last week"))
+        val equal = Html.render(data(games = listOf(g), days = listOf(days.first(), days.last().copy(minutes = 60))), "c")
+        assertTrue(equal.contains("Same as last week"))
         assertTrue(html.contains("id=\"heat\"") && !html.contains("streak"))
     }
 

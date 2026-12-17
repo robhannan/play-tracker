@@ -440,8 +440,6 @@ details.mon ul.rows{padding:0 8px 8px}
 .pl .chip{color:inherit;background:none;font-size:.88rem;padding:0;white-space:normal}
 .pl .ci{color:var(--pf);margin:0 8px 0 0}
 .pl .total{margin-left:auto}
-#platforms .steam{--pf:#af92ff}#platforms .pc{--pf:#71d6a0}#platforms .mac{--pf:#80baff}#platforms .deck{--pf:#ffb879}
-@media(prefers-color-scheme:light){#platforms .steam{--pf:#6843bd}#platforms .pc{--pf:#198045}#platforms .mac{--pf:#206cab}#platforms .deck{--pf:#a65417}}
 .card.pl p{margin:2px 0 0}
 .kvs,.kl{list-style:none;margin:0;padding:0}
 .kvs li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:5px 0;border-top:1px solid var(--border);font-size:.88rem}

@@ -1161,7 +1161,7 @@ The name, logo and icons are not used on the page (the credit is a comment in `H
 Changed on the page: nav pills; a hero strip (this week with the change on last week, last week, games tracked, streak: days in a row from today or yesterday, "N+" when it reaches the start of the two-week window the page holds);
 two-column layout from 900 px (history left; items to resolve and sources right; games full width below); each day is a timeline group with game rows as cards (monogram tile in the platform's colour, name, platform chip,
 session times, time) and a seven-bar chart per week; games are cards with total, last played ("3 weeks ago", "2 months ago"), before tracking and tracked, a stacked per-platform bar and legend; sources are compact cards.
-Platform colours (steam teal, deck violet, mac slate, ps5 blue, ps4 brown, switch2 red, switch magenta, xbox green, pc olive) all carry white text at 5.1:1 or better and every chip is also labelled in text. Roboto is only named in the
+The report and game pages share platform colours across icons, charts and chips. Chips use dark text on pastels in dark mode and white text on deeper colours in light mode, with at least 4.5:1 contrast. Roboto is only named in the
 font stack (system fallbacks follow); nothing is fetched. Markup changed (tables became lists and cards), so `HtmlTest` was updated and gained tests for platform classes (only known ids become classes), the hero and streak, and
 tiles and bars; escaping, CSP-related and self-contained tests are unchanged. Behaviour and actions (Split, Reset, choose keys, merge, Assign, filter, Show all, CSRF fetch) are unchanged. Not checked on a real phone yet.
 
