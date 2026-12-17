@@ -14,11 +14,13 @@ object Hero {
 
     /**
      * The most recently played game: the latest tracked play day (a `play_days` date, or a platform total's `lastPlayed`, which is the same date), ties
-     * by the latest session start that day, then most minutes that day, then the lower game id. Only tracked play counts (imports and lifetime totals
-     * have no date). Null when nothing has been played, or the game is unknown.
+     * by the latest moment of play known that day, then most minutes that day, then the lower game id. That moment is the latest session's end (its
+     * start while it is open); a day with no session (Nintendo's daily minutes, a platform total that grew) uses when the tracker saw the new play
+     * ([ReportData.seenAt]) if that was on the day or the next, which is at or just after the play ended. Only tracked play counts (imports and lifetime
+     * totals have no date). Null when nothing has been played, or the game is unknown.
      */
     fun lastPlayed(data: ReportData, zone: ZoneId): Pick? {
-        class Cand(val gameId: Int, val platform: String, val date: LocalDate) { var minutes = 0; var session: Instant = Instant.MIN }
+        class Cand(val gameId: Int, val platform: String, val date: LocalDate) { var minutes = 0; var session: Instant? = null }
         val m = HashMap<Triple<Int, String, LocalDate>, Cand>()
         fun cand(g: Int, p: String, d: LocalDate) = m.getOrPut(Triple(g, p, d)) { Cand(g, p, d) }
         for (d in data.days) { val date = Fmt.parseDate(d.date) ?: continue; cand(d.gameId, d.platform, date).minutes += d.minutes }
@@ -26,11 +28,14 @@ object Hero {
         for (s in data.sessions) {
             val gid = s.gameId ?: continue
             val start = Html.parseInstant(s.start) ?: continue
-            m[Triple(gid, s.platform, start.atZone(zone).toLocalDate())]?.let { if (start.isAfter(it.session)) it.session = start }
+            val last = s.end?.let { Html.parseInstant(it) }?.takeIf { it.isAfter(start) } ?: start
+            m[Triple(gid, s.platform, start.atZone(zone).toLocalDate())]?.let { c -> if (c.session.let { it == null || last.isAfter(it) }) c.session = last }
         }
+        fun moment(c: Cand): Instant = c.session ?: data.seenAt[c.gameId to c.platform]
+            ?.takeIf { val day = it.atZone(zone).toLocalDate(); day == c.date || day == c.date.plusDays(1) } ?: Instant.MIN
         val known = data.games.associateBy { it.id }
         val best = m.values.filter { it.gameId in known }
-            .maxWithOrNull(compareBy<Cand>({ it.date }, { it.session }, { it.minutes }).thenByDescending { it.gameId }.thenByDescending { it.platform }) ?: return null
+            .maxWithOrNull(compareBy<Cand>({ it.date }, { moment(it) }, { it.minutes }).thenByDescending { it.gameId }.thenByDescending { it.platform }) ?: return null
         return Pick(known.getValue(best.gameId), best.platform, best.date)
     }
 

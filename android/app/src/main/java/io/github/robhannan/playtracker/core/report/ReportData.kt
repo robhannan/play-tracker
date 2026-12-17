@@ -151,6 +151,11 @@ class ReportData(
     /** Latest local play date reported by the platforms per game, independent of tracked minutes. */
     val reportedLast: Map<Int, LocalDate> = emptyMap(),
     val hiddenGames: List<HiddenGame> = emptyList(),
+    /**
+     * By (game id, platform): when a source without sessions last reported new play (the `observed_at` of its latest `daily` or `total` observation, so
+     * Nintendo's daily minutes or a platform total that grew), for the last two weeks. Only the header's last-played tie-break uses it ([Hero.lastPlayed]).
+     */
+    val seenAt: Map<Pair<Int, String>, Instant> = emptyMap(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */
