@@ -112,17 +112,21 @@ class AchIconsTest {
         val cands = (1..5).map { c("xbox", "x$it") } + c("xbox", "new")
         val st = oldState(*(1..5).map { "xbox:x$it" }.toTypedArray())
         val p = AchItemsPlan.plan(cands, st, "xbox", now, 6)
-        assertEquals("the never fetched title first, then two icon refetches", listOf("new", "x1", "x2"), p.map { it.id })
+        assertEquals("the never fetched title first, then up to four icon refetches", listOf("new", "x1", "x2", "x3", "x4"), p.map { it.id })
         // after a fetch the key is marked: it is not picked again, and the backfill moves on and then ends
         var s: JSONObject? = st
         for (round in 1..3) { for (x in AchItemsPlan.plan(cands.filter { it.id != "new" }, s, "xbox", now, 6)) s = AchItemsPlan.record(s, ItemResult(x, "ok"), now) }
         assertTrue(AchItemsPlan.plan(cands.filter { it.id != "new" }, s, "xbox", now, 6).isEmpty())
-        assertEquals(0, AchItemsPlan.unfilled(cands.filter { it.id != "new" }, st, "xbox"))   // never booked as a catch-up run
+        assertEquals(0, AchItemsPlan.unfilled(cands.filter { it.id != "new" }, st, "xbox"))
+        // the icon backlog books catch-up runs until it is done; a state key with no candidate never counts
+        assertEquals(5, AchItemsPlan.iconUnfilled(cands, st, "xbox"))
+        assertEquals(0, AchItemsPlan.iconUnfilled(cands, s, "xbox"))
+        assertEquals(0, AchItemsPlan.iconUnfilled(emptyList(), st, "xbox"))
     }
 
     @Test fun steamBackfillIsOneSchemaRequestPerGameOnceEach() {
         val st = oldState("steam:10", "steam:20", "steam:30", "steam:40", "psn:p")
-        assertEquals(listOf("10", "20", "30"), AchItemsPlan.iconPlan(st, "steam", AchItemsPlan.ICON_SCHEMA_MAX))
+        assertEquals(listOf("10", "20", "30"), AchItemsPlan.iconPlan(st, "steam", 3))
         assertTrue("steam is not refetched for icons", AchItemsPlan.plan(listOf(c("steam", "10")), st, "steam", now, 6).isEmpty())
         var s: JSONObject? = st
         for (id in listOf("10", "20", "30")) s = AchItemsPlan.markIcons(s, "steam", id)

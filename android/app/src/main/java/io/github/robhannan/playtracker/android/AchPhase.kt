@@ -83,7 +83,11 @@ object AchPhase {
         val xboxItemPicks = if (xboxOk) AchItemsPlan.plan(cands.filter { it.id in xboxTitleIds }, itemState, "xbox", now, budget.xboxItemRequests) else emptyList()
         fun backlog(): Int = (if (steamOn) AchItemsPlan.unfilled(cands, itemState, "steam") else 0) +
             (if (!psnBlocked) AchItemsPlan.unfilled(cands, itemState, "psn") else 0) +
-            (if (xboxOk) AchItemsPlan.unfilled(cands.filter { it.id in xboxTitleIds }, itemState, "xbox") else 0)
+            (if (xboxOk) AchItemsPlan.unfilled(cands.filter { it.id in xboxTitleIds }, itemState, "xbox") else 0) +
+            // the icon backfill also keeps the 10-minute catch-up runs going until it is done (same reachability rules as above)
+            (if (steamOn) AchItemsPlan.iconUnfilled(cands, itemState, "steam") else 0) +
+            (if (!psnBlocked) AchItemsPlan.iconUnfilled(cands, itemState, "psn") else 0) +
+            (if (xboxOk) AchItemsPlan.iconUnfilled(cands.filter { it.id in xboxTitleIds }, itemState, "xbox") else 0)
         val steamIconPicks = if (steamOn) AchItemsPlan.iconPlan(itemState, "steam", AchItemsPlan.ICON_SCHEMA_MAX) else emptyList()
         if (steamPlan.isEmpty() && steamIconPicks.isEmpty() && psn == null && psnItemPicks.isEmpty() && xboxPicks.isEmpty() && steamItemPicks.isEmpty() && steamRarityPicks.isEmpty() && xboxItemPicks.isEmpty()) return 0   // nothing to ask this run: no request, no run row
 
