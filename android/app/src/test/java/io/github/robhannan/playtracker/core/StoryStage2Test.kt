@@ -434,6 +434,7 @@ class StoryStage2Test {
 
     @Test fun theStorySectionSaysWhatIsKnownAndWhoSaidSo() {
         val fin = GamePage.render(detail(res(StoryState.FINISHED, name = "The End", at = "2026-12-14T23:30:00Z", members = emptyList())), "csrf")
+        assertTrue(fin.contains("""class="seal" href="#story"""") && fin.contains("</svg>Completed</a>"))
         assertTrue(fin.contains("<section id=\"story\">") && fin.contains("Finished the story on 14 Dec 2026") && fin.contains("from the achievements"))
         assertTrue(fin.contains("Ending achievement: &ldquo;The End&rdquo;"))
         assertTrue("before the achievements section", fin.indexOf("id=\"story\"") > 0)

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round">
+  <title>Playd 100%</title>
+  <path d="M68 21h12v10c0 23-13 36-30 36S20 54 20 31V21h23l7 7L72 6"/>
+  <path stroke-linecap="butt" d="M19 27H5C5 44 13 52 24.5 53M81 27H95C95 44 87 52 75.5 53"/>
+  <path d="M50 67v9q0 9-12 10h-4l-4 8h40l-4-8h-4q-12-1-12-10M38 86h24"/>
+  <path d="M28 40h13m-6.5-6.5v13" stroke-width="5" stroke-linecap="butt"/>
+  <g fill="currentColor" stroke="none">
+    <path d="M42 49l13-14h7L49 49Z"/>
+    <circle cx="61" cy="46" r="3.5"/>
+    <circle cx="68.5" cy="38" r="3.5"/>
+  </g>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="6 10 88 74">
+  <g fill="none" stroke="currentColor" stroke-width="5.6" stroke-linejoin="round">
+    <path d="M65 32H71Q78 32 80 40L88 68Q90 77 81 77Q78 77 75 74L64 63H36L25 74Q22 77 19 77Q10 77 12 68L20 40Q22 32 29 32H44L50 38L72 16"/>
+    <path d="M24 48H40M32 40V56"/>
+  </g>
+  <path fill="currentColor" d="M41 55L58 38H66L49 55Z"/>
+  <g fill="currentColor">
+    <circle cx="63" cy="52" r="3.4"/>
+    <circle cx="71" cy="44" r="3.4"/>
+  </g>
+</svg>

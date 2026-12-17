@@ -25,8 +25,10 @@ android {
         buildConfigField("String", "STEAM_ID", "\"${steamId.filter { it.isDigit() }}\"")
 
         // Inline the same SVG as the brand asset so the report can style it without a network request.
-        val logo = providers.fileContents(rootProject.layout.projectDirectory.file("../brand/playd.svg")).asText.get()
-        buildConfigField("String", "PLAYD_LOGO", groovy.json.JsonOutput.toJson(logo.trim()))
+        for ((field, file) in listOf("PLAYD_LOGO" to "playd", "PLAYD_TROPHY" to "playd-trophy", "PLAYD_COMPLETED" to "playd-completed")) {
+            val svg = providers.fileContents(rootProject.layout.projectDirectory.file("../brand/$file.svg")).asText.get()
+            buildConfigField("String", field, groovy.json.JsonOutput.toJson(svg.trim()))
+        }
 
         // The report follows the browser's colour scheme independently of the TV's night mode.
         for ((mode, dir) in mapOf("LIGHT" to "values", "DARK" to "values-night")) {

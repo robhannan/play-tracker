@@ -112,15 +112,18 @@ object IgdbView {
     }
 
     /** Nothing at all (no heading either) when there are no details to show. */
-    fun about(sb: StringBuilder, d: IgdbDetail?) {
-        val i = d?.info?.takeIf { it.hasContent } ?: return
-        sb.append("<section class=\"about\" id=\"about\"><h2>About <span class=\"sub\">details from IGDB</span></h2>")
-        i.summary?.let { s ->
+    fun summary(sb: StringBuilder, i: IgdbInfo?) {
+        i?.summary?.let { s ->
             if (s.length > LONG_SUMMARY) {
                 sb.append("<div class=\"sumw\"><input type=\"checkbox\" id=\"sumt\" class=\"sumt\" aria-label=\"Show the whole summary\"><p class=\"sum\">").append(esc(s))
                     .append("</p><label for=\"sumt\" class=\"sumb\"></label></div>")
             } else sb.append("<p class=\"sum1\">").append(esc(s)).append("</p>")
         }
+    }
+
+    fun about(sb: StringBuilder, d: IgdbDetail?) {
+        val i = d?.info?.takeIf { it.hasContent } ?: return
+        sb.append("<section class=\"about\" id=\"about\"><h2>About <span class=\"sub\">details from IGDB</span></h2>")
         val f = StringBuilder()
         fact(f, "Released", released(i))
         fact(f, "Developer", list(i.developers)); fact(f, "Publisher", list(i.publishers))
@@ -179,7 +182,6 @@ object IgdbView {
     }
 
     const val CSS = """
-.about .sum1,.about .sum{margin:0 0 12px;line-height:1.5}
 .sumw{position:relative;margin:0 0 12px}.sumw .sum{margin:0 0 4px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
 .sumt{position:absolute;opacity:0;width:1px;height:1px;margin:0}.sumt:checked~.sum{display:block;-webkit-line-clamp:unset;overflow:visible}
 .sumb{cursor:pointer;color:var(--accent);font-size:.85rem;font-weight:500}.sumb::before{content:"More"}.sumt:checked~.sumb::before{content:"Less"}.sumt:focus-visible~.sumb{outline:2px solid var(--accent);outline-offset:2px}
