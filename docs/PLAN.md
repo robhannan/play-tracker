@@ -1783,6 +1783,17 @@ Each achievement's icon address is stored (`ach_items.icon`, and `icon_locked` f
 
 **Tests.** `AchIconsTest`: URL mapping and rejection, PSN, Steam schema, Xbox One and 360 parsing, the schema request count and limits, the backfill plan for both paths, the migration, rendering (icon, locked, missing) and the grouping.
 
+### WP14 · Part B spike: Route A tested and blocked (2026-12-17)
+
+Goal: an *ongoing* Play Games achievements feed (Takeout is one-time only). Only a master-token route works ongoing (cookies rotate). Two variants: **A** a throwaway account reading the user's public profile (low blast radius), **B** the user's own-account master token (full Google-account access on the SHIELD).
+
+**Route A spiked with a throwaway Google account (GHunt creds):**
+- The first-party read API is **alive**: `GET games/v1whitelisted/players/<id>` and `.../applications/played`, `.../achievements` return proper HTTP (a real `404 player not found` for the empty throwaway account), not the dead gateway.
+- But Route A needs the user's **player_id**, and it is **unobtainable**: the Play Games app and web profile never show it (both checked); modern Android hides other apps' logcat and the GMS `GamesContentProviderProxy` needs Google's signature; GHunt's resolver (email/name → player_id via the `playgateway` `GetPage` gRPC) is **dead** — every query returns `grpc-status 14, 502 Bad Gateway` (Google's 2025 profile overhaul). A HAR of the signed-in profile page carried no usable id (SPA; the data RPC's body was empty; the only long numbers were analytics ids that 404'd against the read endpoint). The user's profile is public and "find by email" is on, but the lookup that would use that is the broken gateway.
+- Conclusion: **Route A cannot start** without the player_id, and the id only comes from an authenticated call on the user's own account. Cross-account read (throwaway reading the user's public achievements) remains unverified because we never got an id to try.
+
+**Remaining options:** (B) the user generates an own-account master token once on the Mac; `players/me` then returns the id and the full data in one call. Best sequence to minimise risk: use the own-token **once** to fetch the id + a data snapshot (confirming games / last played / achievements / unlock times / icons, and whether per-game playtime is present), then test whether the throwaway token can read `players/<that id>`; if yes, the ongoing SHIELD feed uses the throwaway token (low risk) and the own-token is discarded; if no, the ongoing feed needs the own-account token on the SHIELD (full-account-access risk — the user's call). Everything unofficial here is fragile (the gateway already broke once). Awaiting the user's decision on generating an own-account token.
+
 ### WP14 · Part B spike: recon (2026-12-17)
 
 Credential-free stage, done on the Mac. No sign-in, no credential, no device, no write. Public unauthenticated GETs only, ≥ 1.1 s apart. Raw downloads in `data/gpg-spike/` (gitignored, not committed). Tool and capture guide written but **not run against any credential** (we have none yet).
