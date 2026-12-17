@@ -69,10 +69,10 @@ data class ItemCand(val source: String, val id: String, val lastPlayed: String?,
 object AchItemsPlan {
     const val STATE = "ach:items"
     const val MAX_FAILURES = 3
-    /** Icon backfill by re-fetching (PSN, Xbox): at most this many games per run, after everything else, so it uses spare slots only and never books a catch-up run. */
-    const val ICON_REFETCH_MAX = 2
+    /** Icon backfill by re-fetching (PSN, Xbox): at most this many games per run, after everything else, so it uses spare slots only; its backlog books catch-up runs ([iconUnfilled]). */
+    const val ICON_REFETCH_MAX = 4
     /** Steam icon schema requests per run (one request per game, no player data). */
-    const val ICON_SCHEMA_MAX = 3
+    const val ICON_SCHEMA_MAX = 5
     val RECHECK_AFTER: Duration = Duration.ofHours(3)
     val RETRY_AFTER: Duration = Duration.ofHours(1)
 
@@ -111,6 +111,15 @@ object AchItemsPlan {
             c.source == source && !(c.total == 0 && c.earned == 0) &&
                 k?.optJSONObject(c.key).let { e -> e == null || (e.optString("s") != "err" && c.setCount > e.optInt("ns", 1)) }
         }
+    }
+
+    /**
+     * Candidates of [source] whose items are stored but whose icons are not handled yet (`ic`): the icon backfill's backlog, which also books catch-up runs
+     * until it is done. Counted from [cands] (games a run can still reach), so a stale state key never keeps the catch-up runs going.
+     */
+    fun iconUnfilled(cands: List<ItemCand>, state: JSONObject?, source: String): Int {
+        val k = entries(state) ?: return 0
+        return cands.count { c -> c.source == source && k.optJSONObject(c.key)?.let { it.optString("s") == "ok" && it.optInt("ic", 0) != 1 } == true }
     }
 
     /** Games whose Steam rarity list is wanted: items fetched, a story candidate exists, the list not fetched yet. */
