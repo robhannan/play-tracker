@@ -48,7 +48,7 @@ object GoalView {
             .append("<span class=\"gn\">").append(esc(d.name)).append("</span><b class=\"gv\">")
         val when_ = doneLabel(g.at, zone)
         when {
-            g.done -> sb.append("<span class=\"ok\">&#10003;</span>").append(if (when_ != null) " <span class=\"gt\">" + esc(when_) + "</span>" else "")
+            g.done -> sb.append("<span class=\"ok\">&#10003;</span> <span class=\"gt\">").append(if (when_ != null) esc(when_) else "done, date not known").append("</span>")
             g.count != null && g.total != null -> sb.append(g.count).append('/').append(g.total)
             g.count != null -> sb.append(g.count)
             g.total != null -> sb.append("0/").append(g.total)
@@ -59,6 +59,7 @@ object GoalView {
             .append("\"> of <input type=\"number\" name=\"total\" min=\"1\" max=\"100000\" inputmode=\"numeric\" value=\"").append(g.total?.toString() ?: "").append("\"></label>")
         sb.append("<label class=\"gck\"><input type=\"checkbox\" name=\"done\"").append(if (g.done) " checked" else "").append("> Done</label>")
         sb.append("<label>Done at <input type=\"datetime-local\" name=\"at\" value=\"").append(local(g.at, zone)).append("\"></label>")
+        sb.append("<label class=\"gck\"><input type=\"checkbox\" name=\"unk\"").append(if (g.done && g.at == null) " checked" else "").append("> Time not known</label>")
         sb.append("<button type=\"button\" data-act=\"goalsave\">Save</button><span class=\"msg\" role=\"status\"></span>")
         if (d.group == GoalGroup.STORY) sb.append("<p class=\"muted small\">Done here also marks the story finished.</p>")
         sb.append("</div></details></li>")
@@ -86,7 +87,9 @@ document.addEventListener('change',function(e){var t=e.target;
 if(t.id==='gltpl'){var o=t.selectedOptions[0];if(o&&o.dataset.text!=null)document.getElementById('gltext').value=o.dataset.text;}
 var f=t.closest&&t.closest('.gform');if(!f)return;var at=f.querySelector('input[name=at]'),dn=f.querySelector('input[name=done]');
 function now(){var d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);}
-if(t.name==='done'&&t.checked&&!at.value)at.value=now();
+var uk=f.querySelector('input[name=unk]');if(t.name==='unk'&&t.checked){at.value='';dn.checked=true;}
+if(t.name==='at'&&at.value)uk.checked=false;
+if(t.name==='done'&&t.checked&&!at.value&&!uk.checked)at.value=now();
 if(t.name==='count'||t.name==='total'){var c=parseInt(f.querySelector('input[name=count]').value,10),n=parseInt(f.querySelector('input[name=total]').value,10);if(c>=n&&!dn.checked){dn.checked=true;if(!at.value)at.value=now();}}
 });
 """

@@ -42,10 +42,10 @@ sealed class GoalDecision {
         override fun payload(): JSONObject = JSONObject().put("game", game.json()).put("action", "clear")
     }
 
-    /** Progress on one goal: [count] found so far, [total] (overrides the list's), [done], and when it was done ([at], ISO UTC; else the decision's time). */
-    data class Progress(override val game: KeyRef, val goal: String, val done: Boolean, val count: Int? = null, val total: Int? = null, val at: String? = null) : GoalDecision() {
+    /** Progress on one goal: [count] found so far, [total] (overrides the list's), [done], and when it was done ([at], ISO UTC; else the decision's time, unless [timeUnknown]: done, when not known). */
+    data class Progress(override val game: KeyRef, val goal: String, val done: Boolean, val count: Int? = null, val total: Int? = null, val at: String? = null, val timeUnknown: Boolean = false) : GoalDecision() {
         override fun payload(): JSONObject = JSONObject().put("game", game.json()).put("action", "progress").put("goal", goal).put("done", done).also { o ->
-            count?.let { o.put("count", it) }; total?.let { o.put("total", it) }; at?.let { o.put("at", it) }
+            count?.let { o.put("count", it) }; total?.let { o.put("total", it) }; at?.let { o.put("at", it) }; if (timeUnknown) o.put("time_unknown", true)
         }
     }
 }
@@ -55,7 +55,7 @@ private fun KeyRef.json(): JSONObject = JSONObject().put("source", source).put("
 /** A stored decision with its row id and time. */
 class StoredGoal(val id: Long, val observedAt: String, val decision: GoalDecision)
 
-/** One goal's current state. [at] is ISO UTC, or null when not done. */
+/** One goal's current state. [at] is ISO UTC, or null when not done or done at an unknown time. */
 data class GoalStatus(val def: GoalDef, val count: Int?, val total: Int?, val done: Boolean, val at: String?)
 
 /** A game's goals with their progress, in list order. */
@@ -119,7 +119,8 @@ object Goals {
                     i.truncatedTo(java.time.temporal.ChronoUnit.SECONDS).iso()
                 }
                 val done = o.optBoolean("done", false)
-                GoalDecision.Progress(game, id, done, count(o, "count", 0), count(o, "total", 1), if (done) at else null)
+                val unknown = done && o.optBoolean("time_unknown", false)
+                GoalDecision.Progress(game, id, done, count(o, "count", 0), count(o, "total", 1), if (done && !unknown) at else null, unknown)
             }
             else -> throw InvalidObservation("action must be list, clear or progress")
         }
@@ -163,7 +164,7 @@ object Goals {
             val (p, when_) = progress[def.id] ?: return@map GoalStatus(def, null, def.total, false, null)
             val total = p.total ?: def.total
             val done = p.done || (total != null && p.count != null && p.count >= total)
-            GoalStatus(def, p.count, total, done, if (done) (p.at ?: when_) else null)
+            GoalStatus(def, p.count, total, done, if (done && !p.timeUnknown) (p.at ?: when_) else null)
         })
     }
 
@@ -175,7 +176,8 @@ object Goals {
         val st = s.story
         if (st.isEmpty()) return null
         if (!st.all { it.done }) return StoryOverride(game, StoryAction.NOT_FINISHED)
-        val day = st.mapNotNull { it.at }.maxOrNull()?.let { runCatching { Instant.parse(it) }.getOrNull() }?.atZone(zone)?.toLocalDate()?.toString()
+        // a story goal done at an unknown time leaves the finish date unknown too
+        val day = if (st.any { it.at == null }) null else st.mapNotNull { it.at }.maxOrNull()?.let { runCatching { Instant.parse(it) }.getOrNull() }?.atZone(zone)?.toLocalDate()?.toString()
         return StoryOverride(game, StoryAction.FINISHED, date = day)
     }
 

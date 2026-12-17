@@ -131,6 +131,24 @@ class GoalsTest {
         assertEquals(Kind.GOAL, Kind.parse("goal"))
     }
 
+    @Test fun aGoalCanBeDoneAtAnUnknownTime() {
+        val g = """"game":{"source":"nintendo","source_game_id":"1"}"""
+        val p = Goals.parseBody("""{$g,"action":"progress","goal":"plant-every-magic-bean","done":true,"time_unknown":true,"at":"2026-12-17T11:00:00Z"}""") as GoalDecision.Progress
+        assertTrue(p.timeUnknown); assertNull(p.at)
+        assertEquals(p, Goals.parse(p.payload()))
+        assertFalse((Goals.parseBody("""{$g,"action":"progress","goal":"a","done":false,"time_unknown":true}""") as GoalDecision.Progress).timeUnknown)
+        val list = GoalDecision.SetList(key, GoalText.parse("Story: Defeat Ganon\nPlant every Magic Bean"))
+        val s = Goals.sheet(stored("2026-12-17T10:00:00Z" to list,
+            "2026-12-17T16:00:00Z" to GoalDecision.Progress(key, "plant-every-magic-bean", true, timeUnknown = true),
+            "2026-12-17T16:01:00Z" to GoalDecision.Progress(key, "defeat-ganon", true, timeUnknown = true)))!!
+        assertTrue(s.complete); assertTrue(s.goals.all { it.at == null })
+        assertEquals(StoryOverride(key, StoryAction.FINISHED, date = null), Goals.storyDecision(s, key))
+        val html = GamePage.render(detail(listOf("2026-12-17T10:00:00Z" to ootList,
+            "2026-12-17T16:00:00Z" to GoalDecision.Progress(key, "plant-every-magic-bean", true, timeUnknown = true))), "c")
+        assertTrue(html.contains("Plant every Magic Bean</span><b class=\"gv\"><span class=\"ok\">&#10003;</span> <span class=\"gt\">done, date not known</span>"))
+        assertTrue(html.contains("<input type=\"checkbox\" name=\"unk\" checked> Time not known"))
+    }
+
     // ---- POST /v1/goals ----
 
     private val token = "cd".repeat(32)

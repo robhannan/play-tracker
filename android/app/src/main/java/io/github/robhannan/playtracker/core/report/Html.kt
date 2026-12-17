@@ -740,7 +740,7 @@ if(a==='dlcfin'){var dd=document.getElementById('stdate');if(dd&&dd.value)body.d
 send(b,body,'/v1/story');}
 else if(a==='goalsave'){var f=b.closest('.gform'),gb={game:key(f.dataset.game),action:'progress',goal:f.dataset.goal,done:f.querySelector('input[name=done]').checked};
 var gc=f.querySelector('input[name=count]').value,gn=f.querySelector('input[name=total]').value,ga=f.querySelector('input[name=at]').value;
-if(gc!=='')gb.count=parseInt(gc,10);if(gn!=='')gb.total=parseInt(gn,10);if(gb.done&&ga){var gd=new Date(ga);if(!isNaN(gd))gb.at=gd.toISOString();}
+if(gc!=='')gb.count=parseInt(gc,10);if(gn!=='')gb.total=parseInt(gn,10);var gu=f.querySelector('input[name=unk]');if(gb.done&&gu&&gu.checked)gb.time_unknown=true;else if(gb.done&&ga){var gd=new Date(ga);if(!isNaN(gd))gb.at=gd.toISOString();}
 send(b,gb,'/v1/goals');}
 else if(a==='goallist'||a==='goalclear'){var gw=b.closest('.glctl'),gl={game:key(gw.dataset.game),action:a==='goallist'?'list':'clear'};if(a==='goallist')gl.text=document.getElementById('gltext').value;else if(!confirm('Remove the goals and their progress?'))return;send(b,gl,'/v1/goals');}
 else if(a==='showall'){var on=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',on?'true':'false');b.textContent=on?'Show fewer':b.getAttribute('data-l');if(gfx)gfx();else document.getElementById('totals').classList.toggle('all',on);}
