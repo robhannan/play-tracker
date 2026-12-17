@@ -121,6 +121,9 @@ object ArtUrls {
         "store-images.s-microsoft.com", "images-eds.xboxlive.com", "images-eds-ssl.xboxlive.com",
         // achievement icons: PSN trophy icons (PS3/PS4 sets; PS5 sets use image.api.playstation.com) and Xbox 360 achievement images (https only here, see icon())
         "psnobj.prod.dl.playstation.net", "image-ssl.xboxlive.com",
+        // Google Play Games achievement icons (WP14 part B): the `unlockedIconUrl` / `revealedIconUrl` hosts seen in the user's own answer of 2026-12-17
+        // (lh3.googleusercontent.com, and the older lh3 to lh6.ggpht.com); the game icons of the played list are on lh3.googleusercontent.com too
+        "lh3.googleusercontent.com", "lh3.ggpht.com", "lh4.ggpht.com", "lh5.ggpht.com", "lh6.ggpht.com",
     )
 
     /** Nintendo's image host is not verified yet (no real game with an image has been seen), so its domains are allowed as wildcards until it is. */

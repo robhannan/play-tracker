@@ -282,6 +282,7 @@ object GamePage {
                     minutes != null -> esc(Fmt.minutes(minutes, atLeast)) + if (atLeast) " <span class=\"muted\">or more</span>" else ""
                     atLeast -> "<span class=\"muted\">${esc(Fmt.LITTLE_WHILE)}</span>"
                     source == "xbox" -> "<span class=\"muted\">not reported for this title</span>"
+                    source == "android" -> "<span class=\"muted\">not reported by Google Play Games</span>"
                     else -> "<span class=\"muted\">not reported</span>"
                 }
                 rows.append("<li><span class=\"k\">"); Html.chip(rows, platform, both); rows.append("</span><b>").append(time).append("</b></li>")

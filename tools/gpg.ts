@@ -9,6 +9,9 @@
 //   node tools/gpg.ts fetch [--raw DIR]    reads the master token from the Keychain, mints a short-lived games.firstparty token,
 //                                          fetches the profile, played games and unlocked achievements, writes a normalised JSON
 //                                          payload to stdout (no token). --raw also saves raw API responses under DIR (gitignored).
+//   node tools/gpg.ts push [--dry-run]     fetch, then POST the payload to the SHIELD receiver's /v1/gpg with the receiver token
+//                                          (Keychain account receiver.token, as tools/restore). Run daily by launchd
+//                                          (tools/gpg.plist). Receiver: http://192.168.1.40:8473 or PLAY_TRACKER_RECEIVER.
 //   node tools/gpg.ts revoke               reads the master token, asks Google to invalidate it, deletes it from the Keychain.
 //
 // No npm dependencies. Read-only: it never calls a Play Games write (applications/played POST of the public API, achievement
@@ -117,7 +120,7 @@ async function cmdAuth() {
   );
 }
 
-async function cmdFetch(rawDir?: string) {
+async function buildPayload(rawDir?: string) {
   if (rawDir) mkdirSync(rawDir, { recursive: true });
   const bearer = await appToken(keychainGet());
   const prof = (await gamesGet("/players/me", bearer)).json;
@@ -175,8 +178,35 @@ async function cmdFetch(rawDir?: string) {
       };
     }),
   };
-  process.stdout.write(JSON.stringify(payload, null, 1) + "\n");
   process.stderr.write(`fetched ${payload.games.length} games, ${payload.achievements.length} unlocked achievements\n`);
+  return payload;
+}
+
+async function cmdFetch(rawDir?: string) {
+  const payload = await buildPayload(rawDir);
+  process.stdout.write(JSON.stringify(payload, null, 1) + "\n");
+}
+
+// The SHIELD receiver (POST /v1/gpg, bearer receiver token only). Same address and Keychain item as tools/restore.
+const RECEIVER = (process.env.PLAY_TRACKER_RECEIVER ?? "http://192.168.1.40:8473").replace(/\/+$/, "");
+
+async function cmdPush(dryRun: boolean) {
+  const payload = await buildPayload();
+  const body = JSON.stringify(payload);
+  if (dryRun) { process.stdout.write(`would POST ${Buffer.byteLength(body)} bytes to ${RECEIVER}/v1/gpg\n`); return; }
+  const r = spawnSync("swift", [join(root, "tools", "keychain.swift"), "get", "receiver.token"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const token = (r.stdout ?? "").trim();
+  if (r.status !== 0 || !/^[0-9a-f]+$/.test(token)) fail("no usable receiver.token in the Keychain");
+  let res: Response;
+  try {
+    res = await fetch(`${RECEIVER}/v1/gpg`, {
+      method: "POST", body, signal: AbortSignal.timeout(60_000),
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    });
+  } catch (e) { fail(`receiver unreachable (${(e as Error).name})`); }
+  const text = await res.text();
+  if (!res.ok) fail(`receiver answered ${res.status}: ${text.slice(0, 200)}`);
+  process.stdout.write(`${new Date().toISOString()} pushed: ${text.trim()}\n`);
 }
 
 async function cmdRevoke() {
@@ -192,5 +222,6 @@ const rawFlag = process.argv.indexOf("--raw");
 const rawDir = rawFlag > 0 ? process.argv[rawFlag + 1] : undefined;
 if (cmd === "auth") await cmdAuth();
 else if (cmd === "fetch") await cmdFetch(rawDir);
+else if (cmd === "push") await cmdPush(process.argv.includes("--dry-run"));
 else if (cmd === "revoke") await cmdRevoke();
-else fail("usage: node tools/gpg.ts auth | fetch [--raw DIR] | revoke");
+else fail("usage: node tools/gpg.ts auth | fetch [--raw DIR] | push [--dry-run] | revoke");

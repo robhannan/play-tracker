@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.ach.AchGpg
 import io.github.robhannan.playtracker.core.ach.StoryOverrides
 import io.github.robhannan.playtracker.core.art.ArtUrls
 import io.github.robhannan.playtracker.core.report.Favicon
@@ -328,6 +329,33 @@ object ReceiverLogic {
     }
 
     /**
+     * `POST /v1/gpg` (WP14 part B): the Google Play Games payload the Mac pushes (`tools/gpg.ts push`; [AchGpg]). The full receiver token as a bearer only:
+     * no cookie (a browser never sends this), and the phone token gets the same 401 as a wrong one. `Content-Length` required, at most [MAX_BODY]. The body
+     * is parsed here ([AchGpg.parse]; a bad one is a 400 with a safe message) and [store] writes it, returning how many observations were new. Answers
+     * `{"games":n,"achievements":n,"skipped":n,"stored":n}`.
+     */
+    private fun gpgRoute(head: RequestHead, input: InputStream, tok: String?, store: (AchGpg.Parsed) -> Int): Response {
+        if (!tokenMatches(tok, bearer(head.headers["authorization"]))) return Response(401, """{"error":"unauthorized"}""")
+        if (head.headers.containsKey("transfer-encoding")) return Response(411, """{"error":"content-length required"}""")
+        val length = head.headers["content-length"]?.toLongOrNull()
+        if (length == null || length < 0) return Response(411, """{"error":"content-length required"}""")
+        if (length > MAX_BODY) return Response(413, """{"error":"body too large"}""")
+        val (body, err) = readBody(input, length.toInt())
+        if (body == null) return err!!
+        val parsed = try {
+            AchGpg.parse(String(body, Charsets.UTF_8), java.time.Instant.now())
+        } catch (e: InvalidObservation) {
+            return Response(400, org.json.JSONObject().put("error", e.message).toString())
+        }
+        return try {
+            val stored = store(parsed)
+            Response(200, """{"games":${parsed.games},"achievements":${parsed.achievements},"skipped":${parsed.skipped},"stored":$stored}""")
+        } catch (e: Exception) {
+            Response(500, """{"error":"storage failed"}""")
+        }
+    }
+
+    /**
      * Handles one request. [token] supplies the current receiver token (null if none yet); [sink] stores observations; [web]
      * (the report page and `POST /v1/resolve`) is null where the report isn't wired in. Anything unknown is 404; auth is
      * checked before the body is read.
@@ -341,6 +369,8 @@ object ReceiverLogic {
          * that is all `android` sessions ([phoneMayStore]); everything else it is sent with gets the same 401 as a wrong token, or a 403 for a batch it may not send.
          */
         phoneToken: () -> String? = { null },
+        /** `POST /v1/gpg` (null where it is not wired in, then a 404): stores a parsed Google Play Games payload and returns how many observations were new. */
+        gpg: ((AchGpg.Parsed) -> Int)? = null,
     ): Response {
         val head = try {
             readHead(input)
@@ -358,6 +388,7 @@ object ReceiverLogic {
         if (web?.artChoice != null && head.method == "POST" && head.path == "/v1/art") return artChoice(head, input, token(), web)
         if (web?.storyChoice != null && head.method == "POST" && head.path == "/v1/story") return storyChoice(head, input, token(), web)
         if (export != null && head.method == "GET" && head.path == "/v1/export") return exportRoute(head, token(), export)
+        if (gpg != null && head.method == "POST" && head.path == "/v1/gpg") return gpgRoute(head, input, token(), gpg)
         val restore = head.method == "POST" && head.path == "/v1/restore"
         if (!restore && !(head.method == "POST" && head.path == "/v1/observations")) return Response(404, """{"error":"not found"}""")
 

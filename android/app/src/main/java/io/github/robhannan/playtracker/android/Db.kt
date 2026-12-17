@@ -608,6 +608,31 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
     }
 
+    /** What a Google Play Games push stored: [observations] its `total` rows (new and duplicate), [newItems] achievements not stored before. */
+    class GpgStored(val observations: IngestResult, val newItems: Int)
+
+    /**
+     * A Google Play Games push (`POST /v1/gpg`, WP14 part B; [io.github.robhannan.playtracker.core.ach.AchGpg]) in **one** transaction: its last-played `total`
+     * observations through the normal insert (INSERT OR IGNORE on `dedupe_key`), its achievement rows ([commitAch]) and items ([commitAchItems]), which join it
+     * (Android nests transactions: a failure in any part rolls back all of it).
+     */
+    fun commitGpg(p: io.github.robhannan.playtracker.core.ach.AchGpg.Parsed): GpgStored {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            fun items() = db.rawQuery("SELECT COUNT(*) FROM ach_items WHERE source = ?", arrayOf(io.github.robhannan.playtracker.core.ach.AchGpg.SOURCE)).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+            val before = items()
+            val r = insertIn(db, p.totals)
+            commitAch(p.rows)
+            commitAchItems(p.items)
+            val after = items()
+            db.setTransactionSuccessful()
+            return GpgStored(r, after - before)
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     /** Sets the icons of items of one key (Steam's schema), by `ach_id`, and stores the items state. */
     fun commitIcons(source: String, sourceGameId: String, byAchId: Map<String, Pair<String?, String?>>, state: JSONObject? = null) {
         val db = writableDatabase
