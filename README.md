@@ -13,7 +13,7 @@ The design, contracts and a log of what was built and verified are in [docs/PLAN
 - **Collects hourly** from Steam (Web API), PlayStation (played games and trophies), Xbox (via OpenXBL), Nintendo
   (Parental Controls daily play) and the Mac agent (exact sessions). Totals become dated play days; the same game on
   several platforms is merged (name matches are tagged "merged by name" and can be split).
-- **Report page** on port 8473, opened from a phone or the Mac: this week, a heatmap of play days, hero banner, streaks,
+- **Report page** on port 8473, opened from a phone or the Mac: this week, a heatmap of play days, hero banner,
   per-platform charts, and a Games list with filter and sort (platform, genre, achievements, story, release date and so on).
 - **Game pages** with artwork (SteamGridDB first, then the platforms' own images; the browser loads them from the image
   host, the SHIELD downloads nothing), an "About" section from IGDB, playtime per platform, and achievement lists per
@@ -266,7 +266,8 @@ Keystore-backed store.
 - **The report does not load or `/v1/health` fails:** open Playd on the TV once (it restarts the receiver) and check the
   SHIELD's address has not changed. Nothing is listening until the app has been opened after an install.
 - **Runs are late or missing:** check the doze allowlist (step 5), and the log: "audio playing: deferred 15 min (n/8)" means
-  something was playing audio. After 8 deferrals the run goes ahead anyway.
+  an app was actually playing audio. After 8 deferrals the run goes ahead anyway. An app that only holds the audio output
+  open (Kodi's "keep audio device alive") does not count: the log says "audio output open but no app playing … not deferring".
 - **401 from the Mac agent or tools:** the Keychain token is out of date after a reinstall; run
   `tools/set-mac-agent-token`.
 - **Debug flags (debug builds only):** an empty file in the app's `files/` folder changes one thing, for example
