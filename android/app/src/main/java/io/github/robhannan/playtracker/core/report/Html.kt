@@ -116,9 +116,8 @@ object Html {
         Heatmap.render(sb, data, today, both)
         sb.append("</section>")
         if (data.items.isNotEmpty()) resolveSection(sb, data, zone)
-        if (attention > 0) sourcesSection(sb, data, zone)
         gamesSection(sb, data, gamesById, today, both, zone)
-        if (attention == 0) quietSources(sb, data, zone)
+        quietSources(sb, data, zone, attention)
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
         sb.append("</main><script>").append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append("</script></body></html>")
@@ -500,22 +499,21 @@ object Html {
 
     // ---- sources ----
 
-    /** All sources fine: one collapsed line ("All 7 sources ok · last run Tue 15 Dec 23:02") with the usual cards inside. */
-    private fun quietSources(sb: StringBuilder, data: ReportData, zone: ZoneId) {
+    /**
+     * Sources at the foot of the page as one collapsed line ("All 7 sources ok · last run Tue 15 Dec 23:02", or "1 source needs
+     * attention · …" in red) with the usual cards inside. It stays folded even when a source fails: the header's amber dot and the
+     * banner link here, and the page's script opens it when followed.
+     */
+    private fun quietSources(sb: StringBuilder, data: ReportData, zone: ZoneId, attention: Int) {
         val last = data.sources.mapNotNull { s -> s.lastOk?.let(::parseInstant) }.maxOrNull()
         sb.append("<details id=\"sources\" class=\"quietsrc\"><summary class=\"muted small\">")
         if (data.sources.isEmpty()) sb.append("No source has run yet")
+        else if (attention > 0) sb.append("<span class=\"err\">").append(if (attention == 1) "1 source needs attention" else "$attention sources need attention").append("</span>")
         else sb.append(if (data.sources.size == 1) "1 source ok" else "All ${data.sources.size} sources ok")
         if (last != null) sb.append(" · last run ").append(esc(Fmt.dateTime(last, zone)))
         sb.append("</summary>")
         sourceCards(sb, data, zone)
         sb.append("</details>")
-    }
-
-    private fun sourcesSection(sb: StringBuilder, data: ReportData, zone: ZoneId) {
-        sb.append("<section id=\"sources\"><h2>Sources</h2>")
-        sourceCards(sb, data, zone)
-        sb.append("</section>")
     }
 
     private fun sourceCards(sb: StringBuilder, data: ReportData, zone: ZoneId) {
