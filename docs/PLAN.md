@@ -217,9 +217,9 @@ play-tracker/
 
 ### 4.2 Data model (SQLite in the app's private storage, `databases/play.db`)
 
-**Schema version 15** (`Db.VERSION`; migrations are additive and run at app start). v1 the tables below up to `source_state`; v3 `runs.rx_bytes`/`tx_bytes`;
+**Schema version 16** (`Db.VERSION`; migrations are additive and run at app start). v1 the tables below up to `source_state`; v3 `runs.rx_bytes`/`tx_bytes`;
 v4 `lifetime_totals.at_least`; v6 `achievements`; v7 `art` rebuilt as links, `sgdb_game`; v8 `ach_dates`; v9 and v10 data fixes; v11 `art` observations (art
-choices survive a restore); v12 `igdb_game`, `igdb_meta`; v13 `ach_items`; v14 `story_result`; v15 `ach_items.icon`, `icon_locked`.
+choices survive a restore); v12 `igdb_game`, `igdb_meta`; v13 `ach_items`; v14 `story_result`; v15 `ach_items.icon`, `icon_locked`; v16 no schema change, one forced derive rebuild so the `exact` rows of `sessions` appear.
 
 All times are stored as UTC ISO-8601 strings. A "date" is the local calendar date in `Europe/London`, computed when
 deriving (a session after midnight belongs to the day it started).
@@ -292,6 +292,10 @@ CREATE TABLE sessions (
   id INTEGER PRIMARY KEY, game_id INTEGER, platform TEXT NOT NULL, start TEXT NOT NULL, end TEXT,
   basis TEXT NOT NULL             -- 'exact' (Mac agent, phone app) | 'inferred' (TV interval + per-game minutes) | 'unknown_game'
 );
+-- sessions: derive owns only the 'exact' rows (since 2026-12-17, schema v16): every rebuild deletes them and writes one row per closed
+--   `session` observation (game_id through game_aliases, like play_days; times whole-second UTC; open sessions are not listed until their
+--   closed copy arrives, so derive never writes a NULL end). 'inferred' and 'unknown_game' rows are WP8's and a rebuild leaves them alone
+--   (`core/derive/SessionSql.kt`). See "WP7/WP14 · Exact sessions in the sessions table" in section 8.
 
 -- operational, not derived
 CREATE TABLE runs (source TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, ok INTEGER NOT NULL,
@@ -1869,3 +1873,53 @@ Built `android/phone` (second application module, `io.github.robhannan.playtrack
 **Open for later**
 - Part B (Google Play Games achievements) and the `gpg` source; `GameRules.gpgGames` is the hook for its package list, to be filled from the SHIELD (for example a list the receiver returns to the phone) once part B exists.
 - The SHIELD's "Last send" shows only sends that carried sessions; a phone that stopped running is not flagged (WP10's failure notices are still open).
+
+### WP7/WP14 · Exact sessions in the sessions table (2026-12-17)
+
+**The gap.** `sessions` (4.2) was declared in v1 but nothing ever wrote to it (`git log -S "INSERT INTO sessions" --all` found nothing), so the game page's
+Sessions list and the report's session data were always empty: the Mac agent's (WP5) and the phone app's (WP14 A) exact start and stop times reached
+`play_days` (basis `sessions`) as minutes, and no further.
+
+**What changed**
+- `core/derive/Totals.kt`: `TotalsResult.sessions`, one `SessionEntry` per closed session, from the same per-(series, start) map that already gives the
+  `sessions` play days, so the two always agree: an open-then-closed pair is one session (the copy with an end wins), a session whose end is before its
+  start is dropped and logged (as before), times are written back as whole-second UTC (`Instant.toString`; the fast parser already ignored fractions).
+- `core/derive/Derive.kt`: `DeriveResult.sessions: List<SessionRow>` (game id, platform, start, end, basis `exact`), the game id resolved through the
+  aliases exactly as `play_days` (merges, splits and name joins apply). Identical rows from two keys of one game are kept once. Sorted by game, platform,
+  start, end, so derive stays deterministic.
+- `core/derive/SessionSql.kt` (new, no `android.*`): the delete (`DELETE FROM sessions WHERE basis = 'exact'`), the multi-row literal inserts (200 a
+  statement, like `play_days`) and the report's select, so the Mac tests run the very statements the app runs.
+- `android/Db.kt` `replaceDerived`: in the same transaction as games / aliases / play days / lifetime, deletes the `exact` rows only and inserts the new
+  list. **WP8's `inferred` and `unknown_game` rows are not touched.** No other code writes `exact` rows (searched: the only writer of `sessions` is now
+  `replaceDerived`; `ReportQueries` only reads). Schema v16: no schema change, `MIGRATION_V16_SQL` forgets the derive signature so the first run after the
+  update rebuilds once and the sessions already stored as observations appear without waiting for a new observation.
+- `android/ReportQueries.kt`: `loadSessions` uses `SessionSql.REPORT_SELECT` (same text as before). The game page's `sessionCount` and list were already
+  right. `DeriveRunner` and the debug bench log the session count.
+
+**Decision: open sessions are skipped, never stored with a NULL end.** This is what `Totals` already does for minutes ("still open: not counted yet"):
+an open session becomes a row only when its closed copy arrives (same source key and start), and then it is one row. Storing open rows would leave a
+permanent "open" row whenever a sender never sends the close (an agent killed mid-session), with no minutes behind it. The report still tolerates NULL
+ends (WP8 may write them).
+
+**For WP8.** WP8's rows must not use basis `exact`, or a rebuild deletes them. Note that derive renumbers game ids on every rebuild; any WP8 row with a
+`game_id` (`inferred`) needs re-resolving through `game_aliases` after a rebuild, or should be derived from observations the same way.
+
+**Tests** (`SessionRowsTest`, on the Mac): `deriveEmitsOneExactRowPerClosedSession` (Mac plus phone sessions: an open-then-closed pair gives one row, an
+away-split pair two, end before start dropped and logged, a never-closed one absent; rows match the play-day minutes; order of arrival doesn't matter);
+`aSessionGetsTheGameItsKeyResolvesTo` (a user merge moves the Mac session to the Steam game); `timesAreNormalisedToWholeSecondUtc`; `quotesAreEscaped`;
+`version16OnlyForgetsTheDeriveSignature`; `aRebuildReplacesDerivedRowsAndKeepsWp8Rows`: the app's own `CREATE TABLE sessions` (`Db.SCHEMA_V1`) in a real
+SQLite file through the Mac's `sqlite3`, seeded with an `unknown_game` row, an `inferred` row and a stale `exact` row; the phone batch of `PhoneAppTest`
+plus the mixed sessions are derived and written twice with `SessionSql`; the stale row is gone, the WP8 rows survive, the exact rows are derive's (no
+doubles), and the report's select returns the phone's sessions with their game ids and not the unknown-game row. The version pins in six older tests
+moved from 15 to 16.
+
+```
+$ cd android && ./gradlew --console=plain -q testDebugUnitTest assembleDebug     # Bash sandbox off
+(no output, exit 0)
+test results: tests 557, skipped 8 (unchanged, none in SessionRowsTest), failures 0, errors 0; app-debug.apk built
+```
+
+**Not verified live (no device used in this run).** On the SHIELD after installing this build: the first derive run (Journal: `derive: … N sessions`)
+should list a non-zero session count; `sqlite3 … "SELECT basis, COUNT(*) FROM sessions GROUP BY basis"` should show `exact` rows only for `mac` and
+`android`; a Mac game's and a phone game's page should show the Sessions list; the derive write time (`write … ms` in the same line) should stay small
+(WP12 budget).
