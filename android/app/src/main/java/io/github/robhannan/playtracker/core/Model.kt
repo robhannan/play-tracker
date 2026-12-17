@@ -14,7 +14,10 @@ enum class Kind {
     ART,
 
     /** A manual story-completion decision (stage 1: data model only, see core/ach/StoryOverride.kt); derive never reads it. */
-    STORY;
+    STORY,
+
+    /** Manual hide or restore decision for the source keys of a game. */
+    VISIBILITY;
 
     /** The lowercase name used in the database and on the wire. */
     val wire: String get() = name.lowercase()

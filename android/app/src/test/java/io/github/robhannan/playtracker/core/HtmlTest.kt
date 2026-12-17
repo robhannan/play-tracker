@@ -4,6 +4,7 @@ import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.report.Fixes
 import io.github.robhannan.playtracker.core.report.PlatformIcons
 import io.github.robhannan.playtracker.core.report.Fmt
+import io.github.robhannan.playtracker.core.report.HiddenGame
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.ReportCandidate
@@ -28,6 +29,14 @@ import java.time.LocalDate
 
 class HtmlTest {
     private val now = Instant.parse("2026-12-16T12:00:00Z")  // a Wednesday
+
+    @Test fun hiddenGamesCanBeRestoredEvenWhenTheLibraryIsEmpty() {
+        val hidden = HiddenGame("Mothership <app>", listOf(KeyRef("android", "app.companion")))
+        val html = Html.render(ReportData(now, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), hiddenGames = listOf(hidden)), "csrf")
+        assertTrue(html.contains("Hidden games (1)"))
+        assertTrue(html.contains("Mothership &lt;app&gt;"))
+        assertTrue(html.contains("""data-act="restore" data-keys="[&quot;android|app.companion&quot;]""""))
+    }
 
     private fun game(id: Int, name: String, vararg keys: ReportKey) = ReportGame(id, name, keys.toList())
     private fun key(src: String, id: String, how: String = "exact") = ReportKey(src, id, how)

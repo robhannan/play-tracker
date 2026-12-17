@@ -308,6 +308,7 @@ class GamePageTest {
         val html = page(detail(keys = listOf(key("steam", "1"), key("psn", "A", "name"), key("psn", "B", "user"))))
         val adv = html.indexOf("<details class=\"adv\" id=\"advanced\"><summary>Advanced: keys, merging and story</summary>")
         assertTrue(adv > 0)
+        assertTrue(html.contains("""data-act="hide" data-keys="[&quot;steam|1&quot;,&quot;psn|A&quot;,&quot;psn|B&quot;]""""))
         assertFalse("collapsed by default", html.substring(adv, adv + 60).contains(" open"))
         for (s in listOf("merged by name", "edited by you", "data-act=\"split\"", "data-act=\"reset\"", "id=\"keys\""))
             assertTrue("$s is inside the advanced block", html.indexOf(s) > adv)
