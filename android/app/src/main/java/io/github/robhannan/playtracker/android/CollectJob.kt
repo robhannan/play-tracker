@@ -130,7 +130,13 @@ class CollectJob : JobService() {
             val st = state(c)
             // Debug builds only: the file files/debug-ignore-audio (made with run-as) lets a forced run go ahead during playback.
             val ignoreAudio = BuildConfig.DEBUG && java.io.File(c.filesDir, "debug-ignore-audio").exists()
-            val playing = !ignoreAudio && c.getSystemService(AudioManager::class.java).isMusicActive
+            // isMusicActive alone is true while an app merely holds its output open: Kodi keeps a silent track running after playback stops ("keep audio
+            // device alive"), which deferred runs for hours with nothing playing. So it also needs a started player: for an ordinary app the public list of
+            // playback configurations holds only active (started) players, and Kodi's real playback shows there as a media AudioTrack.
+            val am = c.getSystemService(AudioManager::class.java)
+            val outputOpen = !ignoreAudio && am.isMusicActive
+            val playing = outputOpen && runCatching { am.activePlaybackConfigurations.isNotEmpty() }.getOrDefault(true)
+            if (outputOpen && !playing) Journal.log("audio output open but no app playing (e.g. Kodi keeping its device alive): not deferring")
             val n = st.optInt("deferrals", 0)
             if (playing && n < MAX_DEFERRALS) {
                 save(c, n + 1, st.optLong("last_start", 0))
