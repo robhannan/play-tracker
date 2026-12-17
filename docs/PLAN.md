@@ -1819,6 +1819,11 @@ Credential-free stage, done on the Mac. No sign-in, no credential, no device, no
 3. **Takeout:** request an export with the three products above; point me at the unzipped folder.
 No credential is ever pasted into chat; everything goes through the Keychain via the tool.
 
+**Route A result (user, 2026-12-17).** Signed in, `play.google.com/games/profile` shows only settings: gamer name and image, privacy toggles,
+game streaks, delete account, help. There are no games, no play time and no achievements on the web, so route A cannot reach the data and the
+HAR capture is dropped. What is left is route B (the Play Games app's first-party API with an Android master token), or anything narrower that
+static analysis of the Play Store / Play Games APKs finds. The credential decision is the user's (WP14 B2).
+
 ### WP14 · Part A: phone app (2026-12-17)
 
 Built `android/phone` (second application module, `io.github.robhannan.playtracker.phone`, minSdk 29, compileSdk/targetSdk 36, Java 17, AGP and Kotlin as `:app`, no libraries; JUnit and `org.json` for tests only) and the SHIELD-side changes for the `android` source and platform. **Not done on purpose (not allowed in this run): no adb, no install, nothing run on the phone or the SHIELD, no request to the SHIELD or any Google service.** Everything below is verified by unit tests and the build only.
