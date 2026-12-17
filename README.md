@@ -1,4 +1,9 @@
-# Playd
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/playd-on-dark.svg">
+    <img src="brand/playd.svg" alt="Playd" height="72">
+  </picture>
+</h1>
 
 A personal diary of video game play across PS5 and PS4, Switch and Switch 2, Xbox Series S, Steam (Steam Deck and PC) and
 the Mac, built from each platform's own records, plus exact session times where a device can tell. It runs on an NVIDIA
