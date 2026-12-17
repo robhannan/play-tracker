@@ -1,11 +1,14 @@
 package io.github.robhannan.playtracker.core
 
 import io.github.robhannan.playtracker.core.ach.AchRow
+import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.ReportData
 import io.github.robhannan.playtracker.core.report.ReportGame
 import io.github.robhannan.playtracker.core.report.ReportKey
 import io.github.robhannan.playtracker.core.report.ReportTotal
+import io.github.robhannan.playtracker.core.report.SgdbAttention
+import io.github.robhannan.playtracker.core.report.SgdbInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,8 +21,8 @@ class GameFilterTest {
     private fun g(id: Int, name: String) = ReportGame(id, name, listOf(ReportKey("steam", "$id", "exact")))
     private fun t(id: Int, p: String, life: Int?, tracked: Int, last: String?, first: String? = null, since: String? = null, days: Int = 0) =
         ReportTotal(id, p, life, tracked, first, last, since, false, days)
-    private fun render(games: List<ReportGame>, totals: List<ReportTotal>, ach: Map<Int, List<AchRow>> = emptyMap()) =
-        Html.render(ReportData(now, games, emptyList(), emptyList(), totals, emptyList(), emptyList(), ach = ach), "c")
+    private fun render(games: List<ReportGame>, totals: List<ReportTotal>, ach: Map<Int, List<AchRow>> = emptyMap(), art: Map<Int, GameArt> = emptyMap()) =
+        Html.render(ReportData(now, games, emptyList(), emptyList(), totals, emptyList(), emptyList(), art = art, ach = ach), "c")
     private fun card(html: String, name: String): String {
         val i = html.indexOf("<article class=\"gc")
         val all = Regex("<article class=\"gc[^>]*>").findAll(html).map { it.value }.toList()
@@ -46,7 +49,7 @@ class GameFilterTest {
         assertTrue(both, both.contains("data-l=\"2026-12-14\"") && both.contains("data-f=\"2026-01-02\"") && both.contains("data-d=\"3\""))
         assertTrue("any-list filter includes one of two completed lists", both.contains("data-a=\"100\" data-c=\"1\""))
         val bare = card(html, "bare")
-        assertEquals("a game with nothing to say has just its platform and the unknown-time mark (null minutes, none tracked)", " data-p=\"switch\" data-u=\"1\"", bare.substringAfter("data-n=\"bare\"").removeSuffix(">"))
+        assertEquals("a game with nothing to say has just its platform, the unknown-time mark (null minutes, none tracked) and its missing links", " data-p=\"switch\" data-u=\"1\" data-o=\"s i\"", bare.substringAfter("data-n=\"bare\"").removeSuffix(">"))
         val evil = card(html, "&lt;b&gt;&quot;evil&quot; &amp; co")
         assertFalse(both.contains("data-z="))
         assertTrue(evil.contains("data-z=\"1\""))
@@ -83,5 +86,19 @@ class GameFilterTest {
         assertTrue(html.contains("#games?") && html.contains("replaceState") && !html.contains("localStorage"))
         assertEquals("one inline script, nothing external", 1, Regex("<script").findAll(html).count())
         assertFalse(Regex("(src|href|action)=\"(https?:)?//").containsMatchIn(html))
+    }
+
+    @Test fun linksFilterOffersOnlyWhatIsMissing() {
+        val games = listOf(g(1, "Linked"), g(2, "Platform art"), g(3, "No igdb"))
+        val totals = games.map { t(it.id, "steam", 60, 0, null) }
+        val linked = GameArt(sgdb = SgdbInfo(1, "Linked", false), igdb = true)
+        val none = render(games.take(2), totals, art = mapOf(1 to linked, 2 to GameArt(sgdb = SgdbInfo(null, null, true), igdb = true)))
+        assertFalse("nothing missing: no Metadata error filter and no attribute", none.contains("id=\"gl\"") || none.contains("data-o="))
+        val html = render(games, totals, art = mapOf(1 to linked, 2 to GameArt(sgdb = SgdbInfo(null, null, true), igdb = true), 3 to GameArt(sgdb = SgdbInfo(5, "x", false), attention = SgdbAttention.IGDB_AMBIGUOUS)))
+        assertTrue(html.contains("id=\"gl\"") && html.contains("<option value=\"any\">Missing any</option>"))
+        assertTrue(html.contains("<option value=\"i\">No IGDB</option>") && html.contains("<option value=\"a\">Needs a pick</option>"))
+        assertFalse("no game lacks SteamGridDB", html.contains("<option value=\"s\">"))
+        assertTrue(card(html, "no igdb").contains("data-o=\"i a\""))
+        assertFalse(card(html, "linked").contains("data-o=") || card(html, "platform art").contains("data-o="))
     }
 }

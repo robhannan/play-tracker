@@ -356,7 +356,8 @@ object Html {
             return
         }
         val genres = data.igdb.values.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
-        GameFilter.controls(sb, data.totals.map { it.platform }.toSet(), genres, data.igdb.values.any { it.released != null }, data.story.isNotEmpty())
+        val links = rows.associate { it.game.id to GameFilter.missing(data.art[it.game.id]) }
+        GameFilter.controls(sb, data.totals.map { it.platform }.toSet(), genres, data.igdb.values.any { it.released != null }, data.story.isNotEmpty(), links.values.flatten().toSet())
         sb.append("<div class=\"glist\" id=\"totals\"")
         GameFilter.listAttrs(sb, today)
         sb.append('>')
@@ -367,6 +368,7 @@ object Html {
             sb.append("<article class=\"gc\" data-n=\"").append(esc(g.name.lowercase())).append('"')
             if (g.manualPerfect) sb.append(""" data-perfect="1"""")
             GameFilter.attrs(sb, r.totals, r.last, data.ach[g.id], data.igdb[g.id], data.story[g.id], zone)
+            links[g.id]?.takeIf { it.isNotEmpty() }?.let { sb.append(" data-o=\"").append(it.joinToString(" ")).append('"') }
             sb.append('>')
             tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile, attention = data.art[g.id]?.attention)
             sb.append("<div class=\"gb\"><div class=\"gh\"><span class=\"gname\">"); nameLink(sb, g, g.name); sb.append("</span>")
