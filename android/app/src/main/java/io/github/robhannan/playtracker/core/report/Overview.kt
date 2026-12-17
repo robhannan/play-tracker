@@ -59,7 +59,7 @@ internal object Overview {
                 val label = esc(Fmt.platform(p, id in both))
                 val icon = PlatformIcons.use(p)
                 if (icon.isEmpty()) sb.append(label).append(' ')
-                else sb.append("""<span role="img" title="$label" aria-label="$label">$icon</span>""")
+                else sb.append("""<span class="${Html.pcls(p)}" role="img" title="$label" aria-label="$label">$icon</span>""")
             }
             sb.append(esc(time)).append("</span>").append(if (href != null) "</a>" else "</div>")
         }
@@ -118,6 +118,9 @@ internal object Overview {
 .report>.hero .stat:last-child{padding-right:0}
 .report>.hero .stat strong{font-size:clamp(1.24rem,2.6vw,1.87rem);letter-spacing:-.6px;font-weight:700}
 .report>.hero .stat span{font-size:.76rem}
+.trend{white-space:nowrap;font-weight:600}
+.trend.up{color:var(--ok)}.trend.down{color:var(--bad)}
+@media(prefers-color-scheme:dark){.trend.up{color:#7eddb6}.trend.down{color:#ff94a1}}
 .report>.hero .stat .metric-icon,.completed .muted,.completed .perfect,.seal{display:flex;align-items:center;gap:6px}
 .report>.hero .stat>span:first-child{font-weight:500;font-size:.83rem}
 .report>.hero .stat svg,.seal svg{width:17px;height:16px;flex:none;color:var(--accent)}
@@ -151,7 +154,7 @@ internal object Overview {
 .seal.gold{background:#ffce72}.seal svg,.gbadge svg{width:15px;height:13px;color:inherit}
 .cover>b{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:.93rem}
 .duration{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;color:var(--muted);font-size:.84rem;margin-top:4px}
-.duration .ci{display:block;fill:var(--accent);width:16px;height:16px}.duration .pw{width:26px}
+.duration .ci{display:block;fill:var(--pf,var(--accent));width:16px;height:16px}.duration .pw{width:26px}
 .breakdown{margin-top:10px}.breakdown summary{font-weight:600}.breakdown[open] summary{margin-bottom:16px}
 #heat{position:relative;gap:10px}
 #heat>.muted:first-child{font-size:.84rem}
@@ -178,7 +181,7 @@ internal object Overview {
 .report .gm summary::-webkit-details-marker{display:none}
 .report .gm summary:after{content:"›";transform:rotate(90deg);margin-left:7px}
 .report .gm[open] summary:after{transform:rotate(-90deg)}
-.report .gm .ci{width:15px;height:15px;vertical-align:-3px;fill:var(--accent);margin-right:5px}
+.report .gm .ci{width:15px;height:15px;vertical-align:-3px;fill:var(--pf,var(--accent));margin-right:5px}
 .report .gm .pw{width:25px}
 .report #all{display:block;margin:16px auto;background:none;border:0;color:var(--accent)}
 .report .fstat{margin:0}.report .fx{display:grid;grid-template-columns:1fr auto;align-items:baseline}
