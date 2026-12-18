@@ -137,7 +137,7 @@ object IgdbMeta {
         }
         fun rel(k: String, items: List<IgdbRelated>) { if (items.isNotEmpty()) o.put(k, JSONArray().also { a -> items.forEach { a.put(JSONArray().put(it.id).put(it.name)) } }) }
         rel("sim", related(g, "similar_games").take(8))
-        rel("dlc", (related(g, "dlcs") + related(g, "expansions")).distinctBy { it.id }.take(10))
+        rel("dlc", (related(g, "expansions") + related(g, "dlcs")).distinctBy { it.id }.take(20))
         if (ttb != null && (ttb.hastily != null || ttb.normally != null || ttb.completely != null)) {
             o.put("ttb", JSONObject().also { t ->
                 ttb.hastily?.let { t.put("h", it) }; ttb.normally?.let { t.put("n", it) }; ttb.completely?.let { t.put("c", it) }; ttb.count?.let { t.put("k", it) }

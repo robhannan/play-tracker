@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core.ach
 
+import io.github.robhannan.playtracker.core.igdb.IgdbInfo
 import io.github.robhannan.playtracker.core.igdb.IgdbMeta
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,6 +20,9 @@ object Dlc {
     private val expansion = Regex("""^(?:complete|completed|finish|finished) (?:the )?["“]?(.+?)["”]? (?:expansion|dlc pack)[.!]?$""", RegexOption.IGNORE_CASE)
     private val last = Regex("""^beat the last mission of the (.+?) expansion and complete the story arc[.!]?$""", RegexOption.IGNORE_CASE)
     private val exact = Regex("""^(?:complete|completed|finish|finished|clear) ["“]?(.+?)["”]?[.!]?$""", RegexOption.IGNORE_CASE)
+    // "Complete Episode 1: Number One Fan" (Alan Wake 2's Night Springs): an add-on's episodes, each its own ending. Only inside a DLC trophy
+    // group, since episodic games (Life is Strange) word their base-game episodes the same way.
+    private val episode = Regex("""^episode \d+\s*[:\-–—]\s*\S.*$""", RegexOption.IGNORE_CASE)
     private val other = Regex("""\b(new game|all|every|challenge|scenarios?|multiplayer|difficulty|co-op|tutorial|missions?|main|original|solo|bonus mode|event|goal)\b""", RegexOption.IGNORE_CASE)
     private fun key(name: String) = name.trim().lowercase().removePrefix("the ").replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
@@ -30,21 +34,69 @@ object Dlc {
         val title = (named ?: exact.matchEntire(text))?.groupValues?.get(1)?.trim() ?: return null
         if (title.length !in 3..120 || other.containsMatchIn(title)) return null
         val known = titles[key(title)]
+            // "Clear KINGDOM HEARTS Ⅲ Re Mind": the add-on's name after the game's (6+ characters, so "Earth" never matches "Middle Earth")
+            ?: if (named == null) titles.entries.firstOrNull { (k, _) -> k.length >= 6 && key(title).endsWith(" $k") }?.value else null
         if (known != null) return known
+        if (named == null && i.group != null && episode.matches(title)) return title
         if (named == null || (pack == null && i.group == null)) return null
         return title
     }
 
-    fun resolve(items: List<AchItem>, igdbJson: String?, decisions: List<StoredStoryOverride>): List<DlcProgress> {
-        val titles = IgdbMeta.parse(igdbJson)?.addons.orEmpty().map { it.name.substringAfter(": ").trim() }
-            .filter { it.length in 3..120 }.associateBy(::key)
+    // IGDB lists cosmetic and store items beside story add-ons ("Firepower Pack", "Season Pass", "Original Soundtrack"); those are never campaigns.
+    private val notCampaign = Regex("""\b(packs?|bundles?|soundtracks?|ost|skins?|costumes?|outfits?|cosmetics?|season pass|expansion pass|dlc pass|pass|upgrades?|editions?|art ?book|avatars?|themes?|boosters?|starter|pre-?order|currency|coins|points|weapons?|vehicles?|cars?|liveries|emotes?|stickers?|music|wallpapers?)\b""", RegexOption.IGNORE_CASE)
+
+    /** The add-ons IGDB lists for the game, as campaigns: the game's name prefix dropped, store items left out. In IGDB's order. */
+    fun canon(igdbJson: String?): List<String> = names(igdbJson).filter { !notCampaign.containsMatchIn(it) }.distinctBy(::key)
+
+    private val sep = Regex("""^\s*[:\-–—]\s*""")
+
+    /**
+     * IGDB's add-on names without the game's: "Fallout: New Vegas - Honest Hearts" is "Honest Hearts", "Mass Effect 2: Arrival" is "Arrival". When the
+     * name does not start with the game's, everything up to the first ": " goes ("Alan Wake II: Night Springs" for "Alan Wake 2").
+     */
+    fun names(igdbJson: String?): List<String> = names(IgdbMeta.parse(igdbJson))
+
+    fun names(info: IgdbInfo?): List<String> {
+        if (info == null) return emptyList()
+        return info.addons.map { a ->
+            val n = a.name.trim()
+            val rest = if (n.length > info.name.length && n.startsWith(info.name, ignoreCase = true)) n.substring(info.name.length) else null
+            (rest?.takeIf { sep.containsMatchIn(it) }?.replace(sep, "") ?: n.substringAfter(": ")).trim()
+        }.filter { it.length in 3..120 }
+    }
+
+    private fun done(name: String, endings: List<AchItem>, needAll: Boolean): DlcProgress {
+        val earned = endings.filter { it.earned }
+        if (needAll) {
+            val finished = earned.size == endings.size
+            val date = if (finished && earned.none { it.earnedAt == null }) earned.mapNotNull { it.earnedAt }.maxOrNull() else null
+            return DlcProgress(name, finished, date, "${earned.size}/${endings.size} episodes", false)
+        }
+        val first = earned.minByOrNull { it.earnedAt ?: "9999" }
+        return DlcProgress(name, first != null, first?.earnedAt, (first ?: endings.firstOrNull())?.name, false)
+    }
+
+    /**
+     * For a game with a story ([listAll]), IGDB's add-ons ([canon]) are the list: each is a row whether or not it was bought, ticked off by a detected ending. A PSN trophy group of unnamed
+     * episode endings ("Complete Episode 1: Number One Fan") belongs to the one IGDB add-on no ending names, when exactly one such group and add-on are
+     * left (Night Springs), and is finished once every episode is. Detected endings IGDB does not list are added once earned. Manual decisions apply last.
+     */
+    fun resolve(items: List<AchItem>, igdbJson: String?, decisions: List<StoredStoryOverride>, listAll: Boolean = true): List<DlcProgress> {
+        // [listAll] false (a game without a known story: strategy, sandbox, multiplayer): IGDB's add-ons only name endings, they are not rows
+        val canon = if (listAll) canon(igdbJson) else emptyList()
+        val titles = names(igdbJson).associateBy(::key)
+        val detected = items.mapNotNull { item -> detect(item, titles)?.let { it to item } }
+        val byName = detected.groupBy({ key(it.first) }, { it.second })
         val result = linkedMapOf<String, DlcProgress>()
-        // An unearned ending is not shown: trophy lists carry DLC groups whether or not the add-on was bought. Track one by hand to see it unfinished.
-        val auto = items.mapNotNull { item -> detect(item, titles)?.let { it to item } }
-            .groupBy { key(it.first) }.values.filter { g -> g.any { it.second.earned } }.flatten()
-        for (group in auto.groupBy { key(it.first) }.values) {
-            val (name, item) = group.minWith(compareBy({ !it.second.earned }, { it.second.earnedAt ?: "9999" }))
-            result[key(name)] = DlcProgress(name, item.earned, item.earnedAt.takeIf { item.earned }, item.name, false)
+        for (name in canon) result[key(name)] = byName[key(name)]?.let { done(name, it, false) } ?: DlcProgress(name, false, null, null, false)
+        val episodes = detected.filter { (n, i) -> i.group != null && key(n) !in result && episode.matches(n) }.groupBy { it.second.group }
+        val open = canon.filter { byName[key(it)] == null }
+        val claimed = if (episodes.size == 1 && open.size == 1) episodes.values.single().map { key(it.first) }.toSet() else emptySet()
+        if (claimed.isNotEmpty()) result[key(open.single())] = done(open.single(), episodes.values.single().map { it.second }, true)
+        // An ending IGDB does not list is shown only once earned: trophy lists carry DLC groups whether or not the add-on was bought.
+        for ((k, endings) in byName) {
+            if (k in result || k in claimed || endings.none { it.earned }) continue
+            result[k] = done(detected.first { key(it.first) == k }.first, endings, false)
         }
         val latest = decisions.sortedWith(compareBy({ it.observedAt }, { it.id })).associateBy { key(it.override.dlc!!.name) }
         for ((id, stored) in latest) {
@@ -70,7 +122,7 @@ object Dlc {
                 }
             }
         }
-        return result.values.sortedWith(compareBy({ !it.finished }, { it.date ?: "9999" }, { it.name }))
+        return result.values.sortedWith(compareBy({ !it.finished }, { it.date ?: "9999" }))
     }
 
     fun encode(rows: List<DlcProgress>) = JSONArray().also { a ->

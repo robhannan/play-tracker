@@ -378,7 +378,7 @@ class IgdbTest {
         val j = IgdbMeta.trim(big, null)
         val i = IgdbMeta.parse(j.toString())!!
         assertEquals(90, i.name.length); assertTrue(i.summary!!.length <= IgdbMeta.MAX_SUMMARY && i.summary!!.endsWith("…"))
-        assertEquals(6, i.genres.size); assertEquals(8, i.similar.size); assertEquals(10, i.addons.size); assertEquals("a duplicate id is listed once", 1, i.addons.count { it.id == 101L })
+        assertEquals(6, i.genres.size); assertEquals(8, i.similar.size); assertEquals(20, i.addons.size); assertEquals("a duplicate id is listed once", 1, i.addons.count { it.id == 101L })
         assertEquals(4, i.developers.size)
         assertEquals("a short, odd or fourth video id is dropped", listOf("OK_video-1", "OK_video-2", "OK_video-3"), i.trailers.map { it.videoId })
         assertNull("not an igdb.com address", i.igdbUrl); assertNull("javascript: is not a link", i.officialUrl); assertNull("a quote in a url", i.steamUrl)

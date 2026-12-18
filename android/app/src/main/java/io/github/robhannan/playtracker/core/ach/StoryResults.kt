@@ -84,7 +84,7 @@ class StoryStats(val games: Int, val stale: Int, val computed: Int, val deferred
 
 object StoryResults {
     /** Bump when the classifier or this mapping changes meaning: every stored result is then recomputed once. */
-    const val VERSION = 4
+    const val VERSION = 5
 
     /**
      * The outcome for one merged game, assembled the way `tools/story-coverage` does: the items of all its keys, IGDB's modes and time to beat, and the latest
@@ -152,7 +152,7 @@ object StoryResults {
             for (k in g.keys) { val key = k.source to k.sourceGameId; if (stats.containsKey(key) && key !in byKey) byKey[key] = store.items(key) }
             val ig = marks[g.id]?.let { store.igdbJson(it.id) }
             val story = fromOutcome(outcomeFor(g.name, g.keys, byKey, ig, overrides))
-            val dlc = Dlc.resolve(byKey.values.flatten(), ig, choices(g))
+            val dlc = Dlc.resolve(byKey.values.flatten(), ig, choices(g), listAll = story.state == StoryState.FINISHED || story.state == StoryState.NOT_FINISHED)
             out[g.id] = current.getValue(g.id) to story.copy(dlc = dlc)
             for (k in g.keys) byKey.remove(k.source to k.sourceGameId)   // a key belongs to one game; keep memory to one game's items
         }
