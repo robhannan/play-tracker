@@ -178,6 +178,15 @@ Open Playd on the SHIELD, choose **Show Tailscale link** and check the displayed
 Bookmark the clean address after sign-in. The browser keeps separate sessions for the Tailscale name and
 the local IP used by **Show phone link**. Keep both QR codes private because they contain the receiver token.
 
+#### Install the report as an app
+
+The report has a web app manifest, but the receiver serves plain HTTP. Chrome-based browsers install web apps only
+from HTTPS, so on the phone they offer only a shortcut. To install it on one phone, open `chrome://flags` (`vivaldi://flags`
+in Vivaldi), turn on **Insecure origins treated as secure**, add the exact origin you use (for example
+`http://shield.example.ts.net:8473`) and relaunch the browser. Then choose **Install** from the browser menu. The installed app
+shares the browser's sign-in. Browsers other than Chrome install a shortcut, which Android marks with a small badge
+of the browser.
+
 ### 9. Mac agent (exact sessions for Mac games, and the backup)
 
 The agent is a launchd LaunchAgent that listens to macOS app events (no polling, no Screen Recording or Accessibility
