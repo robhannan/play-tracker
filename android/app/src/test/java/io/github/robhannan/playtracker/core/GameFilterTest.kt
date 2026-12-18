@@ -82,7 +82,7 @@ class GameFilterTest {
         val html = render(listOf(g(1, "A")), listOf(t(1, "ps5", 60, 0, null)))
         assertTrue(html.contains("data-y=\"2026-01-01\" data-m=\"2026-11-16\""))
         assertTrue(html.contains("id=\"device\"") && html.contains("All platforms"))
-        assertTrue(html.contains("el:e,") && html.contains("fr.appendChild(c.el)") && html.contains("c.el.hidden"))
+        assertTrue(scriptHas(html, "{el,n:") && scriptHas(html, "fr.appendChild(c.el)") && scriptHas(html, "c.el.hidden"))
         assertTrue(html.contains("#games?") && html.contains("replaceState") && !html.contains("localStorage"))
         assertEquals("one inline script, nothing external", 1, Regex("<script").findAll(html).count())
         assertFalse(Regex("(src|href|action)=\"(https?:)?//").containsMatchIn(html))

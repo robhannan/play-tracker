@@ -15,6 +15,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeParseException
 import java.util.Locale
+import io.github.robhannan.playtracker.core.report.WebScripts
 
 /**
  * SteamGridDB (steamgriddb.com/api/v2, Bearer key `steamgriddb.apikey`), the primary artwork source for every game (no `android.*`).
@@ -63,7 +64,8 @@ object SgdbId {
     }
 
     /** `function sgid(s)` returning the id as a number, or 0. Kept in step with [parse] (SgdbTest checks the pattern text). */
-    const val JS = """function sgid(s){s=s.trim();var m=/^\d{1,10}$/.test(s)?[0,s]:/^(?:https?:\/\/)?(?:www\.)?steamgriddb\.com\/game\/(\d{1,10})(?:[\/?#].*)?$/i.exec(s);var n=m?parseInt(m[1],10):0;return n>0?n:0;}"""
+    /** The page script: `src/main/ts/sgdb-id.ts`, compiled by `tsc` at build time. */
+    val JS: String get() = WebScripts.SGDB_ID
 
     fun searchUrl(name: String) = "https://www.steamgriddb.com/search/grids?term=" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
     fun gameUrl(id: Long) = "https://www.steamgriddb.com/game/$id"

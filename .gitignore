@@ -14,3 +14,4 @@ android/local.properties
 local.properties
 *.apk
 *.aab
+node_modules/

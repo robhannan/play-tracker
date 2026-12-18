@@ -1,0 +1,40 @@
+// The report overview (Overview.kt): the this week / last week toggle, links into the games filter, and following #-links.
+
+(function () {
+  const toggle = document.querySelector<HTMLElement>(".week-toggle")!, buttons = toggle.querySelectorAll("button");
+  function select(id: string): void {
+    buttons.forEach((b) => {
+      const k = b.getAttribute("aria-controls")!;
+      b.setAttribute("aria-pressed", String(k === id));
+      document.getElementById(k)!.hidden = k !== id;
+    });
+  }
+  buttons.forEach((b) => { b.onclick = () => select(b.getAttribute("aria-controls")!); });
+  toggle.hidden = false;
+  select(location.hash === "#last-week" ? "last-week" : "this-week");
+
+  function openSources(): void {
+    const sources = document.getElementById("sources");
+    if (sources instanceof HTMLDetailsElement) sources.open = true;
+  }
+  function follow(): void {
+    const id = location.hash.slice(1);
+    if (id === "sources") openSources();
+    if (id.indexOf("games?") === 0) document.getElementById("games")!.scrollIntoView();
+    if (id === "last-week" || id === "this-week") {
+      select(id);
+      toggle.parentElement!.scrollIntoView();
+    }
+  }
+  document.querySelector(".sync")!.addEventListener("click", openSources);
+  document.querySelectorAll<HTMLAnchorElement>("a[data-filter]").forEach((link) => {
+    if (link.dataset.filter === "w=f" && !document.getElementById("gw")) return;
+    link.href = "#games?" + link.dataset.filter;
+    link.addEventListener("click", (e) => {
+      if (!e.metaKey && !e.ctrlKey && !e.shiftKey) document.getElementById("games")!.scrollIntoView();
+    });
+  });
+  document.querySelector('.hero a[href="#this-week"]')!.addEventListener("click", () => select("this-week"));
+  follow();
+  window.addEventListener("hashchange", follow);
+})();

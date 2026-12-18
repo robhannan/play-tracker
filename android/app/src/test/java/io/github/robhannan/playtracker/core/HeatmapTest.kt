@@ -10,6 +10,8 @@ import io.github.robhannan.playtracker.core.report.ReportKey
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.ReportData
 import io.github.robhannan.playtracker.core.report.ReportDay
+import io.github.robhannan.playtracker.core.report.GameKey
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,7 +60,7 @@ class HeatmapTest {
         val grid = html.substringAfter("id=\"hm\">").substringBefore("<div class=\"hm-tip\"")
         assertTrue("empty days carry no title (the script adds it)", grid.contains("<i></i>") && !grid.contains("no play"))
         assertTrue(grid.contains("<i class=\"n\"></i>") && !grid.contains("before tracking began"))
-        assertTrue(Heatmap.JS.contains("'no play'") && Heatmap.JS.contains("'no data (before tracking began)'"))
+        assertTrue(scriptHas(Heatmap.JS, "'no play'") && scriptHas(Heatmap.JS, "'no data (before tracking began)'"))
         assertTrue(html.contains("aria-label=\"Daily play, last 12 months. 2 days played in the last 12 months.\""))
         assertTrue(html.contains("<span class=\"muted\">Last 12 months</span>") && html.contains("no data</span>"))
     }
@@ -276,12 +278,14 @@ class HeatmapTest {
 
     @Test fun cardScriptAndStylesHandleHoverTapFocusAndEscape() {
         val js = Heatmap.JS
-        for (s in listOf("mouseover", "mouseleave", "'click'", "focusin", "focusout", "'Escape'", "ArrowDown", "aria-describedby", "removeAttribute('title')", "textContent", "createElementNS")) assertTrue(s, js.contains(s))
-        assertTrue("rows are capped", js.contains("slice(0,${Heatmap.MAX_LISTED}") && js.contains("' more'"))
+        for (s in listOf("mouseover", "mouseleave", "'click'", "focusin", "focusout", "'Escape'", "ArrowDown", "aria-describedby", "removeAttribute('title')", "textContent", "createElementNS")) assertTrue(s, scriptHas(js, s))
+        assertTrue("rows are capped", scriptHas(js, "slice(0,D.max)") && scriptHas(js, "' more'"))
         assertFalse("nothing from the data goes in as markup", js.contains("innerHTML") || js.contains("insertAdjacent") || js.contains("document.write"))
-        assertTrue(js.contains("https://cdn2.steamgriddb.com"))
+        assertTrue(scriptHas(js, "D.cdn+u"))   // the host and the other constants are in the card's data (tipJson)
+        val j = JSONObject(Heatmap.tipJson(JSONArray(), JSONArray(), JSONObject()))
+        assertEquals("https://cdn2.steamgriddb.com", j.getString("cdn")); assertEquals(GameKey.PREFIX, j.getString("pre")); assertEquals(Heatmap.MAX_LISTED, j.getInt("max"))
         assertFalse("no document-wide handler that traps the page", js.contains("preventDefault();return false") || js.contains("stopPropagation"))
-        assertTrue(js.contains("innerWidth<=640"))   // phone: the card takes the tile's width
+        assertTrue(scriptHas(js, "innerWidth<=640"))   // phone: the card takes the tile's width
         val css = Heatmap.CSS
         assertTrue(css.contains(".hm-tip{position:absolute") && css.contains("var(--raised)") && css.contains("var(--border)") && css.contains("var(--r)"))
         assertTrue(css.contains(".hm-tip{") && css.contains("pointer-events:none") && css.contains(".hm-tip.pin{pointer-events:auto}"))

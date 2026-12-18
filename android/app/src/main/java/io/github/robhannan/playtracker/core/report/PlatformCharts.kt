@@ -103,17 +103,6 @@ internal object PlatformCharts {
      * Bar tooltips (the Games tracked tile and every game card): one tooltip element for the page, filled from the hovered, focused or tapped segment's
      * template (`template.ptt`, the n-th after the bar for `data-pt="n"`) and placed under the segment; a tap elsewhere or Escape hides it.
      */
-    const val JS = """
-(function(){var tip=document.createElement('div'),cur=null;tip.className='ptip';tip.setAttribute('role','tooltip');tip.hidden=true;document.body.appendChild(tip);
-function show(i){if(cur===i&&!tip.hidden)return;if(cur)cur.classList.remove('sel');cur=i;i.classList.add('sel');
-var tp=i.parentElement.parentElement.querySelectorAll('template.ptt');var t=tp[+i.dataset.pt];if(!t)return;tip.innerHTML=t.innerHTML;tip.hidden=false;
-var b=i.getBoundingClientRect(),w=tip.offsetWidth,x=b.left+b.width/2-w/2;x=Math.max(4,Math.min(x,document.documentElement.clientWidth-w-4));
-tip.style.left=(x+window.scrollX)+'px';tip.style.top=(b.bottom+window.scrollY+6)+'px';}
-function hide(){if(cur)cur.classList.remove('sel');cur=null;tip.hidden=true;}
-function seg(e){var i=e.target;return i&&i.matches&&i.matches('.bar.ptb i[data-pt]')?i:null}
-document.addEventListener('mouseover',function(e){var i=seg(e);if(i)show(i);else if(cur&&document.activeElement!==cur&&!(e.target.closest&&e.target.closest('.bar.ptb')))hide()});
-document.addEventListener('focusin',function(e){var i=seg(e);if(i)show(i)});document.addEventListener('focusout',function(e){if(seg(e)===cur)hide()});
-document.addEventListener('click',function(e){var i=seg(e);if(i){show(i)}else if(cur)hide()});
-document.addEventListener('keydown',function(e){if(e.key==='Escape'&&cur){cur.blur();hide()}});window.addEventListener('scroll',function(){if(cur&&document.activeElement!==cur)hide()},{passive:true});})();
-"""
+    /** The page script: `src/main/ts/platform-charts.ts`, compiled by `tsc` at build time. */
+    val JS: String get() = WebScripts.PLATFORM_CHARTS
 }

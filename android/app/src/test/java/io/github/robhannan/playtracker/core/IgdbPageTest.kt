@@ -168,7 +168,7 @@ class IgdbPageTest {
         for ((m, text) in cases) assertTrue(text, GamePage.render(detail(IgdbDetail(m, null, emptyMap(), listOf(m))), "c").contains(text))
         val linked = GamePage.render(detail(ig(portal())), "c")
         assertTrue(linked.contains("<a href=\"https://www.igdb.com/games/portal-2\" target=\"_blank\" rel=\"noopener noreferrer\" referrerpolicy=\"no-referrer\">72</a> · Portal 2 · matched by Steam id"))
-        assertTrue(Html.JS.contains(IgdbId.JS) && Html.JS.contains("a==='igpin'") && Html.JS.contains("use:'igdb',igdbId:tx"))
+        assertTrue(scriptHas(Html.JS, IgdbId.JS) && scriptHas(Html.JS, "a==='igpin'") && scriptHas(Html.JS, "use:'igdb',igdbId:tx"))
     }
 
     @Test fun theAdvancedBoxOpensWhenTheBadgeIsOn() {
@@ -267,7 +267,7 @@ class IgdbPageTest {
         assertTrue("sorted by name", html.indexOf("value=\"hack-and-slash") < html.indexOf("value=\"indie\"") && html.indexOf("value=\"indie\"") < html.indexOf("value=\"platform\""))
         assertTrue(html.contains("<option value=\"release\">Release date</option>"))
         val js = io.github.robhannan.playtracker.core.report.GameFilter.JS
-        assertTrue(js.contains("release:'r'") && js.contains("c.g.indexOf(' '+gg.value+' ')") && js.contains("a.push('g='+gg.value)") && js.contains("o.g||''"))
+        assertTrue(scriptHas(js, "release:'r'") && scriptHas(js, "c.g.indexOf(' '+gg.value+' ')") && scriptHas(js, "a.push('g='+gg.value)") && scriptHas(js, "o.g||''"))
     }
 
     @Test fun withoutIgdbDataTheListLooksAsBefore() {

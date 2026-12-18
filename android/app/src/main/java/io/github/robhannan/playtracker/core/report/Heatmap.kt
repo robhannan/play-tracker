@@ -110,10 +110,11 @@ object Heatmap {
      * the address after /game/) or "", image (a path on the SteamGridDB CDN, else a whole address) or "", 1 when that image is the game's tile art, shown
      * cropped, rather than an icon, monogram]`; `p` the platform chips, `[platform id, label, 1 when the icon is wide]`, one per distinct label; `d` the days that
      * have rows, by cell index (days since the grid's first Monday), each a string of rows `g,p,m` joined by `;`: game index, 1 + chip index (0: none), minutes
-     * (-1: played, time unknown), then for a game with only evidence `,achievements,1 if last played`.
+     * (-1: played, time unknown), then for a game with only evidence `,achievements,1 if last played`; `cdn` the SteamGridDB host, `pre` the game page
+     * prefix and `max` the rows a card lists (constants, so the script needs no values of its own).
      */
     fun tipJson(games: JSONArray, chips: JSONArray, days: JSONObject): String =
-        JSONObject().put("g", games).put("p", chips).put("d", days).toString()
+        JSONObject().put("g", games).put("p", chips).put("d", days).put("cdn", CDN).put("pre", GameKey.PREFIX).put("max", MAX_LISTED).toString()
             .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
     /** The CDN every SteamGridDB image is on; the card's data keeps a path for it and the script puts the host back. */
@@ -259,52 +260,6 @@ object Heatmap {
      * their `title` (the card replaces the browser's tooltip) and keep it as `aria-label`; cells with no play get their title here (the page leaves it out to save weight). Names and evidence go in with `textContent`; the only markup it builds is
      * its own elements.
      */
-    internal const val JS = """
-(function(){
-var hm=document.getElementById('hm'),T=document.getElementById('hmt'),jd=document.getElementById('hmj'),D;
-if(!hm||!T||!jd)return;
-try{D=JSON.parse(jd.content.textContent)}catch(e){return}
-var C=hm.children,f=hm.dataset.first.split('-'),t0=Date.UTC(+f[0],f[1]-1,+f[2]),H=hm.closest('.heat'),N='http://www.w3.org/2000/svg',cur,pin,rv,mute,last,
-W='Sun Mon Tue Wed Thu Fri Sat'.split(' '),M='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
-function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
-function fm(m){var h=Math.floor(m/60),r=m%60;return h?r?h+' h '+r+' m':h+' h':r+' m'}
-function chip(p){var c=el('span','chip '+p[0]);if(p[0]!=='px'){var s=document.createElementNS(N,'svg'),u=document.createElementNS(N,'use');s.setAttribute('class','ci'+(p[2]?' pw':''));s.setAttribute('aria-hidden','true');u.setAttribute('href','#pi-'+p[0]);s.appendChild(u);c.appendChild(s)}c.appendChild(document.createTextNode(p[1]));return c}
-function ico(g){var s=el('span','hm-ic'),u=g[2];s.appendChild(el('b',null,g[4]));
-if(u){var m=new Image();m.className=g[3]?'':'ct';m.alt='';m.width=m.height=24;m.decoding='async';m.referrerPolicy='no-referrer';m.onerror=function(){m.remove();s.className+=' na'};m.src=u[0]==='/'?'${CDN}'+u:u;s.appendChild(m)}else s.className+=' na';return s}
-function lab(i){var d=new Date(t0+i*864e5);return W[d.getUTCDay()]+' '+d.getUTCDate()+' '+M[d.getUTCMonth()]}
-function build(i){var rows=D.d[i].split(';').map(function(r){return r.split(',').map(Number)}),tot=0,h=el('div','hm-th');
-rows.forEach(function(r){if(r[2]>0)tot+=r[2]});T.textContent='';
-h.appendChild(el('span',null,lab(i)));h.appendChild(el('span','hm-tot',tot?fm(tot):'time unknown'));T.appendChild(h);
-rows.slice(0,${MAX_LISTED}).forEach(function(r){var g=D.g[r[0]],w=el('div','hm-tr'),n=el('div','hm-tn'),t=el('div','hm-tt'),a=g[1]?el('a','hm-nm',g[0]):el('b','hm-nm',g[0]),x=[];
-if(g[1])a.href='${GameKey.PREFIX}'+g[1];n.appendChild(a);
-if(r[1]){var c=el('span','hm-ch');c.appendChild(chip(D.p[r[1]-1]));n.appendChild(c)}
-w.appendChild(ico(g));w.appendChild(n);
-if(r[2]>0)t.appendChild(el('strong',null,fm(r[2])));else{t.appendChild(el('span','hm-un','time unknown'));if(r[3])x.push(r[3]+(r[3]==1?' achievement':' achievements'));if(r[4])x.push('last played');if(x.length)t.appendChild(el('small',null,x.join(', ')))}
-w.appendChild(t);T.appendChild(w)});
-if(rows.length>${MAX_LISTED})T.appendChild(el('div','hm-more','+'+(rows.length-${MAX_LISTED})+' more'))}
-function place(c){var q=H.getBoundingClientRect(),r=c.getBoundingClientRect(),nr=innerWidth<=640;
-T.style.width=nr?q.width-16+'px':'';T.style.left=T.style.top='0px';
-var w=T.offsetWidth,h=T.offsetHeight,y=r.bottom-q.top+6;
-if(r.bottom+6+h>innerHeight&&r.top-6-h>=0)y=r.top-q.top-6-h;
-T.style.left=(nr?8:Math.max(8,Math.min(r.left-q.left+r.width/2-w/2,q.width-w-8)))+'px';T.style.top=y+'px'}
-function unsel(){if(cur){cur.classList.remove('sel');cur.removeAttribute('aria-describedby')}}
-function hide(){unsel();cur=null;pin=false;T.hidden=true}
-function show(c,p){unsel();build(c.hmi);T.hidden=false;T.className='hm-tip'+(p?' pin':'');pin=!!p;cur=c;c.classList.add('sel');c.setAttribute('aria-describedby','hmt');place(c)}
-for(var k in D.d){var c=C[k];if(!c)continue;c.hmi=+k;c.tabIndex=-1;c.setAttribute('role','button');c.setAttribute('aria-label',c.title);c.removeAttribute('title');last=c}
-if(last){last.tabIndex=0;rv=last}
-for(var i=0;i<C.length;i++){var e=C[i];if(e.hmi==null&&!e.title&&!e.classList.contains('f'))e.title=lab(i)+': '+(e.classList.contains('n')?'no data (before tracking began)':'no play')}
-hm.addEventListener('mouseover',function(e){var c=e.target;if(pin)return;if(c.hmi!=null)show(c);else if(cur)hide()});
-hm.addEventListener('mouseleave',function(){if(!pin)hide()});
-hm.addEventListener('click',function(e){var c=e.target;if(c.hmi==null)hide();else if(pin&&cur===c)hide();else show(c,1)});
-document.addEventListener('click',function(e){if(cur&&!T.contains(e.target)&&!hm.contains(e.target))hide()});
-hm.addEventListener('focusin',function(e){var c=e.target;if(mute||c.hmi==null)return;if(rv&&rv!==c)rv.tabIndex=-1;c.tabIndex=0;rv=c;show(c,pin)});
-function away(e){var n=e.relatedTarget;if(!pin&&!(n&&(hm.contains(n)||T.contains(n))))hide()}
-hm.addEventListener('focusout',away);T.addEventListener('focusout',away);
-hm.addEventListener('keydown',function(e){var c=e.target,k=e.key,d=k==='ArrowDown'?1:k==='ArrowUp'?-1:k==='ArrowRight'?7:k==='ArrowLeft'?-7:0;if(c.hmi==null)return;
-if(d){e.preventDefault();var j=c.hmi+d;while(j>=0&&j<C.length&&C[j].hmi==null)j+=d;if(j>=0&&j<C.length)C[j].focus()}
-else if(k==='Enter'||k===' '){e.preventDefault();if(pin&&cur===c)hide();else show(c,1)}});
-document.addEventListener('keydown',function(e){if(e.key!=='Escape'||!cur)return;var c=cur,i=T.contains(document.activeElement);hide();if(i){mute=1;c.focus();mute=0}});
-addEventListener('resize',function(){if(cur)place(cur)})
-})();
-"""
+    /** The page script: `src/main/ts/heatmap.ts`, compiled by `tsc` at build time. */
+    internal val JS: String get() = WebScripts.HEATMAP
 }

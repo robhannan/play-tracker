@@ -104,9 +104,9 @@ class XboxUnknownTest {
 
     @Test fun sortAndFilterKnowAboutUnknown() {
         assertTrue(html.contains("<option value=\"unk\">Unknown</option>"))
-        assertTrue("total sort puts unknown last in both directions", html.contains("f==='t'?c.u"))
-        assertTrue("ranges exclude unknown, Unknown matches only unknown", html.contains("if(gt.value==='unk'){if(!c.u)return false;}else if(gt.value&&(c.u||c.t<lo||c.t>=hi))return false;"))
-        assertTrue(html.contains("u:d.u==='1'"))
+        assertTrue("total sort puts unknown last in both directions", scriptHas(html, "f==='t'?c.u"))
+        assertTrue("ranges exclude unknown, Unknown matches only unknown", scriptHas(html, "if(gt.value==='unk'){if(!c.u)return false;}else if(gt.value&&(c.u||c.t<lo||c.t>=hi))return false;"))
+        assertTrue(scriptHas(html, "u:d.u==='1'"))
         fun at(n: String) = html.indexOf("data-n=\"$n\"")
         assertTrue("default order uses the approximate dates too (2012 before 2011), after tracked play", at("known big") < at("unknown reach") && at("unknown reach") < at("unknown one year") && at("unknown one year") < at("unknown no dates"))
     }

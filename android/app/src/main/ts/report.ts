@@ -1,0 +1,173 @@
+// The report's controls (Html.JS, on the report and on game pages): merge, split, reset, hide and restore, assign, artwork, IGDB and
+// SteamGridDB pins, story and DLC completion, goals, "Show all", and the "updated N minutes ago" line. Uses api.ts, sgdb-id.ts and igdb-id.ts.
+
+/** Set by game-filter.ts when the games filter is on the page: reapplies it (after "Show all"). */
+let gamesRefresh: (() => void) | undefined;
+
+(function () {
+  type Body = Record<string, unknown>;
+  type AchRef = { source: string; source_game_id: string; ach_id: string };
+
+  const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
+  const extra = byId<HTMLInputElement>("stextra");
+  const picker = byId<HTMLSelectElement>("stach");
+  const campaigns = byId("stcampaigns");
+
+  function campaignFields(): void {
+    if (!picker || !campaigns) return;
+    const selected = Array.from(picker.selectedOptions);
+    campaigns.hidden = selected.length < 2 || !document.querySelector<HTMLInputElement>("input[name=stneed][value=all]")!.checked;
+    const box = campaigns.querySelector("div")!;
+    box.textContent = "";
+    if (campaigns.hidden) return;
+    selected.forEach((option) => {
+      const row = document.createElement("label"), field = document.createElement("input");
+      row.textContent = option.textContent + " · " + (option.parentElement as HTMLOptGroupElement).label;
+      field.type = "text"; field.maxLength = 120; field.placeholder = "Campaign name"; field.value = option.dataset.campaign || "";
+      field.oninput = () => { option.dataset.campaign = field.value.trim(); };
+      row.appendChild(field); box.appendChild(row);
+    });
+  }
+  if (picker && campaigns) {
+    picker.onchange = campaignFields;
+    document.querySelectorAll<HTMLInputElement>("input[name=stneed]").forEach((r) => { r.onchange = campaignFields; });
+  }
+  if (extra) extra.onchange = () => {
+    document.querySelectorAll<HTMLOptionElement>("#stach option[data-extra]").forEach((o) => {
+      o.disabled = o.hidden = !extra.checked;
+      if (o.disabled) o.selected = false;
+    });
+    campaignFields();
+  };
+
+  function say(el: Element, text: string, cls: string): void {
+    const m = el.closest(".edit,.item,details.merge,section")?.querySelector(".msg");
+    if (m) { m.textContent = text; m.className = "msg " + cls; }
+  }
+
+  function send(btn: HTMLButtonElement, body: Body, url?: string): void {
+    btn.disabled = true; say(btn, "Saving…", "");
+    post(body, url).then((r) => {
+      if (r.ok) {
+        say(btn, "Saved, reloading…", "ok");
+        if ((body.action === "split" || body.action === "hide") && location.pathname.indexOf("/game/") === 0) location.assign("/");
+        else location.reload();
+      } else {
+        btn.disabled = false; say(btn, "Failed: " + (r.j.error || "error"), "bad");
+      }
+    }).catch(() => { btn.disabled = false; say(btn, "Failed: network error", "bad"); });
+  }
+
+  const keysOf = (b: HTMLElement): KeyRef[] => (JSON.parse(b.dataset.keys || "[]") as string[]).map(key);
+  const achOf = (o: HTMLOptionElement): AchRef => ({ source: o.dataset.s || "", source_game_id: o.dataset.g || "", ach_id: o.dataset.a || "" });
+  const value = (root: ParentNode, sel: string) => root.querySelector<HTMLInputElement>(sel)!.value;
+
+  const STORY: Record<string, string> = { storyach: "story_ach", storyno: "no_story", storynot: "not_finished", storyfin: "finished", storyreset: "reset" };
+  const DLC: Record<string, string> = { dlctrack: "track", dlcfin: "finished", dlcnot: "not_finished", dlcremove: "remove", dlcreset: "reset" };
+
+  /** The ending(s) picked in the Story picker, with also and need=all when there are several. */
+  function endings(b: HTMLButtonElement, body: Body, need: ParentNode, max: number, none: string): boolean {
+    const os = picker ? Array.from(picker.selectedOptions).map(achOf) : [];
+    if (!os.length) { say(b, none, "bad"); return false; }
+    if (os.length > max) { say(b, "Pick up to nine endings", "bad"); return false; }
+    body.ach = os[0];
+    if (os.length > 1) {
+      body.also = os.slice(1);
+      const nd = need.querySelector<HTMLInputElement>("input[name=stneed]:checked");
+      if (nd && nd.value === "all") body.need = "all";
+    }
+    return true;
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>("button[data-act]");
+    if (!b) return;
+    const a = b.dataset.act || "";
+    if (a === "split" || a === "reset" || a === "hide" || a === "restore") {
+      send(b, { action: a, keys: keysOf(b) });
+    } else if (a === "splitsel") {
+      const ks = Array.from(b.parentElement!.querySelectorAll<HTMLInputElement>("input[data-k]:checked"), (c) => key(c.dataset.k || ""));
+      if (!ks.length) { say(b, "Tick at least one key", "bad"); return; }
+      send(b, { action: "split", keys: ks });
+    } else if (a === "merge") {
+      const A = byId<HTMLSelectElement>("ma")!, B = byId<HTMLSelectElement>("mb")!;
+      if (A.selectedOptions[0].dataset.g === B.selectedOptions[0].dataset.g) { say(b, "Pick two different games", "bad"); return; }
+      send(b, { action: "merge", a: key(A.value), b: key(B.value) });
+    } else if (a === "assign") {
+      const it = b.closest<HTMLElement>(".item")!;
+      send(b, { action: "assign", interval: { device: it.dataset.device, start: it.dataset.start }, game: key(it.querySelector("select")!.value) });
+    } else if (a === "artplat" || a === "artsgdb") {
+      send(b, { use: a === "artplat" ? "platform" : "sgdb", keys: keysOf(b) }, "/v1/art");
+    } else if (a === "igpin") {
+      const tx = byId<HTMLInputElement>("igid")!.value.trim();
+      if (!igid(tx)) { say(b, "Enter an IGDB id or an igdb.com/games/... address", "bad"); return; }
+      send(b, { use: "igdb", igdbId: tx, keys: keysOf(b) }, "/v1/art");
+    } else if (a === "sgpin") {
+      const n = sgid(byId<HTMLInputElement>("sgid")!.value);
+      if (!n) { say(b, "Enter a SteamGridDB id or a steamgriddb.com/game/... address", "bad"); return; }
+      send(b, { use: "sgdb", sgdbId: n, keys: keysOf(b) }, "/v1/art");
+    } else if (a === "perfect" || a === "reset_perfect") {
+      send(b, { game: key(b.closest<HTMLElement>(".stctl")!.dataset.game || ""), action: a }, "/v1/story");
+    } else if (Object.hasOwn(STORY, a)) {
+      const w = b.closest<HTMLElement>(".stctl")!;
+      const body: Body = { game: key(w.dataset.game || ""), action: STORY[a] };
+      if (a === "storyach" && !endings(b, body, w, Infinity, "Pick an achievement first")) return;
+      if (body.need === "all" && picker) {
+        const names = Array.from(picker.selectedOptions, (o) => o.dataset.campaign || "");
+        if (names.some(Boolean)) {
+          if (!names.every(Boolean) || new Set(names.map((n) => n.toLowerCase())).size !== names.length) { say(b, "Give every campaign a different name", "bad"); return; }
+          if (names.length > 9) { say(b, "Choose up to nine campaigns", "bad"); return; }
+          body.campaigns = names.map((n) => ({ name: n }));
+        }
+      }
+      if (a === "storyfin") { const dv = byId<HTMLInputElement>("stdate")!.value; if (dv) body.date = dv; }
+      send(b, body, "/v1/story");
+    } else if (Object.hasOwn(DLC, a)) {
+      const w = b.closest<HTMLElement>(".stctl")!, row = b.closest<HTMLElement>("li[data-dlc]");
+      const nm = row ? row.dataset.dlc || "" : byId<HTMLInputElement>("dlcname")!.value.trim();
+      if (!nm) { say(b, "Enter the campaign name first", "bad"); return; }
+      const body: Body = { game: key(w.dataset.game || ""), action: "dlc", dlc: nm, mode: DLC[a] };
+      if (a === "dlctrack" && !endings(b, body, document, 9, "Pick the ending in the Story picker first")) return;
+      if (a === "dlcfin") { const dd = byId<HTMLInputElement>("stdate"); if (dd && dd.value) body.date = dd.value; }
+      send(b, body, "/v1/story");
+    } else if (a === "goalsave") {
+      const f = b.closest<HTMLElement>(".gform")!;
+      const done = f.querySelector<HTMLInputElement>("input[name=done]")!.checked;
+      const gb: Body = { game: key(f.dataset.game || ""), action: "progress", goal: f.dataset.goal, done };
+      const gc = value(f, "input[name=count]"), gn = value(f, "input[name=total]"), ga = value(f, "input[name=at]");
+      if (gc !== "") gb.count = parseInt(gc, 10);
+      if (gn !== "") gb.total = parseInt(gn, 10);
+      const gu = f.querySelector<HTMLInputElement>("input[name=unk]");
+      if (done && gu && gu.checked) gb.time_unknown = true;
+      else if (done && ga) { const gd = new Date(ga); if (!isNaN(gd.getTime())) gb.at = gd.toISOString(); }
+      send(b, gb, "/v1/goals");
+    } else if (a === "goallist" || a === "goalclear") {
+      const gw = b.closest<HTMLElement>(".glctl")!;
+      const gl: Body = { game: key(gw.dataset.game || ""), action: a === "goallist" ? "list" : "clear" };
+      if (a === "goallist") gl.text = byId<HTMLTextAreaElement>("gltext")!.value;
+      else if (!confirm("Remove the goals and their progress?")) return;
+      send(b, gl, "/v1/goals");
+    } else if (a === "showall") {
+      const on = b.getAttribute("aria-expanded") !== "true";
+      b.setAttribute("aria-expanded", on ? "true" : "false");
+      b.textContent = on ? "Show fewer" : b.getAttribute("data-l");
+      if (gamesRefresh) gamesRefresh();
+      else byId("totals")!.classList.toggle("all", on);
+    }
+  });
+
+  const A = byId<HTMLSelectElement>("ma"), B = byId<HTMLSelectElement>("mb");
+  if (A && B) { B.innerHTML = A.innerHTML; if (B.options.length > 1) B.selectedIndex = 1; }
+
+  // "Updated N minutes ago", kept current while the page is open.
+  const upd = byId("upd");
+  const then = upd ? Date.parse(upd.getAttribute("datetime") || "") : NaN;
+  if (upd && !isNaN(then)) {
+    const ago = (): string => {
+      const s = Math.floor((Date.now() - then) / 1000), m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
+      return s < 60 ? "just now" : m < 60 ? (m === 1 ? "1 minute ago" : m + " minutes ago")
+        : h < 24 ? (h === 1 ? "1 hour ago" : h + " hours ago") : d === 1 ? "yesterday" : d + " days ago";
+    };
+    setInterval(() => { upd.textContent = ago(); }, 60000);
+  }
+})();

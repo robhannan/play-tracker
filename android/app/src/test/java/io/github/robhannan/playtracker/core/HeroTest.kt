@@ -198,7 +198,7 @@ class HeroTest {
         )
         val html = Html.render(data(emptyList(), sources = src), "c")
         assertTrue(html, html.contains("Updated <time id=\"upd\" datetime=\"2026-12-16T11:55:00Z\" title=\"Wed 16 Dec 11:55 (Europe/London)\">5 minutes ago</time>"))
-        assertTrue("script refreshes it from the datetime attribute", html.contains("getElementById('upd')") && html.contains("setInterval"))
+        assertTrue("script refreshes it from the datetime attribute", scriptHas(html, "byId('upd')") && scriptHas(html, "setInterval"))
         assertEquals(1, Regex("<script").findAll(html).count())
         assertTrue(Html.render(data(emptyList()), "c").contains("No data collected yet"))
     }

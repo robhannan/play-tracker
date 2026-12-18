@@ -357,7 +357,7 @@ class ArtTest {
         assertTrue(cleared.contains("the platforms' images (you chose these)") && cleared.contains("data-act=\"artsgdb\"") && cleared.contains("Use SteamGridDB art"))
         val noMatch = GamePage.render(detail(GameArt(posterRef)), "c")
         assertTrue(noMatch.contains("no SteamGridDB art") && !noMatch.contains("data-act=\"artplat") && !noMatch.contains("data-act=\"artsgdb"))
-        assertTrue("the page script posts to /v1/art", Html.JS.contains("'/v1/art'") && Html.JS.contains("a==='artplat'"))
+        assertTrue("the page script posts to /v1/art", scriptHas(Html.JS, "'/v1/art'") && scriptHas(Html.JS, "a==='artplat'"))
     }
 
     @Test fun migrationToVersion7KeepsUrlsDropsFilesAndAddsTheMatchTable() {

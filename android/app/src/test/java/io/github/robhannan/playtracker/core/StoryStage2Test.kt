@@ -482,8 +482,8 @@ class StoryStage2Test {
         val none = render(emptyMap())
         assertFalse(none.contains("id=\"gw\"") || none.contains("value=\"story\"") || none.contains("class=\"sty\""))
         // the script reads the attributes, the URL hash keeps the choice, and the sort puts games without a date last
-        assertTrue(html.contains("w:d.w||''") && html.contains("e:d.e||''") && html.contains("story:'e'") && html.contains("a.push('w='+gw.value)") && html.contains("(c.w||'u')!==gw.value"))
-        assertTrue(html.contains("f==='r'||f==='e'?c[f]==='':"))
+        assertTrue(scriptHas(html, "w:d.w||''") && scriptHas(html, "e:d.e||''") && scriptHas(html, "story:'e'") && scriptHas(html, "a.push('w='+gw.value)") && scriptHas(html, "(c.w||'u')!==gw.value"))
+        assertTrue(scriptHas(html, "f==='r'||f==='e'?c[f]==='':"))
     }
 
     @Test fun theCompletionTileCountsFinishedStoriesSeparatelyFromAchievements() {
@@ -548,7 +548,7 @@ class StoryStage2Test {
         assertTrue(html.contains("""id="stextra""""))
         assertTrue(html.contains("<option data-extra hidden disabled"))
         assertTrue(html.contains("Bonus (extra group)"))
-        assertTrue(html.contains("if(o.disabled)o.selected=false"))
+        assertTrue(scriptHas(html, "if(o.disabled)o.selected=false"))
     }
 
     @Test fun theControlsSitInTheAdvancedBlockAndPostToTheStoryRoute() {
@@ -567,8 +567,8 @@ class StoryStage2Test {
         assertTrue(GamePage.render(detail(res(StoryState.FINISHED, true, at = "2026-12-01"), choices), "csrf").contains("data-act=\"storyreset\""))
         assertTrue("the game is named by its first key", html.contains("data-game=\"psn|NPWR1\"") || html.contains("data-game=\"steam|1\""))
         // the script: the buttons post the decision JSON to /v1/story with the page's CSRF header
-        assertTrue(html.contains("send(b,body,'/v1/story')") && html.contains("storyach:'story_ach',storyno:'no_story',storynot:'not_finished',storyfin:'finished',storyreset:'reset'"))
-        assertTrue(html.contains("body.need='all'") && html.contains("'X-CSRF':csrf"))
+        assertTrue(scriptHas(html, "send(b,body,'/v1/story')") && scriptHas(html, "storyach:'story_ach',storyno:'no_story',storynot:'not_finished',storyfin:'finished',storyreset:'reset'"))
+        assertTrue(scriptHas(html, "body.need='all'") && scriptHas(html, "'X-CSRF':csrf"))
         // no achievements stored: nothing to pick from, the other controls remain
         val bare = GamePage.render(detail(res(StoryState.UNKNOWN, conf = null)), "csrf")
         assertFalse(bare.contains("id=\"stach\"")); assertTrue(bare.contains("nothing to pick from") && bare.contains("data-act=\"storyfin\""))

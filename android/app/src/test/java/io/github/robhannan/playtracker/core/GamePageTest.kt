@@ -313,6 +313,6 @@ class GamePageTest {
         for (s in listOf("merged by name", "edited by you", "data-act=\"split\"", "data-act=\"reset\"", "id=\"keys\""))
             assertTrue("$s is inside the advanced block", html.indexOf(s) > adv)
         assertTrue("after the page's own sections", adv > html.indexOf("id=\"platforms\"").let { if (it < 0) 0 else it })
-        assertTrue("a split from the detail page goes back to the report", html.contains("location.assign('/')"))
+        assertTrue("a split from the detail page goes back to the report", scriptHas(html, "location.assign('/')"))
     }
 }
