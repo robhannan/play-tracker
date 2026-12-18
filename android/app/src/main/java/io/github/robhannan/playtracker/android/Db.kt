@@ -503,7 +503,10 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                 IgdbMatchRow(ArtStatus.parse(c.getString(2)), if (c.isNull(3)) null else c.getLong(3), c.getString(4), c.getInt(5), c.getString(6), c.getString(7))
         }
         val fetched = HashMap<Long, String>()
-        db.rawQuery("SELECT id, fetched_at FROM igdb_meta", null).use { c -> while (c.moveToNext()) fetched[c.getLong(0)] = c.getString(1) }
+        // Details trimmed by an older IgdbMeta.VERSION count as never fetched, so they are asked for again (a `{}`, IGDB had no such game, keeps its time)
+        db.rawQuery("SELECT id, CASE WHEN json = '{}' OR json LIKE ? THEN fetched_at ELSE '' END FROM igdb_meta", arrayOf("{\"v\":${IgdbMeta.VERSION},%")).use { c ->
+            while (c.moveToNext()) fetched[c.getLong(0)] = c.getString(1)
+        }
         fun rank(k: KeyRef) = when (k.source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "nintendo" -> 3; else -> 9 }
         val keyOrder = compareBy<KeyRef>({ rank(it) }, { it.source }, { it.sourceGameId })
         val chosen = games.values.filter { it.keys.isNotEmpty() }.map { g ->

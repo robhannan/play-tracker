@@ -47,7 +47,8 @@ class DlcTest {
     }
 
     @Test fun detectsEpisodeEndingsOnlyInDlcGroups() {
-        val aw2 = """{"n":"Alan Wake 2","dlc":[[1,"Alan Wake 2: Night Springs"],[2,"Alan Wake 2: The Lake House"]]}"""
+        // IGDB lists The Lake House first; the dates put Night Springs (June 2024) before it (October 2024)
+        val aw2 = """{"n":"Alan Wake 2","dlc":[[2,"Alan Wake 2: The Lake House",1729555200],[1,"Alan Wake 2: Night Springs",1717804800]]}"""
         val items = listOf(
             item("Love Always Wins!", "Complete Episode 1: Number One Fan", true, "2024-06-10T20:00:00Z", group = "001"),
             item("You Are Coffee", "Complete Episode 2: North Star", true, "2024-06-11T20:00:00Z", group = "001"),
@@ -60,10 +61,10 @@ class DlcTest {
         assertEquals(listOf("Love Always Wins!", "You Are Coffee", "Multiversal Agent"), rows[0].endings); assertEquals(listOf("Lake House"), rows[1].endings)
         assertEquals(rows, Dlc.decode(JSONObject().put("dlc", Dlc.encode(rows)).toString()))
         val partly = Dlc.resolve(items.mapIndexed { n, i -> if (n == 2) i.copy(earned = false, earnedAt = null) else i }, aw2, emptyList())
-        assertEquals(listOf("The Lake House", "Night Springs"), partly.map { it.name }); assertFalse(partly[1].finished); assertEquals("2/3 episodes", partly[1].evidence)
+        assertEquals("release order, finished or not", listOf("Night Springs", "The Lake House"), partly.map { it.name }); assertFalse(partly[0].finished); assertEquals("2/3 episodes", partly[0].evidence)
         // Without IGDB, or with two unnamed add-ons left, the episodes cannot be placed: each earned one is its own row.
         val two = """{"n":"Alan Wake 2","dlc":[[1,"Alan Wake 2: Night Springs"],[3,"Alan Wake 2: Something Else"]]}"""
-        assertEquals(listOf("Episode 1: Number One Fan", "Episode 2: North Star", "Episode 3: Time Breaker", "Night Springs", "Something Else"),
+        assertEquals(listOf("Night Springs", "Something Else", "Episode 1: Number One Fan", "Episode 2: North Star", "Episode 3: Time Breaker"),
             Dlc.resolve(items.take(3), two, emptyList()).map { it.name })
         assertEquals(3, Dlc.resolve(items.take(3), null, emptyList()).size)
         // A base-game episode (no trophy group) is the story, not DLC.
@@ -94,6 +95,13 @@ class DlcTest {
         assertEquals(listOf("Arrival"), Dlc.resolve(listOf(arrival), igdb, emptyList(), listAll = false).map { it.name })
         assertTrue(Dlc.resolve(emptyList(), igdb, emptyList(), listAll = false).isEmpty())
         assertEquals(listOf("Lair of the Shadow Broker"), Dlc.resolve(emptyList(), igdb, listOf(decision(1, "Lair of the Shadow Broker", DlcMode.OPEN)), listAll = false).map { it.name })
+    }
+
+    @Test fun undatedAddOnsFollowTheDatedOnesAndHandAddedCampaignsComeLast() {
+        val j = """{"n":"G","dlc":[[1,"G: Undated A"],[2,"G: Newer",1700000000],[3,"G: Undated B"],[4,"G: Older",1600000000]]}"""
+        assertEquals(listOf("Older", "Newer", "Undated A", "Undated B"), Dlc.canon(j))
+        val rows = Dlc.resolve(emptyList(), j, listOf(decision(1, "Something Else", DlcMode.FINISHED), decision(2, "Newer", DlcMode.FINISHED)))
+        assertEquals(listOf("Older", "Newer", "Undated A", "Undated B", "Something Else"), rows.map { it.name })
     }
 
     @Test fun storeItemsInIgdbAreNotCampaigns() {

@@ -59,7 +59,8 @@ object Dlc {
 
     fun names(info: IgdbInfo?): List<String> {
         if (info == null) return emptyList()
-        return info.addons.map { a ->
+        // Oldest release first; add-ons IGDB has no date for keep their order after the dated ones
+        return info.addons.sortedBy { it.released ?: Long.MAX_VALUE }.map { a ->
             val n = a.name.trim()
             val rest = if (n.length > info.name.length && n.startsWith(info.name, ignoreCase = true)) n.substring(info.name.length) else null
             (rest?.takeIf { sep.containsMatchIn(it) }?.replace(sep, "") ?: n.substringAfter(": ")).trim()
@@ -127,7 +128,8 @@ object Dlc {
                 }
             }
         }
-        return result.values.sortedWith(compareBy({ !it.finished }, { it.date ?: "9999" }))
+        // In release order (IGDB's add-ons, oldest first), then endings IGDB does not list, then campaigns added by hand
+        return result.values.toList()
     }
 
     fun encode(rows: List<DlcProgress>) = JSONArray().also { a ->
