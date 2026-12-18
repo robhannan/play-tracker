@@ -7,6 +7,7 @@ import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.report.GameKey
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.KeyRef
+import io.github.robhannan.playtracker.core.report.ReplayPage
 import io.github.robhannan.playtracker.core.report.Resolve
 import io.github.robhannan.playtracker.core.report.ResolveAction
 import java.io.ByteArrayOutputStream
@@ -87,6 +88,9 @@ class WebHooks(
     val storyChoice: ((io.github.robhannan.playtracker.core.ach.StoryOverride) -> Unit)? = null,
     /** `POST /v1/goals`: stores a goal decision ([io.github.robhannan.playtracker.core.goals.GoalDecision]); may throw [InvalidObservation] (a 400 with its message). */
     val goalChoice: ((io.github.robhannan.playtracker.core.goals.GoalDecision) -> Unit)? = null,
+    /** `GET /replay`: the Replay of a year ([ReplayPage]); null asks for the default year. */
+    val replay: ((year: Int?) -> String)? = null,
+    val replayCover: ((Int) -> Response?)? = null,
     val readIcon: ((String) -> ByteArray?)? = null,
     val storeIcon: ((String, ByteArray) -> Boolean)? = null,
 )
@@ -237,6 +241,22 @@ object ReceiverLogic {
         val html = if (key == null || hook == null) null else hook(key, csrfValue(tok))
         return if (html == null) Response(404, Html.notFound(), "text/html; charset=utf-8", HTML_HEADERS)
         else Response(200, html, "text/html; charset=utf-8", HTML_HEADERS)
+    }
+
+    /**
+     * `GET /replay` (`?y=2025` for another year): the year's Replay. Same auth as a game page (the session cookie only); an unreadable year is the
+     * default year, not an error.
+     */
+    private fun replayPage(head: RequestHead, tok: String?, web: WebHooks): Response {
+        if (tok.isNullOrEmpty() || !tokenMatches(sessionValue(tok), cookie(head.headers["cookie"], COOKIE))) {
+            return Response(401, Html.unauthorized(), "text/html; charset=utf-8", HTML_HEADERS)
+        }
+        if (head.path.startsWith(ReplayPage.COVER)) {
+            val id = head.path.removePrefix(ReplayPage.COVER).toIntOrNull()?.takeIf { it > 0 } ?: return Response(404, "{}")
+            return web.replayCover?.invoke(id) ?: Response(404, "{}")
+        }
+        val hook = web.replay ?: return Response(404, "{}")
+        return Response(200, hook(ReplayPage.yearParam(head.target, java.time.Instant.now())), "text/html; charset=utf-8", HTML_HEADERS)
     }
 
     /** Reads a body of [length] bytes (already checked against the limit); null on a short or failed read, with [fail] set. */
@@ -455,6 +475,7 @@ object ReceiverLogic {
         if (web != null && head.method == "GET" && head.path == Favicon.PATH) return favicon()
         if (web != null && head.method == "GET" && head.path == "/") return page(head, token(), web)
         if (web != null && head.method == "GET" && head.path.startsWith(GameKey.PREFIX)) return gamePage(head, token(), web)
+        if (web != null && head.method == "GET" && (head.path == ReplayPage.PATH || head.path.startsWith(ReplayPage.COVER))) return replayPage(head, token(), web)
         if (web != null && head.method == "POST" && head.path == "/v1/resolve") return resolve(head, input, token(), web)
         if (web?.artChoice != null && head.method == "POST" && head.path == "/v1/art") return artChoice(head, input, token(), web)
         if (web?.storyChoice != null && head.method == "POST" && head.path == "/v1/story") return storyChoice(head, input, token(), web)

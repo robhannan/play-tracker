@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true">
+<path d="M73 43H75Q82 43 84 51L92 79Q94 88 85 88Q82 88 79 85L67 73H33L21 85Q18 88 15 88Q6 88 8 79L16 51Q18 43 25 43H50C68 43 68 16 50 16H28M40 5L28 16L40 27" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(0 10)">
+<path d="M24 48H40M32 40V56" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+<path fill="currentColor" fill-rule="evenodd" d="M41 55L58 38H66L49 55Z"/>
+<g fill="currentColor">
+<circle cx="63" cy="52" r="3.4"/>
+<circle cx="71" cy="44" r="3.4"/>
+</g>
+</g>
+</svg>
