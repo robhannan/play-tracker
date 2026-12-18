@@ -21,10 +21,31 @@ object PlayShelves {
         sb.append("""</span><b aria-hidden="true">›</b></a>""")
     }
 
-    const val JS = """
+    val JS = """
 (function(){
  var template=document.getElementById('continue-row');
  if(!template)return;
+ // The canonical game link encodes the same source|id used by the game page.
+ function showPreferences(badge){
+  var favourite=false,rating=null;
+  try{
+   var key=decodeURIComponent(badge.dataset.game.slice(${GameKey.PREFIX.length}));
+   favourite=localStorage.getItem('playd:favourite:'+key)==='1';
+   rating=localStorage.getItem('playd:rating:'+key);
+  }catch(e){badge.hidden=true;return;}
+  if(!/^[1-5]$/.test(rating))rating=null;
+  badge.hidden=!favourite&&!rating;
+  if(badge.hidden)return;
+  badge.querySelector('.play-heart').hidden=!favourite;
+  badge.querySelector('.play-rating').hidden=!rating;
+  badge.querySelector('b').textContent=rating||'';
+  badge.setAttribute('aria-label',[favourite?'Favourite':'',rating?'Rated '+rating+' out of 5':''].filter(Boolean).join(', '));
+ }
+ function refreshPreferences(){document.querySelectorAll('#continue .play-prefs[data-game]').forEach(showPreferences);}
+ window.addEventListener('pageshow',function(e){if(e.persisted)refreshPreferences();});
+ window.addEventListener('storage',function(e){
+  if(!e.key||e.key.startsWith('playd:favourite:')||e.key.startsWith('playd:rating:'))refreshPreferences();
+ });
  var cards=document.querySelectorAll('#totals > article');
  document.querySelectorAll('#continue [data-plays]').forEach(function(group){
   var items=JSON.parse(group.dataset.plays),offset=0;
@@ -49,6 +70,9 @@ object PlayShelves {
     row.querySelector('.small').textContent=item[1]?'Last played '+item[1]:'Last played date unknown';
     if(link){
      btn.dataset.game=link.getAttribute('href');
+     var prefs=row.querySelector('.play-prefs');
+     prefs.dataset.game=btn.dataset.game;
+     showPreferences(prefs);
      btn.setAttribute('aria-label',btn.textContent+' '+name.textContent+' · Continue Playing');
      row.querySelector('summary').setAttribute('aria-label','Actions for '+name.textContent);
     }else row.querySelector('details').remove();
@@ -120,7 +144,14 @@ object PlayShelves {
 .play-actions .edit button{border:0;color:var(--text);background:transparent;min-width:76px;padding:9px}
 .play-actions .edit button:hover{background:var(--accent-bg);color:var(--accent)}
 .play-actions .msg:not(:empty){display:block;max-width:100px}
-.play-time{position:absolute;left:7px;top:calc(56.25cqw - 29px);background:#121016c9;color:white;border-radius:16px;font-size:.74rem;font-weight:650;padding:3px 9px;line-height:1.35}
+.play-prefs:not([hidden]),.play-time{position:absolute;left:8px;display:flex;align-items:center;height:22px;padding:0 8px;background:#121016d9;color:white;border-radius:16px;font-size:.75rem;font-weight:650;line-height:1;pointer-events:none}
+.play-time{top:calc(56.25cqw - 30px)}
+.play-prefs:not([hidden]){top:8px;gap:6px}
+.play-prefs span:not([hidden]){display:flex;align-items:center;gap:3px}
+.play-prefs svg{width:14px;height:14px;fill:currentColor;stroke:currentColor;stroke-linejoin:round}
+.play-rating b{font-weight:inherit;font-variant-numeric:tabular-nums;text-box:trim-both cap alphabetic}
+@supports not (text-box:trim-both cap alphabetic){.play-rating b{transform:translateY(.5px)}}
+.play-heart svg{color:#fc8198}.play-rating svg{color:#ffce72}
 .play-week{display:flex;align-items:center;gap:10px;margin:22px var(--pad);border-radius:22px;background:var(--raised);box-shadow:var(--shadow);padding:15px 18px;text-decoration:none;font-size:1rem;font-weight:700;color:var(--text)}
 .play-week svg{width:24px;height:24px;flex:none;color:var(--accent)}
 .play-week span{margin-left:auto;display:flex;gap:5px}

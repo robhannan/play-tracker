@@ -417,6 +417,7 @@ object Html {
             sb.append("""<div class="play-strip landscape" tabindex="0" role="group" aria-label="Continue Playing games" data-plays="${esc(items.toString())}"></div>""")
         }
         sb.append("""<template id="continue-row"><div class="gc"><div class="gb"><span class="muted small"></span></div>
+            <span class="play-prefs" hidden role="img"><span class="play-heart">${GameHeader.heart}</span><span class="play-rating">${GameHeader.star}<b></b></span></span>
             ${PlayShelves.menu("")}<div class="edit"><button type="button" class="quiet" data-act="continue">Drop</button><span class="msg" role="status"></span></div></details></div></template>""")
         sb.append("</section>")
     }

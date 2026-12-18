@@ -19,8 +19,8 @@ internal object GameHeader {
     private val history = icon("M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2")
     private val bookmark = icon("M5 21V4q0-1 1-1h12q1 0 1 1v17l-7-4Z")
     private val video = icon("M2 12Q2 5 5 5Q12 4 19 5Q22 5 22 12T19 19Q12 20 5 19Q2 19 2 12ZM10 9v6l5-3Z")
-    private val star = icon("M12 2l3.2 6.5 7.2 1-5.2 5.1 1.2 7.1L12 18.3l-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z")
-    private val heart = icon("M12 21S2 15 2 8.5C2 3 8 1 12 6 16 1 22 3 22 8.5 22 15 12 21 12 21Z")
+    val star = icon("M12 2l3.2 6.5 7.2 1-5.2 5.1 1.2 7.1L12 18.3l-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z")
+    val heart = icon("M12 21S2 15 2 8.5C2 3 8 1 12 6 16 1 22 3 22 8.5 22 15 12 21 12 21Z")
     private val share = icon("M8 11 16 6M8 13l8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0")
 
     fun render(sb: StringBuilder, d: GameDetail, platform: String, platforms: List<String>, time: String, last: LocalDate?) {
