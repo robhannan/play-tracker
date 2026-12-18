@@ -155,6 +155,14 @@ class AchItemsTest {
         val html = AchView.page(GameDetail(now, game, emptyList(), emptyList(), emptyList(), 0, emptyList(),
             ach = rows, achievementItems = items))
 
+        assertTrue(html.contains("""id="achfilters" hidden"""))
+        assertTrue(html.contains("data-platform=\"Steam\""))
+        assertTrue(html.contains("data-rarity=\"2.2\""))
+        assertTrue(html.contains("2.2% of players"))
+        val welcomeTime = Instant.parse("2023-05-01T10:00:00Z").toEpochMilli()
+        assertTrue(html.contains("data-time=\"$welcomeTime\""))
+        assertEquals(7, Regex("data-earned=\"0\"").findAll(html).count())
+
         fun checkEntry(name: String, description: String, state: String) {
             val row = html.substringAfter("<strong>$name</strong>", "").substringBefore("</li>")
             assertTrue(name, description in row)

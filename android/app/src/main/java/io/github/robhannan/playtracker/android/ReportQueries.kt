@@ -175,13 +175,14 @@ object ReportQueries {
     /** Read the items once for both the achievement list and the story picker, even before a story result exists. */
     private fun loadItems(db: SQLiteDatabase, keys: List<ReportKey>): List<AchItem> = keys.flatMap { k ->
         db.rawQuery(
-            "SELECT ach_id, name, earned, icon, icon_locked, grp, description, earned_at, hidden FROM ach_items " +
+            "SELECT ach_id, name, earned, icon, icon_locked, grp, description, earned_at, hidden, rarity FROM ach_items " +
                 "WHERE source = ? AND source_game_id = ? ORDER BY name COLLATE NOCASE, ach_id", arrayOf(k.source, k.sourceGameId),
         ).use { c ->
             buildList {
                 while (c.moveToNext()) add(AchItem(
                     k.source, k.sourceGameId, c.getString(0), c.getString(1), c.getString(6), c.getInt(2) == 1,
-                    c.getString(7), rarity = null, hidden = c.getInt(8) == 1, group = c.getString(5), icon = c.getString(3), iconLocked = c.getString(4),
+                    c.getString(7), rarity = if (c.isNull(9)) null else c.getDouble(9),
+                    hidden = c.getInt(8) == 1, group = c.getString(5), icon = c.getString(3), iconLocked = c.getString(4),
                 ))
             }
         }

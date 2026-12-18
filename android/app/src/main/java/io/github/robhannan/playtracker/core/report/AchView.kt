@@ -120,45 +120,53 @@ object AchView {
         val name = esc(d.game.name)
         append("""<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">""")
         append("""<meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">""").append(Favicon.LINK)
-        append("<title>Achievements · ").append(name).append(" - Playd</title><style>").append(Html.CSS).append(CSS).append(AchIcon.CSS)
+        append("<title>Achievements · ").append(name).append(" - Playd</title><style>").append(Html.CSS).append(CSS).append(AchIcon.CSS).append(AchFilter.CSS)
         append("</style></head><body>").append(Overview.marks).append("""<main class="achpage">""")
         append("""<a href="${esc(GameKey.href(d.game) ?: "/")}">‹ $name</a><h1>Achievements</h1>""")
+        append(AchFilter.CONTROLS)
         val rows = lists(d.ach)
         if (rows.isEmpty()) append("<p>No achievements available.</p>")
         for (r in rows) {
-            append("<section>")
+            append("""<section data-platform="${esc(platformName(r))}">""")
             card(this, r, zone, today)
             val items = entries(r, d.achievementItems).sortedWith(
                 compareByDescending<Entry> { it.item.earned }.thenByDescending { it.unlocked },
             ).toList()
             append("""<ul class="achlist">""")
             for ((item, unlocked) in items) {
-                append("<li>")
+                append("""<li data-earned="${if (item.earned) 1 else 0}" """)
+                unlocked?.let { append("""data-time="${it.toEpochMilli()}" """) }
+                item.rarity?.let { append("""data-rarity="$it" """) }
+                append(">")
                 AchIcon.img(this, item.icon, item.iconLocked, item.earned)
                 append("<div><strong>").append(esc(item.name)).append("</strong>")
-                item.description?.let { append("""<div class="small muted">""").append(esc(it)).append("</div>") }
+                item.description?.let { append("""<div class="adesc small muted">""").append(esc(it)).append("</div>") }
                 append("""<div class="small""").append(if (item.earned) " ok" else " muted").append("""">""")
                 append(if (item.earned) "Unlocked" else "Locked")
                 unlocked?.let { append(" · ").append(esc(Fmt.dateLabel(it.atZone(zone).toLocalDate()))) }
-                append("</div></div></li>")
+                append("</div>")
+                item.rarity?.let { append("""<div class="small muted">""").append(it.toString().removeSuffix(".0")).append("% of players</div>") }
+                append("</div></li>")
             }
             append("</ul>")
             val missing = (r.total ?: r.earned) - items.size
-            if (items.isEmpty()) append("""<p class="muted">Individual achievements are unavailable.</p>""")
+            if (items.isEmpty()) append("""<p class="amissing muted">Individual achievements are unavailable.</p>""")
             else if (missing > 0) {
-                append("""<p class="muted small">""").append(missing)
-                if (r.source == "android" && items.size == r.earned) append(" locked · Google Play Games only lists unlocked achievements.")
+                val lockedOnly = r.source == "android" && items.size == r.earned
+                append(if (lockedOnly) """<p class="amissing muted small" data-locked>""" else """<p class="amissing muted small">""").append(missing)
+                if (lockedOnly) append(" locked · Google Play Games only lists unlocked achievements.")
                 else append(" more without details.")
                 append("</p>")
             }
             append("</section>")
         }
-        append("</main></body></html>")
+        append("</main><script>").append(AchFilter.JS).append("</script></body></html>")
     }
 
+    private fun platformName(r: AchRow) = r.detail?.optString("plat", "")?.takeIf { it.isNotEmpty() }?.let { Fmt.platform(it) } ?: label(r)
+
     private fun card(sb: StringBuilder, r: AchRow, zone: ZoneId, today: LocalDate, latest: Entry? = null) {
-        // A list with a known platform (PSN: ps4 or ps5) is named by the platform alone ("PS4"), not "PlayStation PS4"; else by its source.
-        val name = r.detail?.optString("plat", "")?.takeIf { it.isNotEmpty() }?.let { Fmt.platform(it) } ?: label(r)
+        val name = platformName(r)
         sb.append("<div class=\"card achc").append(if (r.completed) " done" else "").append("\"><h3>").append(esc(name))
         if (r.completed) sb.append(" <span class=\"pill gold\">").append(Overview.PERFECT).append("100%</span>")
         else if (r.baseOnly) sb.append(""" <span class="pill" title="All base game achievements earned">✓ Base game</span>""")
