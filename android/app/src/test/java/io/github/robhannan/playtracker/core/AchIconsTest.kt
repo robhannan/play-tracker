@@ -261,6 +261,9 @@ class AchIconsTest {
         assertTrue(sec.contains("""<span title="All or Nothing"><img class="ai" src="$xboxIcon""""))
         assertTrue("a row set by hand shows the Playd DLC mark and a dash", sec.contains("""<li><span class="an"><span class="ai dlcai ok" aria-hidden="true"><svg aria-hidden="true"><use href="#dlc-mark"/></svg></span><span><span class="dtk"><svg aria-hidden="true"><use href="#finished"/></svg><span class="vh">Finished: </span></span>By Hand<small class="muted">-</small>"""))
         assertFalse(sec.contains("set by hand"))
+        val open = GamePage.render(detailWith(r.copy(dlc = listOf(DlcProgress("Part 3", false, null, null, false)))), "csrf")
+        assertTrue("an add-on with no ending yet: the grey DLC mark, an aligned circle and a dash", open.contains(
+            """<li><span class="an"><span class="ai dlcai" aria-hidden="true"><svg aria-hidden="true"><use href="#dlc-mark"/></svg></span><span><span class="dtk open" aria-hidden="true">&#9675;</span>Part 3<small class="muted">-</small>"""))
         assertFalse("the Playd mark, not a plain tick", sec.contains("&#10003;"))
     }
 

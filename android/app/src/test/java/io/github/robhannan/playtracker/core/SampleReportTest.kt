@@ -256,7 +256,7 @@ class SampleReportTest {
         // DLC: a finished story with two DLC campaigns, one detected and finished, one set by hand as not finished, plus IGDB name suggestions.
         val dlc = listOf(DlcProgress("Arrival", true, "2014-03-02T20:10:00Z", "A Crown Of Ash", false, endings = listOf("A Crown Of Ash")),
             DlcProgress("Night Springs", false, null, "1/3 episodes", false, endings = listOf("Complete the campaign", "A Crown Of Oak", "Reach the throne")),
-            DlcProgress("Lair of the Shadow Broker", false, null, null, true))
+            DlcProgress("Lair of the Shadow Broker", false, null, null, true), DlcProgress("Overlord", false, null, null, false))
         File(dir, "game-sample-8.html").writeText(GamePage.render(GameDetail(now, ReportGame(5, "Crusader Kings III", keys5), totals, days, sessions, 9, facts,
             story = StoryDetail(StoryResult(StoryState.FINISHED, "medium", false, "A Crown Of Ash", "2026-11-02T19:20:00Z", emptyList(), false, "", dlc), choices)), "sample-csrf"))
         storyPage("game-sample-7.html", StoryResult(StoryState.NOT_FINISHED, "high", true, null, null, endings.take(2), true, "chosen by hand (all of 2, 1 earned)"))
