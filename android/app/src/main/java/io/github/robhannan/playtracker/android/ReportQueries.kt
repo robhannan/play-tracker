@@ -286,11 +286,10 @@ object ReportQueries {
             "SELECT substr(date, 1, 4) FROM play_days UNION SELECT substr(earned_at, 1, 4) FROM ach_items WHERE earned = 1 AND earned_at IS NOT NULL", null,
         ).use { c -> val out = ArrayList<Int>(); while (c.moveToNext()) c.getString(0)?.toIntOrNull()?.let(out::add); out.sortedDescending() }
 
-    /** Just what the TV's one-line summary of this week needs: this week's play days and the names of the games in them. */
-    fun loadWeek(db: SQLiteDatabase, now: Instant): ReportData {
-        val since = Weeks.monday(Weeks.today(now)).toString()
-        val days = loadDays(db, since)
-        return ReportData(now, loadGames(db, since), days, emptyList(), emptyList(), emptyList(), emptyList())
+    /** What the SHIELD's own screen needs (core/report/TvStatus): this week's and last week's play days, the games played in them, and the sources. */
+    fun loadStatus(db: SQLiteDatabase, now: Instant, expectedSources: List<String> = emptyList()): ReportData {
+        val since = Weeks.monday(Weeks.today(now)).minusDays(7).toString()
+        return ReportData(now, loadGames(db, since), loadDays(db, since), emptyList(), emptyList(), loadSources(db, expectedSources), emptyList())
     }
 
     /**

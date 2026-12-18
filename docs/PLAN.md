@@ -193,7 +193,7 @@ play-tracker/
         art/                Art (image-host allow-list, platform URLs), Sgdb (SteamGridDB), ArtDecision
         igdb/               Igdb, IgdbMeta, IgdbPin, IgdbRun
         report/             Html (the report), GamePage, GameHeader, AchView, StoryView, GoalView, IgdbView, ArtView, Hero, Heatmap, PlatformCharts, GameFilter,
-                            Resolve (POST bodies), Qr, ReportLink, Favicon, icons,
+                            Resolve (POST bodies), Qr, ReportLink, Favicon, TvStatus (the status screen's content), icons,
                             Replay (a year's stats), ReplayPage (the year-end Replay at /replay)
       android/              Android glue
         Db.kt               SQLiteOpenHelper, schema 4.2 (version 15) and migrations
@@ -202,7 +202,7 @@ play-tracker/
         Sources.kt  sources/   SteamSource, PsnSource, XboxSource, NintendoSource (call Http, hand JSON to the core parsers)
         AchPhase.kt SgdbPhase.kt IgdbPhase.kt StoryRunner.kt DeriveRunner.kt   enrichment phases and the derive/story runners
         Receiver.kt         LAN HTTP server (4.4) in a foreground service; BootReceiver
-        MainActivity.kt     status screen on the TV (own :ui process): sources, last run, QR links, log
+        MainActivity.kt     status screen on the TV (own :ui process, native views): this week vs last, sources, collect job, QR links, log
         TokenExportActivity.kt DeriveBenchReceiver.kt   debug-only, DUMP-guarded (token export for the tools; derive benchmark)
         Journal.kt          log (files/log.txt)
     app/src/test/…          unit tests for core/ (JUnit; run on the Mac)
@@ -1248,7 +1248,7 @@ ISO parser, the debounce policy, and PSN `concept_id`. A year of synthetic data 
 
 **Game details (2026-12-17).** The game page uses the cached poster, backdrop and logo with the existing platform and text fallbacks. The poster carries a white Playd mark for a finished story or a gold trophy when any platform has a complete achievement list. Playtime alone earns no badge. The platform breakdown hides percentages when any total is unknown or a lower bound. Tracking details and individual platform rows expand in place. The actions menu links to existing controls. Ratings, favourites and bookmarks live in browser storage under the game's canonical source key, so they are specific to the browser and report origin and can change after a merge or split. Share sends the title only.
 
-Built `core/report/` (`Html.kt`, `ReportData.kt` with `Weeks`/`Fmt`/`Summary`/`Fixes`, `Resolve.kt`, `Qr.kt`), extended `core/ReceiverHttp.kt` (page, auth, `/v1/resolve`), and on the Android side
+Built `core/report/` (`Html.kt`, `ReportData.kt` with `Weeks`/`Fmt`/`Summary`/`Fixes`; `Summary` was later replaced by `TvStatus.kt` for the status screen, `Resolve.kt`, `Qr.kt`), extended `core/ReceiverHttp.kt` (page, auth, `/v1/resolve`), and on the Android side
 `ReportQueries.kt` (thin SQL to data classes, plus the receiver hooks `ReportWeb`), `Receiver.kt`, `MainActivity.kt`, `Db.kt` (migration 2), `Sources.kt`, `DeriveBenchReceiver.kt`, and `tools/open-report`.
 `./gradlew testDebugUnitTest assembleDebug`: pass, 119 tests (new: `HtmlTest` 18, `ResolveTest` 9, `ReceiverWebTest` 14, `QrTest` 9, `SampleReportTest` which only writes a file when `REPORT_SAMPLE_OUT` is set).
 

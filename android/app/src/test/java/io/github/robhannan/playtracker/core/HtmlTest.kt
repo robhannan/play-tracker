@@ -17,7 +17,6 @@ import io.github.robhannan.playtracker.core.report.ReportKey
 import io.github.robhannan.playtracker.core.report.ReportSession
 import io.github.robhannan.playtracker.core.report.ReportSource
 import io.github.robhannan.playtracker.core.report.ReportTotal
-import io.github.robhannan.playtracker.core.report.Summary
 import io.github.robhannan.playtracker.core.report.Weeks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -433,18 +432,6 @@ class HtmlTest {
 
     @Test fun theCsrfValueIsEmbedded() {
         assertTrue(Html.render(data(), "abc123").contains("<meta name=\"csrf\" content=\"abc123\">"))
-    }
-
-    @Test fun thePhoneSummaryIsOneLine() {
-        val g = listOf(game(1, "Alpha", key("steam", "1")), game(2, "Beta", key("steam", "2")))
-        val d = data(
-            games = g,
-            days = listOf(
-                ReportDay(1, "steam", "2026-12-14", 60, true), ReportDay(2, "steam", "2026-12-15", 25, true), ReportDay(1, "steam", "2026-12-13", 500, true),
-            ),
-        )
-        assertEquals("This week: 1 h 25 m, top: Alpha (1 h)", Summary.thisWeek(d))
-        assertEquals("This week: no play yet", Summary.thisWeek(data()))
     }
 
     @Test fun aYearOfGamesRendersQuicklyAndNotHuge() {
