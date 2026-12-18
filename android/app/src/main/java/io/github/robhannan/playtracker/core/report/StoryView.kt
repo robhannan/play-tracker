@@ -92,7 +92,8 @@ object StoryView {
             val endings = r.endings.mapNotNull { n -> s?.byName?.get(n)?.let { n to it } }
             val one = endings.singleOrNull()
             val cover = covers[r.name]
-            sb.append("""<li><span class="an">""")
+            // An anthology's row runs as tall as its episode list: its picture and status stay at the top, level with its name
+            sb.append(if (endings.size > 1) """<li class="eps"><span class="an">""" else """<li><span class="an">""")
             // The DLC's box art, whole at 3:4 and greyed until finished; with none, the ending's icon, or else the Playd DLC mark (green once finished)
             if (cover != null) sb.append("""<img class="ai dcov${if (r.finished) "" else " lk"}" src="${esc(coverUrl(cover))}" width="30" height="40" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">""")
             else if (one != null) AchIcon.img(sb, one.second.icon, one.second.iconLocked, one.second.earned)
@@ -321,7 +322,7 @@ object StoryView {
 #story h2 .sub svg{width:1.2em;height:1.2em;vertical-align:-.2em;margin-right:.35em;color:var(--ok)}
 .campaigns small{display:block;margin-top:3px}.dlcrows{width:100%;max-width:520px}.dlcrows li{align-items:center;gap:10px}
 #dlcname{width:100%;max-width:520px;flex:0 0 auto}.sty.dlc svg,#dlc h2 .sub svg{width:1.2em;height:1.2em;vertical-align:-.2em;margin-right:.35em}.sty.dlc svg{margin-right:.3em}
-#dlc h2 .sub svg{color:var(--ok)}.campaigns li{gap:10px}.campaigns b{white-space:nowrap}
+#dlc h2 .sub svg{color:var(--ok)}.campaigns li{gap:10px}.campaigns b{white-space:nowrap}.campaigns li.eps .an{align-items:flex-start}.campaigns li.eps b{align-self:flex-start}
 .gbadge>*+*{margin-left:6px}
 .storyc.done{border-color:var(--ok)}.storyc>p:first-child{margin-top:0}.storyc>p:last-child{margin-bottom:0}
 .stend{border-top:0;padding-top:0;margin-top:0}.dlceps{display:block}
