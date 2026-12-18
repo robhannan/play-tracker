@@ -29,7 +29,7 @@ object IgdbApi {
     /** What the page uses, nothing else (the answer for one game is about 6 KB pretty-printed, 1.5 KB on the wire). */
     const val GAME_FIELDS = "name,summary,cover.image_id,first_release_date,release_dates.date,release_dates.platform,genres.name,themes.name,game_modes.name,player_perspectives.name," +
         "involved_companies.company.name,involved_companies.developer,involved_companies.publisher,franchises.name,collections.name," +
-        "aggregated_rating,aggregated_rating_count,rating,rating_count,url,websites.url,websites.type,videos.video_id,videos.name,similar_games.name,dlcs.name,dlcs.first_release_date,expansions.name,expansions.first_release_date,game_type"
+        "aggregated_rating,aggregated_rating_count,rating,rating_count,url,websites.url,websites.type,videos.video_id,videos.name,similar_games.name,dlcs.name,dlcs.first_release_date,dlcs.cover.image_id,expansions.name,expansions.first_release_date,expansions.cover.image_id,game_type"
 
     fun tokenBody(clientId: String, secret: String): ByteArray =
         ("client_id=" + enc(clientId) + "&client_secret=" + enc(secret) + "&grant_type=client_credentials").toByteArray(Charsets.UTF_8)

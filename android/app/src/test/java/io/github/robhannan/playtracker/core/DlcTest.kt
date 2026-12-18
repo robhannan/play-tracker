@@ -16,6 +16,7 @@ import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.StoryBrief
 import io.github.robhannan.playtracker.core.report.StoryDetail
 import io.github.robhannan.playtracker.core.report.StoryView
+import io.github.robhannan.playtracker.core.igdb.IgdbMeta
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -102,6 +103,13 @@ class DlcTest {
         assertEquals(listOf("Older", "Newer", "Undated A", "Undated B"), Dlc.canon(j))
         val rows = Dlc.resolve(emptyList(), j, listOf(decision(1, "Something Else", DlcMode.FINISHED), decision(2, "Newer", DlcMode.FINISHED)))
         assertEquals(listOf("Older", "Newer", "Undated A", "Undated B", "Something Else"), rows.map { it.name })
+    }
+
+    @Test fun coversAreKeyedByTheRowName() {
+        val j = """{"n":"Destiny 2","dlc":[[1,"Destiny 2: Forsaken",1536019200,"co1z9s"],[2,"Destiny 2: Warmind",1525737600],[3,"Destiny 2: Shadowkeep",0,"co1p7h"]]}"""
+        assertEquals(mapOf("Forsaken" to "co1z9s", "Shadowkeep" to "co1p7h"), Dlc.covers(IgdbMeta.parse(j)))
+        assertEquals("a cover with no date sorts as undated", listOf("Warmind", "Forsaken", "Shadowkeep"), Dlc.canon(j))
+        assertTrue(Dlc.covers(null).isEmpty())
     }
 
     @Test fun storeItemsInIgdbAreNotCampaigns() {

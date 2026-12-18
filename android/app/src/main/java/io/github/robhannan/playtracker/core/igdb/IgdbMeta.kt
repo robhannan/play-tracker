@@ -8,8 +8,11 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 /** An IGDB game another game points to (a similar game, a DLC or expansion). */
-/** [released]: its first release, epoch seconds (DLC and expansions only; null when IGDB has none or the details predate VERSION 2). */
-data class IgdbRelated(val id: Long, val name: String, val released: Long? = null)
+/**
+ * [released]: its first release, epoch seconds (DLC and expansions only; null when IGDB has none or the details predate VERSION 2). [cover]: its box art's IGDB
+ * image id (DLC and expansions only; null when IGDB has none or the details predate VERSION 3).
+ */
+data class IgdbRelated(val id: Long, val name: String, val released: Long? = null, val cover: String? = null)
 
 data class IgdbTrailer(val videoId: String, val name: String)
 
@@ -48,7 +51,7 @@ object IgdbMeta {
     fun coverId(game: JSONObject): String? = (game.optJSONObject("cover")?.opt("image_id") as? String)?.takeIf(imageId::matches)
 
     /** 2: add-ons carry their release date (`dlc` entries `[id, name, date]`). Details stored by an older version are fetched again ([Db]). */
-    const val VERSION = 2
+    const val VERSION = 3
     const val MAX_SUMMARY = 1200
     private const val MAX_NAME = 90
     private const val MAX_URL = 300
@@ -73,7 +76,7 @@ object IgdbMeta {
             val id = r?.optLong("id", 0L) ?: 0L
             val n = r?.optString("name")?.trim().orEmpty()
             val released = (r?.opt("first_release_date") as? Number)?.toLong()?.takeIf { it > 0 }
-            if (id > 0 && n.isNotEmpty()) IgdbRelated(id, clip(n, MAX_NAME), released) else null
+            if (id > 0 && n.isNotEmpty()) IgdbRelated(id, clip(n, MAX_NAME), released, r?.let(::coverId)) else null
         }
     }
 
@@ -138,7 +141,12 @@ object IgdbMeta {
             }
             if (vs.length() > 0) o.put("yt", vs)
         }
-        fun rel(k: String, items: List<IgdbRelated>) { if (items.isNotEmpty()) o.put(k, JSONArray().also { a -> items.forEach { a.put(JSONArray().put(it.id).put(it.name).also { p -> it.released?.let(p::put) }) } }) }
+        // Each is [id, name, released?, cover?]; a cover with no date keeps the date's place with a 0
+        fun pair(r: IgdbRelated) = JSONArray().put(r.id).put(r.name).also { p ->
+            if (r.released != null || r.cover != null) p.put(r.released ?: 0L)
+            r.cover?.let(p::put)
+        }
+        fun rel(k: String, items: List<IgdbRelated>) { if (items.isNotEmpty()) o.put(k, JSONArray().also { a -> items.forEach { a.put(pair(it)) } }) }
         rel("sim", related(g, "similar_games").take(8))
         rel("dlc", (related(g, "expansions") + related(g, "dlcs")).distinctBy { it.id }.take(20))
         if (ttb != null && (ttb.hastily != null || ttb.normally != null || ttb.completely != null)) {
@@ -152,7 +160,7 @@ object IgdbMeta {
     private fun strings(o: JSONObject, k: String): List<String> = o.optJSONArray(k)?.let { a -> List(a.length()) { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
 
     private fun relatedOf(o: JSONObject, k: String): List<IgdbRelated> = o.optJSONArray(k)?.let { a ->
-        List(a.length()) { a.optJSONArray(it) }.mapNotNull { p -> if (p == null) null else IgdbRelated(p.optLong(0, 0L), p.optString(1), p.optLong(2, 0L).takeIf { it > 0 }).takeIf { it.id > 0 && it.name.isNotEmpty() } }
+        List(a.length()) { a.optJSONArray(it) }.mapNotNull { p -> if (p == null) null else IgdbRelated(p.optLong(0, 0L), p.optString(1), p.optLong(2, 0L).takeIf { it > 0 }, p.optString(3).takeIf(imageId::matches)).takeIf { it.id > 0 && it.name.isNotEmpty() } }
     } ?: emptyList()
 
     /** Reads a stored JSON; null when it is not JSON or has no name. A `{}` (IGDB had no such game) gives null too. */

@@ -63,7 +63,7 @@ object GamePage {
         GoalView.section(sb, d.goals, GameKey.linkKey(g), zone)
         // A goal list with a story goal says whether the story is finished (and sets it), so the Story section would only repeat it.
         if (d.goals?.story.isNullOrEmpty()) StoryView.section(sb, d.story, zone)
-        StoryView.dlcSection(sb, d.story, zone)
+        StoryView.dlcSection(sb, d.story, zone, io.github.robhannan.playtracker.core.ach.Dlc.covers(d.igdb?.info))
         sb.append("</div></div>")
         IgdbView.about(sb, d.igdb)
 
