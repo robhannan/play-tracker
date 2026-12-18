@@ -107,10 +107,12 @@ object AchView {
         if (href != null) sb.append("""<a class="achlink" href="${esc(href + GameKey.ACHIEVEMENTS)}">View all ›</a>""")
         sb.append("""</h2><div class="cards">""")
         for (r in rows) {
-            val latest = entries(r, items).maxByOrNull { it.unlocked ?: Instant.MIN }
-            // The summary can refresh before the individual unlocks.
-            val last = r.lastUnlock?.let(Html::parseInstant)
-            card(sb, r, zone, today, latest?.takeIf { it.unlocked != null && (last == null || it.unlocked >= last) })
+            val list = entries(r, items).toList()
+            val latest = list.maxByOrNull { it.unlocked ?: Instant.MIN }
+            // The summary can refresh before the individual unlocks: show them only when they hold as many unlocks as it does. (Its last-unlock time
+            // can't be the test: PSN's is when the list last changed, a second or weeks after the newest trophy.)
+            val current = list.count { it.item.earned } >= r.earned
+            card(sb, r, zone, today, latest?.takeIf { it.unlocked != null && current })
         }
         sb.append("</div></section>")
     }

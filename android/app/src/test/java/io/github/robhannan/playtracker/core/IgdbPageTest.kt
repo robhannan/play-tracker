@@ -397,6 +397,7 @@ class IgdbPageTest {
     @Test fun theJobRunsIgdbAfterSteamGridDbAndTheKeysStayInTheSecretStore() {
         val job = src("android/CollectJob.kt")
         assertTrue(job.indexOf("SgdbPhase.run(") in 1 until job.indexOf("IgdbPhase.run("))
+        assertTrue("details still due book the 10-minute catch-up run", job.contains("""onSuccess { due -> if (due > 0) catchUp(c, due, jobId, "igdb details:"""))
         val phase = src("android/IgdbPhase.kt")
         assertTrue(phase.contains("secrets.get(\"igdb.clientid\")") && phase.contains("secrets.get(\"igdb.secret\")"))
         assertTrue("without keys: no database read, no request, no run row", phase.indexOf("if (id.isEmpty() || secret.isEmpty()) return") < phase.indexOf("Db.get(c)"))

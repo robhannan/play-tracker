@@ -400,7 +400,7 @@ object GamePage {
         )
         if (how.isNotEmpty()) sb.append("<p>").append(how.joinToString(" ")).append("</p>")
         keysSection(sb, d, platforms)
-        StoryView.controls(sb, d.game, d.story, d.igdb?.info?.addons.orEmpty().map { it.name.substringAfter(": ").trim() })
+        StoryView.controls(sb, d.game, d.story, io.github.robhannan.playtracker.core.ach.Dlc.names(d.igdb?.info))
         GoalView.controls(sb, d.game, d.goals)
         IgdbView.box(sb, d.igdb, d.game.name, d.game.keys)
         artSection(sb, d)

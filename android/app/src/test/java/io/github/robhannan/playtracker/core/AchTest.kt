@@ -437,7 +437,11 @@ class AchTest {
         assertTrue(card.contains("/game/steam%7C42/achievements"))
         assertTrue(card.contains("New &amp; shiny"))
         assertFalse(card.contains("Still locked"))
-        assertFalse(GamePage.render(detail(listOf(earlier)), "csrf").contains("Latest unlock"))
+        assertFalse("fewer unlocks stored than the summary counts", GamePage.render(detail(listOf(earlier)), "csrf").contains("Latest unlock"))
+        // PSN's summary time is when the list last changed: a second (or weeks) after the newest trophy. Equal counts still show it.
+        val later = GameDetail(now, game, listOf(total), emptyList(), emptyList(), 0, emptyList(), ach = listOf(row.copy(lastUnlock = "2026-12-13T09:00:01Z")),
+            achievementItems = listOf(locked, offline, earlier, latest))
+        assertTrue(GamePage.render(later, "csrf").contains("Latest unlock"))
         val list = AchView.page(d)
         assertTrue(list.contains("Try &lt;this&gt;"))
         val names = listOf("New &amp; shiny", "Earlier", "Offline", "Still locked")

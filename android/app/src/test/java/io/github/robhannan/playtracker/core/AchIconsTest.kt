@@ -8,6 +8,7 @@ import io.github.robhannan.playtracker.core.ach.ItemResult
 import io.github.robhannan.playtracker.core.ach.PsnItems
 import io.github.robhannan.playtracker.core.ach.SteamItems
 import io.github.robhannan.playtracker.core.ach.StoryMemberRow
+import io.github.robhannan.playtracker.core.ach.DlcProgress
 import io.github.robhannan.playtracker.core.ach.StoryResult
 import io.github.robhannan.playtracker.core.ach.StoryState
 import io.github.robhannan.playtracker.core.ach.XboxDates
@@ -232,8 +233,43 @@ class AchIconsTest {
         assertFalse("one row is not a list", s.contains("any one of these"))
     }
 
+    private fun detailWith(r: StoryResult) = GameDetail(now, ReportGame(1, "Synthetic", listOf(ReportKey("steam", "1", "exact"), ReportKey("xbox", "2", "exact"))),
+        emptyList(), emptyList(), emptyList(), 0, emptyList(), story = StoryDetail(r, choices))
+
+    @Test fun aSingleEndingStoredByNameAloneFindsItsIcon() {
+        // One ending is stored as its name with no member rows (Alan Wake 2's "The Story Come True")
+        val r = StoryResult(StoryState.FINISHED, "high", false, "Eureka!", "2013-01-02T10:00:00Z", emptyList(), false, "")
+        val h = GamePage.render(detailWith(r), "csrf")
+        assertTrue(h.contains("""<div class="achlatest stend"><img class="ai" src="$steamIcon""""))
+        assertTrue(h.contains("Ending achievement</div><strong>Eureka!</strong>"))
+        val open = GamePage.render(detailWith(r.copy(state = StoryState.NOT_FINISHED, achName = "Locked End", finishedAt = null)), "csrf")
+        assertTrue(open.contains("""<img class="ai" src="$steamGrey"""") && open.contains("not earned yet"))
+    }
+
+    @Test fun dlcRowsShowTheirEndingAchievements() {
+        val dlc = listOf(
+            DlcProgress("Night Springs", true, "2024-06-12T20:00:00Z", "2/2 episodes", false, endings = listOf("Eureka!", "All or Nothing")),
+            DlcProgress("The Lake House", true, "2024-11-01T20:00:00Z", "Eureka!", false, endings = listOf("Eureka!")),
+            DlcProgress("By Hand", true, null, null, true),
+        )
+        val r = StoryResult(StoryState.FINISHED, "high", false, "Eureka!", "2013-01-02T10:00:00Z", emptyList(), false, "", dlc)
+        val h = GamePage.render(detailWith(r), "csrf")
+        val sec = h.substring(h.indexOf("<section id=\"dlc\">"), h.indexOf("</section>", h.indexOf("<section id=\"dlc\">")))
+        assertTrue(sec.contains("""<li><span class="an"><img class="ai" src="$steamIcon""""))
+        assertTrue("an anthology shows the Playd DLC mark beside it", sec.contains("""<li><span class="an"><span class="ai dlcai ok" aria-hidden="true"><svg aria-hidden="true"><use href="#dlc-mark"/></svg></span><span><span class="dtk">"""))
+        assertTrue(sec.contains("""<span class="dlceps"><span title="Eureka!"><img class="ai" src="$steamIcon""""))
+        assertTrue(sec.contains("""<span title="All or Nothing"><img class="ai" src="$xboxIcon""""))
+        assertTrue("a row set by hand shows the Playd DLC mark and a dash", sec.contains("""<li><span class="an"><span class="ai dlcai ok" aria-hidden="true"><svg aria-hidden="true"><use href="#dlc-mark"/></svg></span><span><span class="dtk"><svg aria-hidden="true"><use href="#finished"/></svg><span class="vh">Finished: </span></span>By Hand<small class="muted">-</small>"""))
+        assertFalse(sec.contains("set by hand"))
+        val open = GamePage.render(detailWith(r.copy(dlc = listOf(DlcProgress("Part 3", false, null, null, false)))), "csrf")
+        assertTrue("an add-on with no ending yet: the grey DLC mark, an aligned circle and a dash", open.contains(
+            """<li><span class="an"><span class="ai dlcai" aria-hidden="true"><svg aria-hidden="true"><use href="#dlc-mark"/></svg></span><span><span class="dtk open" aria-hidden="true">&#9675;</span>Part 3<small class="muted">-</small>"""))
+        assertFalse("the Playd mark, not a plain tick", sec.contains("&#10003;"))
+    }
+
     @Test fun theSingleEndingLineShowsItsIcon() {
         val s = page(listOf(m("Eureka!", "steam", true, "2013-01-02T10:00:00Z")), choices)
-        assertTrue(s.contains("Ending achievement: <img class=\"ai\" src=\"$steamIcon\""))
+        assertTrue(s.contains("""<div class="achlatest stend"><img class="ai" src="$steamIcon""""))
+        assertTrue(s.contains("Ending achievement · Steam</div><strong>Eureka!</strong>"))
     }
 }

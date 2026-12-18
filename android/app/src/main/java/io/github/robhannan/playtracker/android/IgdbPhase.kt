@@ -25,19 +25,24 @@ import java.time.Instant
 object IgdbPhase {
     const val STATE = "igdb"
 
-    /** [rxSoFar]: bytes the job already received; [wallLeftMs]: what is left of the job's 60 s. */
-    fun run(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()) {
+    /**
+     * [rxSoFar]: bytes the job already received; [wallLeftMs]: what is left of the job's 60 s. Returns how many matched games' details are still due
+     * (missing, from an older [io.github.robhannan.playtracker.core.igdb.IgdbMeta.VERSION], or past the refresh), so the job books 10-minute catch-up
+     * runs until they are in; 0 when IGDB can't be asked (no keys, blocked). Searches for unmatched games never keep the catch-up going.
+     */
+    fun run(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()): Int {
         val id = secrets.get("igdb.clientid")?.trim().orEmpty()
         val secret = secrets.get("igdb.secret")?.trim().orEmpty()
-        if (id.isEmpty() || secret.isEmpty()) return
+        if (id.isEmpty() || secret.isEmpty()) return 0
         val db = Db.get(c)
         runCatching { db.replayArt() }  // IGDB pins restored from a backup, if any, before the plan reads igdb_game
         val blocked = db.getState(STATE)?.optString("block_until")?.takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
-        if (blocked != null && blocked.isAfter(now)) return
-        val bytes = IgdbLimits.bytesFor(rxSoFar)
-        if (bytes < 30_000L) return
+        if (blocked != null && blocked.isAfter(now)) return 0
         val plan = IgdbPlanner.plan(db.igdbGames(), now)
-        if (plan.isEmpty) return
+        fun due(p: io.github.robhannan.playtracker.core.igdb.IgdbPlan) = p.details.size + p.pinnedDetails.size
+        val bytes = IgdbLimits.bytesFor(rxSoFar)
+        if (bytes < 30_000L) return due(plan)   // the run's network budget is spent: try again at the next run
+        if (plan.isEmpty) return 0
 
         val uid = Process.myUid()
         val startedAt = Instant.now()
@@ -62,6 +67,9 @@ object IgdbPhase {
             val what = "igdb: ${e.javaClass.simpleName}"
             db.recordRun(STATE, startedAt.iso(), Instant.now().iso(), false, what, 0, Process.getElapsedCpuTime() - cpu0, byteDelta(rx0, TrafficStats.getUidRxBytes(uid)), byteDelta(tx0, TrafficStats.getUidTxBytes(uid)))
             Journal.log(what)
+            return 0
         }
+        val blockedNow = db.getState(STATE)?.optString("block_until")?.takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        return if (blockedNow != null && blockedNow.isAfter(now)) 0 else due(IgdbPlanner.plan(db.igdbGames(), now))
     }
 }
