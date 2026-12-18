@@ -41,6 +41,39 @@ class ReceiverWebTest {
     private val cookie = mapOf("Cookie" to "${ReceiverLogic.COOKIE}=$session")
     private val sameOrigin = mapOf("Origin" to "http://192.168.1.40:8473", "X-CSRF" to csrf)
 
+    @Test fun searchChecksAuthBeforeCallingIgdbAndEscapesResults() {
+        val terms = mutableListOf<String>()
+        val hooks = WebHooks(web.page, web.resolve, wantSearch = {
+            terms.add(it)
+            listOf(io.github.robhannan.playtracker.core.igdb.IgdbCandidate(7, "<img onerror=bad>", 2001, emptySet(), 0, true, "co7"))
+        })
+        fun post(headers: Map<String, String>, title: String = " Game ") =
+            handle(req("POST", "/v1/want/search", headers, """{"title":"$title"}"""), w = hooks)
+        assertEquals(401, post(emptyMap()).status)
+        assertEquals(403, post(cookie).status)
+        assertEquals(400, post(cookie + sameOrigin, " ").status)
+        val response = post(cookie + sameOrigin)
+        assertEquals(200, response.status)
+        val html = org.json.JSONObject(response.body).getString("html")
+        assertTrue(html.contains("&lt;img onerror=bad&gt;"))
+        assertFalse(html.contains("<img onerror=bad>"))
+        assertTrue(html.contains("co7.jpg"))
+        assertTrue(html.contains("data-choice="))
+        assertEquals(listOf("Game"), terms)
+    }
+
+    @Test fun wantToPlayRequiresAnAuthenticatedWriteAndValidTitle() {
+        val edits = mutableListOf<String>()
+        val hooks = WebHooks(web.page, web.resolve, wantChoice = { edits.add(it.title) })
+        fun post(headers: Map<String, String>, title: String = "Hades") =
+            handle(req("POST", "/v1/want", headers, """{"title":"$title","add":true}"""), w = hooks).status
+        assertEquals(401, post(emptyMap()))
+        assertEquals(403, post(cookie))
+        assertEquals(400, post(cookie + sameOrigin, " "))
+        assertEquals(200, post(cookie + sameOrigin))
+        assertEquals(listOf("Hades"), edits)
+    }
+
     @Test fun withoutAnyTokenThePageIs401AndHasNoData() {
         val r = handle(req("GET", "/"))
         assertEquals(401, r.status)

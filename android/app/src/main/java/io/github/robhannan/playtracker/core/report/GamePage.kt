@@ -56,6 +56,7 @@ object GamePage {
             else -> "–"
         }
         GameHeader.render(sb, d, mainPlatform, orderedPlatforms, total, lastPlayed)
+        Html.wantButton(sb, d.wanted?.copy(add = false) ?: WantToPlay(g.name, igdbId = d.art?.igdbId))
         sb.append("<div class=\"cols overview\"><div class=\"col\">")
         platformsSection(sb, d, perPlat.sortedByDescending { it.second }, both, zone)
         sb.append("</div><div class=\"col\">")

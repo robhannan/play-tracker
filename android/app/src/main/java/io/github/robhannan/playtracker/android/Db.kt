@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.android
 
+import io.github.robhannan.playtracker.core.report.WantToPlay
 import android.content.ContentValues
 import android.content.Context
 import android.database.DatabaseUtils
@@ -173,6 +174,17 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             db.endTransaction()
         }
         return gameId
+    }
+
+    fun storeWant(choice: WantToPlay) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            insertIn(db, listOf(choice.observation(stampAfter(db, Kind.WANT, Instant.now()))))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     /** The time for a new decision of [kind]: [now], or one second after the latest stored one when that is not earlier (so the newest decision sorts last). */
@@ -850,6 +862,8 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             }
             return out
         }
+
+        fun wantedGames(db: SQLiteDatabase): List<WantToPlay> = WantToPlay.entries(readKinds(db, "'want'"))
 
         private fun readKinds(db: SQLiteDatabase, kindsSql: String): List<Observation> =
             db.rawQuery(

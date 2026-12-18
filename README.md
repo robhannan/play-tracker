@@ -20,6 +20,10 @@ The design, contracts and a log of what was built and verified are in [docs/PLAN
   several platforms is merged (name matches are tagged "merged by name" and can be split).
 - **Report page** on port 8473, opened from a phone or the Mac: this week, a heatmap of play days, hero banner,
   per-platform charts, and a Games list with filter and sort (platform, genre, achievements, story, release date and so on).
+- **Want to play** lets you search IGDB by title and choose a game by cover and release year, even before
+  you’ve played it. Use **Add title only** without IGDB, or add a game from its page. Search sends the title
+  through the SHIELD to IGDB only when you submit it. Picking an exact title later upgrades a manual entry.
+  Saved games stay on the list until you remove them and have no effect on play stats.
 - **Game pages** with an "About" section from IGDB, playtime per platform, and achievement lists per platform
   with a "🏆 100%" chip when everything is earned. For covers Playd prefers SteamGridDB, then platform images.
   Android games can also use IGDB covers. If artwork is still missing, the paired phone supplies its installed

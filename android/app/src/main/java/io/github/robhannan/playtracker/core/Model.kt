@@ -23,7 +23,10 @@ enum class Kind {
     GOAL,
 
     /** The person's rating, favourite or bookmark of a game (`POST /v1/prefs`, see core/prefs/Prefs.kt); derive never reads it. */
-    PREF;
+    PREF,
+
+    /** A title added to or removed from Want to play, independent of play history. */
+    WANT;
 
     /** The lowercase name used in the database and on the wire. */
     val wire: String get() = name.lowercase()
@@ -66,6 +69,7 @@ data class Observation(
      * (a lifetime figure) or `daily` (a dated day of an import, kept out of tracked play, see derive/ImportDays.kt); and a dedupe key.
      */
     fun validateForReceiver() {
+        if (kind == Kind.WANT) throw InvalidObservation("use the report to edit Want to play")
         if (isImportSource(source)) {
             if (kind != Kind.TOTAL && kind != Kind.DAILY) throw InvalidObservation("an import source accepts only kind total or daily")
         } else if (source !in RECEIVER_SOURCES) throw InvalidObservation("source must be mac, tv, android or import:<name>")

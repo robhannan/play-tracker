@@ -458,6 +458,24 @@ class IgdbTest {
 
     // ---- caps ----
 
+    @Test fun interactiveSearchGetsCoversWithoutFetchingDetailsAndHonoursLimits() {
+        val http = net(search = { query ->
+            assertTrue(query.contains("cover.image_id"))
+            assertTrue(query.startsWith("search " + IgdbApi.quote("A \"B\"")))
+            """[{"id":1,"name":"A","first_release_date":946684800,"cover":{"image_id":"co123"}},
+                {"id":2,"name":"B","cover":{"image_id":"../bad"}}]"""
+        })
+        val hits = IgdbRun.search(http, tokenSecrets(), creds, "A \"B\"", now).games!!
+        assertEquals(1, http.reqs.size)
+        assertEquals("co123", hits.first().coverId)
+        assertEquals(2000, hits.first().year)
+        assertNull(hits.last().coverId)
+        val limited = Net({ error("unexpected token request") }) { _, _, _ -> HttpResult.RateLimited(1800L) }
+        val result = IgdbRun.search(limited, tokenSecrets(), creds, "Game", now)
+        assertNull(result.games)
+        assertEquals(now.plusSeconds(1800).toString(), result.blockUntil)
+    }
+
     private fun tokenSecrets() = MemSecrets(hashMapOf("igdb.token" to "t", "igdb.token.expires" to (now.epochSecond + 9 * 86400).toString()))
 
     @Test fun detailsComeInBatchesOfTwentyFiveWithOneTimeToBeatRequestEach() {

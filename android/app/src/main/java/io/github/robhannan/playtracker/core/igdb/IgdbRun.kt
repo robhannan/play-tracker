@@ -161,34 +161,22 @@ object IgdbRun {
         if (t == null || n == null || !type.equals("bearer", ignoreCase = true)) null else t to now.plusSeconds(n)
     } catch (e: org.json.JSONException) { null }
 
-    /**
-     * Works through [plan] within [limits]: pinned details, slug pins, the external-id batches (Steam, PlayStation, 360), then rounds of one details batch (games plus
-     * time to beat, [batch] ids) and up to [SEARCH_STEP] name searches until a cap is reached. Requests are at least [GAP_MS] apart (the Http layer spaces them). The
-     * token is read from [secrets] or fetched (and stored there with its end time); a 401 on a query renews it once, a second 401 or a refused token request
-     * ends the run and asks for a 12 h break; a 429 ends it and asks for at least 15 minutes (or Retry-After); two server errors in a row end it; a network
-     * error ends it without recording anything. A failed item is recorded with a backoff, a "none" with a 30 day wait. Nothing secret is ever in an error or note.
-     */
-    fun run(http: Http, secrets: Secrets, creds: IgdbCreds, plan: IgdbPlan, now: Instant, limits: IgdbLimits = IgdbLimits(), batch: Int = BATCH): IgdbOutcome {
-        val writes = ArrayList<IgdbWrite>()
-        val notes = ArrayList<String>()
-        var serverErrors = 0
-        var error: String? = null
-        var blockUntil: String? = null
-        var token: String? = null
-        var renewed = false
-        val at = now.iso()
-        val resolved = HashSet<KeyRef>()
-        val fresh = ArrayList<Long>()          // ids matched in this run, fetched before the older ones
-        val done = HashSet<Long>()
+    private class Client(
+        private val http: Http, private val secrets: Secrets, private val creds: IgdbCreds,
+        private val now: Instant, private val limits: IgdbLimits,
+    ) {
+        private var token: String? = null
+        private var renewed = false
+        private var serverErrors = 0
 
-        fun stopFor(r: Reply): Stop? = when (r) {
+        private fun stopFor(r: Reply): Stop? = when (r) {
             is Reply.Limited -> Stop("igdb rate limited (429)", now.plus(maxOf(LIMIT_BLOCK_MIN, Duration.ofSeconds(r.retrySeconds ?: 0L))).toString())
             is Reply.Net -> Stop("igdb network error (${r.what})", null)
             is Reply.Server -> { serverErrors++; if (serverErrors >= 2) Stop("igdb server error (HTTP ${r.status})", null) else null }
             else -> null
         }
 
-        fun send(req: HttpRequest): Reply = when (val res = http.request(req)) {
+        private fun send(req: HttpRequest): Reply = when (val res = http.request(req)) {
             is HttpResult.Ok -> { limits.spent(res.body.length); serverErrors = 0; Reply.Body(res.body) }
             is HttpResult.RateLimited -> { limits.spent(0); Reply.Limited(res.retryAfterSeconds) }
             is HttpResult.NetworkError -> { limits.spent(0); Reply.Net(res.what) }
@@ -201,7 +189,7 @@ object IgdbRun {
         }
 
         /** Asks Twitch for a token and stores it. A refused request (400/401/403: bad client id or secret) ends the run. */
-        fun fetchToken(): String {
+        private fun fetchToken(): String {
             val r = when (val res = http.request(HttpRequest(
                 IgdbApi.TOKEN_URL, method = "POST", headers = mapOf("Content-Type" to "application/x-www-form-urlencoded", "Accept" to "application/json"),
                 body = creds.body(), timeoutMs = 8_000,
@@ -236,6 +224,38 @@ object IgdbRun {
             stopFor(r)?.let { throw it }
             return r
         }
+    }
+
+    data class SearchResult(val games: List<IgdbCandidate>?, val blockUntil: String? = null)
+
+    /** One explicit report search. No library matching, metadata fetch or derived writes. */
+    fun search(http: Http, secrets: Secrets, creds: IgdbCreds, title: String, now: Instant): SearchResult {
+        val client = Client(http, secrets, creds, now, IgdbLimits())
+        return try {
+            val reply = client.api("games", IgdbApi.search(title, covers = true))
+            SearchResult((reply as? Reply.Body)?.let { IgdbParse.search(it.text)?.take(10) })
+        } catch (stop: Stop) {
+            SearchResult(null, stop.blockUntil)
+        }
+    }
+
+    /**
+     * Works through [plan] within [limits]: pinned details, slug pins, the external-id batches (Steam, PlayStation, 360), then rounds of one details batch (games plus
+     * time to beat, [batch] ids) and up to [SEARCH_STEP] name searches until a cap is reached. Requests are at least [GAP_MS] apart (the Http layer spaces them). The
+     * token is read from [secrets] or fetched (and stored there with its end time); a 401 on a query renews it once, a second 401 or a refused token request
+     * ends the run and asks for a 12 h break; a 429 ends it and asks for at least 15 minutes (or Retry-After); two server errors in a row end it; a network
+     * error ends it without recording anything. A failed item is recorded with a backoff, a "none" with a 30 day wait. Nothing secret is ever in an error or note.
+     */
+    fun run(http: Http, secrets: Secrets, creds: IgdbCreds, plan: IgdbPlan, now: Instant, limits: IgdbLimits = IgdbLimits(), batch: Int = BATCH): IgdbOutcome {
+        val writes = ArrayList<IgdbWrite>()
+        val notes = ArrayList<String>()
+        val client = Client(http, secrets, creds, now, limits)
+        var error: String? = null
+        var blockUntil: String? = null
+        val at = now.iso()
+        val resolved = HashSet<KeyRef>()
+        val fresh = ArrayList<Long>()          // ids matched in this run, fetched before the older ones
+        val done = HashSet<Long>()
 
         fun failed(g: IgdbGameIn) {
             val tries = (g.match?.tries ?: 0) + 1
@@ -249,10 +269,10 @@ object IgdbRun {
 
         fun details(ids: List<Long>) {
             done.addAll(ids)   // asked once per run, whatever the answer
-            val r = api("games", IgdbApi.games(ids))
+            val r = client.api("games", IgdbApi.games(ids))
             val list = (r as? Reply.Body)?.let { IgdbParse.games(it.text) } ?: run { notes.add("details answer not understood"); return }
             val ttb = if (list.isNotEmpty() && limits.allows()) {
-                val t = api("game_time_to_beats", IgdbApi.timeToBeat(list.map { it.optLong("id") }))
+                val t = client.api("game_time_to_beats", IgdbApi.timeToBeat(list.map { it.optLong("id") }))
                 (t as? Reply.Body)?.let { IgdbParse.timeToBeat(it.text) } ?: emptyMap()
             } else emptyMap()
             val got = HashSet<Long>()
@@ -281,7 +301,7 @@ object IgdbRun {
         fun external(label: String, how: String, games: List<IgdbGameIn>, uid: (IgdbGameIn) -> String?, query: (List<IgdbGameIn>) -> String) {
             for (chunk in games.filter { it.key !in resolved }.chunked(IgdbPlanner.EXT_BATCH)) {
                 if (!limits.allows()) { notes.add("budget reached"); return }
-                val r = api("external_games", query(chunk))
+                val r = client.api("external_games", query(chunk))
                 val rows = (r as? Reply.Body)?.let { IgdbParse.external(it.text) } ?: run { notes.add("$label answer not understood"); null } ?: continue
                 val byUid = rows.groupBy { it.uid }
                 for (g in chunk) {
@@ -298,7 +318,7 @@ object IgdbRun {
             for (g in plan.slugs) {
                 if (!limits.allows()) { notes.add("budget reached"); break }
                 val slug = g.match!!.name!!
-                val r = api("games", IgdbApi.slug(slug))
+                val r = client.api("games", IgdbApi.slug(slug))
                 val hit = (r as? Reply.Body)?.let { IgdbParse.slug(it.text) }
                 if (hit != null) {
                     writes.add(IgdbWrite.Match(g.key, ArtStatus.OK, hit.first, hit.second, "user", 0, null, at)); resolved.add(g.key)
@@ -323,7 +343,7 @@ object IgdbRun {
                     if (g.key in resolved) continue
                     n++
                     val title = g.key.catalogueTitle(g.name)
-                    val r = api("games", IgdbApi.search(title))
+                    val r = client.api("games", IgdbApi.search(title))
                     val list = (r as? Reply.Body)?.let { IgdbParse.search(it.text) }
                     if (list == null) { failed(g); continue }
                     // A short launcher label can exactly match an unrelated game on another platform.

@@ -60,8 +60,8 @@ object IgdbApi {
     fun x360Uid(titleId: Long): String = X360_PREFIX + "%08x".format(titleId and 0xFFFFFFFFL)
     fun xbox(titleIds: List<Long>) = uidQuery("(11,31)", titleIds.map { x360Uid(it) })
 
-    fun search(name: String) =
-        "search ${quote(cleanTerm(name))}; fields name,first_release_date,platforms,game_type,parent_game,version_parent; where game_type = (${ACCEPTED_TYPES.sorted().joinToString(",")}); limit 10;"
+    fun search(name: String, covers: Boolean = false) =
+        "search ${quote(cleanTerm(name))}; fields name,${if (covers) "cover.image_id," else ""}first_release_date,platforms,game_type,parent_game,version_parent; where game_type = (${ACCEPTED_TYPES.sorted().joinToString(",")}); limit 10;"
 
     fun slug(slug: String) = "fields name; where slug = ${quote(slug)}; limit 1;"
 
@@ -103,7 +103,7 @@ object IgdbId {
 data class IgdbExternal(val uid: String, val gameId: Long, val name: String?)
 
 /** One search hit with what the tie rules look at. [type] is `game_type` (0 when the answer has none). */
-data class IgdbCandidate(val id: Long, val name: String, val year: Int?, val platforms: Set<Int>, val type: Int, val dated: Boolean)
+data class IgdbCandidate(val id: Long, val name: String, val year: Int?, val platforms: Set<Int>, val type: Int, val dated: Boolean, val coverId: String? = null)
 
 /** Time to beat in seconds: [hastily] (main story), [normally] (main + extras), [completely]; [count] players. Any may be missing. */
 data class IgdbTtb(val hastily: Int?, val normally: Int?, val completely: Int?, val count: Int?)
@@ -134,7 +134,7 @@ object IgdbParse {
             val date = long(o, "first_release_date")
             val plats = o.optJSONArray("platforms")?.let { p -> List(p.length()) { p.optInt(it, -1) }.filter { it >= 0 }.toSet() } ?: emptySet()
             val type = when (val t = o.opt("game_type")) { is Number -> t.toInt(); is JSONObject -> t.optInt("id", 0); else -> 0 }
-            IgdbCandidate(id, name, date?.let { Instant.ofEpochSecond(it).atZone(ZoneOffset.UTC).year }, plats, type, date != null)
+            IgdbCandidate(id, name, date?.let { Instant.ofEpochSecond(it).atZone(ZoneOffset.UTC).year }, plats, type, date != null, IgdbMeta.coverId(o))
         }
     }
 

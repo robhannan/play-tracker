@@ -84,7 +84,7 @@ object Html {
             updated == null -> "waiting"
             else -> "ready"
         }
-        val nav = """<nav aria-label="Sections"><a href="#overview">Overview</a><a href="#activity">Activity</a><a href="#games">Games</a><a href="${ReplayPage.PATH}" class="replay">${BuildConfig.PLAYD_REPLAY}${Replay.defaultYear(data.now, zone)} Replay</a>
+        val nav = """<nav aria-label="Sections"><a href="#overview">Overview</a><a href="#activity">Activity</a><a href="#games">Games</a><a href="#want">Want to play</a><a href="${ReplayPage.PATH}" class="replay">${BuildConfig.PLAYD_REPLAY}${Replay.defaultYear(data.now, zone)} Replay</a>
             <a href="#sources" class="sync $status" aria-label="Sources" title="Sources"><span>$updatedHtml</span></a></nav>"""
         Hero.header(sb, data, zone, today, both, title, nav)
 
@@ -116,6 +116,7 @@ object Html {
         Heatmap.render(sb, data, today, both)
         sb.append("</section>")
         if (data.items.isNotEmpty()) resolveSection(sb, data, zone)
+        wantSection(sb, data)
         gamesSection(sb, data, gamesById, today, both, zone)
         quietSources(sb, data, zone, attention)
 
@@ -331,6 +332,49 @@ object Html {
             }
         }
         sb.append("</section>")
+    }
+
+    private fun wantSection(sb: StringBuilder, data: ReportData) {
+        sb.append("""<section id="want"><h2>Want to play <span class="sub">${data.wantedGames.size}</span></h2>
+            <form class="edit" id="want-form"><input type="text" aria-label="Game title" placeholder="Game title" required maxlength="${WantToPlay.MAX_TITLE}">
+            <button type="submit">Search IGDB</button><button type="button" class="quiet" id="want-manual">Add title only</button>
+            <span class="msg" role="status"></span></form>
+            <div id="want-results" hidden><div class="gh"><strong>IGDB results</strong><button type="button" class="quiet" id="want-close">Close</button></div><div id="want-hits"></div></div>""")
+        if (data.wantedGames.isEmpty()) {
+            sb.append("""<p class="muted">Search for a game to choose its cover, or add just the title. This list won’t affect your stats.</p>""")
+        } else {
+            val names = data.games.groupBy { WantToPlay.key(it.name) }
+            val ids = data.games.groupBy { data.art[it.id]?.igdbId }
+            for (entry in data.wantedGames) {
+                val byId = entry.igdbId?.let { ids[it] }
+                val game = if (byId != null) byId.singleOrNull() else names[WantToPlay.key(entry.title)]?.singleOrNull()
+                    ?.takeIf { entry.igdbId == null || data.art[it.id]?.igdbId == null }
+                wantRow(sb, entry.copy(add = false), game, game?.let { data.art[it.id]?.tile })
+            }
+        }
+        sb.append("</section>")
+    }
+
+    internal fun wantResults(hits: List<io.github.robhannan.playtracker.core.igdb.IgdbCandidate>) = buildString {
+        for (hit in hits) wantRow(this, WantToPlay.fromHit(hit))
+    }
+
+    private fun wantRow(sb: StringBuilder, choice: WantToPlay, game: ReportGame? = null, art: ArtRef? = null) {
+        sb.append("""<div class="gc">""")
+        tile(sb, choice.title, "", art = choice.cover ?: art)
+        sb.append("""<div class="gb"><span class="gname">""")
+        nameLink(sb, game, choice.title)
+        sb.append("</span>")
+        choice.year?.let { sb.append("""<span class="muted small">$it</span>""") }
+        sb.append("</div>")
+        wantButton(sb, choice, compact = true)
+        sb.append("</div>")
+    }
+
+    internal fun wantButton(sb: StringBuilder, choice: WantToPlay, compact: Boolean = false) {
+        val action = if (choice.add) "Add" else "Remove"
+        val label = if (choice.add) "Add to Want to play" else "Remove from Want to play"
+        sb.append("""<div class="edit"><button type="button" class="quiet" data-act="want" data-choice="${esc(choice.payload().toString())}" aria-label="$label · ${esc(choice.title)}">${if (compact) action else label}</button><span class="msg" role="status"></span></div>""")
     }
 
     // ---- games ----
@@ -615,6 +659,15 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .pill.gold{border-color:var(--gold);color:var(--gold);background:var(--gold-bg)}
 .back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-size:.88rem;font-weight:500;line-height:1.3;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text)}@media(hover:hover){.back:hover{border-color:var(--accent);color:var(--accent)}}.back svg{flex:none;display:block}
 .pill.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)}
+#want-form{margin-bottom:16px;max-width:650px}
+#want-results{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:12px 16px 0;margin-bottom:20px}
+#want-results .gh{margin-bottom:10px}
+#want .gb{display:flex;align-items:flex-start}
+#want .gc .tile{width:52px;height:74px}
+#want .gc .tile img{width:100%;height:100%;object-fit:cover}
+@media(max-width:540px){#want-form input{flex-basis:100%}}
+#want .gname{overflow-wrap:anywhere}
+#want .gc .edit{margin:0;justify-content:flex-end;max-width:45%}
 .glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
 .gc{display:flex;gap:12px;background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px;min-width:0}
 .gb{flex:1;min-width:0;display:flex;flex-direction:column}
