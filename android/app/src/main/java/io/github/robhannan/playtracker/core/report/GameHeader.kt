@@ -159,8 +159,8 @@ internal object GameHeader {
 .bt{align-self:center;grid-area:1/2}
 .band h1{font-size:clamp(1.6rem,3vw,2.3rem);line-height:1.16;margin:0 0 12px}
 .logo{display:block;max-width:100%;height:auto;object-fit:contain;filter:drop-shadow(0 1px 5px #0009)}
-/* Steam fallback logos can be black on transparent. Lift dark pixels while retaining the design inside the mark. */
-.logo[src*=".steamstatic.com/"]{filter:invert(1) brightness(.35) invert(1) drop-shadow(0 1px 4px #0009)}
+/* Steam fallback logos can be black on transparent: a thin light outline and soft glow keep them readable without washing out their colours. */
+.logo[src*=".steamstatic.com/"]{filter:drop-shadow(0 0 .7px #fffd) drop-shadow(0 0 5px #fff4) drop-shadow(0 1px 4px #0006)}
 .band p{color:var(--muted);margin:3px 0}.band .sumw{line-height:1.5}.band b{color:#fff}
 .band .devices{color:var(--accent);font-size:.73rem;letter-spacing:.5px;font-weight:700;text-transform:uppercase;flex-wrap:wrap}
 .devices svg{width:17px;height:17px;fill:currentColor}.devices svg.pw{width:30px}
