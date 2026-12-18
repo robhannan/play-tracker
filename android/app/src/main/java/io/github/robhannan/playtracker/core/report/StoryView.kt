@@ -183,7 +183,7 @@ object StoryView {
     }
 
     /** The game page's Story section (one header, then a card with the details when there are any); nothing when there is no stored result yet. */
-    fun section(sb: StringBuilder, s: StoryDetail?, zone: ZoneId, marks: Boolean = true) {
+    fun section(sb: StringBuilder, s: StoryDetail?, zone: ZoneId) {
         val r = s?.result ?: return
         if (s.isCollection) return collection(sb, s, zone)
         val d = day(r.finishedAt, zone)
@@ -215,12 +215,10 @@ object StoryView {
                 if (one != null) body.append(" · ").append(esc(Fmt.achSource(one.source)))
                 if (!earned) body.append(" · not earned yet")
                 body.append("</div><strong>").append(esc(r.achName)).append("</strong></div></div>")
-            } else if (r.manual && r.state == StoryState.FINISHED && marks) {
+            } else if (r.manual && r.state == StoryState.FINISHED) {
                 // Like a DLC set by hand: the Playd completed mark where the ending's icon would be, "-" for its name
                 body.append("""<div class="achlatest stend"><span class="ai dlcai ok" aria-hidden="true">${Overview.FINISHED}</span>""")
                 body.append("""<div><div class="muted small">Ending achievement</div><strong>-</strong></div></div>""")
-            } else if (r.manual && r.state == StoryState.FINISHED) {
-                body.append("<p class=\"small muted\">Marked finished by hand").append(if (d == null) " (no date)" else "").append(".</p>")
             }
             if (r.state == StoryState.FINISHED && d == null && !r.manual) body.append("<p class=\"small muted\">The date of the unlock is not known.</p>")
         } else if (r.suggestion) {
