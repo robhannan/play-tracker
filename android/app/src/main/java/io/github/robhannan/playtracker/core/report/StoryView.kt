@@ -27,6 +27,13 @@ class StoryDetail(val result: StoryResult, val choices: List<StoryChoiceKey>) {
         for (k in choices) for (i in k.items) if (i.icon != null || i.iconLocked != null) m.putIfAbsent(k.source + "\u0000" + i.name, i)
         m
     }
+
+    /** The same by name alone, an earned copy first: a single ending and the DLC rows store only the achievement's name. */
+    val byName: Map<String, StoryChoice> by lazy {
+        val m = HashMap<String, StoryChoice>()
+        for (k in choices) for (i in k.items.sortedBy { !it.earned }) m.putIfAbsent(i.name, i)
+        m
+    }
 }
 
 /** One platform's share of an ending list: its source id and its achievements, alphabetical. */
@@ -77,10 +84,26 @@ object StoryView {
         val all = done == rows.size
         sb.append("""<section id="dlc"><h2>DLC <span class="sub">${if (all) Overview.DLC else ""}$done of ${rows.size} finished</span></h2>""")
         sb.append("""<div class="card storyc${if (all) " done" else ""}"><ul class="kvs stm campaigns">""")
+        // Every row keeps the icon's room once any has one, so the names line up
+        val slot = rows.any { r -> r.endings.size == 1 && s?.byName?.get(r.endings[0]) != null }
         for (r in rows) {
-            sb.append("<li><span>").append(if (r.finished) "&#10003; " else "&#9675; ").append(esc(r.name))
+            // The ending's icon beside the name; several (a DLC's episodes) go in a strip under it, each named in its tooltip.
+            val endings = r.endings.mapNotNull { n -> s?.byName?.get(n)?.let { n to it } }
+            val one = endings.singleOrNull()
+            sb.append("""<li><span class="an">""")
+            if (one != null) AchIcon.img(sb, one.second.icon, one.second.iconLocked, one.second.earned)
+            else if (slot) sb.append("""<span class="ai sp" aria-hidden="true"></span>""")
+            sb.append("<span>").append(if (r.finished) "&#10003; " else "&#9675; ").append(esc(r.name))
             val note = listOfNotNull(r.evidence, if (r.manual) "set by hand" else null).joinToString(" · ")
             if (note.isNotEmpty()) sb.append("""<small class="muted">${esc(note)}</small>""")
+            if (endings.size > 1) {
+                sb.append("""<span class="dlceps">""")
+                for ((n, c) in endings) {
+                    sb.append("""<span title="${esc(n)}">"""); AchIcon.img(sb, c.icon, c.iconLocked, c.earned); sb.append("""<span class="vh">${esc(n)}</span></span>""")
+                }
+                sb.append("</span>")
+            }
+            sb.append("</span>")
             val status = when {
                 r.missing -> "Awaiting data"
                 !r.finished -> "Not finished"
@@ -180,12 +203,16 @@ object StoryView {
                 }
                 if (!many) body.append("</ul>")
             } else if (r.achName != null) {
+                // Drawn like the Achievements card's latest unlock: icon, a small label line, the name
                 val one = members.singleOrNull()
-                body.append("<p class=\"small\">Ending achievement: ")
-                if (one != null) { val ic = s.icons[one.source + "\u0000" + one.name]; AchIcon.img(body, ic?.icon, ic?.iconLocked, one.earned); body.append(" ") }
-                body.append("&ldquo;").append(esc(r.achName)).append("&rdquo;")
-                if (one != null) body.append(" <span class=\"muted\">").append(esc(Fmt.achSource(one.source))).append("</span>")
-                body.append("</p>")
+                val ic = one?.let { s.icons[it.source + "\u0000" + it.name] } ?: s.byName[r.achName]
+                val earned = one?.earned ?: ic?.earned ?: (r.state == StoryState.FINISHED)
+                body.append("""<div class="achlatest stend">""")
+                AchIcon.img(body, ic?.icon, ic?.iconLocked, earned)
+                body.append("""<div><div class="muted small">Ending achievement""")
+                if (one != null) body.append(" · ").append(esc(Fmt.achSource(one.source)))
+                if (!earned) body.append(" · not earned yet")
+                body.append("</div><strong>").append(esc(r.achName)).append("</strong></div></div>")
             } else if (r.manual && r.state == StoryState.FINISHED) {
                 body.append("<p class=\"small muted\">Marked finished by hand").append(if (d == null) " (no date)" else "").append(".</p>")
             }
@@ -283,6 +310,8 @@ object StoryView {
 #dlc h2 .sub svg{color:var(--ok)}.campaigns li{gap:10px}.campaigns b{white-space:nowrap}
 .gbadge>*+*{margin-left:6px}
 .storyc.done{border-color:var(--ok)}.storyc>p:first-child{margin-top:0}.storyc>p:last-child{margin-bottom:0}
+.stend{border-top:0;padding-top:0;margin-top:0}.dlceps{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.dlceps .ai{width:24px;height:24px}
+.ai.sp{visibility:hidden}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .sth{margin:10px 0 2px}.sth .chip{font-size:.78rem}.an{display:inline-flex;align-items:center;gap:8px}
 .stm{margin-top:4px}.stm li{align-items:baseline}
 .stctl{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.stctl select{width:100%;max-width:520px}

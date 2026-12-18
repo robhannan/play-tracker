@@ -57,6 +57,8 @@ class DlcTest {
         val rows = Dlc.resolve(items, aw2, emptyList())
         assertEquals(listOf("Night Springs", "The Lake House"), rows.map { it.name })
         assertTrue(rows[0].finished); assertEquals("2024-06-12T20:00:00Z", rows[0].date); assertEquals("3/3 episodes", rows[0].evidence)
+        assertEquals(listOf("Love Always Wins!", "You Are Coffee", "Multiversal Agent"), rows[0].endings); assertEquals(listOf("Lake House"), rows[1].endings)
+        assertEquals(rows, Dlc.decode(JSONObject().put("dlc", Dlc.encode(rows)).toString()))
         val partly = Dlc.resolve(items.mapIndexed { n, i -> if (n == 2) i.copy(earned = false, earnedAt = null) else i }, aw2, emptyList())
         assertEquals(listOf("The Lake House", "Night Springs"), partly.map { it.name }); assertFalse(partly[1].finished); assertEquals("2/3 episodes", partly[1].evidence)
         // Without IGDB, or with two unnamed add-ons left, the episodes cannot be placed: each earned one is its own row.

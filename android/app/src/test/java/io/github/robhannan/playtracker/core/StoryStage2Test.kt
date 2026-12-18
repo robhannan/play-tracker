@@ -508,7 +508,7 @@ class StoryStage2Test {
         assertTrue(fin.contains("""class="seal" href="#story"""") && fin.contains("</svg>Completed</a>"))
         assertTrue(fin.contains("<section id=\"story\"><h2>Story <span class=\"sub\">finished on 14 Dec 2026</span></h2><div class=\"card storyc done\">"))
         assertFalse("one header: no second heading line", fin.contains("Finished the story") || fin.contains("sthead"))
-        assertTrue(fin.contains("Ending achievement: &ldquo;The End&rdquo;"))
+        assertTrue(fin.contains("""Ending achievement</div><strong>The End</strong>"""))
         assertTrue("before the achievements section", fin.indexOf("id=\"story\"") > 0)
         val hand = GamePage.render(detail(res(StoryState.FINISHED, true, at = "2026-12-01")), "csrf")
         assertTrue(hand.contains("<h2>Story <span class=\"sub\">finished on 1 Dec 2026</span></h2>") && hand.contains("Marked finished by hand"))

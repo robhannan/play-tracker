@@ -11,7 +11,8 @@ enum class DlcMode(val wire: String) {
 }
 
 data class DlcChoice(val name: String, val mode: DlcMode)
-data class DlcProgress(val name: String, val finished: Boolean, val date: String?, val evidence: String?, val manual: Boolean, val missing: Boolean = false)
+/** [endings]: the names of the achievements that end it (earned first, then by unlock time), for the game page's icons. */
+data class DlcProgress(val name: String, val finished: Boolean, val date: String?, val evidence: String?, val manual: Boolean, val missing: Boolean = false, val endings: List<String> = emptyList())
 
 object Dlc {
     // Only statements about completing a named campaign qualify. An add-on's presence in
@@ -65,15 +66,18 @@ object Dlc {
         }.filter { it.length in 3..120 }
     }
 
+    private fun order(endings: List<AchItem>) = endings.sortedWith(compareBy({ !it.earned }, { it.earnedAt ?: "9999" })).map { it.name }.distinct()
+
     private fun done(name: String, endings: List<AchItem>, needAll: Boolean): DlcProgress {
         val earned = endings.filter { it.earned }
         if (needAll) {
             val finished = earned.size == endings.size
             val date = if (finished && earned.none { it.earnedAt == null }) earned.mapNotNull { it.earnedAt }.maxOrNull() else null
-            return DlcProgress(name, finished, date, "${earned.size}/${endings.size} episodes", false)
+            return DlcProgress(name, finished, date, "${earned.size}/${endings.size} episodes", false, endings = order(endings))
         }
         val first = earned.minByOrNull { it.earnedAt ?: "9999" }
-        return DlcProgress(name, first != null, first?.earnedAt, (first ?: endings.firstOrNull())?.name, false)
+        val shown = first ?: endings.firstOrNull()
+        return DlcProgress(name, first != null, first?.earnedAt, shown?.name, false, endings = listOfNotNull(shown?.name))
     }
 
     /**
@@ -117,8 +121,9 @@ object Dlc {
                         earned.any { it.earnedAt == null } -> null
                         else -> earned.mapNotNull { it.earnedAt }.maxOrNull()
                     }
-                    val proof = if (o.needAll) "${earned.size}/${refs.size} endings" else (earned.firstOrNull() ?: matches.firstOrNull())?.name
-                    result[id] = DlcProgress(name, done, date, proof, false, !done && matches.size < refs.size)
+                    val shown = if (o.needAll) order(matches) else listOfNotNull((earned.minByOrNull { it.earnedAt ?: "9999" } ?: matches.firstOrNull())?.name)
+                    val proof = if (o.needAll) "${earned.size}/${refs.size} endings" else shown.firstOrNull()
+                    result[id] = DlcProgress(name, done, date, proof, false, !done && matches.size < refs.size, shown)
                 }
             }
         }
@@ -127,7 +132,8 @@ object Dlc {
 
     fun encode(rows: List<DlcProgress>) = JSONArray().also { a ->
         rows.forEach { r -> a.put(JSONObject().put("name", r.name).put("finished", r.finished).put("date", r.date)
-            .put("evidence", r.evidence).put("manual", r.manual).put("missing", r.missing)) }
+            .put("evidence", r.evidence).put("manual", r.manual).put("missing", r.missing)
+            .also { o -> if (r.endings.isNotEmpty()) o.put("en", JSONArray(r.endings)) }) }
     }
 
     fun decode(json: String?): List<DlcProgress> {
@@ -136,7 +142,8 @@ object Dlc {
         return (0 until rows.length()).mapNotNull { i ->
             val r = rows.optJSONObject(i) ?: return@mapNotNull null
             DlcProgress(r.optString("name"), r.optBoolean("finished"), r.optString("date", "").ifEmpty { null },
-                r.optString("evidence", "").ifEmpty { null }, r.optBoolean("manual"), r.optBoolean("missing"))
+                r.optString("evidence", "").ifEmpty { null }, r.optBoolean("manual"), r.optBoolean("missing"),
+                r.optJSONArray("en")?.let { a -> List(a.length()) { a.optString(it) }.filter { it.isNotEmpty() } }.orEmpty())
         }
     }
 }
