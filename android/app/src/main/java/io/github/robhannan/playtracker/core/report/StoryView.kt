@@ -104,10 +104,11 @@ object StoryView {
             // Under a cover, the ending achievement's icon sits beside its name
             if (cover != null && one != null && !r.manual) { sb.append("""<span class="nai">"""); AchIcon.img(sb, one.second.icon, one.second.iconLocked, one.second.earned); sb.append("</span>") }
             sb.append(esc(note)).append("</small>")
+            // An anthology's episodes: a line each under the count, its icon beside its name like a single ending's
             if (endings.size > 1) {
                 sb.append("""<span class="dlceps">""")
                 for ((n, c) in endings) {
-                    sb.append("""<span title="${esc(n)}">"""); AchIcon.img(sb, c.icon, c.iconLocked, c.earned); sb.append("""<span class="vh">${esc(n)}</span></span>""")
+                    sb.append("""<small class="muted"><span class="nai">"""); AchIcon.img(sb, c.icon, c.iconLocked, c.earned); sb.append("</span>").append(esc(n)).append("</small>")
                 }
                 sb.append("</span>")
             }
@@ -323,7 +324,7 @@ object StoryView {
 #dlc h2 .sub svg{color:var(--ok)}.campaigns li{gap:10px}.campaigns b{white-space:nowrap}
 .gbadge>*+*{margin-left:6px}
 .storyc.done{border-color:var(--ok)}.storyc>p:first-child{margin-top:0}.storyc>p:last-child{margin-bottom:0}
-.stend{border-top:0;padding-top:0;margin-top:0}.dlceps{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.dlceps .ai{width:24px;height:24px}
+.stend{border-top:0;padding-top:0;margin-top:0}.dlceps{display:block}
 .ai.dcov{width:30px;height:40px;border-radius:4px}.nai .ai{width:16px;height:16px;border-radius:3px;margin-right:5px;vertical-align:-3px}.campaigns .an>.ai:not(.dcov){margin:0 1px}
 .ai.dlcai{display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--muted)}
 .ai.dlcai svg{width:20px;height:18px}.achlatest .ai.dlcai svg{width:28px;height:24px}.ai.dlcai.ok{color:var(--ok)}.dtk svg{width:1.25em;height:1.25em;vertical-align:-.25em;margin-right:.35em;color:var(--ok)}.dtk.open{display:inline-block;width:1.25em;margin-right:.35em;text-align:center;color:var(--muted)}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
