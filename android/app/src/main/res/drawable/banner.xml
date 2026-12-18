@@ -1,14 +1,103 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <size android:width="320dp" android:height="180dp" />
-            <solid android:color="@color/report_bg" />
-        </shape>
-    </item>
-    <item
-        android:drawable="@drawable/controller"
-        android:gravity="center"
-        android:width="112dp"
-        android:height="112dp" />
-</layer-list>
+<!-- Android TV launcher banner: the full Playd logo (brand/playd-on-dark.svg, viewBox 0 0 339 100)
+     on a dark full-bleed background with a soft accent glow behind the mark. Fixed colours, not the
+     day/night @color resources, so it looks the same whatever the TV's night mode. The logo is
+     scaled to 0.7 (237 of 320 wide) and placed so the round mark's centre is the banner's centre
+     line, which balances the wordmark's "y" descender. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+
+    <!-- Background: dark diagonal gradient towards a deep violet corner. -->
+    <path android:pathData="M0 0H320V180H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="320"
+                android:endY="180">
+                <item android:offset="0" android:color="#FF151418" />
+                <item android:offset="0.55" android:color="#FF18151F" />
+                <item android:offset="1" android:color="#FF241A4A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft accent glow centred on the mark. -->
+    <path android:pathData="M0 0H320V180H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="76.35"
+                android:centerY="90"
+                android:gradientRadius="120">
+                <item android:offset="0" android:color="#47A08EFE" />
+                <item android:offset="0.45" android:color="#14A08EFE" />
+                <item android:offset="1" android:color="#00A08EFE" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Logo, in the SVG's own 339 x 100 units. -->
+    <group
+        android:translateX="41.35"
+        android:translateY="55"
+        android:scaleX="0.7"
+        android:scaleY="0.7">
+
+        <!-- Mark: circle cx 50 cy 50 r 50. -->
+        <path
+            android:fillColor="#FFA08EFE"
+            android:pathData="M0 50A50 50 0 1 0 100 50A50 50 0 1 0 0 50Z" />
+        <path
+            android:pathData="M65 32H71Q78 32 80 40L88 68Q90 77 81 77Q78 77 75 74L64 63H36L25 74Q22 77 19 77Q10 77 12 68L20 40Q22 32 29 32H44L50 38L72 16"
+            android:strokeColor="#FF0F0E11"
+            android:strokeWidth="5.6"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M24 48H40M32 40V56"
+            android:strokeColor="#FF0F0E11"
+            android:strokeWidth="5.6"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#FF0F0E11"
+            android:pathData="M41 55L58 38H66L49 55Z" />
+        <!-- Buttons: circles at (63, 52) and (71, 44), r 3.4. -->
+        <path
+            android:fillColor="#FF0F0E11"
+            android:pathData="M59.6 52A3.4 3.4 0 1 0 66.4 52A3.4 3.4 0 1 0 59.6 52Z" />
+        <path
+            android:fillColor="#FF0F0E11"
+            android:pathData="M67.6 44A3.4 3.4 0 1 0 74.4 44A3.4 3.4 0 1 0 67.6 44Z" />
+
+        <!-- Wordmark "Playd". -->
+        <group
+            android:translateX="118"
+            android:translateY="20">
+            <path
+                android:fillColor="#FFFCFBFE"
+                android:fillType="evenOdd"
+                android:pathData="M0 0H24C39 0 47 8 47 21S38 42 24 42H13V59H0ZM13 12V30H24C37 30 37 12 24 12Z" />
+            <path
+                android:fillColor="#FFFCFBFE"
+                android:fillType="evenOdd"
+                android:pathData="M53 0H65V59H53Z" />
+            <path
+                android:fillColor="#FFFCFBFE"
+                android:fillType="evenOdd"
+                android:pathData="M108 15H120V59H108V54C105 58 100 60 94 60C82 60 73 50 73 37S82 14 94 14C100 14 105 16 108 20ZM97 25C82 25 82 49 97 49S112 25 97 25Z" />
+            <path
+                android:fillColor="#FFFCFBFE"
+                android:fillType="evenOdd"
+                android:pathData="M125 15H139L150 44L160 15H173L155 62Q150 77 137 77H130V66H136Q142 66 144 59Z" />
+            <path
+                android:fillColor="#FFFCFBFE"
+                android:fillType="evenOdd"
+                android:pathData="M209 0H221V59H209V54C206 58 201 60 195 60C183 60 174 50 174 37S183 14 195 14C201 14 206 16 209 20ZM198 25C183 25 183 49 198 49S213 25 198 25Z" />
+        </group>
+    </group>
+</vector>

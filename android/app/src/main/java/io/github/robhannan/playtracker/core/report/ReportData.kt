@@ -296,22 +296,6 @@ object Fmt {
     fun parseDate(s: String): LocalDate? = try { LocalDate.parse(s) } catch (e: java.time.format.DateTimeParseException) { null }
 }
 
-/** Plain-text facts about the current week, for the TV screen. */
-object Summary {
-    /** "This week: 4 h 10 m, top: HELLDIVERS (2 h 5 m)" or "This week: no play yet". */
-    fun thisWeek(data: ReportData, zone: ZoneId = Totals.LONDON): String {
-        val monday = Weeks.monday(Weeks.today(data.now, zone)).toString()
-        val sunday = Weeks.monday(Weeks.today(data.now, zone)).plusDays(6).toString()
-        val inWeek = data.days.filter { it.date >= monday && it.date <= sunday }
-        val total = inWeek.sumOf { it.minutes }
-        if (total == 0) return "This week: no play yet"
-        val byGame = inWeek.groupBy { it.gameId }.mapValues { e -> e.value.sumOf { it.minutes } }
-        val top = byGame.maxByOrNull { it.value }
-        val name = top?.let { t -> data.games.firstOrNull { it.id == t.key }?.name } ?: "?"
-        return "This week: ${Fmt.minutes(total)}, top: $name (${Fmt.minutes(top?.value ?: 0)})"
-    }
-}
-
 /** What to do about a failed run, shown next to the error. Null when there's nothing specific to say. */
 object Fixes {
     fun forError(source: String, error: String?): String? {
