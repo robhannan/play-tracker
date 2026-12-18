@@ -84,7 +84,7 @@ object Html {
             updated == null -> "waiting"
             else -> "ready"
         }
-        val nav = """<nav aria-label="Sections"><a href="#overview">Overview</a><a href="#activity">Activity</a><a href="#games">Games</a>
+        val nav = """<nav aria-label="Sections"><a href="#overview">Overview</a><a href="#activity">Activity</a><a href="#games">Games</a><a href="${ReplayPage.PATH}" class="replay">${BuildConfig.PLAYD_REPLAY}${Replay.defaultYear(data.now, zone)} Replay</a>
             <a href="#sources" class="sync $status" aria-label="Sources" title="Sources"><span>$updatedHtml</span></a></nav>"""
         Hero.header(sb, data, zone, today, both, title, nav)
 

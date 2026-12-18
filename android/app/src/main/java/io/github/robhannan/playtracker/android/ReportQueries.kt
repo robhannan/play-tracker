@@ -41,6 +41,10 @@ import io.github.robhannan.playtracker.core.report.HeatUnk
 import io.github.robhannan.playtracker.core.report.HeatPlay
 import io.github.robhannan.playtracker.core.report.Heatmap
 import io.github.robhannan.playtracker.core.report.Weeks
+import io.github.robhannan.playtracker.core.report.ReplayInput
+import io.github.robhannan.playtracker.core.report.ReplayUnlock
+import io.github.robhannan.playtracker.core.report.Replay
+import io.github.robhannan.playtracker.core.report.ReplayPage
 import io.github.robhannan.playtracker.core.WebHooks
 import io.github.robhannan.playtracker.core.iso
 import java.time.Instant
@@ -189,6 +193,98 @@ object ReportQueries {
         db.rawQuery("SELECT MIN(started_at) FROM runs", null).use { c ->
             if (c.moveToFirst() && !c.isNull(0)) runCatching { Instant.parse(c.getString(0)).atZone(Totals.LONDON).toLocalDate().toString() }.getOrNull() else null
         }
+
+    /**
+     * Everything a year's Replay needs (`core/report/Replay.kt`), cut to [year] on the local calendar. A handful of grouped or year-bounded queries: play days
+     * (tracked and imported), exact sessions, unlocks, days known only from unlocks or reported last-played times, each game's first known play, finished
+     * stories and lists completed in the year. UTC bounds carry a day's margin either side; [io.github.robhannan.playtracker.core.report.Replay.compute]
+     * keeps only what falls in the local year.
+     */
+    fun loadReplay(db: SQLiteDatabase, now: Instant, year: Int): ReplayInput {
+        val from = "$year-01-01"
+        val to = "$year-12-31"
+        val utcFrom = "${year - 1}-12-31"
+        val utcTo = "${year + 1}-01-02"
+        val days = db.rawQuery("SELECT game_id, platform, date, minutes, minutes_known, basis FROM play_days WHERE date >= ? AND date <= ?", arrayOf(from, to)).use { c ->
+            val out = ArrayList<ReportDay>(c.count)
+            while (c.moveToNext()) out.add(ReportDay(c.getInt(0), c.getString(1), c.getString(2), c.getInt(3), c.getInt(4) == 1, c.getString(5) ?: ""))
+            out
+        }
+        val sessions = db.rawQuery("SELECT game_id, platform, start, end, basis FROM sessions WHERE game_id IS NOT NULL AND end IS NOT NULL AND start >= ? AND start < ?", arrayOf(utcFrom, utcTo)).use { c ->
+            val out = ArrayList<ReportSession>()
+            while (c.moveToNext()) out.add(ReportSession(c.getInt(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4)))
+            out
+        }
+        val unlocks = ArrayList<ReplayUnlock>()
+        val achHours = ArrayList<Heatmap.HourRow>()
+        db.rawQuery(
+            "SELECT g.game_id, i.name, i.earned_at, i.rarity, i.icon, i.source FROM ach_items i JOIN game_aliases g ON g.source = i.source AND g.source_game_id = i.source_game_id " +
+                "WHERE i.earned = 1 AND i.earned_at >= ? AND i.earned_at < ?", arrayOf(utcFrom, utcTo),
+        ).use { c ->
+            while (c.moveToNext()) {
+                val at = c.getString(2) ?: continue
+                unlocks.add(ReplayUnlock(c.getInt(0), c.getString(1), at, if (c.isNull(3)) null else c.getDouble(3), c.getString(4), c.getString(5)))
+                if (at.length >= 13) achHours.add(Heatmap.HourRow(c.getInt(0), at.substring(0, 13)))
+            }
+        }
+        val last = ArrayList<Heatmap.HourRow>()
+        val tag = "\"last_played\":\""
+        db.rawQuery(
+            "SELECT g.game_id, substr(o.payload, instr(o.payload, ?) + ${tag.length}, 13) AS h FROM observations o JOIN game_aliases g ON g.source = o.source AND g.source_game_id = o.source_game_id " +
+                "WHERE o.kind = 'total' AND o.source IN ('steam', 'psn', 'xbox', 'android') AND instr(o.payload, ?) > 0 GROUP BY g.game_id, h HAVING h >= ? AND h < ?", arrayOf(tag, tag, utcFrom, utcTo),
+        ).use { c -> while (c.moveToNext()) last.add(Heatmap.HourRow(c.getInt(0), c.getString(1))) }
+        return ReplayInput(
+            now, year, loadGames(db, null), days, sessions, unlocks, Heatmap.unknownDays(achHours, last), loadFirstSeen(db), loadFinished(db, year), loadCompleted(db, year, utcFrom, utcTo),
+            loadArt(db), loadReplayYears(db), loadTrackedSince(db)?.let { Fmt.parseDate(it) },
+        )
+    }
+
+    /**
+     * Each game's earliest known play, any year: its first play day, a platform's first-played date, its first unlock. A game with play from before tracking
+     * and no first-played date (a Steam lifetime, an Xbox "played") is old: it gets 1970-01-01, so a Replay never calls it new.
+     */
+    private fun loadFirstSeen(db: SQLiteDatabase): Map<Int, java.time.LocalDate> {
+        val out = HashMap<Int, java.time.LocalDate>()
+        fun put(id: Int, d: java.time.LocalDate?) { if (d != null) out.merge(id, d) { a, b -> if (a.isBefore(b)) a else b } }
+        db.rawQuery("SELECT game_id, MIN(date) FROM play_days GROUP BY game_id", null).use { c -> while (c.moveToNext()) put(c.getInt(0), Fmt.parseDate(c.getString(1))) }
+        db.rawQuery("SELECT game_id, first_played, minutes, at_least FROM lifetime_totals", null).use { c ->
+            while (c.moveToNext()) {
+                val first = if (c.isNull(1)) null else Fmt.localDate(c.getString(1), Totals.LONDON)
+                val playedBefore = c.isNull(2) || c.getInt(2) > 0 || c.getInt(3) == 1
+                put(c.getInt(0), first ?: if (playedBefore) java.time.LocalDate.of(1970, 1, 1) else null)
+            }
+        }
+        db.rawQuery(
+            "SELECT g.game_id, MIN(i.earned_at) FROM ach_items i JOIN game_aliases g ON g.source = i.source AND g.source_game_id = i.source_game_id WHERE i.earned = 1 AND i.earned_at IS NOT NULL GROUP BY g.game_id", null,
+        ).use { c -> while (c.moveToNext()) put(c.getInt(0), Fmt.localDate(c.getString(1), Totals.LONDON)) }
+        return out
+    }
+
+    /** The local date each game's story was finished, for games finished in [year]. */
+    private fun loadFinished(db: SQLiteDatabase, year: Int): Map<Int, java.time.LocalDate> {
+        val out = HashMap<Int, java.time.LocalDate>()
+        db.rawQuery("SELECT game_id, finished_at FROM story_result WHERE state = 'finished' AND finished_at IS NOT NULL", null).use { c ->
+            while (c.moveToNext()) Fmt.localDate(c.getString(1), Totals.LONDON)?.takeIf { it.year == year }?.let { out[c.getInt(0)] = it }
+        }
+        return out
+    }
+
+    /** Games with an achievement list completed (100%) whose last unlock falls in [year] on the local calendar. */
+    private fun loadCompleted(db: SQLiteDatabase, year: Int, utcFrom: String, utcTo: String): Set<Int> =
+        db.rawQuery(
+            "SELECT g.game_id, a.last_unlock FROM achievements a JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id " +
+                "WHERE a.status = 'ok' AND a.completed = 1 AND a.last_unlock >= ? AND a.last_unlock < ?", arrayOf(utcFrom, utcTo),
+        ).use { c ->
+            val out = HashSet<Int>()
+            while (c.moveToNext()) if (Fmt.localDate(c.getString(1), Totals.LONDON)?.year == year) out.add(c.getInt(0))
+            out
+        }
+
+    /** Every year with a play day or a dated unlock, newest first. */
+    private fun loadReplayYears(db: SQLiteDatabase): List<Int> =
+        db.rawQuery(
+            "SELECT substr(date, 1, 4) FROM play_days UNION SELECT substr(earned_at, 1, 4) FROM ach_items WHERE earned = 1 AND earned_at IS NOT NULL", null,
+        ).use { c -> val out = ArrayList<Int>(); while (c.moveToNext()) c.getString(0)?.toIntOrNull()?.let(out::add); out.sortedDescending() }
 
     /** Just what the TV's one-line summary of this week needs: this week's play days and the names of the games in them. */
     fun loadWeek(db: SQLiteDatabase, now: Instant): ReportData {
@@ -410,6 +506,16 @@ object ReportWeb {
             readIcon = { PhoneIcons.read(Db.get(app).readableDatabase, it) },
             storeIcon = { pkg, bytes -> PhoneIcons.store(Db.get(app).writableDatabase, pkg, bytes) },
             resolve = { actions -> resolve(app, actions) },
+            replayCover = { id ->
+                val art = ReportQueries.loadArt(Db.get(app).readableDatabase, id)[id]
+                ReplayCover.get((art?.poster ?: art?.backdrop)?.src)
+            },
+            replay = { year ->
+                val now = Instant.now()
+                val y = year ?: Replay.defaultYear(now)
+                val input = ReportQueries.loadReplay(Db.get(app).readableDatabase, now, y)
+                ReplayPage.render(Replay.compute(input), input)
+            },
             game = { key, csrf -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { GamePage.render(it, csrf) } },
             artChoice = { c ->
                 Db.get(app).storeArtChoice(c).also {

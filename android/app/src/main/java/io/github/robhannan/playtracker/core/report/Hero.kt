@@ -91,6 +91,9 @@ object Hero {
 .report nav{flex:1;align-items:center;gap:3vw;flex-wrap:nowrap}
 .report nav a{padding:8px 0;background:none;border:0;border-radius:0;font-size:.83rem}
 .report nav a:first-child{box-shadow:inset 0 -2px var(--accent)}
+.report nav a.replay{padding:5px 12px;border-radius:999px;background:linear-gradient(110deg,#6a3cff,#c2185b 60%,#ff8f1f);color:#fff;font-weight:700;white-space:nowrap}
+.report nav a.replay svg{width:1.4em;height:1.4em;vertical-align:-.35em;margin-right:5px}
+.report nav a.replay:hover{color:#fff;filter:brightness(1.12)}
 .sync{display:flex;align-items:center;gap:9px;margin-left:auto}
 .sync:before{content:"";background:#73dbb8;width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 4px #73dbb820}
 .sync.warning:before{background:#ff9568}.sync.waiting:before{background:#aaa}
