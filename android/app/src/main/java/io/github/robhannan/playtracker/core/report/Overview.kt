@@ -88,7 +88,7 @@ internal object Overview {
 .trend{white-space:nowrap;font-weight:600}
 .trend.up{color:var(--ok)}.trend.down{color:var(--bad)}
 @media(prefers-color-scheme:dark){.trend.up{color:#7eddb6}.trend.down{color:#ff94a1}}
-.report>.hero .stat .metric-icon,.completed .muted,.completed .perfect,.seal{display:flex;align-items:center;gap:6px}
+.report>.hero .stat .metric-icon,.stat.plat a>.muted,.completed .muted,.completed .perfect,.seal{display:flex;align-items:center;gap:6px}
 .report>.hero .stat>span:first-child{font-weight:500;font-size:.83rem}
 .report>.hero .stat svg,.seal svg{width:17px;height:16px;flex:none;color:var(--accent)}
 .report>.hero .stat .perfect svg{color:var(--gold)}
@@ -97,7 +97,7 @@ internal object Overview {
 .report .hero .completed a.perfect{flex-direction:row;font-size:.77rem;color:var(--gold);align-items:center}
 @media(hover:hover){.report .hero .completed a.perfect:hover{text-decoration:underline}}
 .report .hero .completed .muted{font-size:.83rem}
-.metric-icon svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.metric-icon svg,.play-week svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .report .stat.plat .bar{height:5px;margin-top:4px}
 .weekly,.report>#activity,.report>#games{border-top:1px solid var(--border)!important;padding:24px 0!important;margin-top:0;margin-bottom:0}
 .report h2{font-size:clamp(1.2rem,2.5vw,1.52rem);letter-spacing:-.5px;font-weight:700}

@@ -12,7 +12,9 @@ internal object GameHeader {
     private fun icon(path: String) = """<svg aria-hidden="true" viewBox="0 0 24 24"><path d="$path"/></svg>"""
 
     val clock = icon("M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2")
-    val calendar = icon("M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4M17 3v4M3 10h18")
+    private const val CALENDAR = "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4M17 3v4M3 10h18"
+    val calendar = icon(CALENDAR)
+    val calendarCheck = icon(CALENDAR + "M9 15.5l2 2 4-4")
     private val cup = icon("M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7M18 5h4q0 7-5 7M12 15v5M8 21h8")
     private val history = icon("M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2")
     private val bookmark = icon("M5 21V4q0-1 1-1h12q1 0 1 1v17l-7-4Z")

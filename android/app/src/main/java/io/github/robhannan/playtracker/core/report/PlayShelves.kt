@@ -13,7 +13,7 @@ object PlayShelves {
         val count = week.count(::active)
         if (count == 0) return
         val label = "Played $count of 7 days"
-        sb.append("""<a class="play-week" href="#activity"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M12 1C13 7 5 9 5 15a7 7 0 0 0 14 0c0-3-1-5-3-7 0 2-.6 3-1.5 4 1-5-1-9-2.5-11Z"/><path fill="#6835ca" d="M12 11c0 3-3.5 4.5-3.5 7a3.5 3.5 0 0 0 7 0c0-2-1-3.5-3.5-7Z"/></svg>$label<span aria-label="Last seven days">""")
+        sb.append("""<a class="play-week" href="#activity">${GameHeader.calendarCheck}$label<span aria-label="Last seven days">""")
         for (day in week) {
             val played = active(day)
             sb.append("""<i class="${if (played) "played" else "idle"}" title="${Fmt.dateLabel(day)} · ${if (played) "Played" else "No play"}"></i>""")
@@ -122,7 +122,7 @@ object PlayShelves {
 .play-actions .msg:not(:empty){display:block;max-width:100px}
 .play-time{position:absolute;left:7px;top:calc(56.25cqw - 29px);background:#121016c9;color:white;border-radius:16px;font-size:.74rem;font-weight:650;padding:3px 9px;line-height:1.35}
 .play-week{display:flex;align-items:center;gap:10px;margin:22px var(--pad);border-radius:22px;background:var(--raised);box-shadow:var(--shadow);padding:15px 18px;text-decoration:none;font-size:1rem;font-weight:700;color:var(--text)}
-.play-week svg{color:#a083ff}
+.play-week svg{width:24px;height:24px;flex:none;color:var(--accent)}
 .play-week span{margin-left:auto;display:flex;gap:5px}
 .play-week i{width:6px;height:19px;border-radius:6px;border:1px solid var(--border)}
 .play-week .played{background:#8659ee;border-color:#8659ee}
