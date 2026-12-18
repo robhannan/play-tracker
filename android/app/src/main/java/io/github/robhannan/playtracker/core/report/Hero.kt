@@ -101,7 +101,7 @@ object Hero {
 .hbl{color:#ded0ff;letter-spacing:1.2px;text-transform:uppercase;font-size:.71rem;font-weight:700}
 .hbn{font-size:clamp(1.6rem,4vw,3rem);line-height:1.1;font-weight:700;max-width:100%}
 .hblogo{display:block;width:auto;height:auto;max-width:min(36vw,300px);max-height:clamp(80px,14vw,148px);filter:drop-shadow(0 2px 6px #0008)}
-.hblogo[src*=".steamstatic.com/"]{filter:invert(1) brightness(.35) invert(1) drop-shadow(0 1px 4px #0009)}
+.hblogo[src*=".steamstatic.com/"]{filter:drop-shadow(0 0 .7px #fffd) drop-shadow(0 0 5px #fff4) drop-shadow(0 1px 4px #0006)}
 .hbt,.game-link{display:flex;align-items:center;gap:8px;font-size:.83rem}
 .hbt .pi{width:20px;height:20px}.hbt .pw{width:30px}
 .game-link{font-weight:600;background:#714dd6;border-radius:28px;padding:0 18px;min-height:39px;margin-top:6px;text-shadow:none;gap:14px}
