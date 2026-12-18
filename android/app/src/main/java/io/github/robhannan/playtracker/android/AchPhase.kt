@@ -222,7 +222,7 @@ object AchPhase {
                     dateRows = o.rows.size
                     val at = now.iso()
                     for ((id, list) in o.items) {
-                        val mine = list.map { AchItem("xbox", id, it.id, it.name, it.description, it.earned, it.time?.iso(), it.rarity, it.hidden, null, at, it.icon) }
+                        val mine = list.map { it.toAchItem(id, at) }
                         items.addAll(mine); xboxItemCount += mine.size
                         val cand = candByKey["xbox:$id"] ?: ItemCand("xbox", id, null, byId[id]?.ach?.current ?: 0, byId[id]?.ach?.total)
                         itemState = AchItemsPlan.record(itemState, ItemResult(cand, if (mine.isEmpty()) "none" else "ok", Story.hasCandidate(mine)), now)

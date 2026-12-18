@@ -92,6 +92,7 @@ class WebHooks(
     val replay: ((year: Int?) -> String)? = null,
     val replayCover: ((Int) -> Response?)? = null,
     val readIcon: ((String) -> ByteArray?)? = null,
+    val achievements: ((KeyRef) -> String?)? = null,
     val storeIcon: ((String, ByteArray) -> Boolean)? = null,
 )
 
@@ -233,12 +234,15 @@ object ReceiverLogic {
      * page with a link back and no data; without the cookie every address under /game/ is the same 401 page, so nothing is revealed.
      */
     private fun gamePage(head: RequestHead, tok: String?, web: WebHooks): Response {
-        val hook = web.game
         if (tok.isNullOrEmpty() || !tokenMatches(sessionValue(tok), cookie(head.headers["cookie"], COOKIE))) {
             return Response(401, Html.unauthorized(), "text/html; charset=utf-8", HTML_HEADERS)
         }
-        val key = GameKey.parsePath(head.path)
-        val html = if (key == null || hook == null) null else hook(key, csrfValue(tok))
+        val key = GameKey.parsePath(head.path.removeSuffix(GameKey.ACHIEVEMENTS))
+        val html = when {
+            key == null -> null
+            head.path.endsWith(GameKey.ACHIEVEMENTS) -> web.achievements?.invoke(key)
+            else -> web.game?.invoke(key, csrfValue(tok))
+        }
         return if (html == null) Response(404, Html.notFound(), "text/html; charset=utf-8", HTML_HEADERS)
         else Response(200, html, "text/html; charset=utf-8", HTML_HEADERS)
     }

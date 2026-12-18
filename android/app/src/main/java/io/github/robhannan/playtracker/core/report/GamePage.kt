@@ -59,7 +59,7 @@ object GamePage {
         sb.append("<div class=\"cols overview\"><div class=\"col\">")
         platformsSection(sb, d, perPlat.sortedByDescending { it.second }, both, zone)
         sb.append("</div><div class=\"col\">")
-        AchView.section(sb, d.ach, zone, today)
+        AchView.section(sb, d.ach, zone, today, d.achievementItems, GameKey.href(g))
         GoalView.section(sb, d.goals, GameKey.linkKey(g), zone)
         // A goal list with a story goal says whether the story is finished (and sets it), so the Story section would only repeat it.
         if (d.goals?.story.isNullOrEmpty()) StoryView.section(sb, d.story, zone)

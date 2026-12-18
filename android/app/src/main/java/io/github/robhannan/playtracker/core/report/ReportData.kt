@@ -118,6 +118,7 @@ class GameDetail(
     val story: StoryDetail? = null,
     /** The game's custom goals and their progress (core/goals), or null when it has none. */
     val goals: io.github.robhannan.playtracker.core.goals.GoalSheet? = null,
+    val achievementItems: List<io.github.robhannan.playtracker.core.ach.AchItem> = emptyList(),
 ) {
     companion object { const val MAX_SESSIONS = 200 }
 }

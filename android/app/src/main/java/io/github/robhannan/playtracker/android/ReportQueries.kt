@@ -5,6 +5,8 @@ import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.report.HiddenGame
 import android.database.sqlite.SQLiteDatabase
 import io.github.robhannan.playtracker.core.ach.Dlc
+import io.github.robhannan.playtracker.core.ach.AchItem
+import io.github.robhannan.playtracker.core.report.AchView
 import io.github.robhannan.playtracker.core.ach.AchRow
 import io.github.robhannan.playtracker.core.ach.Story
 import io.github.robhannan.playtracker.core.ach.StoryOverrides
@@ -170,20 +172,28 @@ object ReportQueries {
         return out
     }
 
-    /** One game's story section data: its stored result and the achievements of its keys to pick an ending from; null before a result is stored. */
-    private fun loadStoryDetail(db: SQLiteDatabase, keys: List<ReportKey>, gameId: Int): StoryDetail? {
-        val r = DbStoryStore.result(db, gameId) ?: return null
-        val groups = keys.mapNotNull { k ->
-            val items = db.rawQuery("SELECT ach_id, name, earned, icon, icon_locked, grp, description FROM ach_items WHERE source = ? AND source_game_id = ? ORDER BY name COLLATE NOCASE", arrayOf(k.source, k.sourceGameId)).use { c ->
-                buildList {
-                    while (c.moveToNext()) {
-                        val name = c.getString(1)
-                        val extra = Story.isAdditional(c.getString(5), name, c.getString(6))
-                        add(StoryChoice(c.getString(0), name, c.getInt(2) == 1, c.getString(3), c.getString(4), extra))
-                    }
-                }
+    /** Read the items once for both the achievement list and the story picker, even before a story result exists. */
+    private fun loadItems(db: SQLiteDatabase, keys: List<ReportKey>): List<AchItem> = keys.flatMap { k ->
+        db.rawQuery(
+            "SELECT ach_id, name, earned, icon, icon_locked, grp, description, earned_at, hidden, rarity FROM ach_items " +
+                "WHERE source = ? AND source_game_id = ? ORDER BY name COLLATE NOCASE, ach_id", arrayOf(k.source, k.sourceGameId),
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) add(AchItem(
+                    k.source, k.sourceGameId, c.getString(0), c.getString(1), c.getString(6), c.getInt(2) == 1,
+                    c.getString(7), rarity = if (c.isNull(9)) null else c.getDouble(9),
+                    hidden = c.getInt(8) == 1, group = c.getString(5), icon = c.getString(3), iconLocked = c.getString(4),
+                ))
             }
-            if (items.isEmpty()) null else StoryChoiceKey(k.source, k.sourceGameId, items)
+        }
+    }
+
+    private fun loadStoryDetail(db: SQLiteDatabase, items: List<AchItem>, gameId: Int): StoryDetail? {
+        val r = DbStoryStore.result(db, gameId) ?: return null
+        val groups = items.groupBy { it.source to it.sourceGameId }.map { (key, list) ->
+            StoryChoiceKey(key.first, key.second, list.map {
+                StoryChoice(it.achId, it.name, it.earned, it.icon, it.iconLocked, Story.isAdditional(it.group, it.name, it.description))
+            })
         }
         return StoryDetail(r, groups)
     }
@@ -477,7 +487,8 @@ object ReportQueries {
             }
         }
         val perfect = StoryOverrides.manualPerfect(DbStoryStore(db).trophies(), keys.map { it.ref }.toSet())
-        return GameDetail(now, ReportGame(gameId, name, keys, perfect), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], withGoals(loadAch(db, gameId), goals)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, keys, gameId), goals = goals[gameId])
+        val items = loadItems(db, keys)
+        return GameDetail(now, ReportGame(gameId, name, keys, perfect), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], withGoals(loadAch(db, gameId), goals)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, items, gameId), goals = goals[gameId], achievementItems = items)
     }
 
     fun isKnownKey(db: SQLiteDatabase, k: KeyRef): Boolean =
@@ -515,6 +526,7 @@ object ReportWeb {
                 val input = ReportQueries.loadReplay(Db.get(app).readableDatabase, now, y)
                 ReplayPage.render(Replay.compute(input), input)
             },
+            achievements = { key -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { AchView.page(it) } },
             game = { key, csrf -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { GamePage.render(it, csrf) } },
             artChoice = { c ->
                 Db.get(app).storeArtChoice(c).also {

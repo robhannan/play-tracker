@@ -72,7 +72,10 @@ object XboxDates {
      * One achievement of the list, for `ach_items` (the same fetch serves the dates and the items, so a title is never fetched twice). [time] is null when the
      * unlock time is unknown (year 0001 / 1753: Xbox 360 offline unlocks) although [earned] is true.
      */
-    class XItem(val id: String, val name: String, val description: String?, val earned: Boolean, val time: Instant?, val rarity: Double?, val hidden: Boolean, val icon: String? = null)
+    class XItem(val id: String, val name: String, val description: String?, val earned: Boolean, val time: Instant?, val rarity: Double?, val hidden: Boolean, val icon: String? = null) {
+        fun toAchItem(titleId: String, fetchedAt: String) =
+            AchItem("xbox", titleId, id, name, description, earned, time?.iso(), rarity, hidden, null, fetchedAt, icon)
+    }
 
     /**
      * Reads either shape leniently: `content.achievements[]` (Xbox One and later: `progressState` "Achieved", `progression.timeUnlocked`) or the 360

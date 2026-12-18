@@ -159,8 +159,19 @@ class ReceiverWebTest {
     private val asked = ArrayList<io.github.robhannan.playtracker.core.report.KeyRef>()
     private val gameWeb = WebHooks(
         page = { "<html>report</html>" }, resolve = { 0 },
+        achievements = { k -> if (k.sourceGameId == "1") "list" else null },
         game = { k, c -> asked.add(k); pageCsrf = c; if (k.sourceGameId == "1") "<html>game</html>" else null },
     )
+
+    @Test fun achievementPageUsesTheGameSessionAndKey() {
+        val path = "/game/steam%7C1/achievements"
+        assertEquals(401, handle(req("GET", path), w = gameWeb).status)
+        val ok = handle(req("GET", path, cookie), w = gameWeb)
+        assertEquals(200, ok.status)
+        assertEquals("list", ok.body)
+        assertNotNull(header(ok, "Content-Security-Policy"))
+        assertEquals(404, handle(req("GET", "/game/steam%7C404/achievements", cookie), w = gameWeb).status)
+    }
 
     @Test fun theGamePageNeedsTheCookieAndAnswers401WithoutOne() {
         val path = "/game/steam%7C1"

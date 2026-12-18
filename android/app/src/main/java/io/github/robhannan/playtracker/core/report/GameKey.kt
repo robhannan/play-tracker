@@ -11,6 +11,7 @@ import java.nio.charset.CodingErrorAction
  * split still opens (the game that key is in today).
  */
 object GameKey {
+    const val ACHIEVEMENTS = "/achievements"
     const val PREFIX = "/game/"
     private const val MAX_PART = 200
     private val SOURCE = Regex("[A-Za-z0-9:_.-]{1,64}")

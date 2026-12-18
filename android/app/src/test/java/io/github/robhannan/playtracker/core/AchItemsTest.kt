@@ -5,12 +5,17 @@ import io.github.robhannan.playtracker.core.ach.AchItem
 import io.github.robhannan.playtracker.core.ach.AchItems
 import io.github.robhannan.playtracker.core.ach.AchItemsPlan
 import io.github.robhannan.playtracker.core.ach.AchLimits
+import io.github.robhannan.playtracker.core.ach.AchRow
 import io.github.robhannan.playtracker.core.ach.ItemCand
 import io.github.robhannan.playtracker.core.ach.ItemResult
 import io.github.robhannan.playtracker.core.ach.PsnItems
 import io.github.robhannan.playtracker.core.ach.SteamAch
 import io.github.robhannan.playtracker.core.ach.SteamItems
 import io.github.robhannan.playtracker.core.ach.XboxDates
+import io.github.robhannan.playtracker.core.report.AchView
+import io.github.robhannan.playtracker.core.report.GameDetail
+import io.github.robhannan.playtracker.core.report.ReportGame
+import io.github.robhannan.playtracker.core.report.ReportKey
 import io.github.robhannan.playtracker.core.sources.XboxTitle
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -137,6 +142,39 @@ class AchItemsTest {
     }
 
     // ---- Xbox ----
+
+    @Test fun achievementPageIncludesLockedItemsFromEachPlatform() {
+        val steam = SteamAch.parse(200, res("steam_player.json"), "480", now.iso()) as SteamAch.Reply.Ok
+        val trophies = PsnItems.merge("PPSA1", PsnItems.parsePage(res("psn_defs.json")).trophies,
+            PsnItems.parsePage(res("psn_earned.json")).trophies, now)
+        fun xbox(file: String, id: String) = XboxDates.parsePage(res(file)).items.map { it.toAchItem(id, now.iso()) }
+        val items = steam.items + trophies + xbox("xbox_one.json", "1") + xbox("xbox_360.json", "2")
+        val rows = listOf(AchRow("steam", "480", 2, 4), AchRow("psn", "PPSA1", 1, 4),
+            AchRow("xbox", "1", 2, 3), AchRow("xbox", "2", 2, 3))
+        val game = ReportGame(1, "Quest", rows.map { ReportKey(it.source, it.sourceGameId, "exact") })
+        val html = AchView.page(GameDetail(now, game, emptyList(), emptyList(), emptyList(), 0, emptyList(),
+            ach = rows, achievementItems = items))
+
+        assertTrue(html.contains("""id="achfilters" hidden"""))
+        assertTrue(html.contains("data-platform=\"Steam\""))
+        assertTrue(html.contains("data-rarity=\"2.2\""))
+        assertTrue(html.contains("2.2% of players"))
+        val welcomeTime = Instant.parse("2023-05-01T10:00:00Z").toEpochMilli()
+        assertTrue(html.contains("data-time=\"$welcomeTime\""))
+        assertEquals(7, Regex("data-earned=\"0\"").findAll(html).count())
+
+        fun checkEntry(name: String, description: String, state: String) {
+            val row = html.substringAfter("<strong>$name</strong>", "").substringBefore("</li>")
+            assertTrue(name, description in row)
+            assertTrue(name, ">$state</div>" in row)
+        }
+        checkEntry("Hard Hero", "Finish the campaign on Hard.", "Locked")
+        checkEntry("Frozen Finale", "Finish the DLC story.", "Locked")
+        checkEntry("Mystery", "Keep playing.", "Locked")
+        checkEntry("Locked", "Beat the final boss.", "Locked")
+        checkEntry("Offline One", "Finish the game.", "Unlocked")
+        assertEquals(7, Regex(">Locked</div>").findAll(html).count())
+    }
 
     @Test fun xboxOneListGivesItemsAndUnknownTimes() {
         val p = XboxDates.parsePage(res("xbox_one.json"))
