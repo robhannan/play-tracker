@@ -1,7 +1,11 @@
 package io.github.robhannan.playtracker.core.report
 
+import io.github.robhannan.playtracker.core.ach.AchItem
 import io.github.robhannan.playtracker.core.ach.AchRow
+import io.github.robhannan.playtracker.core.derive.Totals
+import io.github.robhannan.playtracker.core.goals.Goals
 import io.github.robhannan.playtracker.core.report.Html.esc
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -86,17 +90,73 @@ object AchView {
             .thenBy { when (it.source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "android" -> 3; else -> 9 } }.thenBy { it.sourceGameId },
     )
 
-    /** The detail page's section; nothing when the game has no rows. */
-    fun section(sb: StringBuilder, all: List<AchRow>, zone: ZoneId, today: LocalDate) {
-        val rows = all.filter { it.source != io.github.robhannan.playtracker.core.goals.Goals.SOURCE }   // goals have their own section (GoalView)
+    private fun lists(rows: List<AchRow>) = ordered(distinctLists(rows.filter { it.source != Goals.SOURCE }))
+
+    private fun AchItem.unlock() = if (earned) earnedAt?.let(Html::parseInstant) else null
+
+    private data class Entry(val item: AchItem, val unlocked: Instant?)
+
+    private fun entries(r: AchRow, items: List<AchItem>) = items.asSequence()
+        .filter { it.source == r.source && it.sourceGameId == r.sourceGameId }
+        .map { Entry(it, it.unlock()) }
+
+    fun section(sb: StringBuilder, all: List<AchRow>, zone: ZoneId, today: LocalDate, items: List<AchItem> = emptyList(), href: String? = null) {
+        val rows = lists(all)
         if (rows.isEmpty()) return
-        val ordered = ordered(distinctLists(rows))
-        sb.append("<section id=\"achievements\"><h2>Achievements <span class=\"sub\">").append(Fmt.achSummary(ordered)).append("</span></h2><div class=\"cards\">")
-        for (r in ordered) card(sb, r, zone, today)
+        sb.append("""<section id="achievements"><h2>Achievements <span class="sub">""").append(Fmt.achSummary(rows)).append("</span>")
+        if (href != null) sb.append("""<a class="achlink" href="${esc(href + GameKey.ACHIEVEMENTS)}">View all ›</a>""")
+        sb.append("""</h2><div class="cards">""")
+        for (r in rows) {
+            val latest = entries(r, items).maxByOrNull { it.unlocked ?: Instant.MIN }
+            // The summary can refresh before the individual unlocks.
+            val last = r.lastUnlock?.let(Html::parseInstant)
+            card(sb, r, zone, today, latest?.takeIf { it.unlocked != null && (last == null || it.unlocked >= last) })
+        }
         sb.append("</div></section>")
     }
 
-    private fun card(sb: StringBuilder, r: AchRow, zone: ZoneId, today: LocalDate) {
+    fun page(d: GameDetail, zone: ZoneId = Totals.LONDON): String = buildString {
+        val today = Weeks.today(d.now, zone)
+        val name = esc(d.game.name)
+        append("""<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">""")
+        append("""<meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">""").append(Favicon.LINK)
+        append("<title>Achievements · ").append(name).append(" - Playd</title><style>").append(Html.CSS).append(CSS).append(AchIcon.CSS)
+        append("</style></head><body>").append(Overview.marks).append("""<main class="achpage">""")
+        append("""<a href="${esc(GameKey.href(d.game) ?: "/")}">‹ $name</a><h1>Achievements</h1>""")
+        val rows = lists(d.ach)
+        if (rows.isEmpty()) append("<p>No achievements available.</p>")
+        for (r in rows) {
+            append("<section>")
+            card(this, r, zone, today)
+            val items = entries(r, d.achievementItems).sortedWith(
+                compareByDescending<Entry> { it.item.earned }.thenByDescending { it.unlocked },
+            ).toList()
+            append("""<ul class="achlist">""")
+            for ((item, unlocked) in items) {
+                append("<li>")
+                AchIcon.img(this, item.icon, item.iconLocked, item.earned)
+                append("<div><strong>").append(esc(item.name)).append("</strong>")
+                item.description?.let { append("""<div class="small muted">""").append(esc(it)).append("</div>") }
+                append("""<div class="small""").append(if (item.earned) " ok" else " muted").append("""">""")
+                append(if (item.earned) "Unlocked" else "Locked")
+                unlocked?.let { append(" · ").append(esc(Fmt.dateLabel(it.atZone(zone).toLocalDate()))) }
+                append("</div></div></li>")
+            }
+            append("</ul>")
+            val missing = (r.total ?: r.earned) - items.size
+            if (items.isEmpty()) append("""<p class="muted">Individual achievements are unavailable.</p>""")
+            else if (missing > 0) {
+                append("""<p class="muted small">""").append(missing)
+                if (r.source == "android" && items.size == r.earned) append(" locked · Google Play Games only lists unlocked achievements.")
+                else append(" more without details.")
+                append("</p>")
+            }
+            append("</section>")
+        }
+        append("</main></body></html>")
+    }
+
+    private fun card(sb: StringBuilder, r: AchRow, zone: ZoneId, today: LocalDate, latest: Entry? = null) {
         // A list with a known platform (PSN: ps4 or ps5) is named by the platform alone ("PS4"), not "PlayStation PS4"; else by its source.
         val name = r.detail?.optString("plat", "")?.takeIf { it.isNotEmpty() }?.let { Fmt.platform(it) } ?: label(r)
         sb.append("<div class=\"card achc").append(if (r.completed) " done" else "").append("\"><h3>").append(esc(name))
@@ -113,8 +173,15 @@ object AchView {
         // Google Play Games: the XP of the unlocked achievements (only unlocked ones are listed, so there is no "of" figure)
         if (r.source == "android" && d != null && d.optLong("xp", 0L) > 0) sb.append(" · ").append(d.optLong("xp")).append(" XP")
         val last = r.lastUnlock?.let { Html.parseInstant(it) }?.atZone(zone)?.toLocalDate()
-        if (last != null && r.firstUnlock == null) sb.append(" · Last unlock ").append(Html.lastPlayed(last.toString(), today))
+        if (latest == null && last != null && r.firstUnlock == null) sb.append(" · Last unlock ").append(Html.lastPlayed(last.toString(), today))
         sb.append("</p>")
+        if (latest?.unlocked != null) {
+            sb.append("""<div class="achlatest">""")
+            AchIcon.img(sb, latest.item.icon, latest.item.iconLocked, true)
+            sb.append("""<div><div class="muted small">Latest unlock · """)
+                .append(Html.lastPlayed(latest.unlocked.atZone(zone).toLocalDate().toString(), today))
+                .append("</div><strong>").append(esc(latest.item.name)).append("</strong></div></div>")
+        }
         val sp = span(listOf(r), zone)
         if (sp != null) {
             sb.append("<p class=\"muted small\">First achievement ").append(esc(Fmt.dateLabel(sp.first))).append(" · last ").append(esc(Fmt.dateLabel(sp.last))).append("</p>")
@@ -133,6 +200,12 @@ object AchView {
     private data class Quad(val cls: String, val name: String, val earned: Int, val total: Int)
 
     const val CSS = """
+#achievements{position:relative}#achievements h2{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px}
+.achlink{margin-left:auto;font-size:.85rem;font-weight:500;text-decoration:none}.achlink:after{content:"";position:absolute;inset:0;border-radius:16px}
+.achlink:hover:after,.achlink:focus-visible:after{outline:1px solid var(--accent)}
+.achpage{max-width:760px}.achlist{list-style:none;padding:0;margin:0}
+.achlatest,.achlist li{display:flex;align-items:center;gap:12px;border-top:1px solid var(--border);padding-top:10px;margin-top:10px;overflow-wrap:anywhere}
+.achlist .ai,.achlatest .ai{width:40px;height:40px}.achlist .ok{color:var(--ok)}
 .ach{display:inline-flex;align-items:center;gap:5px;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);white-space:nowrap;font-weight:500;vertical-align:middle;font-variant-numeric:tabular-nums}
 .ach i{display:inline-block;width:26px;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--p,0%),var(--border) var(--p,0%))}
 .ach.done{border-color:var(--gold);color:var(--gold);background:var(--gold-bg)}

@@ -221,10 +221,12 @@ class GpgTest {
     @Test fun theAchievementsCardSaysGooglePlayGames() {
         val p = AchGpg.parse(payload, now)
         val sb = StringBuilder()
-        AchView.section(sb, p.rows.filter { it.sourceGameId == "com.example.cards" }, ZoneId.of("Europe/London"), LocalDate.parse("2026-12-17"))
+        AchView.section(sb, p.rows.filter { it.sourceGameId == "com.example.cards" }, ZoneId.of("Europe/London"), LocalDate.parse("2026-12-17"), p.items)
         val html = sb.toString()
         assertTrue(html, html.contains("<h3>Google Play Games<span class=\"total\">2 of 3</span></h3>"))
         assertTrue(html, html.contains("1500 XP"))
+        assertTrue(html.contains("<strong>Second</strong>"))
+        assertFalse(html.contains("First win"))
         assertEquals("Google Play Games", Fmt.achSource("android"))
         assertEquals("Steam", Fmt.achSource("steam"))
         assertTrue(AchView.perfect(listOf(AchRow("android", "x.y", 1, 1))))

@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.core
 
 import io.github.robhannan.playtracker.core.ach.AchBudget
+import io.github.robhannan.playtracker.core.ach.AchItem
 import io.github.robhannan.playtracker.core.ach.AchLimits
 import io.github.robhannan.playtracker.core.ach.AchRow
 import io.github.robhannan.playtracker.core.ach.AchStatus
@@ -421,6 +422,29 @@ class AchTest {
     private val steamRow = AchRow("steam", "42", 17, 50, null, null, "2026-12-13T09:00:00Z", null, "2026-12-15T11:00:00Z")
     private val xboxRow = XboxAch.row("1001", io.github.robhannan.playtracker.core.ach.XboxAchievement(11, 0, 160, 2345, 6, false), now)!!
     private val doneRow = AchRow("steam", "43", 30, 30, null, null, "2026-12-01T09:00:00Z", null, "")
+
+    @Test fun latestUnlockLinksToTheWholeListWithoutAStoryResult() {
+        val row = steamRow.copy(earned = 3, total = 4)
+        val (game, total) = gameData(listOf(row))
+        val latest = AchItem("steam", "42", "1", "New & shiny", "Try <this>", true, row.lastUnlock, null, false)
+        val earlier = latest.copy(achId = "2", name = "Earlier", earnedAt = "2026-12-13T08:00:00Z")
+        val locked = latest.copy(achId = "3", name = "Still locked", earned = false, earnedAt = null)
+        val offline = latest.copy(achId = "4", name = "Offline", earnedAt = null)
+        fun detail(items: List<AchItem>) = GameDetail(now, game, listOf(total), emptyList(), emptyList(), 0, emptyList(),
+            ach = listOf(row), achievementItems = items)
+        val d = detail(listOf(locked, offline, earlier, latest))
+        val card = GamePage.render(d, "csrf")
+        assertTrue(card.contains("/game/steam%7C42/achievements"))
+        assertTrue(card.contains("New &amp; shiny"))
+        assertFalse(card.contains("Still locked"))
+        assertFalse(GamePage.render(detail(listOf(earlier)), "csrf").contains("Latest unlock"))
+        val list = AchView.page(d)
+        assertTrue(list.contains("Try &lt;this&gt;"))
+        val names = listOf("New &amp; shiny", "Earlier", "Offline", "Still locked")
+        assertTrue(names.all { it in list })
+        assertEquals(names, names.sortedBy { list.indexOf(it) })
+        assertTrue(list.contains(">Locked</div>"))
+    }
 
     @Test fun detailPageShowsEachSourcesAchievements() {
         val (g, t) = gameData(listOf(psnRow, steamRow, xboxRow))
