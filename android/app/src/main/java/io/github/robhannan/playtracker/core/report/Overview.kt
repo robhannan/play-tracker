@@ -93,9 +93,9 @@ internal object Overview {
 .report>.hero .stat svg,.seal svg{width:17px;height:16px;flex:none;color:var(--accent)}
 .report>.hero .stat .perfect svg{color:var(--gold)}
 .report .hero .stat a{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:inherit}
-.report .hero .stat a:hover strong{color:var(--accent)}
+@media(hover:hover){.report .hero .stat a:hover strong{color:var(--accent)}}
 .report .hero .completed a.perfect{flex-direction:row;font-size:.77rem;color:var(--gold);align-items:center}
-.report .hero .completed a.perfect:hover{text-decoration:underline}
+@media(hover:hover){.report .hero .completed a.perfect:hover{text-decoration:underline}}
 .report .hero .completed .muted{font-size:.83rem}
 .metric-icon svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .report .stat.plat .bar{height:5px;margin-top:4px}
@@ -116,7 +116,7 @@ internal object Overview {
 .cover:focus-visible{outline-offset:-2px}
 .jacket{display:block;position:relative;margin-bottom:14px}
 .jacket .tile{width:100%;height:auto;aspect-ratio:2/3;border-radius:14px;font-size:1.7rem}
-.cover:hover b{color:var(--accent)}
+@media(hover:hover){.cover:hover b{color:var(--accent)}}
 .seal{position:absolute;left:50%;bottom:0;transform:translate(-50%,35%);background:white;color:#18171e;border-radius:20px;box-shadow:0 2px 6px #0004;padding:3px 8px;font-size:clamp(.53rem,1.2vw,.66rem);text-transform:uppercase;font-weight:800;gap:4px}
 .seal.gold{background:#ffce72}.seal svg,.gbadge svg{width:15px;height:13px;color:inherit}
 .cover>b{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:.93rem}

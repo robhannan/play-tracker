@@ -101,6 +101,11 @@ class PrefsTest {
         assertTrue(Regex("document\\.querySelector\\s*\\(\"\\.gamehead\"\\)").containsMatchIn(html))
         assertFalse(html.contains("type PrefName") || html.contains(": PrefName") || html.contains("<HTMLElement>"))
         assertFalse(html.contains("this browser"))
+        // the only note is an error toast outside the header, never a line under the game's description; a save shows in the buttons alone
+        assertTrue(html.contains("""</section></div><div class="toast" role="status" aria-live="polite"></div>"""))
+        assertFalse(html.contains("class=\"feedback\""))
+        assertTrue(scriptHas(html, "toast(\"Couldn't save. \"") && html.contains("@media(prefers-reduced-motion:reduce){.toast"))
+        assertFalse(html.contains("Added to favourites") || html.contains("out of 5\"+"))
         assertFalse(html.contains("localStorage.setItem"))
         val empty = page(GamePrefs())
         assertTrue(empty.contains("data-saved=\"\""))

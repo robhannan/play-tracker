@@ -86,7 +86,8 @@ internal object GameHeader {
         preference(sb, Pref.FAVOURITE, "Favourite", heart, prefs)
         sb.append("</div>")
         IgdbView.summary(sb, info)
-        sb.append("""</section><div class="feedback" role="status"></div></div>""")
+        // Outside the header, fixed to the screen, so a save note never reads as part of the game's description.
+        sb.append("""</section></div><div class="toast" role="status" aria-live="polite"></div>""")
     }
 
     /** A star, heart or bookmark button, pressed when the stored value reaches [value]; saved on the SHIELD through `POST /v1/prefs` (core/prefs). */
@@ -106,14 +107,14 @@ internal object GameHeader {
 .crumbs>svg{width:90px;height:auto}
 .gamehead button,.gamehead .back,.tools a,.devices,.metrics a,.tools summary{border:0;background:none;color:inherit;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0;min-height:38px}
 .crumbs .back{justify-self:start}#share{justify-self:end}
-.gamehead button:hover,.gamehead a:hover,.tools summary:hover{color:var(--accent)}
+@media(hover:hover){.crumbs button:hover,.tools button:hover,.gamehead a:hover,.tools summary:hover{color:var(--accent)}}
 .band{display:grid;grid-template-columns:31% minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:6%;background:none;border:0;padding:0;margin:0;box-shadow:none}
 .poster{position:relative;grid-row:1/3;align-self:center}
 .poster .tile.big{width:100%;height:auto;border-radius:20px;font-size:3rem;box-shadow:0 12px 36px #0005}
 .poster .tile.art.big img{position:static;height:auto}
 .poster .tile.big:not(.art),.poster .tile.na{aspect-ratio:1;max-width:150px;margin:auto}
 .seal{position:absolute;left:50%;bottom:0;transform:translate(-50%,50%);display:flex;align-items:center;gap:5px;background:#fff;color:#18171e;font-size:11px;text-transform:uppercase;font-weight:800;letter-spacing:.35px;padding:4px 10px;border-radius:22px;text-decoration:none;box-shadow:0 3px 12px #0003}
-.gamehead .seal:hover{color:#5135a4}.seal.perfect{background:#ffce68}.seal svg{width:18px;height:16px}
+@media(hover:hover){.gamehead .seal:hover{color:#5135a4}}.seal.perfect{background:#ffce68}.seal svg{width:18px;height:16px}
 .bt{align-self:center;grid-area:1/2}
 .band h1{font-size:clamp(1.6rem,3vw,2.3rem);line-height:1.16;margin:0 0 12px}
 .logo{display:block;max-width:100%;height:auto;object-fit:contain;filter:drop-shadow(0 1px 5px #0009)}
@@ -130,16 +131,24 @@ internal object GameHeader {
 .metrics svg{color:var(--accent)}.metrics a svg{color:#ffce68}
 .tools{max-width:368px;background:#ffffff12;border-radius:40px;padding:7px;justify-content:space-between}
 .tools>a:first-child{background:#714dd6;border-radius:30px;width:48%;font-size:.86rem;font-weight:600;color:#fff}
-.tools>a:first-child:hover{background:#825dea}
+@media(hover:hover){.tools>a:first-child:hover{background:#825dea}}
 .tools>*{width:16%}.tools summary{width:100%;cursor:pointer;letter-spacing:2px}.tools summary::-webkit-details-marker{display:none}
 .more{position:relative}.more>div{position:absolute;right:0;top:100%;z-index:2;background:#292730;border:1px solid #ffffff30;border-radius:14px;padding:6px;box-shadow:0 6px 20px #0006;width:228px}
 .more a{display:flex;justify-content:flex-start;padding:0 10px;font-size:.88rem}
 .rating{grid-area:3/1;justify-content:center;margin-top:18px;align-self:start}
-.rating button{width:min(16%,38px)}
+.rating button{position:relative;width:min(16%,38px)}
 .gamehead [aria-pressed=true] svg{fill:currentColor}
 [data-pref=favourite]{margin-left:4px}.gamehead [data-pref=favourite][aria-pressed=true]{color:#fc8198}
 .band>.sum1,.band>.sumw{grid-area:2/2/4;margin:20px 0 0;align-self:start}
-.feedback{text-align:center;font-size:.83rem;color:var(--muted)}
+.gamehead [data-pref=rating][aria-pressed=true]{color:#ffce68}
+.rating .spark{position:absolute;pointer-events:none;width:5px;height:9px;background:currentColor;
+ clip-path:polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%)}
+/* The error note: a small pill at the bottom of the screen, shown only when a choice couldn't be saved. */
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));z-index:50;width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;
+ padding:10px 18px;border-radius:999px;background:#2b2934f2;border:1px solid #ff5d7880;box-shadow:0 8px 24px #0008;color:#fff;font-size:.9rem;font-weight:600;
+ opacity:0;pointer-events:none;transform:translate(-50%,8px);transition:opacity .2s,transform .2s}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){.toast{transition:opacity .2s;transform:translate(-50%,0)}}
 @media(max-width:700px){
  .gamehead{padding:0 4% 20px}.band{display:flex;flex-direction:column;text-align:center}
  .crumbs{padding:8px 0 12px}.crumbs>svg{width:72px}.crumbs .back,#share{font-size:0;gap:0;min-width:38px}
