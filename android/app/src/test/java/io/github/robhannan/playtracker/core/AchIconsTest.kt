@@ -256,9 +256,10 @@ class AchIconsTest {
         val h = GamePage.render(detailWith(r), "csrf")
         val sec = h.substring(h.indexOf("<section id=\"dlc\">"), h.indexOf("</section>", h.indexOf("<section id=\"dlc\">")))
         assertTrue(sec.contains("""<li><span class="an"><img class="ai" src="$steamIcon""""))
-        assertTrue("an anthology shows the Playd DLC mark beside it", sec.contains("""<li><span class="an"><span class="ai dlcai ok" aria-hidden="true"><svg aria-hidden="true"><use href="#dlc-mark"/></svg></span><span><span class="dtk">"""))
-        assertTrue(sec.contains("""<span class="dlceps"><span title="Eureka!"><img class="ai" src="$steamIcon""""))
-        assertTrue(sec.contains("""<span title="All or Nothing"><img class="ai" src="$xboxIcon""""))
+        assertTrue("an anthology shows the Playd DLC mark beside it", sec.contains("""<li class="eps"><span class="an"><span class="ai dlcai ok" aria-hidden="true"><svg aria-hidden="true"><use href="#dlc-mark"/></svg></span><span><span class="dtk">"""))
+        assertTrue("an anthology's episodes each get a line: icon beside name", sec.contains("""<span class="dlceps"><small class="muted"><span class="nai"><img class="ai" src="$steamIcon""""))
+        assertTrue(sec.contains("""</span>Eureka!</small><small class="muted"><span class="nai"><img class="ai" src="$xboxIcon""""))
+        assertTrue(sec.contains("""</span>All or Nothing</small></span>"""))
         assertTrue("a row set by hand shows the Playd DLC mark and a dash", sec.contains("""<li><span class="an"><span class="ai dlcai ok" aria-hidden="true"><svg aria-hidden="true"><use href="#dlc-mark"/></svg></span><span><span class="dtk"><svg aria-hidden="true"><use href="#finished"/></svg><span class="vh">Finished: </span></span>By Hand<small class="muted">-</small>"""))
         assertFalse(sec.contains("set by hand"))
         val open = GamePage.render(detailWith(r.copy(dlc = listOf(DlcProgress("Part 3", false, null, null, false)))), "csrf")
@@ -270,7 +271,10 @@ class AchIconsTest {
         val withArt = StringBuilder().also { StoryView.dlcSection(it, StoryDetail(r.copy(dlc = dlc + DlcProgress("Part 3", false, null, null, false)), choices), java.time.ZoneOffset.UTC, covers) }.toString()
         assertTrue(withArt.contains("""<li><span class="an"><img class="ai dcov" src="https://images.igdb.com/igdb/image/upload/t_cover_small/co1abc.jpg" width="30" height="40" alt=""""))
         assertTrue(withArt.contains("""<img class="ai dcov lk" src="https://images.igdb.com/igdb/image/upload/t_cover_small/co3def.jpg""""))
-        assertFalse("an achievement icon wins over the cover", withArt.contains("co9zzz"))
+        assertTrue("a cover also replaces an ending's icon, which moves beside its name", withArt.contains(
+            """<img class="ai dcov" src="https://images.igdb.com/igdb/image/upload/t_cover_small/co9zzz.jpg" width="30" height="40" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"><span><span class="dtk"><svg aria-hidden="true"><use href="#finished"/></svg><span class="vh">Finished: </span></span>The Lake House<small class="muted"><span class="nai"><img class="ai" src="$steamIcon""""))
+        assertTrue(withArt.contains("""</span>Eureka!</small>"""))
+        assertTrue("no cover: the ending's icon keeps the slot and the note is plain", sec.contains("""The Lake House<small class="muted">Eureka!</small>"""))
         assertTrue("no cover: the DLC mark stays", withArt.contains("""<span class="ai dlcai ok" aria-hidden="true">"""))
     }
 

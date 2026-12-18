@@ -78,7 +78,7 @@ object StoryView {
 
     /**
      * The game page's DLC section: one row per tracked campaign with its date; nothing when none is tracked. [covers]: IGDB box art by DLC name
-     * ([io.github.robhannan.playtracker.core.ach.Dlc.covers]), shown where there is no single achievement to show.
+     * ([io.github.robhannan.playtracker.core.ach.Dlc.covers]): a DLC's cover is its row's picture, with its ending achievement's icon moved beside the name in the note.
      */
     fun dlcSection(sb: StringBuilder, s: StoryDetail?, zone: ZoneId, covers: Map<String, String> = emptyMap()) {
         val rows = s?.result?.dlc.orEmpty()
@@ -91,20 +91,25 @@ object StoryView {
             // The ending's icon beside the name; several (a DLC's episodes) go in a strip under it, each named in its tooltip.
             val endings = r.endings.mapNotNull { n -> s?.byName?.get(n)?.let { n to it } }
             val one = endings.singleOrNull()
-            sb.append("""<li><span class="an">""")
-            if (one != null) AchIcon.img(sb, one.second.icon, one.second.iconLocked, one.second.earned)
-            // No single achievement to show (set by hand, an anthology with its episodes in the strip below, or an IGDB add-on with no ending yet):
-            // the DLC's box art, whole at 3:4 and greyed until finished, or else the Playd DLC mark, green once finished
-            else if (covers[r.name] != null) sb.append("""<img class="ai dcov${if (r.finished) "" else " lk"}" src="${esc(coverUrl(covers.getValue(r.name)))}" width="30" height="40" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">""")
+            val cover = covers[r.name]
+            // An anthology's row runs as tall as its episode list: its picture and status stay at the top, level with its name
+            sb.append(if (endings.size > 1) """<li class="eps"><span class="an">""" else """<li><span class="an">""")
+            // The DLC's box art, whole at 3:4 and greyed until finished; with none, the ending's icon, or else the Playd DLC mark (green once finished)
+            if (cover != null) sb.append("""<img class="ai dcov${if (r.finished) "" else " lk"}" src="${esc(coverUrl(cover))}" width="30" height="40" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">""")
+            else if (one != null) AchIcon.img(sb, one.second.icon, one.second.iconLocked, one.second.earned)
             else sb.append("""<span class="ai dlcai${if (r.finished) " ok" else ""}" aria-hidden="true">${Overview.DLC}</span>""")
             // The open circle takes the Playd tick's width, so the names line up
             sb.append("<span>").append(if (r.finished) """<span class="dtk">${Overview.FINISHED}<span class="vh">Finished: </span></span>""" else """<span class="dtk open" aria-hidden="true">&#9675;</span>""").append(esc(r.name))
             val note = if (r.manual) "-" else r.evidence ?: "-"
-            sb.append("""<small class="muted">${esc(note)}</small>""")
+            sb.append("""<small class="muted">""")
+            // Under a cover, the ending achievement's icon sits beside its name
+            if (cover != null && one != null && !r.manual) { sb.append("""<span class="nai">"""); AchIcon.img(sb, one.second.icon, one.second.iconLocked, one.second.earned); sb.append("</span>") }
+            sb.append(esc(note)).append("</small>")
+            // An anthology's episodes: a line each under the count, its icon beside its name like a single ending's
             if (endings.size > 1) {
                 sb.append("""<span class="dlceps">""")
                 for ((n, c) in endings) {
-                    sb.append("""<span title="${esc(n)}">"""); AchIcon.img(sb, c.icon, c.iconLocked, c.earned); sb.append("""<span class="vh">${esc(n)}</span></span>""")
+                    sb.append("""<small class="muted"><span class="nai">"""); AchIcon.img(sb, c.icon, c.iconLocked, c.earned); sb.append("</span>").append(esc(n)).append("</small>")
                 }
                 sb.append("</span>")
             }
@@ -317,11 +322,11 @@ object StoryView {
 #story h2 .sub svg{width:1.2em;height:1.2em;vertical-align:-.2em;margin-right:.35em;color:var(--ok)}
 .campaigns small{display:block;margin-top:3px}.dlcrows{width:100%;max-width:520px}.dlcrows li{align-items:center;gap:10px}
 #dlcname{width:100%;max-width:520px;flex:0 0 auto}.sty.dlc svg,#dlc h2 .sub svg{width:1.2em;height:1.2em;vertical-align:-.2em;margin-right:.35em}.sty.dlc svg{margin-right:.3em}
-#dlc h2 .sub svg{color:var(--ok)}.campaigns li{gap:10px}.campaigns b{white-space:nowrap}
+#dlc h2 .sub svg{color:var(--ok)}.campaigns li{gap:10px}.campaigns b{white-space:nowrap}.campaigns li.eps .an{align-items:flex-start}.campaigns li.eps b{align-self:flex-start}
 .gbadge>*+*{margin-left:6px}
 .storyc.done{border-color:var(--ok)}.storyc>p:first-child{margin-top:0}.storyc>p:last-child{margin-bottom:0}
-.stend{border-top:0;padding-top:0;margin-top:0}.dlceps{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.dlceps .ai{width:24px;height:24px}
-.ai.dcov{width:30px;height:40px;border-radius:4px}.campaigns .an>.ai:not(.dcov){margin:0 1px}
+.stend{border-top:0;padding-top:0;margin-top:0}.dlceps{display:block}
+.ai.dcov{width:30px;height:40px;border-radius:4px}.nai .ai{width:16px;height:16px;border-radius:3px;margin-right:5px;vertical-align:-3px}.campaigns .an>.ai:not(.dcov){margin:0 1px}
 .ai.dlcai{display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--muted)}
 .ai.dlcai svg{width:20px;height:18px}.achlatest .ai.dlcai svg{width:28px;height:24px}.ai.dlcai.ok{color:var(--ok)}.dtk svg{width:1.25em;height:1.25em;vertical-align:-.25em;margin-right:.35em;color:var(--ok)}.dtk.open{display:inline-block;width:1.25em;margin-right:.35em;text-align:center;color:var(--muted)}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .sth{margin:10px 0 2px}.sth .chip{font-size:.78rem}.an{display:inline-flex;align-items:center;gap:8px}
