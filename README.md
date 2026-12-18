@@ -187,6 +187,10 @@ in Vivaldi), turn on **Insecure origins treated as secure**, add the exact origi
 shares the browser's sign-in. Browsers other than Chrome install a shortcut, which Android marks with a small badge
 of the browser.
 
+If the Playd phone app is installed (`android/phone`), it has a second launcher icon, **Playd**, that opens the report full
+screen with no flag and no browser badge. The first time, on the TV choose **Show Tailscale link**, scan the code with the
+camera, copy the link instead of opening it, and paste it into the app. The sign-in lasts 30 days, like the browser's.
+
 ### 9. Mac agent (exact sessions for Mac games, and the backup)
 
 The agent is a launchd LaunchAgent that listens to macOS app events (no polling, no Screen Recording or Accessibility

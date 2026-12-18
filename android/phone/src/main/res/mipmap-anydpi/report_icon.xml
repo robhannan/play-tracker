@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The report's launcher icon: full-bleed brand purple (#5135a4) with the controller; the launcher crops it to its own shape. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/report_icon_background" />
+    <foreground android:drawable="@drawable/report_icon_foreground" />
+    <monochrome android:drawable="@drawable/report_icon_foreground" />
+</adaptive-icon>

@@ -46,6 +46,23 @@
             </intent-filter>
         </activity>
 
+        <!-- The report as an app (its own launcher icon and task): the SHIELD's report in a WebView. Rotation keeps the page. -->
+        <activity
+            android:name=".android.ReportActivity"
+            android:exported="true"
+            android:label="@string/report_name"
+            android:icon="@mipmap/report_icon"
+            android:roundIcon="@mipmap/report_icon"
+            android:taskAffinity="io.github.robhannan.playtracker.phone.report"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <receiver android:name=".android.PhoneUpdate" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

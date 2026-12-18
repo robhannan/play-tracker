@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Playd phone</string>
+    <!-- The report screen's launcher label. -->
+    <string name="report_name">Playd</string>
+    <color name="report_icon_background">#5135a4</color>
 </resources>
