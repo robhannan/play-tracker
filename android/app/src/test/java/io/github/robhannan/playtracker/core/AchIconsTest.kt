@@ -265,6 +265,13 @@ class AchIconsTest {
         assertTrue("an add-on with no ending yet: the grey DLC mark, an aligned circle and a dash", open.contains(
             """<li><span class="an"><span class="ai dlcai" aria-hidden="true"><svg aria-hidden="true"><use href="#dlc-mark"/></svg></span><span><span class="dtk open" aria-hidden="true">&#9675;</span>Part 3<small class="muted">-</small>"""))
         assertFalse("the Playd mark, not a plain tick", sec.contains("&#10003;"))
+        // IGDB box art takes the DLC mark's place: whole at 3:4, grey until finished; a row with its own achievement keeps that
+        val covers = mapOf("By Hand" to "co1abc", "Part 3" to "co3def", "The Lake House" to "co9zzz")
+        val withArt = StringBuilder().also { StoryView.dlcSection(it, StoryDetail(r.copy(dlc = dlc + DlcProgress("Part 3", false, null, null, false)), choices), java.time.ZoneOffset.UTC, covers) }.toString()
+        assertTrue(withArt.contains("""<li><span class="an"><img class="ai dcov" src="https://images.igdb.com/igdb/image/upload/t_cover_small/co1abc.jpg" width="30" height="40" alt=""""))
+        assertTrue(withArt.contains("""<img class="ai dcov lk" src="https://images.igdb.com/igdb/image/upload/t_cover_small/co3def.jpg""""))
+        assertFalse("an achievement icon wins over the cover", withArt.contains("co9zzz"))
+        assertTrue("no cover: the DLC mark stays", withArt.contains("""<span class="ai dlcai ok" aria-hidden="true">"""))
     }
 
     @Test fun theSingleEndingLineShowsItsIcon() {

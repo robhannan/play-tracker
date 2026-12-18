@@ -76,8 +76,11 @@ object StoryView {
         sb.append("""<span class="sty dlc${if (all) "" else " pending"}" title="${esc(label)}" aria-label="${esc(label)}">${if (all) Overview.DLC else ""}$done/${dlc.size} DLC</span>""")
     }
 
-    /** The game page's DLC section: one row per tracked campaign with its date; nothing when none is tracked. */
-    fun dlcSection(sb: StringBuilder, s: StoryDetail?, zone: ZoneId) {
+    /**
+     * The game page's DLC section: one row per tracked campaign with its date; nothing when none is tracked. [covers]: IGDB box art by DLC name
+     * ([io.github.robhannan.playtracker.core.ach.Dlc.covers]), shown where there is no single achievement to show.
+     */
+    fun dlcSection(sb: StringBuilder, s: StoryDetail?, zone: ZoneId, covers: Map<String, String> = emptyMap()) {
         val rows = s?.result?.dlc.orEmpty()
         if (rows.isEmpty()) return
         val done = rows.count { it.finished }
@@ -91,7 +94,8 @@ object StoryView {
             sb.append("""<li><span class="an">""")
             if (one != null) AchIcon.img(sb, one.second.icon, one.second.iconLocked, one.second.earned)
             // No single achievement to show (set by hand, an anthology with its episodes in the strip below, or an IGDB add-on with no ending yet):
-            // the Playd DLC mark stands in for the icon, green once finished
+            // the DLC's box art, whole at 3:4 and greyed until finished, or else the Playd DLC mark, green once finished
+            else if (covers[r.name] != null) sb.append("""<img class="ai dcov${if (r.finished) "" else " lk"}" src="${esc(coverUrl(covers.getValue(r.name)))}" width="30" height="40" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">""")
             else sb.append("""<span class="ai dlcai${if (r.finished) " ok" else ""}" aria-hidden="true">${Overview.DLC}</span>""")
             // The open circle takes the Playd tick's width, so the names line up
             sb.append("<span>").append(if (r.finished) """<span class="dtk">${Overview.FINISHED}<span class="vh">Finished: </span></span>""" else """<span class="dtk open" aria-hidden="true">&#9675;</span>""").append(esc(r.name))
@@ -114,6 +118,9 @@ object StoryView {
         }
         sb.append("</ul></div></section>")
     }
+
+    /** IGDB's 90x128 cover size: sharp at 30x40 on a 3x screen. */
+    private fun coverUrl(id: String) = "https://images.igdb.com/igdb/image/upload/t_cover_small/$id.jpg"
 
     private fun sourceRank(s: String) = when (s) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "android" -> 3; "nintendo" -> 4; else -> 9 }
 
@@ -314,6 +321,7 @@ object StoryView {
 .gbadge>*+*{margin-left:6px}
 .storyc.done{border-color:var(--ok)}.storyc>p:first-child{margin-top:0}.storyc>p:last-child{margin-bottom:0}
 .stend{border-top:0;padding-top:0;margin-top:0}.dlceps{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.dlceps .ai{width:24px;height:24px}
+.ai.dcov{width:30px;height:40px;border-radius:4px}.campaigns .an>.ai:not(.dcov){margin:0 1px}
 .ai.dlcai{display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--muted)}
 .ai.dlcai svg{width:20px;height:18px}.achlatest .ai.dlcai svg{width:28px;height:24px}.ai.dlcai.ok{color:var(--ok)}.dtk svg{width:1.25em;height:1.25em;vertical-align:-.25em;margin-right:.35em;color:var(--ok)}.dtk.open{display:inline-block;width:1.25em;margin-right:.35em;text-align:center;color:var(--muted)}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .sth{margin:10px 0 2px}.sth .chip{font-size:.78rem}.an{display:inline-flex;align-items:center;gap:8px}

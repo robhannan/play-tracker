@@ -2,6 +2,7 @@ package io.github.robhannan.playtracker.core.ach
 
 import io.github.robhannan.playtracker.core.igdb.IgdbInfo
 import io.github.robhannan.playtracker.core.igdb.IgdbMeta
+import io.github.robhannan.playtracker.core.igdb.IgdbRelated
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -57,14 +58,20 @@ object Dlc {
      */
     fun names(igdbJson: String?): List<String> = names(IgdbMeta.parse(igdbJson))
 
-    fun names(info: IgdbInfo?): List<String> {
+    fun names(info: IgdbInfo?): List<String> = named(info).map { it.first }
+
+    /** Each add-on's box art (an IGDB image id) by the name [names] gives it; add-ons with no cover are left out. */
+    fun covers(info: IgdbInfo?): Map<String, String> =
+        named(info).mapNotNull { (n, a) -> a.cover?.let { n to it } }.distinctBy { it.first }.toMap()
+
+    private fun named(info: IgdbInfo?): List<Pair<String, IgdbRelated>> {
         if (info == null) return emptyList()
         // Oldest release first; add-ons IGDB has no date for keep their order after the dated ones
         return info.addons.sortedBy { it.released ?: Long.MAX_VALUE }.map { a ->
             val n = a.name.trim()
             val rest = if (n.length > info.name.length && n.startsWith(info.name, ignoreCase = true)) n.substring(info.name.length) else null
-            (rest?.takeIf { sep.containsMatchIn(it) }?.replace(sep, "") ?: n.substringAfter(": ")).trim()
-        }.filter { it.length in 3..120 }
+            (rest?.takeIf { sep.containsMatchIn(it) }?.replace(sep, "") ?: n.substringAfter(": ")).trim() to a
+        }.filter { it.first.length in 3..120 }
     }
 
     private fun order(endings: List<AchItem>) = endings.sortedWith(compareBy({ !it.earned }, { it.earnedAt ?: "9999" })).map { it.name }.distinct()
