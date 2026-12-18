@@ -8,7 +8,8 @@ package io.github.robhannan.playtracker.core.report
  */
 object Favicon {
     const val PATH = "/favicon.svg"
-    const val LINK = "<link rel=\"icon\" type=\"image/svg+xml\" href=\"$PATH\">"
+    /** The icon and the web app manifest ([WebApp]): every page's head carries both, so a browser can offer to install the report from any page. */
+    const val LINK = "<link rel=\"icon\" type=\"image/svg+xml\" href=\"$PATH\">" + WebApp.LINK
 
     /** Long cache: the icon changes only with a new app version. */
     const val CACHE_CONTROL = "public, max-age=604800"

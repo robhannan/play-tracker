@@ -252,7 +252,7 @@ class ReceiverWebTest {
     }
 
     @Test fun everyPageThePageServerBuildsLinksTheFavicon() {
-        val link = "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\">"
+        val link = "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\"><link rel=\"manifest\" href=\"/manifest.webmanifest\">"
         assertEquals(link, io.github.robhannan.playtracker.core.report.Favicon.LINK)
         assertTrue(io.github.robhannan.playtracker.core.report.Html.unauthorized().contains(link))
         assertTrue(io.github.robhannan.playtracker.core.report.Html.notFound().contains(link))
@@ -271,5 +271,45 @@ class ReceiverWebTest {
         }
         assertTrue(svg.contains("fill:#5135a4") && svg.contains("@media (prefers-color-scheme:dark)") && svg.contains("fill:#a08efe"))
         assertFalse(svg.contains("var(--"))
+    }
+
+    // ---- web app manifest ----
+
+    @Test fun theManifestIsServedToAnyoneAndMakesTheReportInstallable() {
+        for (r in listOf(handle(req("GET", "/manifest.webmanifest")), handle(req("GET", "/manifest.webmanifest"), tok = null))) {
+            assertEquals(200, r.status)
+            assertEquals("application/manifest+json", r.contentType)
+            assertEquals("public, max-age=86400", r.cacheControl)
+            assertEquals("nosniff", header(r, "X-Content-Type-Options"))
+            assertNull(header(r, "Set-Cookie"))
+            assertFalse(r.body.contains(token) || r.body.contains(session))
+            val m = org.json.JSONObject(r.body)
+            assertEquals("Playd", m.getString("name")); assertEquals("/", m.getString("start_url")); assertEquals("standalone", m.getString("display"))
+            val icons = m.getJSONArray("icons")
+            assertEquals(listOf("192x192 any", "192x192 maskable", "512x512 any", "512x512 maskable"),
+                (0 until icons.length()).map { icons.getJSONObject(it).let { i -> i.getString("sizes") + " " + i.getString("purpose") } })
+            for (i in 0 until icons.length()) assertEquals(200, handle(req("GET", icons.getJSONObject(i).getString("src")), tok = null).status)
+        }
+        // the pages' policy lets the browser fetch it
+        assertTrue(header(handle(req("GET", "/")), "Content-Security-Policy")!!.contains("manifest-src 'self'"))
+    }
+
+    @Test fun theManifestIconsArePngsOfTheSizesItStates() {
+        for ((path, size) in listOf("/app-icon-192.png" to 192, "/app-icon-512.png" to 512, "/app-icon-maskable-192.png" to 192, "/app-icon-maskable-512.png" to 512)) {
+            val r = handle(req("GET", path), tok = null)
+            assertEquals(200, r.status); assertEquals("image/png", r.contentType); assertNull(header(r, "Set-Cookie"))
+            val b = r.bytes!!
+            assertEquals("PNG signature", listOf(0x89, 0x50, 0x4e, 0x47), b.take(4).map { it.toInt() and 0xff })
+            val w = java.nio.ByteBuffer.wrap(b, 16, 8)
+            assertEquals(size, w.int); assertEquals(size, w.int)
+        }
+    }
+
+    @Test fun onlyAGetOfTheExactPathsServesTheManifestAndIconsAndOnlyWhereThePagesAre() {
+        assertEquals(404, handle(req("POST", "/manifest.webmanifest", body = "{}")).status)
+        assertEquals(404, handle(req("GET", "/manifest.json")).status)
+        assertEquals(404, handle(req("GET", "/app-icon-256.png")).status)
+        assertEquals(404, handle(req("GET", "/app-icon-192.png/x")).status)
+        assertEquals(404, handle(req("GET", "/manifest.webmanifest"), w = null).status)
     }
 }
