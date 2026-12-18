@@ -256,6 +256,7 @@ class AchIconsTest {
         val h = GamePage.render(detailWith(r), "csrf")
         val sec = h.substring(h.indexOf("<section id=\"dlc\">"), h.indexOf("</section>", h.indexOf("<section id=\"dlc\">")))
         assertTrue(sec.contains("""<li><span class="an"><img class="ai" src="$steamIcon""""))
+        assertTrue("an anthology shows the Playd DLC mark beside it", sec.contains("""<li><span class="an"><span class="ai dlcai ok" aria-hidden="true"><svg aria-hidden="true"><use href="#dlc-mark"/></svg></span><span><span class="dtk">"""))
         assertTrue(sec.contains("""<span class="dlceps"><span title="Eureka!"><img class="ai" src="$steamIcon""""))
         assertTrue(sec.contains("""<span title="All or Nothing"><img class="ai" src="$xboxIcon""""))
         assertTrue("a row set by hand shows the Playd DLC mark and a dash", sec.contains("""<li><span class="an"><span class="ai dlcai ok" aria-hidden="true"><svg aria-hidden="true"><use href="#dlc-mark"/></svg></span><span><span class="dtk"><svg aria-hidden="true"><use href="#finished"/></svg><span class="vh">Finished: </span></span>By Hand<small class="muted">-</small>"""))

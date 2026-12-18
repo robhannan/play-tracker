@@ -511,10 +511,18 @@ class StoryStage2Test {
         assertTrue(fin.contains("""Ending achievement</div><strong>The End</strong>"""))
         assertTrue("before the achievements section", fin.indexOf("id=\"story\"") > 0)
         val hand = GamePage.render(detail(res(StoryState.FINISHED, true, at = "2026-12-01")), "csrf")
-        assertTrue(hand.contains("<h2>Story <span class=\"sub\">finished on 1 Dec 2026</span></h2>") && hand.contains("Marked finished by hand"))
+        assertTrue(hand.contains("<h2>Story <span class=\"sub\">finished on 1 Dec 2026</span></h2>"))
+        assertTrue("the Playd completed mark and a dash, as on a DLC set by hand", hand.contains(
+            """<div class="achlatest stend"><span class="ai dlcai ok" aria-hidden="true"><svg aria-hidden="true"><use href="#finished"/></svg></span><div><div class="muted small">Ending achievement</div><strong>-</strong>"""))
+        // A game with its own goals (Ocarina of Time) keeps the words
+        val goals = io.github.robhannan.playtracker.core.goals.GoalSheet(listOf(io.github.robhannan.playtracker.core.goals.GoalStatus(
+            io.github.robhannan.playtracker.core.goals.GoalDef("g", "Fish", io.github.robhannan.playtracker.core.goals.GoalGroup.FULL, "fish"), null, null, false, null)))
+        val withGoals = detail(res(StoryState.FINISHED, true, at = "2026-12-01"))
+        val goalPage = GamePage.render(GameDetail(withGoals.now, withGoals.game, emptyList(), emptyList(), emptyList(), 0, emptyList(), story = withGoals.story, goals = goals), "csrf")
+        assertTrue(goalPage.contains("Marked finished by hand") && !goalPage.contains("class=\"ai dlcai"))
         assertFalse("no visible set-by-hand chip", hand.substring(hand.indexOf("id=\"story\""), hand.indexOf("id=\"storyctl\"")).contains("set by hand"))
         val handNoDate = GamePage.render(detail(res(StoryState.FINISHED, true)), "csrf")
-        assertTrue(handNoDate.contains("<h2>Story <span class=\"sub\">finished</span></h2>") && handNoDate.contains("(no date)"))
+        assertTrue(handNoDate.contains("<h2>Story <span class=\"sub\">finished</span></h2>") && handNoDate.contains("class=\"ai dlcai ok"))
         assertTrue(GamePage.render(detail(res(StoryState.NOT_FINISHED, name = "The End")), "csrf").contains("<h2>Story <span class=\"sub\">not finished yet</span></h2>"))
         val bare = GamePage.render(detail(res(StoryState.NOT_FINISHED)), "csrf")
         assertTrue("no empty card", bare.contains("<span class=\"sub\">not finished yet</span></h2></section>"))

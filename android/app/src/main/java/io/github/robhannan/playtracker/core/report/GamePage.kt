@@ -62,7 +62,7 @@ object GamePage {
         AchView.section(sb, d.ach, zone, today, d.achievementItems, GameKey.href(g))
         GoalView.section(sb, d.goals, GameKey.linkKey(g), zone)
         // A goal list with a story goal says whether the story is finished (and sets it), so the Story section would only repeat it.
-        if (d.goals?.story.isNullOrEmpty()) StoryView.section(sb, d.story, zone)
+        if (d.goals?.story.isNullOrEmpty()) StoryView.section(sb, d.story, zone, marks = d.goals?.goals.isNullOrEmpty())   // a goal list keeps the plain words
         StoryView.dlcSection(sb, d.story, zone)
         sb.append("</div></div>")
         IgdbView.about(sb, d.igdb)
