@@ -336,6 +336,12 @@ object ReportQueries {
         return out
     }
 
+    /** The person's rating, favourite and bookmark of the game that has [keys] now, from the `pref` decisions that name any of them. */
+    fun loadPrefs(db: SQLiteDatabase, keys: List<ReportKey>): io.github.robhannan.playtracker.core.prefs.GamePrefs {
+        val own = keys.map { it.ref }.toSet()
+        return io.github.robhannan.playtracker.core.prefs.Prefs.current(Db.prefDecisions(db).filter { it.decision.game in own })
+    }
+
     /** The achievement rows with each goal sheet added as one more list (source `goals`), so the cards' marks, filters and 100% counts include it. */
     private fun withGoals(ach: Map<Int, List<AchRow>>, goals: Map<Int, GoalSheet>): Map<Int, List<AchRow>> {
         if (goals.isEmpty()) return ach
@@ -488,7 +494,7 @@ object ReportQueries {
         }
         val perfect = StoryOverrides.manualPerfect(DbStoryStore(db).trophies(), keys.map { it.ref }.toSet())
         val items = loadItems(db, keys)
-        return GameDetail(now, ReportGame(gameId, name, keys, perfect), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], withGoals(loadAch(db, gameId), goals)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, items, gameId), goals = goals[gameId], achievementItems = items)
+        return GameDetail(now, ReportGame(gameId, name, keys, perfect), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], withGoals(loadAch(db, gameId), goals)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, items, gameId), goals = goals[gameId], achievementItems = items, prefs = loadPrefs(db, keys))
     }
 
     fun isKnownKey(db: SQLiteDatabase, k: KeyRef): Boolean =
@@ -539,6 +545,10 @@ object ReportWeb {
                     Journal.log("goals: ${d.javaClass.simpleName.lowercase()} set by the user for a game" + if (story) ", story updated" else "")
                     if (story) StoryRunner.forGame(app, gameId)
                 }
+            },
+            prefChoice = { d ->
+                Db.get(app).storePref(d)
+                Journal.log("prefs: ${d.pref.wire} set by the user for a game")
             },
             storyChoice = { o ->
                 synchronized(resolveLock) {

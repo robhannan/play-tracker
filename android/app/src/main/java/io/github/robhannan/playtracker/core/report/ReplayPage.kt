@@ -467,7 +467,7 @@ object ReplayPage {
     }
 
     internal const val CSS = """
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#0b0a10;color:#fff}
 body{font:16px/1.4 Roboto,system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%;overflow:hidden}
 a{color:inherit}
@@ -519,7 +519,7 @@ a{color:inherit}
 .bar i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.3);overflow:hidden}
 .bar i.d,.bar i.c{background:rgba(255,255,255,.95)}
 .x{position:fixed;z-index:6;top:calc(2px + env(safe-area-inset-top));right:8px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:50%;color:#fff;background:rgba(0,0,0,.25);text-decoration:none}
-.x:hover{background:rgba(0,0,0,.45)}
+@media(hover:hover){.x:hover{background:rgba(0,0,0,.45)}}
 .btn{display:inline-block;margin-top:20px;padding:10px 22px;border-radius:999px;background:#fff;color:#0b0a10;font-weight:700;text-decoration:none}
 .btn.ghost{background:transparent;color:inherit;border:2px solid currentColor}
 .po{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;border-radius:10px;background:var(--c,#586069);color:#0f1115;font-weight:800;box-shadow:0 6px 20px rgba(0,0,0,.35)}
@@ -600,7 +600,7 @@ a{color:inherit}
 .ch{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:1.15rem}
 .save{display:none;border:1px solid #ffffff66;border-radius:50%;width:44px;height:44px;flex:none;color:white;background:#160d453d;cursor:pointer}
 .js .save{display:grid;place-items:center}
-.save:hover,.save:focus-visible{background:#ffffff38}
+@media(hover:hover){.save:hover{background:#ffffff38}}.save:focus-visible{background:#ffffff38}
 .save:disabled{opacity:.55;cursor:wait}
 .ch b{margin-left:auto}
 @media(max-width:380px){.ch{gap:6px;font-size:1rem}.ch .logo svg{width:68px}.card{padding:16px}}
@@ -615,7 +615,7 @@ a{color:inherit}
 .yrs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:22px}
 .yrs span{width:100%;font-weight:700;opacity:.8;font-size:.9rem}
 .yrs a{padding:6px 14px;border-radius:999px;border:2px solid rgba(255,255,255,.5);text-decoration:none;font-weight:700}
-.yrs a:hover{background:#fff;color:#0b0a10}
+@media(hover:hover){.yrs a:hover{background:#fff;color:#0b0a10}}
 .foot{margin-top:20px;font-size:.82rem;opacity:.7;line-height:1.45}
 .art{position:relative;display:grid;place-items:center;height:clamp(80px,calc(var(--vh,1vh)*17),140px);margin:0 auto 22px}
 .art svg{position:absolute;width:100%;height:100%}

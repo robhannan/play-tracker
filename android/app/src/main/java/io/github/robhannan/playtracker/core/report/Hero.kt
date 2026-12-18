@@ -93,7 +93,7 @@ object Hero {
 .report nav a:first-child{box-shadow:inset 0 -2px var(--accent)}
 .report nav a.replay{padding:5px 12px;border-radius:999px;background:linear-gradient(110deg,#6a3cff,#c2185b 60%,#ff8f1f);color:#fff;font-weight:700;white-space:nowrap}
 .report nav a.replay svg{width:1.4em;height:1.4em;vertical-align:-.35em;margin-right:5px}
-.report nav a.replay:hover{color:#fff;filter:brightness(1.12)}
+@media(hover:hover){.report nav a.replay:hover{color:#fff;filter:brightness(1.12)}}
 .sync{display:flex;align-items:center;gap:9px;margin-left:auto}
 .sync:before{content:"";background:#73dbb8;width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 4px #73dbb820}
 .sync.warning:before{background:#ff9568}.sync.waiting:before{background:#aaa}
@@ -105,7 +105,7 @@ object Hero {
 .hbt,.game-link{display:flex;align-items:center;gap:8px;font-size:.83rem}
 .hbt .pi{width:20px;height:20px}.hbt .pw{width:30px}
 .game-link{font-weight:600;background:#714dd6;border-radius:28px;padding:0 18px;min-height:39px;margin-top:6px;text-shadow:none;gap:14px}
-.game-link span{font-size:1.3rem;line-height:1}.hbcap:hover .game-link{background:#845ff0}
+.game-link span{font-size:1.3rem;line-height:1}@media(hover:hover){.hbcap:hover .game-link{background:#845ff0}}
 @media(max-width:660px){
  .report nav a:first-child,.sync span{display:none}
  .report nav{justify-content:flex-end;gap:16px}.report .sync{margin:0;padding:12px 6px}

@@ -212,7 +212,7 @@ object AchView {
     const val CSS = """
 #achievements{position:relative}#achievements h2{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px}
 .achlink{margin-left:auto;font-size:.85rem;font-weight:500;text-decoration:none}.achlink:after{content:"";position:absolute;inset:0;border-radius:16px}
-.achlink:hover:after,.achlink:focus-visible:after{outline:1px solid var(--accent)}
+@media(hover:hover){.achlink:hover:after{outline:1px solid var(--accent)}}.achlink:focus-visible:after{outline:1px solid var(--accent)}
 .achpage{max-width:760px}.achlist{list-style:none;padding:0;margin:0}
 .achlatest,.achlist li{display:flex;align-items:center;gap:12px;border-top:1px solid var(--border);padding-top:10px;margin-top:10px;overflow-wrap:anywhere}
 .achlist .ai,.achlatest .ai{width:40px;height:40px}.achlist .ok{color:var(--ok)}

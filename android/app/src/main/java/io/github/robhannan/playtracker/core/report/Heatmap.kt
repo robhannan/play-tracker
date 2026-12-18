@@ -246,7 +246,7 @@ object Heatmap {
 .hm-ic b{display:none}.hm-ic.na b{display:inline}
 .hm-ic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top}.hm-ic img.ct{object-fit:contain;object-position:center}
 .hm-tn{min-width:0}
-.hm-nm{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--text);text-decoration:none}a.hm-nm:hover{text-decoration:underline}
+.hm-nm{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--text);text-decoration:none}@media(hover:hover){a.hm-nm:hover{text-decoration:underline}}
 .hm-ch{display:block;margin-top:1px}.hm-ch .chip{font-size:.66rem;line-height:1.45;padding:0 6px}
 .hm-tt{text-align:right;white-space:nowrap;display:flex;flex-direction:column;align-items:flex-end}
 .hm-tt strong{font-size:.9rem;font-weight:600}.hm-tt small{font-size:.72rem;color:var(--muted)}.hm-un{color:var(--muted)}

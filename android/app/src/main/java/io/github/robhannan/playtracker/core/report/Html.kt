@@ -552,7 +552,7 @@ object Html {
     internal const val CSS = """
 :root{--bg:${BuildConfig.LIGHT_BG};--surface:#fcfbfe;--raised:#f6f4f9;--text:${BuildConfig.LIGHT_TEXT};--muted:#5c5961;--border:#dddbe2;--accent:${BuildConfig.LIGHT_ACCENT};--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:${BuildConfig.LIGHT_BTNFG};--ok:#0d6f4a;--ok-bg:#e3faed;--gold:#8a6100;--gold-bg:#fdf3d4;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
 @media (prefers-color-scheme:dark){:root{--bg:${BuildConfig.DARK_BG};--surface:#0f0e11;--raised:#1b1a1f;--text:${BuildConfig.DARK_TEXT};--muted:#a3a1a9;--border:#2f2d33;--accent:${BuildConfig.DARK_ACCENT};--accent-bg:#241a4a;--btn:#a08efe;--btnfg:${BuildConfig.DARK_BTNFG};--ok:#64c094;--ok-bg:#0f2a1e;--gold:#f2c14e;--gold-bg:#2e2410;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Roboto,system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;overflow-wrap:anywhere}
 main{max-width:1080px;margin:0 auto;padding:16px 12px 48px}
@@ -562,7 +562,7 @@ header h1 svg{display:block;width:5.6em;max-width:100%;height:auto}
 header p{margin:2px 0 0;font-size:.85rem}
 nav{display:flex;flex-wrap:wrap;gap:6px}
 nav a{text-decoration:none;font-size:.85rem;font-weight:500;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
-nav a:hover{border-color:var(--accent);color:var(--accent)}
+@media(hover:hover){nav a:hover{border-color:var(--accent);color:var(--accent)}}
 h2{font-size:1.15rem;font-weight:600;margin:0 0 12px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 h3{font-size:.95rem;font-weight:600;margin:0 0 8px;display:flex;align-items:baseline;gap:8px}
 .sub{font-weight:400;font-size:.85rem;color:var(--muted)}
@@ -613,7 +613,7 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .pill.today{border-color:var(--accent);background:var(--accent);color:var(--btnfg)}
 .pill.ok{border-color:var(--ok);color:var(--ok);background:var(--ok-bg)}
 .pill.gold{border-color:var(--gold);color:var(--gold);background:var(--gold-bg)}
-.back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-size:.88rem;font-weight:500;line-height:1.3;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text)}.back:hover{border-color:var(--accent);color:var(--accent)}.back svg{flex:none;display:block}
+.back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-size:.88rem;font-weight:500;line-height:1.3;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text)}@media(hover:hover){.back:hover{border-color:var(--accent);color:var(--accent)}}.back svg{flex:none;display:block}
 .pill.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)}
 .glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
 .gc{display:flex;gap:12px;background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px;min-width:0}
@@ -622,7 +622,7 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .gh{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:10px}
 .gbadge{margin-top:4px;line-height:1}
 .gname{font-weight:600}
-.gl{color:inherit;text-decoration:none}.gl:hover{color:var(--accent);text-decoration:underline}
+.gl{color:inherit;text-decoration:none}@media(hover:hover){.gl:hover{color:var(--accent);text-decoration:underline}}
 .gt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
 .gm{font-size:.8rem;margin-top:4px}
 .bar{display:flex;gap:2px;height:6px;border-radius:3px;overflow:hidden;margin:8px 0 6px}

@@ -20,7 +20,10 @@ enum class Kind {
     VISIBILITY,
 
     /** A game's custom goals and progress on them (`POST /v1/goals`, see core/goals/Goals.kt); derive never reads it. */
-    GOAL;
+    GOAL,
+
+    /** The person's rating, favourite or bookmark of a game (`POST /v1/prefs`, see core/prefs/Prefs.kt); derive never reads it. */
+    PREF;
 
     /** The lowercase name used in the database and on the wire. */
     val wire: String get() = name.lowercase()

@@ -226,6 +226,23 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     }
 
     /**
+     * `POST /v1/prefs`: stores a rating, favourite or bookmark for the game of its key, stamped after every earlier one (so it is the latest). Throws
+     * [InvalidObservation] for a key no game has.
+     */
+    fun storePref(d: io.github.robhannan.playtracker.core.prefs.PrefDecision, now: Instant = Instant.now()) {
+        val db = writableDatabase
+        db.rawQuery("SELECT 1 FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(d.game.source, d.game.sourceGameId))
+            .use { if (!it.moveToFirst()) throw InvalidObservation("unknown game key") }
+        db.beginTransaction()
+        try {
+            insertIn(db, listOf(io.github.robhannan.playtracker.core.prefs.Prefs.toObservation(d, stampAfter(db, Kind.PREF, now))))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /**
      * Brings `sgdb_game` and the SteamGridDB `art` rows in line with the stored `art` observations: for each key whose latest decision is newer than what
      * was applied (`source_state` `art_applied`, the highest observation id handled), the pin or art choice is applied as [pinSgdb] / [setArtChoice]
      * do. Idempotent (a second call finds nothing newer and does nothing); a restore that brings the observations back is followed by a call. One cheap query when
@@ -818,6 +835,17 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                 while (c.moveToNext()) {
                     val o = try { JSONObject(c.getString(2)) } catch (e: org.json.JSONException) { continue }
                     io.github.robhannan.playtracker.core.goals.Goals.parse(o)?.let { out.add(io.github.robhannan.playtracker.core.goals.StoredGoal(c.getLong(0), c.getString(1), it)) }
+                }
+            }
+            return out
+        }
+
+        fun prefDecisions(db: SQLiteDatabase): List<io.github.robhannan.playtracker.core.prefs.StoredPref> {
+            val out = ArrayList<io.github.robhannan.playtracker.core.prefs.StoredPref>()
+            db.rawQuery("SELECT id, observed_at, payload FROM observations WHERE kind = 'pref' ORDER BY id", null).use { c ->
+                while (c.moveToNext()) {
+                    val o = try { JSONObject(c.getString(2)) } catch (e: org.json.JSONException) { continue }
+                    io.github.robhannan.playtracker.core.prefs.Prefs.parse(o)?.let { out.add(io.github.robhannan.playtracker.core.prefs.StoredPref(c.getLong(0), c.getString(1), it)) }
                 }
             }
             return out
