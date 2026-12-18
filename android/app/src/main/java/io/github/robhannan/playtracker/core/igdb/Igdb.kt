@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.time.Instant
 import java.time.ZoneOffset
+import io.github.robhannan.playtracker.core.report.WebScripts
 
 /**
  * IGDB (api.igdb.com/v4, Twitch client credentials), the source of game details: summary, genres, companies, scores, time to beat (no `android.*`).
@@ -92,7 +93,8 @@ object IgdbId {
     }
 
     /** `function igid(s)` returning a number, a slug string, or 0. Kept in step with [parse] (IgdbTest checks the pattern text). */
-    const val JS = """function igid(s){s=s.trim();if(/^\d{1,10}$/.test(s)){var n=parseInt(s,10);return n>0?n:0;}var m=/^(?:https?:\/\/)?(?:www\.)?igdb\.com\/games\/([A-Za-z0-9][A-Za-z0-9-]{0,99})(?:[\/?#].*)?$/i.exec(s);return m?m[1].toLowerCase():0;}"""
+    /** The page script: `src/main/ts/igdb-id.ts`, compiled by `tsc` at build time. */
+    val JS: String get() = WebScripts.IGDB_ID
 
     fun searchUrl(name: String) = "https://www.igdb.com/search?type=1&q=" + URLEncoder.encode(IgdbApi.cleanTerm(name), "UTF-8").replace("+", "%20")
 }

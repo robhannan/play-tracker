@@ -53,7 +53,7 @@ class SgdbPinTest {
     @Test fun thePageScriptUsesTheSameRules() {
         assertTrue(Html.JS.contains(SgdbId.JS))
         assertTrue(SgdbId.JS.contains("""/^\d{1,10}$/""") && SgdbId.JS.contains("""steamgriddb\.com\/game\/(\d{1,10})"""))
-        assertTrue(Html.JS.contains("a==='sgpin'") && Html.JS.contains("sgdbId:n"))
+        assertTrue(scriptHas(Html.JS, "a==='sgpin'") && scriptHas(Html.JS, "sgdbId:n"))
     }
 
     @Test fun linksAreBuiltForTheGameAndTheSearch() {

@@ -82,17 +82,8 @@ object GoalView {
         sb.append("</div><span class=\"msg\" role=\"status\"></span></div></section>")
     }
 
-    internal const val JS = """
-document.addEventListener('change',function(e){var t=e.target;
-if(t.id==='gltpl'){var o=t.selectedOptions[0];if(o&&o.dataset.text!=null)document.getElementById('gltext').value=o.dataset.text;}
-var f=t.closest&&t.closest('.gform');if(!f)return;var at=f.querySelector('input[name=at]'),dn=f.querySelector('input[name=done]');
-function now(){var d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);}
-var uk=f.querySelector('input[name=unk]');if(t.name==='unk'&&t.checked){at.value='';dn.checked=true;}
-if(t.name==='at'&&at.value)uk.checked=false;
-if(t.name==='done'&&t.checked&&!at.value&&!uk.checked)at.value=now();
-if(t.name==='count'||t.name==='total'){var c=parseInt(f.querySelector('input[name=count]').value,10),n=parseInt(f.querySelector('input[name=total]').value,10);if(c>=n&&!dn.checked){dn.checked=true;if(!at.value)at.value=now();}}
-});
-"""
+    /** The page script: `src/main/ts/goal-view.ts`, compiled by `tsc` at build time. */
+    internal val JS: String get() = WebScripts.GOAL_VIEW
 
     const val CSS = """
 #goals h2 .pill.gold{display:inline-flex;align-items:center;gap:4px}#goals h2 .pill.gold svg{width:15px;height:14px}

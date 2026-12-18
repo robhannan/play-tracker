@@ -1,0 +1,12 @@
+{
+  "name": "playd-report-scripts",
+  "private": true,
+  "description": "Build-time only: type-checks and compiles the report's page scripts (src/main/ts) for app/build.gradle.kts. Nothing here ships except the compiled JavaScript.",
+  "scripts": {
+    "check": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2"
+  }
+}

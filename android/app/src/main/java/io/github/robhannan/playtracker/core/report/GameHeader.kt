@@ -90,55 +90,8 @@ internal object GameHeader {
         sb.append("""<button data-pref="$name" value="$value" aria-label="$label" title="$label (this browser)" aria-pressed="false">$icon</button>""")
     }
 
-    // Browser preferences are keyed by a stable source key, never the rebuilt numeric game id.
-    const val JS = """
-(function(){
-  var head=document.querySelector('.gamehead'), menu=head.querySelector('.more');
-  var message=head.querySelector('.feedback');
-  function closeMenu(){menu.open=false}
-  document.addEventListener('click',function(e){
-    if(!menu.contains(e.target))closeMenu();
-  });
-  menu.addEventListener('keydown',function(e){
-    if(e.key==='Escape'){closeMenu();menu.querySelector('summary').focus()}
-  });
-  menu.addEventListener('click',function(e){
-    var link=e.target.closest('a');
-    if(!link)return;
-    var target=document.getElementById(link.hash.slice(1));
-    if(!target)return;
-    if(target.closest('#advanced'))document.getElementById('advanced').open=true;
-    closeMenu();
-  });
-  // Share the game name only. The report URL is private and may include sign-in parameters.
-  document.getElementById('share').onclick=function(){
-    var heading=head.querySelector('h1');
-    var title=heading.querySelector('img')?.alt||heading.textContent;
-    if(navigator.share)navigator.share({text:title}).catch(function(e){
-      if(e.name!=='AbortError')window.prompt('Copy game title',title);
-    });
-    else window.prompt('Copy game title',title);
-  };
-  var buttons=head.querySelectorAll('[data-pref]');
-  function display(pref,n){
-    buttons.forEach(function(b){
-      if(b.dataset.pref===pref)b.setAttribute('aria-pressed',Number(b.value)<=n);
-    });
-  }
-  buttons.forEach(function(b){
-    var pref=b.dataset.pref, key='playd:'+pref+':'+head.dataset.key;
-    try{b.setAttribute('aria-pressed',Number(b.value)<=Number(localStorage.getItem(key)))}catch(e){}
-    b.onclick=function(){
-      try{
-        var n=localStorage.getItem(key)===b.value?0:Number(b.value);
-        if(n)localStorage.setItem(key,n);else localStorage.removeItem(key);
-        display(pref,n);
-        message.textContent=n?'Saved in this browser.':'Removed from this browser.';
-      }catch(e){message.textContent='Browser storage unavailable. Change not saved.'}
-    };
-  });
-})();
-"""
+    /** The header's script: `src/main/ts/game-header.ts`, compiled by `tsc` at build time. */
+    val JS: String get() = WebScripts.GAME_HEADER
 
     const val CSS = """
 .gamehead{position:relative;isolation:isolate;background:#16151a;color:#fff;--text:#fff;--muted:#c3bfcc;--accent:#b59cff;--btnfg:#18171e;border-radius:20px;margin-bottom:20px;padding:0 5% 28px}

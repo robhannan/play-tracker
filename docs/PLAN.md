@@ -130,6 +130,16 @@ lists only active players): Kodi keeps a silent track open after playback stops 
   Package `io.github.robhannan.playtracker`. A separate app from the scrobbler.
 - **Keep logic off Android.** Parsing, derive and merge code live in plain Kotlin files that don't import `android.*`,
   so they're unit-tested on the Mac. Android-specific code (jobs, database, receiver, keystore) stays thin.
+- **Report page scripts.** All TypeScript, in `android/app/src/main/ts/` (2026-12-18). There is one file per script, and each is a classic script, not a module: its own IIFE, so top-level names
+  are global and must not repeat. The few shared globals are `key`/`post` (`api.ts`), `sgid`/`igid` (`sgdb-id.ts`, `igdb-id.ts`) and `gamesRefresh` (declared in `report.ts`, set by
+  `game-filter.ts`). Shared types are in `shared.d.ts`. `Html.JS` joins `API + SGDB_ID + IGDB_ID + REPORT + GAME_FILTER`, in that order. Kotlin values a script needs travel in the
+  page (the heatmap's CDN host, game page prefix and row cap are in its JSON). Tests match script text with `scriptHas`, which ignores whitespace and quote style.
+  `android/app/package.json` pins one build-time dev dependency, `typescript` 7.1.2 exactly, with its lockfile. This is the npm dependency the rule below asks to justify:
+  the user asked for real type-checking (2026-12-18), and Node's built-in type stripping does none. Nothing from npm ships in the APK, only the compiled
+  JavaScript. `app/build.gradle.kts` runs `npmCi` (`npm ci`), then `compileTs` (`tsc -p tsconfig.json`: strict, ES2022 with DOM libs, `noEmitOnError`, so any type error
+  fails the build), then `generateWebScripts`. That last step writes `build/generated/web/.../core/report/WebScripts.java`, one `String` constant per script
+  (`game-header.ts` becomes `WebScripts.GAME_HEADER`; `.d.ts` files emit nothing), added to every variant's sources, so unit tests see it too. All three are incremental (up to date when nothing changed).
+  Building needs `node` and `npm` on the PATH Gradle runs with. `npm run check` (in `android/app`) type-checks without building.
 - **Mac agent.** Swift 6.4, no third-party packages.
 - **TV watcher.** Plain JavaScript for webOS 5's Node 8 (no TypeScript, nothing newer than Node 8 supports).
 - **Auth helpers.** TypeScript run with Node 26 on the Mac, no npm dependencies unless one is justified here.
@@ -2119,3 +2129,17 @@ and the log says `started: HDMI 2 xbox, HDMI 3 ps5, HDMI 4 switch`. One node pro
 **Card download.** The summary header button exports a transparent-corner PNG of the card alone. `ReplayDownload` lays out a copy without the button, then paints the text, SVG marks and artwork on a browser canvas. External covers may lack CORS headers. Only on export, the session-cookie route `GET /replay/cover/<gameId>` streams the stored poster or fallback backdrop from an approved HTTPS host, with redirects disabled and a 5 MiB cap per image. No URLs supplied by the client, no images stored. This is an exception to the browser-only art downloads for an explicit user action. Missing covers use the same monograms as the page. Ran the debug build and unit tests, installed and checked health. Verified the actual PNG download in mobile-sized Chrome against the SHIELD, including all five covers and no controls or other slide content.
 
 **Tests.** `ReplayTest` (ranking and totals, last year ignored, streak, achievement-only days, new games, hour split across boundaries in BST, persona, finished and completed, default year, year parameter, escaping and no outside loads, empty year, the route's auth). `ReplaySampleTest` writes a made-up sample when `REPLAY_SAMPLE_OUT` is set; checked at 390 px. `./gradlew --console=plain -q testDebugUnitTest` passes. **Installed (2026-12-18).** Branch build (schema 18 like the device, Steam id set) installed with `adb install -r`; `/v1/health` ok, `/replay` without the cookie 401. Checked the queries against a temporary read-only database copy covering tracked, imported and achievement-only years. The first install answered `/replay` with an empty response (`receiver request failed: SQLiteException`): the last-played query had a literal `${tag.length}` in its SQL (the hand check above had run a hand-written copy). Fixed and reinstalled the same night. Render time not measured.
+
+### Report page scripts in TypeScript (2026-12-18)
+
+**What.** All 12 page scripts (counting the game header) moved from JavaScript in Kotlin strings to `android/app/src/main/ts/`, compiled by `tsc` (section 3, Code). Behaviour is unchanged except as noted. Restructured on the way:
+`key`/`post` are shared by the report and the game header (`api.ts`). The games filter no longer borrows the report closure's variables: it finds its own elements and hooks into "Show all" through `gamesRefresh`. The heatmap's three Kotlin constants
+(`cdn`, `pre`, `max`) moved into its JSON. The heatmap keeps the day index of each cell in a `Map` instead of an expando property. The scripts now run in strict mode (every compiled file starts with `"use strict"`).
+
+**Behaviour change (a bug fix).** The games list's "Metadata error: Missing any" filter compared a card's padded list with one space, but an empty list pads to two, so it never filtered anything. It now shows only games with at least one missing link.
+
+**Type errors found.** One. Replay guarded `matchMedia` with `window.matchMedia &&`, which is always true, so the guard was removed.
+
+**Checked.** `./gradlew --console=plain -q testDebugUnitTest assembleDebug` passes. Every sample page the tests can write (report, game pages with goals, art, IGDB and achievements, the Xbox-unknown pages, charts, Replay, and an achievements list) was loaded in headless Chrome
+with no script errors. The checks drove the games search, sort, hash and Show all; the week toggle; the heatmap card (links and CDN images); the platform tooltip; the rating, favourite and bookmark saving to and clearing from browser storage; the More menu; the goal editor's fields;
+the SteamGridDB id check; the merge selects; the achievements filter; and the Replay slides. Not exercised: Replay's PNG download, and any POST that reaches a receiver.

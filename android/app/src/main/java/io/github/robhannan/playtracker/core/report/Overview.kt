@@ -72,47 +72,8 @@ internal object Overview {
         sb.append("</div>")
     }
 
-    const val JS = """
-(function(){
-  var toggle=document.querySelector('.week-toggle'),buttons=toggle.querySelectorAll('button');
-  function select(id){
-    buttons.forEach(function(b){
-      var key=b.getAttribute('aria-controls');
-      b.setAttribute('aria-pressed',key===id);
-      document.getElementById(key).hidden=key!==id;
-    });
-  }
-  buttons.forEach(function(b){
-    b.onclick=function(){select(b.getAttribute('aria-controls'));};
-  });
-  toggle.hidden=false;
-  select(location.hash==='#last-week'?'last-week':'this-week');
-  function follow(){
-    var id=location.hash.slice(1);
-    if(id==='sources')openSources();
-    if(id.indexOf('games?')===0)document.getElementById('games').scrollIntoView();
-    if(id==='last-week'||id==='this-week'){
-      select(id);
-      toggle.parentElement.scrollIntoView();
-    }
-  }
-  function openSources(){
-    var sources=document.getElementById('sources');
-    if(sources.tagName==='DETAILS')sources.open=true;
-  }
-  document.querySelector('.sync').addEventListener('click',openSources);
-  document.querySelectorAll('[data-filter]').forEach(function(link){
-    if(link.dataset.filter==='w=f'&&!document.getElementById('gw'))return;
-    link.href='#games?'+link.dataset.filter;
-    link.addEventListener('click',function(e){
-      if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey)document.getElementById('games').scrollIntoView();
-    });
-  });
-  document.querySelector('.hero a[href="#this-week"]').addEventListener('click',function(){select('this-week')});
-  follow();
-  window.addEventListener('hashchange',follow);
-})();
-"""
+    /** The page script: `src/main/ts/overview.ts`, compiled by `tsc` at build time. */
+    val JS: String get() = WebScripts.OVERVIEW
 
     const val CSS = """
 .report{padding:0 0 40px;--pad:4%}
