@@ -20,10 +20,14 @@ The design, contracts and a log of what was built and verified are in [docs/PLAN
   several platforms is merged (name matches are tagged "merged by name" and can be split).
 - **Report page** on port 8473, opened from a phone or the Mac: this week, a heatmap of play days, hero banner,
   per-platform charts, and a Games list with filter and sort (platform, genre, achievements, story, release date and so on).
-- **Want to play** lets you search IGDB by title and choose a game by cover and release year, even before
-  you’ve played it. Use **Add title only** without IGDB, or add a game from its page. Search sends the title
-  through the SHIELD to IGDB only when you submit it. Picking an exact title later upgrades a manual entry.
-  Saved games stay on the list until you remove them and have no effect on play stats.
+- **Start Playing** lets you use **+ Add** to search IGDB by title and choose a game by cover and release year, even before
+  you’ve played it. You can also add a game from its page. Search sends the title
+  through the SHIELD to IGDB only when you submit it.
+  Saved games stay on the list until you choose **Drop**. Add them again at any time.
+- **Continue Playing** shows unfinished games, most recently played first. Swipe the cards or use the arrows
+  to see more games. Finished stories and games marked 100% are excluded. Games with unknown dates appear last.
+  Choose **Drop** in the card’s three-dot menu. Dropping a game
+  from either list leaves the other list, play history and stats intact.
 - **Game pages** with an "About" section from IGDB, playtime per platform, and achievement lists per platform
   with a "🏆 100%" chip when everything is earned. For covers Playd prefers SteamGridDB, then platform images.
   Android games can also use IGDB covers. If artwork is still missing, the paired phone supplies its installed

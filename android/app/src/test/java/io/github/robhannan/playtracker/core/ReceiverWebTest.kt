@@ -62,6 +62,18 @@ class ReceiverWebTest {
         assertEquals(listOf("Game"), terms)
     }
 
+    @Test fun continuePlayingRequiresAnAuthenticatedGameDecision() {
+        val saved = mutableListOf<Boolean>()
+        val hooks = WebHooks(web.page, web.resolve, continueChoice = { saved.add(it.drop) })
+        fun post(headers: Map<String, String>, game: String = "/game/steam%7C1") =
+            handle(req("POST", "/v1/continue", headers, """{"game":"$game","drop":true}"""), w = hooks).status
+        assertEquals(401, post(emptyMap()))
+        assertEquals(403, post(cookie))
+        assertEquals(400, post(cookie + sameOrigin, "/game/invalid"))
+        assertEquals(200, post(cookie + sameOrigin))
+        assertEquals(listOf(true), saved)
+    }
+
     @Test fun wantToPlayRequiresAnAuthenticatedWriteAndValidTitle() {
         val edits = mutableListOf<String>()
         val hooks = WebHooks(web.page, web.resolve, wantChoice = { edits.add(it.title) })

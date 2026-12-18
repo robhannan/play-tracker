@@ -99,7 +99,7 @@ internal object Overview {
 .report .hero .completed .muted{font-size:.83rem}
 .metric-icon svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .report .stat.plat .bar{height:5px;margin-top:4px}
-.weekly,.report>#activity,.report>#want,.report>#games{border-top:1px solid var(--border)!important;padding:24px 0!important;margin-top:0;margin-bottom:0}
+.weekly,.report>#activity,.report>#games{border-top:1px solid var(--border)!important;padding:24px 0!important;margin-top:0;margin-bottom:0}
 .report h2{font-size:clamp(1.2rem,2.5vw,1.52rem);letter-spacing:-.5px;font-weight:700}
 .weekhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .weekhead h2{margin:0}

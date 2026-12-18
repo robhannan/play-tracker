@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.android
 
+import io.github.robhannan.playtracker.core.report.ContinueChoice
 import io.github.robhannan.playtracker.core.report.WantToPlay
 import android.content.ContentValues
 import android.content.Context
@@ -176,11 +177,25 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         return gameId
     }
 
-    fun storeWant(choice: WantToPlay) {
+    fun storeWant(choice: WantToPlay) = storeListDecision(Kind.WANT) { _, at -> listOf(choice.observation(at)) }
+
+    fun storeContinue(choice: ContinueChoice) = storeListDecision(Kind.DROP) { db, at ->
+        // Resolve the link inside the transaction, so a later merge, split or rebuild keeps the decision on its source keys.
+        val keys = db.rawQuery(
+            "SELECT source, source_game_id FROM game_aliases WHERE game_id = (SELECT game_id FROM game_aliases WHERE source = ? AND source_game_id = ?)",
+            arrayOf(choice.game.source, choice.game.sourceGameId),
+        ).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(KeyRef(cursor.getString(0), cursor.getString(1))) }
+        }
+        if (keys.isEmpty()) throw InvalidObservation("unknown game key")
+        keys.map { choice.copy(game = it).observation(at) }
+    }
+
+    private fun storeListDecision(kind: Kind, rows: (SQLiteDatabase, Instant) -> List<Observation>) {
         val db = writableDatabase
         db.beginTransaction()
         try {
-            insertIn(db, listOf(choice.observation(stampAfter(db, Kind.WANT, Instant.now()))))
+            insertIn(db, rows(db, stampAfter(db, kind, Instant.now())))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -862,6 +877,8 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             }
             return out
         }
+
+        fun droppedKeys(db: SQLiteDatabase) = ContinueChoice.dropped(readKinds(db, "'drop'"))
 
         fun wantedGames(db: SQLiteDatabase): List<WantToPlay> = WantToPlay.entries(readKinds(db, "'want'"))
 

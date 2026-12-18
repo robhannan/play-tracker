@@ -63,6 +63,7 @@ class WantToPlayTest {
     @Test fun worksWithoutGamesAndLinksOnlyUniqueMatches() {
         val empty = section(emptyList())
         assertTrue(empty.contains("Search IGDB"))
+        assertFalse(empty.contains("Add title only"))
         assertTrue(empty.contains("""&lt;script&gt;"""))
         assertFalse(empty.contains("/game/"))
         assertTrue(section(listOf(game)).contains("/game/steam%7C1"))
@@ -71,7 +72,7 @@ class WantToPlayTest {
 
     @Test fun gamePageOffersTheOppositeAction() {
         fun page(saved: Boolean) = GamePage.render(GameDetail(now, game, emptyList(), emptyList(), emptyList(), 0, emptyList(), wanted = if (saved) WantToPlay(game.name) else null), "csrf")
-        assertTrue(page(false).contains(">Add to Want to play</button>"))
-        assertTrue(page(true).contains(">Remove from Want to play</button>"))
+        assertTrue(page(false).contains(">Add to Start Playing</button>"))
+        assertTrue(page(true).contains(">Drop from Start Playing</button>"))
     }
 }

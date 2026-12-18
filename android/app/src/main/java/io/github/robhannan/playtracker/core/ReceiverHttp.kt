@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.ContinueChoice
 import io.github.robhannan.playtracker.core.report.WantToPlay
 import io.github.robhannan.playtracker.core.ach.AchGpg
 import io.github.robhannan.playtracker.core.ach.StoryOverrides
@@ -98,6 +99,7 @@ class WebHooks(
     val readIcon: ((String) -> ByteArray?)? = null,
     val achievements: ((KeyRef) -> String?)? = null,
     val wantSearch: ((String) -> List<io.github.robhannan.playtracker.core.igdb.IgdbCandidate>)? = null,
+    val continueChoice: ((ContinueChoice) -> Unit)? = null,
     val wantChoice: ((WantToPlay) -> Unit)? = null,
     val storeIcon: ((String, ByteArray) -> Boolean)? = null,
 )
@@ -529,6 +531,10 @@ object ReceiverLogic {
         if (web?.wantSearch != null && head.method == "POST" && head.path == "/v1/want/search") return reportAction(head, input, token()) {
             val hits = web.wantSearch.invoke(WantToPlay.searchTerm(it))
             org.json.JSONObject().put("html", Html.wantResults(hits)).toString()
+        }
+        if (web?.continueChoice != null && head.method == "POST" && head.path == "/v1/continue") return reportAction(head, input, token()) {
+            web.continueChoice.invoke(ContinueChoice.parseBody(it))
+            """{"stored":1}"""
         }
         if (web?.wantChoice != null && head.method == "POST" && head.path == "/v1/want") return reportAction(head, input, token()) {
             web.wantChoice.invoke(WantToPlay.parseBody(it))

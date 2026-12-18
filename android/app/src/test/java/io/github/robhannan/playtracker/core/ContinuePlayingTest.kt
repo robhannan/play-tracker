@@ -1,0 +1,65 @@
+package io.github.robhannan.playtracker.core
+
+import io.github.robhannan.playtracker.core.ach.AchRow
+import io.github.robhannan.playtracker.core.ach.StoryState
+import io.github.robhannan.playtracker.core.derive.Derive
+import io.github.robhannan.playtracker.core.report.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+class ContinuePlayingTest {
+    private val now = Instant.parse("2026-12-18T18:00:00Z")
+    private val games = (1..10).map { ReportGame(it, "Game $it", listOf(ReportKey("steam", "$it", "exact")), manualPerfect = it == 4) }
+    private val key = games.first().keys.first().ref
+
+    private fun report(dropped: Set<KeyRef> = emptySet()) = ReportData(
+        now, games, listOf(ReportDay(3, "steam", "2026-12-16", 30, true)),
+        listOf(ReportSession(1, "steam", "2026-12-18T09:00:00Z", "2026-12-18T10:00:00Z", "exact"),
+            ReportSession(2, "steam", "2026-12-18T11:00:00Z", null, "exact")),
+        games.map { ReportTotal(it.id, "steam", if (it.id == 7) 0 else 10, 0, null, null, null) },
+        emptyList(), emptyList(), ach = mapOf(5 to listOf(AchRow("steam", "5", 3, 3))),
+        story = mapOf(6 to StoryBrief(StoryState.FINISHED, null), 8 to StoryBrief(StoryState.NOT_FINISHED, null)),
+        reportedLast = mapOf(8 to LocalDate.parse("2026-12-17")), droppedKeys = dropped,
+        wantedGames = listOf(WantToPlay("Game 1"), WantToPlay("Unplayed")),
+    )
+
+    @Test fun ranksByPlayAndExcludesCompletedAndZeroTimeGames() {
+        val ranked = ContinuePlaying.ranked(report(), ZoneOffset.UTC)
+        assertEquals(listOf(2, 1, 8, 3, 10, 9), ranked.map { it.game.id })
+        assertNull(ranked.last().last)
+    }
+
+    @Test fun summaryShowsStatsBeforeBothShelvesAndCountsDistinctRecentDays() {
+        val html = Html.render(report(), "csrf")
+        val recent = html.indexOf("""<section id="continue">""")
+        val start = html.indexOf("""<section id="want">""")
+        val stats = html.indexOf("""<div class="hero">""")
+        assertTrue(stats >= 0 && stats < recent && recent < start)
+        assertTrue(html.contains("""class="play-strip landscape" """))
+        assertTrue(html.contains("""class="play-strip posters" """))
+        assertTrue(html.contains("""aria-controls="want-search">+ Add"""))
+        assertTrue(html.contains("Played 1 of 7 days"))
+        assertTrue(html.contains("""<details class="play-actions">"""))
+    }
+
+    @Test fun dropAndRestoreSurviveBackupAndDoNotChangeHistoryOrStartPlaying() {
+        val drop = ContinueChoice.parseBody("""{"game":"/game/steam%7C1","drop":true}""")
+        val rows = listOf(drop.observation(now), drop.copy(drop = false).observation(now.plusSeconds(1)))
+        val restored = Observation.parseRestore(Observation.toJsonArray(rows).toString())
+        assertEquals(setOf(key), ContinueChoice.dropped(restored.take(1)))
+        assertTrue(ContinueChoice.dropped(restored.reversed()).isEmpty())
+        assertEquals(Derive.run(emptyList()), Derive.run(rows))
+        val html = Html.render(report(setOf(key)), "csrf")
+        assertTrue(html.contains("""Continue Playing <span class="sub">5"""))
+        assertFalse(html.contains("continue-dropped"))
+        assertFalse(html.contains("Dropped ("))
+        assertFalse(ContinuePlaying.ranked(report(setOf(key)), ZoneOffset.UTC).any { it.game.id == 1 })
+        assertTrue(html.contains("""Start Playing <span class="sub">2"""))
+        assertTrue(html.contains("Drop from Start Playing"))
+        assertTrue(html.contains("""Games <span class="sub">10"""))
+        assertTrue(Html.render(report(), "csrf").contains("Continue Playing <span class=\"sub\">6"))
+    }
+}

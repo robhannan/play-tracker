@@ -262,7 +262,8 @@ CREATE TABLE observations (
 --   daily:      { "date": "2026-12-14", "minutes": 95 }   (imports may add "sessions"; an import:<name> daily is dated, approximate time inside the lifetime: see WP11, Sony data report)
 --   session:    { "start": "…Z", "end": "…Z" | null }
 --   console_on: { "device": "PS5", "input": "hdmi2", "start": "…Z", "end": "…Z" | null }
---   want:       { "title": "Outer Wilds", "add": true } from Want to play. Source 'manual', dedupe_key `want:<uuid>`, no source game id. False removes the entry. Optional `igdbId` identifies an edition, with optional `year` and `coverId`.
+--   drop:       { "game": "/game/steam%7C1", "drop": true } for Continue Playing. Source 'manual', dedupe_key `drop:<uuid>`. False restores the entry.
+--   want:       { "title": "Outer Wilds", "add": true } from Start Playing. Source 'manual', dedupe_key `want:<uuid>`, no source game id. False removes the entry. Optional `igdbId` identifies an edition, with optional `year` and `coverId`.
 --   goal:       a game's custom goals (`core/goals/Goals.kt`, `POST /v1/goals`); source 'manual', dedupe_key `goal:<uuid>`, derive never reads it; the game is named by any of its keys:
 --                 { "game": KEY, "action": "list", "goals": [{"id","name","group": "story"|"full","icon","total"?}, …] }   the list (the latest wins; progress is kept by goal id)
 --                 { "game": KEY, "action": "progress", "goal": id, "done": bool, "count"?: n, "total"?: n, "at"?: "…Z", "time_unknown"?: true }   latest per goal wins; done also when count >= total; time_unknown: done, when not known
@@ -436,6 +437,7 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | `GET /v1/export?since=<id>&limit=<n>` | bearer token only (no cookie) | Observations with id > since in id order as JSON Lines (`application/x-ndjson`), one line per stored row: `id, source, kind, observed_at, source_game_id, title, platform, payload (object), dedupe_key`. A page holds at most `limit` (default and cap 5000) rows and about 2 MB; `X-Last-Id` (id of the last row sent, or `since` when none), `X-More` (`1` when more rows follow) and `X-Count` say how to ask for the next. Streamed from a cursor, no `Content-Length`. WP10 backup |
 | `POST /v1/restore` | bearer token only | JSON array (at most 5000 rows, 1 MB) of rows as `/v1/export` writes them (`id` ignored): any stored source (`psn xbox steam nintendo mac tv android gpg manual import:<name>`) and kind, same field checks and `INSERT OR IGNORE` on `dedupe_key` (a row without one gets `restore:<sha256>`); answers `{stored, duplicates}`, then derive is requested as after any write. `tools/restore` |
 | `POST /v1/story` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/art`) | A story-completion decision from the game page's Advanced section: the payload of a `story` observation (4.2), validated by `StoryOverrides.parseBody` (64 KB, `Content-Length` required); stored after every earlier `story` row, then that one game's `story_result` is recomputed for story changes. Trophy changes are read directly by the report. Answers `{"stored":1}`; 400 for a bad payload or an unknown game or achievement. `tools/story-pin` sends the same payloads through `/v1/restore` instead |
+| `POST /v1/continue` | same as `/v1/want` | A game page path in `game` and a boolean `drop`. The receiver resolves the path and records the choice for every linked source key in one transaction. |
 | `POST /v1/want/search` | same as `/v1/want` | Send `{"title":"Outer Wilds"}` to search IGDB. Returns JSON containing escaped result markup in `html` for up to ten choices. No play or list writes. |
 | `POST /v1/want` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A `want` decision with a title of 1–512 characters and a boolean `add`. A selection may also include the IGDB fields above. Same body limits as goals. Returns `{"stored":1}` or 400 for invalid input. |
 | `POST /v1/goals` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/story`) | A goal decision (`Goals.parseBody`, 64 KB, `Content-Length` required): the payload of a `goal` observation (4.2), where a list may be sent as `"text"` (one goal per line, `GoalText`). `Db.storeGoal` requires a known game key and, for progress, a goal of the current list (400 otherwise); a new list, or progress on a story goal, also stores the `story` decision the list implies (`finished` on the day of the last story goal, else `not_finished`) when it differs from the one in force, then recomputes that game's story. Answers `{"stored":1}` |
@@ -2196,10 +2198,16 @@ the SteamGridDB id check; the merge selects; the achievements filter; and the Re
 
 **Not done.** The Replay card's PNG download (a blob link) does nothing in the WebView.
 
-### WP9 · Want to play (2026-12-18)
+### WP9 · Start Playing (2026-12-18)
 
 The report accepts a title before any platform supplies a game key. Decisions travel with the observation backup and stay outside derive. The list shows recent additions first. Manual titles ignore case and repeated whitespace. Picking an IGDB result replaces a matching manual entry and keeps distinct editions separate. Library links use a unique IGDB match first, then a unique title if no known ID conflicts. Playing a game leaves it on the list until manually removed.
 
-Explicit searches share the hourly job’s IGDB token handling and cooldown. A busy client, missing credentials or a failed request leaves manual entry available. Only the selected cover identifier is backed up. The browser loads the image from the existing IGDB image host, with initials as fallback.
+Explicit searches share the hourly job’s IGDB token handling and cooldown. The search form requires an IGDB selection. Existing title-only records and additions from game pages remain supported. Only the selected cover identifier is backed up. The browser loads the image from the existing IGDB image host, with initials as fallback.
 
 `./gradlew --console=plain -q :app:testDebugUnitTest :app:assembleDebug` passed (626 passed, 10 skipped). Chrome at 390 and 1100 px sent the expected search, selection, removal and manual title requests with simulated responses. No live IGDB request or SHIELD install.
+
+### WP9 · Continue Playing and Start Playing
+
+Start Playing retains the existing `want` records. Drop removes a Start Playing selection independently of Continue Playing. Continue Playing excludes finished stories and manual or earned 100% games. It includes played games without a known story state. Known dates sort newest first with session times and observed play as tie-breakers. Undated games follow alphabetically. Dropped games are excluded from the shelf and its count. No change to derive or the schema.
+
+The report reuses the titles, links and artwork from Games, capturing the original order before client-side filtering. The summary shows Continue Playing as wide cards with playtime and Start Playing as portrait covers. Continue Playing adds ten cards at a time as the reader scrolls. The three-dot menus offer Drop. The seven-day activity link counts days with tracked, imported or unknown-duration play using the heatmap data. Checked in Chrome with simulated responses at 390 and 1030 px, including independent drops and opening search.

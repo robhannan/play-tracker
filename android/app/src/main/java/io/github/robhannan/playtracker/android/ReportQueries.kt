@@ -68,7 +68,7 @@ object ReportQueries {
         return ReportData(
             now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), withGoals(loadAch(db), loadGoals(db)),
             heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
-            loadSeenAt(db, since), wantedGames = Db.wantedGames(db),
+            loadSeenAt(db, since), wantedGames = Db.wantedGames(db), droppedKeys = Db.droppedKeys(db),
         )
     }
 
@@ -543,6 +543,7 @@ object ReportWeb {
                 }
             },
             wantSearch = { IgdbPhase.search(app, it) },
+            continueChoice = { Db.get(app).storeContinue(it) },
             wantChoice = { Db.get(app).storeWant(it) },
             goalChoice = { d ->
                 synchronized(resolveLock) {
