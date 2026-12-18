@@ -85,16 +85,18 @@ object StoryView {
         sb.append("""<section id="dlc"><h2>DLC <span class="sub">${if (all) Overview.DLC else ""}$done of ${rows.size} finished</span></h2>""")
         sb.append("""<div class="card storyc${if (all) " done" else ""}"><ul class="kvs stm campaigns">""")
         // Every row keeps the icon's room once any has one, so the names line up
-        val slot = rows.any { r -> r.endings.size == 1 && s?.byName?.get(r.endings[0]) != null }
+        val slot = rows.any { r -> r.manual || (r.endings.size == 1 && s?.byName?.get(r.endings[0]) != null) }
         for (r in rows) {
             // The ending's icon beside the name; several (a DLC's episodes) go in a strip under it, each named in its tooltip.
             val endings = r.endings.mapNotNull { n -> s?.byName?.get(n)?.let { n to it } }
             val one = endings.singleOrNull()
             sb.append("""<li><span class="an">""")
             if (one != null) AchIcon.img(sb, one.second.icon, one.second.iconLocked, one.second.earned)
+            // Set by hand: no achievement to show, so the Playd DLC mark stands in for its icon
+            else if (r.manual) sb.append("""<span class="ai dlcai${if (r.finished) " ok" else ""}" aria-hidden="true">${Overview.DLC}</span>""")
             else if (slot) sb.append("""<span class="ai sp" aria-hidden="true"></span>""")
-            sb.append("<span>").append(if (r.finished) "&#10003; " else "&#9675; ").append(esc(r.name))
-            val note = listOfNotNull(r.evidence, if (r.manual) "set by hand" else null).joinToString(" · ")
+            sb.append("<span>").append(if (r.finished) """<span class="dtk">${Overview.FINISHED}<span class="vh">Finished: </span></span>""" else "&#9675; ").append(esc(r.name))
+            val note = if (r.manual) "-" else r.evidence.orEmpty()
             if (note.isNotEmpty()) sb.append("""<small class="muted">${esc(note)}</small>""")
             if (endings.size > 1) {
                 sb.append("""<span class="dlceps">""")
@@ -311,7 +313,8 @@ object StoryView {
 .gbadge>*+*{margin-left:6px}
 .storyc.done{border-color:var(--ok)}.storyc>p:first-child{margin-top:0}.storyc>p:last-child{margin-bottom:0}
 .stend{border-top:0;padding-top:0;margin-top:0}.dlceps{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.dlceps .ai{width:24px;height:24px}
-.ai.sp{visibility:hidden}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ai.sp{visibility:hidden}.ai.dlcai{display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--muted)}
+.ai.dlcai svg{width:20px;height:18px}.ai.dlcai.ok{color:var(--ok)}.dtk svg{width:1.25em;height:1.25em;vertical-align:-.25em;margin-right:.35em;color:var(--ok)}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .sth{margin:10px 0 2px}.sth .chip{font-size:.78rem}.an{display:inline-flex;align-items:center;gap:8px}
 .stm{margin-top:4px}.stm li{align-items:baseline}
 .stctl{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.stctl select{width:100%;max-width:520px}

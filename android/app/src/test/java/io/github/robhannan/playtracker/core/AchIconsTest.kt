@@ -258,7 +258,9 @@ class AchIconsTest {
         assertTrue(sec.contains("""<li><span class="an"><img class="ai" src="$steamIcon""""))
         assertTrue(sec.contains("""<span class="dlceps"><span title="Eureka!"><img class="ai" src="$steamIcon""""))
         assertTrue(sec.contains("""<span title="All or Nothing"><img class="ai" src="$xboxIcon""""))
-        assertTrue("a row set by hand keeps the icon's room empty", sec.contains("""<li><span class="an"><span class="ai sp" aria-hidden="true"></span><span>&#10003; By Hand"""))
+        assertTrue("a row set by hand shows the Playd DLC mark and a dash", sec.contains("""<li><span class="an"><span class="ai dlcai ok" aria-hidden="true"><svg aria-hidden="true"><use href="#dlc-mark"/></svg></span><span><span class="dtk"><svg aria-hidden="true"><use href="#finished"/></svg><span class="vh">Finished: </span></span>By Hand<small class="muted">-</small>"""))
+        assertFalse(sec.contains("set by hand"))
+        assertFalse("the Playd mark, not a plain tick", sec.contains("&#10003;"))
     }
 
     @Test fun theSingleEndingLineShowsItsIcon() {
