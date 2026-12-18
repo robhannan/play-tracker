@@ -88,6 +88,8 @@ class WebHooks(
     val storyChoice: ((io.github.robhannan.playtracker.core.ach.StoryOverride) -> Unit)? = null,
     /** `POST /v1/goals`: stores a goal decision ([io.github.robhannan.playtracker.core.goals.GoalDecision]); may throw [InvalidObservation] (a 400 with its message). */
     val goalChoice: ((io.github.robhannan.playtracker.core.goals.GoalDecision) -> Unit)? = null,
+    /** `POST /v1/prefs`: stores a rating, favourite or bookmark ([io.github.robhannan.playtracker.core.prefs.PrefDecision]); may throw [InvalidObservation] (a 400 with its message). */
+    val prefChoice: ((io.github.robhannan.playtracker.core.prefs.PrefDecision) -> Unit)? = null,
     /** `GET /replay`: the Replay of a year ([ReplayPage]); null asks for the default year. */
     val replay: ((year: Int?) -> String)? = null,
     val replayCover: ((Int) -> Response?)? = null,
@@ -355,6 +357,20 @@ object ReceiverLogic {
         }
     }
 
+    /** `POST /v1/prefs`: a game's rating, favourite or bookmark (core/prefs/Prefs.kt). Same auth, CSRF and size limits as `/v1/goals`. */
+    private fun prefChoice(head: RequestHead, input: InputStream, tok: String?, web: WebHooks): Response {
+        val (body, err) = writeBody(head, input, tok)
+        if (body == null) return err!!
+        return try {
+            web.prefChoice!!.invoke(io.github.robhannan.playtracker.core.prefs.Prefs.parseBody(String(body, Charsets.UTF_8)))
+            Response(200, """{"stored":1}""")
+        } catch (e: InvalidObservation) {
+            Response(400, org.json.JSONObject().put("error", e.message).toString())
+        } catch (e: Exception) {
+            Response(500, """{"error":"storage failed"}""")
+        }
+    }
+
     /** `GET /v1/export?since=<id>&limit=<n>`: bearer token only (no cookie), JSON Lines; `X-Last-Id` and `X-More` say where the next page starts. */
     private fun exportRoute(head: RequestHead, tok: String?, export: (Long, Int) -> ExportPage): Response {
         if (!tokenMatches(tok, bearer(head.headers["authorization"]))) return Response(401, """{"error":"unauthorized"}""")
@@ -484,6 +500,7 @@ object ReceiverLogic {
         if (web?.artChoice != null && head.method == "POST" && head.path == "/v1/art") return artChoice(head, input, token(), web)
         if (web?.storyChoice != null && head.method == "POST" && head.path == "/v1/story") return storyChoice(head, input, token(), web)
         if (web?.goalChoice != null && head.method == "POST" && head.path == "/v1/goals") return goalChoice(head, input, token(), web)
+        if (web?.prefChoice != null && head.method == "POST" && head.path == "/v1/prefs") return prefChoice(head, input, token(), web)
         if (export != null && head.method == "GET" && head.path == "/v1/export") return exportRoute(head, token(), export)
         if (gpg != null && head.method == "POST" && head.path == "/v1/gpg") return gpgRoute(head, input, token(), gpg)
         if (refresh != null && head.method == "POST" && head.path == "/v1/refresh") return refreshRoute(head, input, refresh)

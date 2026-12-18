@@ -2,6 +2,8 @@ package io.github.robhannan.playtracker.core.report
 
 import io.github.robhannan.playtracker.BuildConfig
 import io.github.robhannan.playtracker.core.ach.StoryState
+import io.github.robhannan.playtracker.core.prefs.GamePrefs
+import io.github.robhannan.playtracker.core.prefs.Pref
 import io.github.robhannan.playtracker.core.report.Html.esc
 import java.time.LocalDate
 
@@ -29,7 +31,8 @@ internal object GameHeader {
         val goals = d.goals
         val info = d.igdb?.info
         val key = GameKey.linkKey(g)?.let { Html.keyStr(it) }.orEmpty()
-        sb.append("""<div class="gamehead" data-key="${esc(key)}">""")
+        val prefs = d.prefs
+        sb.append("""<div class="gamehead" data-key="${esc(key)}" data-saved="${prefs.set.joinToString(" ") { it.wire }}">""")
         if (bd != null) {
             sb.append("""<img class="bdimg" src="${esc(bd.src)}" width="${bd.width}" height="${bd.height}" alt="" aria-hidden="true"""")
                 .append(Html.imgAttrs(Html.ON_ERROR_DROP)).append(">")
@@ -71,7 +74,7 @@ internal object GameHeader {
         }
         if (goals != null) sb.append("""<a href="#goals"><small>Goals</small>$cup${goals.done} / ${goals.goals.size}</a>""")
         sb.append("""</div><div class="tools"><a href="#history">$history Play history</a>""")
-        preference(sb, "bookmark", "Bookmark", bookmark)
+        preference(sb, Pref.BOOKMARK, "Bookmark", bookmark, prefs)
         info?.trailers?.firstOrNull()?.let {
             sb.append("""<a aria-label="Watch trailer" title="Watch trailer" href="https://www.youtube.com/watch?v=${esc(it.videoId)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">$video</a>""")
         }
@@ -79,15 +82,17 @@ internal object GameHeader {
         if (g.keys.isNotEmpty()) sb.append("""<a href="#storyctl">Edit story completion</a><a href="#perfectctl">Edit 100% completion</a><a href="#goalsctl">${if (goals == null) "Track goals" else "Edit goals"}</a>""")
         sb.append("""<a href="#art">Change artwork</a><a href="#igdb">Match game details</a><a href="#keys">Manage linked platforms</a><a href="#platform-facts">View source data</a></div></details></div></div>""")
         sb.append("""<div class="rating" role="group" aria-label="Your rating and favourite">""")
-        for (n in 1..5) preference(sb, "rating", "Rate $n out of 5", star, n)
-        preference(sb, "favourite", "Favourite", heart)
+        for (n in 1..5) preference(sb, Pref.RATING, "Rate $n out of 5", star, prefs, n)
+        preference(sb, Pref.FAVOURITE, "Favourite", heart, prefs)
         sb.append("</div>")
         IgdbView.summary(sb, info)
         sb.append("""</section><div class="feedback" role="status"></div></div>""")
     }
 
-    private fun preference(sb: StringBuilder, name: String, label: String, icon: String, value: Int = 1) {
-        sb.append("""<button data-pref="$name" value="$value" aria-label="$label" title="$label (this browser)" aria-pressed="false">$icon</button>""")
+    /** A star, heart or bookmark button, pressed when the stored value reaches [value]; saved on the SHIELD through `POST /v1/prefs` (core/prefs). */
+    private fun preference(sb: StringBuilder, pref: Pref, label: String, icon: String, prefs: GamePrefs, value: Int = 1) {
+        val on = prefs.value(pref) >= value
+        sb.append("""<button data-pref="${pref.wire}" value="$value" aria-label="$label" title="$label" aria-pressed="$on">$icon</button>""")
     }
 
     /** The header's script: `src/main/ts/game-header.ts`, compiled by `tsc` at build time. */

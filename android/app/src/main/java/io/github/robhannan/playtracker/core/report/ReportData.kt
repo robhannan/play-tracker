@@ -119,6 +119,8 @@ class GameDetail(
     /** The game's custom goals and their progress (core/goals), or null when it has none. */
     val goals: io.github.robhannan.playtracker.core.goals.GoalSheet? = null,
     val achievementItems: List<io.github.robhannan.playtracker.core.ach.AchItem> = emptyList(),
+    /** The person's rating, favourite and bookmark of this game (core/prefs). */
+    val prefs: io.github.robhannan.playtracker.core.prefs.GamePrefs = io.github.robhannan.playtracker.core.prefs.GamePrefs(),
 ) {
     companion object { const val MAX_SESSIONS = 200 }
 }
