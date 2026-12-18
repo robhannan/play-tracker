@@ -162,6 +162,7 @@ class ReportData(
      */
     val seenAt: Map<Pair<Int, String>, Instant> = emptyMap(),
     val droppedKeys: Set<KeyRef> = emptySet(),
+    val gamePrefs: Map<Int, io.github.robhannan.playtracker.core.prefs.GamePrefs> = emptyMap(),
     val wantedGames: List<WantToPlay> = emptyList(),
 )
 

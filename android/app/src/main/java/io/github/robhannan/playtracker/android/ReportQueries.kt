@@ -65,10 +65,15 @@ object ReportQueries {
         val games = loadGames(db, null)
         val days = loadDays(db, since)
         val heat = loadHeat(db, today)
+        val prefsByKey = Db.prefDecisions(db).groupBy { it.decision.game }
+        val gamePrefs = games.mapNotNull { game ->
+            val decisions = game.keys.flatMap { prefsByKey[it.ref].orEmpty() }
+            if (decisions.isEmpty()) null else game.id to io.github.robhannan.playtracker.core.prefs.Prefs.current(decisions)
+        }.toMap()
         return ReportData(
             now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), withGoals(loadAch(db), loadGoals(db)),
             heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
-            loadSeenAt(db, since), wantedGames = Db.wantedGames(db), droppedKeys = Db.droppedKeys(db),
+            loadSeenAt(db, since), wantedGames = Db.wantedGames(db), droppedKeys = Db.droppedKeys(db), gamePrefs = gamePrefs,
         )
     }
 

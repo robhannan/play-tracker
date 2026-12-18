@@ -23,6 +23,7 @@ class ContinuePlayingTest {
         emptyList(), emptyList(), ach = mapOf(5 to listOf(AchRow("steam", "5", 3, 3))),
         story = mapOf(6 to StoryBrief(StoryState.FINISHED, null), 8 to StoryBrief(StoryState.NOT_FINISHED, null)),
         reportedLast = mapOf(8 to LocalDate.parse("2026-12-17")), droppedKeys = dropped,
+        gamePrefs = mapOf(2 to io.github.robhannan.playtracker.core.prefs.GamePrefs(rating = 4, favourite = true)),
         wantedGames = listOf(WantToPlay("Game 1"), WantToPlay("Unplayed")),
     )
 
@@ -39,6 +40,9 @@ class ContinuePlayingTest {
         val stats = html.indexOf("""<div class="hero">""")
         assertTrue(stats >= 0 && stats < recent && recent < start)
         assertTrue(html.contains("""class="play-strip landscape" """))
+        val firstCard = html.substringAfter("data-plays=\"[[").substringBefore("]")
+        assertTrue(firstCard.endsWith(",null,true,4"))
+        assertTrue(html.contains("/v1/want/search") && html.contains("/v1/continue"))
         assertTrue(html.contains("""class="play-strip posters" """))
         assertTrue(html.contains("""aria-controls="want-search">+ Add"""))
         assertTrue(html.contains("Played 1 of 7 days"))

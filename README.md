@@ -26,7 +26,7 @@ The design, contracts and a log of what was built and verified are in [docs/PLAN
   Saved games stay on the list until you choose **Drop**. Add them again at any time.
 - **Continue Playing** shows unfinished games, most recently played first. Swipe the cards or use the arrows
   to see more games. Finished stories and games marked 100% are excluded. Games with unknown dates appear last.
-  Each card shows a heart for favourites and a star with your rating when set in this browser.
+  Each card shows a heart for favourites and a star with your rating when set on the SHIELD.
   Choose **Drop** in the card’s three-dot menu. Dropping a game
   from either list leaves the other list, play history and stats intact.
 - **Game pages** with an "About" section from IGDB, playtime per platform, and achievement lists per platform

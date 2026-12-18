@@ -127,7 +127,7 @@ object Html {
         quietSources(sb, data, zone, attention)
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
-        sb.append("</main><script>").append(PlayShelves.JS).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append("</script></body></html>")
+        sb.append("</main><script>").append(WebScripts.PLAY_SHELVES).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append("</script></body></html>")
         return sb.toString()
     }
 
@@ -412,6 +412,9 @@ object Html {
                 val label = day?.let { relative(today.toEpochDay() - it.toEpochDay()) ?: Fmt.dateLabel(it) }
                 val item = JSONArray().put(positions.getValue(g.id)).put(label ?: "")
                 data.art[g.id]?.backdrop?.src?.let { item.put(it) }
+                data.gamePrefs[g.id]?.let { prefs ->
+                    if (prefs.favourite || prefs.rating > 0) item.put(3, prefs.favourite).put(prefs.rating)
+                }
                 items.put(item)
             }
             sb.append("""<div class="play-strip landscape" tabindex="0" role="group" aria-label="Continue Playing games" data-plays="${esc(items.toString())}"></div>""")

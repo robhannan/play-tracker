@@ -58,6 +58,51 @@ let gamesRefresh: (() => void) | undefined;
     }).catch(() => { btn.disabled = false; say(btn, "Failed: network error", "bad"); });
   }
 
+  const form = byId<HTMLFormElement>("want-form");
+  if (form) {
+    const input = form.querySelector("input")!, submit = form.querySelector<HTMLButtonElement>("[type=submit]")!;
+    const toggle = byId("want-toggle")!, box = byId("want-search")!;
+    const results = byId("want-results")!, hits = byId("want-hits")!;
+    let request = 0;
+    function clearHits() {
+      request++;
+      hits.textContent = "";
+      results.hidden = true;
+      submit.disabled = false;
+      say(submit, "", "");
+    }
+    toggle.onclick = () => {
+      box.hidden = !box.hidden;
+      toggle.setAttribute("aria-expanded", String(!box.hidden));
+      toggle.textContent = box.hidden ? "+ Add" : "Close";
+      if (!box.hidden) input.focus();
+    };
+    input.oninput = clearHits;
+    byId("want-close")!.onclick = () => { clearHits(); input.focus(); };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!input.value.trim()) { say(submit, "Enter a game title", "bad"); input.focus(); return; }
+      clearHits();
+      const id = request;
+      submit.disabled = true;
+      say(submit, "Searching…", "");
+      const unavailable = "Search unavailable. Try again later.";
+      try {
+        const r = await post({ title: input.value }, "/v1/want/search");
+        if (id !== request) return;
+        if (!r.ok) { say(submit, r.j.error || unavailable, "bad"); return; }
+        if (!r.j.html) { say(submit, "No matches. Try a different name.", ""); return; }
+        hits.innerHTML = r.j.html;
+        results.hidden = false;
+        say(submit, "", "");
+      } catch {
+        if (id === request) say(submit, unavailable, "bad");
+      } finally {
+        if (id === request) submit.disabled = false;
+      }
+    };
+  }
+
   const keysOf = (b: HTMLElement): KeyRef[] => (JSON.parse(b.dataset.keys || "[]") as string[]).map(key);
   const achOf = (o: HTMLOptionElement): AchRef => ({ source: o.dataset.s || "", source_game_id: o.dataset.g || "", ach_id: o.dataset.a || "" });
   const value = (root: ParentNode, sel: string) => root.querySelector<HTMLInputElement>(sel)!.value;
@@ -83,7 +128,11 @@ let gamesRefresh: (() => void) | undefined;
     const b = (e.target as Element).closest<HTMLButtonElement>("button[data-act]");
     if (!b) return;
     const a = b.dataset.act || "";
-    if (a === "split" || a === "reset" || a === "hide" || a === "restore") {
+    if (a === "continue") {
+      send(b, { drop: true, game: b.dataset.game }, "/v1/continue");
+    } else if (a === "want") {
+      send(b, JSON.parse(b.dataset.choice!), "/v1/want");
+    } else if (a === "split" || a === "reset" || a === "hide" || a === "restore") {
       send(b, { action: a, keys: keysOf(b) });
     } else if (a === "splitsel") {
       const ks = Array.from(b.parentElement!.querySelectorAll<HTMLInputElement>("input[data-k]:checked"), (c) => key(c.dataset.k || ""));
