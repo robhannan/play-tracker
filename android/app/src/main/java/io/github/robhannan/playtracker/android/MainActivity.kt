@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.android
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
@@ -25,6 +26,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.animation.LinearInterpolator
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.ImageView
@@ -42,6 +44,9 @@ import io.github.robhannan.playtracker.core.report.TvStatus
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.time.Instant
+import kotlin.math.PI
+import kotlin.math.ceil
+import kotlin.math.cos
 
 /**
  * Status for the TV, styled like the report's dark theme: a header with the "Updated …" dot, the overview tiles (this week against last week,
@@ -60,6 +65,7 @@ class MainActivity : Activity() {
     private lateinit var weekValue: TextView
     private lateinit var weekSub: TextView
     private lateinit var topValue: TextView
+    private lateinit var topScroller: NameScroller
     private lateinit var topSub: TextView
     private lateinit var gamesValue: TextView
     private lateinit var gamesSub: TextView
@@ -149,9 +155,11 @@ class MainActivity : Activity() {
         // This process only reads. Starting the service makes the main process ingest the inbox and ensure the job.
         ReceiverService.start(this)
         main.post(refresh)
+        topScroller.resume()
     }
 
-    override fun onPause() { super.onPause(); main.removeCallbacks(refresh); hideQrNow() }
+    // Pause always comes before onStop/finish, so nothing is left animating after the screen goes.
+    override fun onPause() { super.onPause(); main.removeCallbacks(refresh); topScroller.pause(); hideQrNow() }
 
     // ---- layout ----
 
@@ -176,7 +184,8 @@ class MainActivity : Activity() {
         orientation = LinearLayout.HORIZONTAL
         weekValue = text(30f, TEXT, bold = true)
         weekSub = text(14f, MUTED)
-        topValue = text(22f, TEXT, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        topValue = text(22f, TEXT, bold = true)
+        topScroller = NameScroller(topValue)
         topSub = text(14f, MUTED)
         gamesValue = text(30f, TEXT, bold = true)
         gamesSub = text(14f, MUTED)
@@ -382,7 +391,7 @@ class MainActivity : Activity() {
         syncText.text = "Status unavailable"
         syncDot.background = dot(WAITING)
         for (v in listOf(weekValue, gamesValue)) { v.text = "–"; v.setTextColor(MUTED) }
-        topValue.text = "Unavailable"
+        topScroller.set("Unavailable", scroll = false)
         topValue.setTextColor(MUTED)
         for (v in listOf(weekSub, topSub, gamesSub)) v.text = "Unavailable"
         bars.set(List(7) { 0 }, -1)
@@ -410,7 +419,7 @@ class MainActivity : Activity() {
             }
             append(s.comparison)
         }
-        topValue.text = s.topGame ?: "No play yet"
+        topScroller.set(s.topGame ?: "No play yet", scroll = s.topGame != null)
         topValue.setTextColor(if (s.topGame == null) MUTED else TEXT)
         topSub.text = if (s.topGame == null) "Nothing tracked since Monday" else s.topTime
         gamesValue.text = s.games.toString()
@@ -533,6 +542,80 @@ class MainActivity : Activity() {
     private fun lp(top: Int = 0) = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(top) }
     private fun weighted(left: Int = 0, right: Int = 0) = LinearLayout.LayoutParams(0, MATCH, 1f).apply { leftMargin = dp(left); rightMargin = dp(right) }
 
+    /**
+     * A long game name in a one-line tile: when it doesn't fit, it shows the start for [HOLD_START_MS], scrolls at a constant [SCROLL_DP_PER_S]
+     * to the end, waits [HOLD_END_MS], eases back to the start and repeats; the clipped edges fade, with no "…". A name that fits never moves.
+     * Not MARQUEE: that needs focus or selection (the tile isn't focusable) and loops without pauses. The 5-second refresh doesn't restart it
+     * while the name is the same; layout changes re-measure it.
+     */
+    private inner class NameScroller(private val tv: TextView) {
+        private var name: CharSequence? = null
+        private var scrolls = false
+        private var overflow = 0
+        private var resumed = false
+        private var anim: ValueAnimator? = null
+
+        init {
+            tv.setSingleLine(true)   // also scrolls horizontally, so the line is laid out at full width
+            tv.ellipsize = null
+            tv.isHorizontalFadingEdgeEnabled = true
+            tv.setFadingEdgeLength(dp(24))
+            tv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> remeasure() }
+        }
+
+        fun set(text: CharSequence, scroll: Boolean) {
+            if (text == name && scroll == scrolls) return
+            name = text
+            scrolls = scroll
+            overflow = 0
+            stop()
+            tv.text = text
+            remeasure()   // a fixed-width TextView may relayout without a layout pass; the listener covers the rest
+        }
+
+        fun resume() { resumed = true; remeasure() }
+        fun pause() { resumed = false; stop() }
+
+        private fun remeasure() {
+            val layout = tv.layout
+            val room = tv.width - tv.totalPaddingLeft - tv.totalPaddingRight
+            val o = if (!scrolls || layout == null || room <= 0) 0 else (ceil(layout.getLineWidth(0)).toInt() - room).coerceAtLeast(0)
+            val run = o > 0 && resumed
+            if (o == overflow && (anim != null) == run) return
+            overflow = o
+            stop()
+            if (run) start()
+        }
+
+        private fun start() {
+            val px = overflow.toFloat()
+            val travel = (px / (SCROLL_DP_PER_S * resources.displayMetrics.density) * 1000).toLong().coerceAtLeast(1)
+            val total = HOLD_START_MS + travel + HOLD_END_MS + BACK_MS
+            anim = ValueAnimator.ofFloat(0f, total.toFloat()).apply {
+                duration = total
+                interpolator = LinearInterpolator()
+                repeatCount = ValueAnimator.INFINITE
+                addUpdateListener { a ->
+                    val t = a.animatedValue as Float
+                    val x = when {
+                        t < HOLD_START_MS -> 0f
+                        t < HOLD_START_MS + travel -> px * (t - HOLD_START_MS) / travel
+                        t < HOLD_START_MS + travel + HOLD_END_MS -> px
+                        else -> px * (1 + cos(PI * (t - HOLD_START_MS - travel - HOLD_END_MS) / BACK_MS).toFloat()) / 2
+                    }
+                    tv.scrollTo(x.toInt(), 0)
+                }
+                start()
+            }
+        }
+
+        private fun stop() {
+            anim?.cancel()
+            anim = null
+            tv.scrollTo(0, 0)
+        }
+    }
+
     /** This week as seven bars, Monday first, today in the accent colour (the report's week timeline in miniature). */
     private class WeekBars(c: Context) : View(c) {
         private var minutes: List<Int> = List(7) { 0 }
@@ -597,6 +680,10 @@ class MainActivity : Activity() {
         const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
         const val QR_PX = 440
         const val QR_SECONDS = 60
+        const val HOLD_START_MS = 3000L
+        const val HOLD_END_MS = 2000L
+        const val BACK_MS = 600L
+        const val SCROLL_DP_PER_S = 50f
         const val SOURCE_COLUMNS = 3
         const val LOG_LINES = 14
     }
