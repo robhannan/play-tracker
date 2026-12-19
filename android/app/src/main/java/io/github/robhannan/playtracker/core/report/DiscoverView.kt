@@ -53,9 +53,15 @@ internal object DiscoverView {
         shelf("New releases", dated.filter { it.info.releaseDate!! in today.minusDays(29)..today }.reversed()) { date.format(it.info.releaseDate) }
         if (popular.isNotEmpty() && chartDay != null) {
             val periods = listOf(7L, 30L).associateWith { Discover.ranks(cache, chartDay.minusDays(it)) }.filterValues { it.isNotEmpty() }
-            append("""<h3>Trending games <select aria-label="Chart period" id="chart-period"><option value="0">Popular now</option>""")
-            for (days in periods.keys) append("""<option value="$days">Rising · $days days</option>""")
-            append("""</select></h3><small class="muted">IGDB visits · Top 100 · ${date.format(chartDay)}</small>""")
+            append("<h3>Trending games")
+            if (periods.isNotEmpty()) {
+                append(""" <select aria-label="Chart period" id="chart-period"><option value="0">Popular now</option>""")
+                for (days in periods.keys) append("""<option value="$days">Rising · $days days</option>""")
+                append("</select>")
+            }
+            append("""</h3><small class="muted">""")
+            if (periods.isEmpty()) append("Popular now · ")
+            append("IGDB visits · Top 100 · ${date.format(chartDay)}</small>")
             for ((days, before) in mapOf(0L to emptyMap<Long, Int>()) + periods) {
                 fun rise(g: Discovery) = (before[g.id] ?: 101) - current.getValue(g.id)
                 val rows = if (days == 0L) popular else popular.filter { rise(it) > 0 }.sortedByDescending(::rise)
