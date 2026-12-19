@@ -33,13 +33,14 @@ object SgdbApi {
 
     /** Posters ("grids") of a game: 600x900 (the Steam library size) or its 342x482 / 660x930 siblings, static only, no nsfw or humor, 8 at most (the default order is by score). */
     fun grids(id: Long) = "$BASE/grids/game/$id?dimensions=600x900,342x482,660x930&types=static&nsfw=false&humor=false&limit=8"
+    fun landscape(id: Long) = "$BASE/grids/game/$id?dimensions=920x430,460x215&types=static&nsfw=false&humor=false&limit=8"
     fun heroes(id: Long) = "$BASE/heroes/game/$id?types=static&nsfw=false&humor=false&limit=8"
     fun logos(id: Long) = "$BASE/logos/game/$id?types=static&nsfw=false&humor=false&limit=8"
 
     /** Icons: square, static, no nsfw or humor, 8 at most; PNG or ICO (the pick prefers PNG), so no `mimes` filter that could hide a game's only icon. One small request per game. */
     fun icons(id: Long) = "$BASE/icons/game/$id?types=static&nsfw=false&humor=false&limit=8"
 
-    fun images(role: ArtRole, id: Long) = when (role) { ArtRole.POSTER -> grids(id); ArtRole.BACKDROP -> heroes(id); ArtRole.LOGO -> logos(id); ArtRole.ICON -> icons(id) }
+    fun images(role: ArtRole, id: Long) = when (role) { ArtRole.POSTER -> grids(id); ArtRole.BACKDROP -> heroes(id); ArtRole.LOGO -> logos(id); ArtRole.ICON -> icons(id); ArtRole.LANDSCAPE -> landscape(id) }
 
     /** A search term as the API takes it in a path: no trademark signs, no characters that mean something in a path, at most 100 characters. */
     fun cleanTerm(name: String): String =
@@ -184,6 +185,12 @@ object SgdbPick {
             when (it.style) { "alternate" -> 0; "no_logo" -> 2; else -> 1 }
         }?.let { stored(it, ArtRole.POSTER) }
 
+    /** Prefer a titled grid, then the larger size, retaining score order for ties. */
+    fun landscape(items: List<SgdbImage>): SgdbStored? =
+        firstBy(items.filter { ok(it) && ((it.width == 920 && it.height == 430) || (it.width == 460 && it.height == 215)) }) {
+            (if (it.style == "no_logo") 2 else 0) + (if (it.width == 920) 0 else 1)
+        }?.let { stored(it, ArtRole.LANDSCAPE) }
+
     /** Wide heroes (at least 2:1). */
     fun backdrop(items: List<SgdbImage>): SgdbStored? =
         items.firstOrNull { ok(it) && it.width >= it.height * 2 }?.let { stored(it, ArtRole.BACKDROP) }
@@ -212,7 +219,7 @@ object SgdbPick {
         return firstBy(sq) { (if (it.style == "official") 0 else 10) + (if (it.mime == "image/png") 0 else 1) }?.let { stored(it, ArtRole.ICON) }
     }
 
-    fun pick(role: ArtRole, items: List<SgdbImage>): SgdbStored? = when (role) { ArtRole.POSTER -> poster(items); ArtRole.BACKDROP -> backdrop(items); ArtRole.LOGO -> logo(items); ArtRole.ICON -> icon(items) }
+    fun pick(role: ArtRole, items: List<SgdbImage>): SgdbStored? = when (role) { ArtRole.POSTER -> poster(items); ArtRole.BACKDROP -> backdrop(items); ArtRole.LOGO -> logo(items); ArtRole.ICON -> icon(items); ArtRole.LANDSCAPE -> landscape(items) }
 }
 
 /** The stored match for a game's key (`sgdb_game`), as the planner sees it. */
@@ -230,6 +237,7 @@ data class SgdbRoleRow(val status: ArtStatus, val tries: Int = 0, val nextTry: S
  */
 data class SgdbGameIn(
     val key: KeyRef, val name: String, val steamAppId: String?, val lastPlayed: String?, val match: SgdbMatchRow?, val roles: Map<ArtRole, SgdbRoleRow> = emptyMap(),
+    val detailOnly: Boolean = false, val releaseYear: Int? = null,
 )
 
 sealed class SgdbTask {
@@ -259,13 +267,13 @@ object SgdbPlanner {
     private fun tier(role: ArtRole, age: Long?): Int? {
         val recent = age != null && age <= RECENT.toDays()
         val active = age != null && age <= ACTIVE.toDays()
-        if (role != ArtRole.POSTER && !active) return null
-        return (if (recent) 0 else 4) + when (role) { ArtRole.POSTER -> 0; ArtRole.LOGO -> 1; ArtRole.BACKDROP -> 2; ArtRole.ICON -> 3 }
+        if (role != ArtRole.POSTER && role != ArtRole.LANDSCAPE && !active) return null
+        return (if (recent) 0 else 4) + when (role) { ArtRole.POSTER -> 0; ArtRole.LOGO -> 1; ArtRole.BACKDROP -> 2; ArtRole.ICON -> 3; ArtRole.LANDSCAPE -> 0 }
     }
 
     /**
      * The work for this run, in order: games played in the last 30 days first (poster, then logo, then backdrop), then the others; most recently played
-     * first within a tier. Backdrops, logos and icons only for games played in the last 365 days; icons last of all (their own group), so back-filling the icons of games matched earlier never delays a new game's match or poster. A game needs a [SgdbTask.Resolve] (once, ahead of its first
+     * first within a tier. Backdrops, logos and icons only for games played in the last 365 days; icons in their own group before landscape grids, so back-filling the icons of games matched earlier never delays a new game's match or poster. A game needs a [SgdbTask.Resolve] (once, ahead of its first
      * image) unless it has an `ok` match; one the user cleared, one with a "none" or failed match still waiting, and images that are `ok` or waiting are skipped.
      * The runner stops at its own caps, so the list is not cut here beyond [max].
      */
@@ -281,14 +289,21 @@ object SgdbPlanner {
             val pinned = resolved && m!!.byUser
             // Games with a match and missing images come before any matching work (the user's pins first), so a pin is fetched on the very next run.
             val group = if (pinned) 0 else if (resolved) 1 else 2
-            val iconGroup = 3   // icons come after everything else: a game already matched before icons existed is back-filled from what the other work leaves of the caps
+            // Fill missing grids for every age, newest plays first, using the remaining hourly budget.
             val age = if (pinned) 0L else daysSince(g.lastPlayed, now)
             var firstTier: Int? = null
             for (role in ArtRole.entries) {
-                val t = tier(role, age) ?: continue
+                // Saved games have no play date and only need the images used on the detail page.
+                if (g.detailOnly && (role == ArtRole.ICON || role == ArtRole.LANDSCAPE)) continue
+                val t = tier(role, if (g.detailOnly) 0L else age) ?: continue
                 val r = g.roles[role]
                 if (r != null && (r.status == ArtStatus.OK || (r.status != ArtStatus.CLEARED && !waitOver(r.nextTry, now)))) continue
-                items.add(Item(if (role == ArtRole.ICON) iconGroup else group, t, g.lastPlayed ?: "", 1, SgdbTask.Fetch(g, role)))
+                val priority = when (role) {
+                    ArtRole.ICON -> 3
+                    ArtRole.LANDSCAPE -> 4
+                    else -> group
+                }
+                items.add(Item(priority, t, g.lastPlayed ?: "", 1, SgdbTask.Fetch(g, role)))
                 if (role != ArtRole.ICON) firstTier = minOf(firstTier ?: t, t)
             }
             if (!resolved && firstTier != null) items.add(Item(group, firstTier, g.lastPlayed ?: "", 0, SgdbTask.Resolve(g)))
@@ -414,7 +429,7 @@ object SgdbRun {
                             val list = (r as? Reply.Body)?.let { SgdbParse.search(it.text) }
                             if (list == null) failedMatch(g)
                             else {
-                                val m = SgdbMatch.choose(title, null, list)
+                                val m = SgdbMatch.choose(title, g.releaseYear, list)
                                 when (m.confidence) {
                                     Confidence.EXACT, Confidence.NEAR -> {
                                         writes.add(SgdbWrite.Match(g.key, ArtStatus.OK, m.game!!.id, m.game.name, m.confidence.name.lowercase(), 0, null, at)); ids[g.key] = m.game.id

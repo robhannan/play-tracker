@@ -10,6 +10,7 @@ import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.ReportFact
 import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.ReportCandidate
+import io.github.robhannan.playtracker.core.report.WantToPlay
 import io.github.robhannan.playtracker.core.report.ReportData
 import io.github.robhannan.playtracker.core.report.ReportDay
 import io.github.robhannan.playtracker.core.report.ReportGame
@@ -40,6 +41,7 @@ class SampleReportTest {
     @Test fun writeSamplePage() {
         val out = System.getenv("REPORT_SAMPLE_OUT")
         assumeTrue(out != null)
+        requireNotNull(out)
         val now = Instant.parse("2026-12-15T21:10:00Z")  // Tuesday evening
         var id = 0
         val games = ArrayList<ReportGame>()
@@ -173,8 +175,10 @@ class SampleReportTest {
             mario to StoryBrief(StoryState.UNKNOWN, null), zelda to StoryBrief(StoryState.FINISHED, null),
         )
         for (n in 1..20) story[extras[n - 1]] = when (n % 4) { 0 -> StoryBrief(StoryState.FINISHED, "2026-0${1 + n % 9}-1${n % 9}T12:00:00Z"); 1 -> StoryBrief(StoryState.NOT_FINISHED, null); 2 -> StoryBrief(StoryState.UNKNOWN, null); else -> StoryBrief(StoryState.NO_STORY, null) }
-        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, art = art, ach = ach, daily = daily, trackedSince = "2026-03-10", importedDaily = imported, dayGames = dayGames, unknownDays = unknown, story = story), "sample-csrf")
+        val saved = WantToPlay("Outer Wilds", igdbId = 123, coverId = "co_sample", year = 2019)
+        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, art = art, ach = ach, daily = daily, trackedSince = "2026-03-10", importedDaily = imported, dayGames = dayGames, unknownDays = unknown, story = story, wantedGames = listOf(saved)), "sample-csrf")
         File(out).apply { parentFile?.mkdirs(); writeText(html) }
+        File(File(out).parentFile, "game-sample-start.html").writeText(GamePage.render(saved.detail(now, null), "sample-csrf"))
         writeGameSamples(File(out).parentFile ?: File("."), now)
     }
 

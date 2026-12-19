@@ -55,7 +55,7 @@ object IgdbPlanner {
      * Pinned games first, then the most recently played (a game never played, an import with no days, comes last); ties by key. A game needs resolving when it has
      * no match, or a "none"/"failed" one whose wait is over; one the user pinned is never matched again (a slug pin is looked up once, a failed pin waits for the user).
      */
-    fun plan(games: List<IgdbGameIn>, now: Instant): IgdbPlan {
+    fun plan(games: List<IgdbGameIn>, now: Instant, savedFetchedAt: Map<Long, String?> = emptyMap()): IgdbPlan {
         val ordered = games.sortedWith(
             compareBy<IgdbGameIn> { if (it.match?.byUser == true && it.match.status == ArtStatus.OK) 0 else 1 }
                 .thenByDescending { it.lastPlayed ?: "" }.thenBy { it.key.source }.thenBy { it.key.sourceGameId },
@@ -64,6 +64,8 @@ object IgdbPlanner {
         val steam = ArrayList<IgdbGameIn>(); val psn = ArrayList<IgdbGameIn>(); val xbox = ArrayList<IgdbGameIn>()
         val pinnedIds = LinkedHashMap<Long, MutableList<IgdbGameIn>>()
         val details = LinkedHashSet<Long>()
+        // Start Playing already has exact IGDB ids. Fetch only metadata, sharing the normal cache and limits.
+        for ((id, fetchedAt) in savedFetchedAt) if (metaDue(fetchedAt, now)) details.add(id)
         for (g in ordered) {
             val m = g.match
             if (m != null && m.status == ArtStatus.OK && m.igdbId != null) {

@@ -13,6 +13,9 @@ import io.github.robhannan.playtracker.core.byteDelta
 import io.github.robhannan.playtracker.core.iso
 import org.json.JSONObject
 import java.time.Instant
+import java.util.concurrent.locks.ReentrantLock
+import io.github.robhannan.playtracker.core.report.GameArt
+import io.github.robhannan.playtracker.core.report.WantToPlay
 
 /**
  * The SteamGridDB phase of the hourly job: after sources, achievements and derive (it needs the merged games), it asks SteamGridDB which game each one is
@@ -24,13 +27,51 @@ import java.time.Instant
 object SgdbPhase {
     const val STATE = "sgdb"
 
+    private val lock = ReentrantLock()
+    private val reportHttp = UrlHttp()
+
+    private fun blockedUntil(db: Db) = db.getState(STATE)?.optString("block_until")?.takeIf { it.isNotEmpty() }
+        ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+    fun savedArt(c: Context, entry: WantToPlay, steamUrl: String?): GameArt {
+        val db = Db.get(c)
+        fun cached() = db.savedArt(entry, steamUrl)
+        if (!lock.tryLock()) return cached().second
+        try {
+            val (input, art) = cached()
+            val now = Instant.now()
+            val plan = SgdbPlanner.plan(listOf(input), now)
+            if (plan.isEmpty() || blockedUntil(db)?.isAfter(now) == true) return art
+            val key = KeystoreSecrets.get(c).get("steamgriddb.apikey")?.trim().orEmpty()
+            if (key.isEmpty()) return art
+            val out = SgdbRun.run(reportHttp, key, plan, now, SgdbLimits(maxRequests = 5, maxMs = 8_000))
+            out.blockUntil?.let { db.putState(STATE, JSONObject().put("block_until", it)) }
+            db.commitSgdb(out.writes)
+            return cached().second
+        } catch (e: Exception) {
+            Journal.log("SteamGridDB saved game lookup failed: ${e.javaClass.simpleName}")
+            return GameArt()
+        } finally {
+            lock.unlock()
+        }
+    }
+
     /** [rxSoFar]: bytes the job already received; [wallLeftMs]: what is left of the job's 60 s. */
     fun run(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()) {
+        if (!lock.tryLock()) return
+        try {
+            collect(c, http, secrets, rxSoFar, wallLeftMs, now)
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    private fun collect(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant) {
         val key = secrets.get("steamgriddb.apikey")?.trim().orEmpty()
         if (key.isEmpty()) return
         val db = Db.get(c)
         runCatching { db.replayArt() }  // art choices restored from a backup, if any, before the plan reads sgdb_game
-        val blocked = db.getState(STATE)?.optString("block_until")?.takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        val blocked = blockedUntil(db)
         if (blocked != null && blocked.isAfter(now)) return
         val bytes = SgdbLimits.bytesFor(rxSoFar)
         if (bytes < 20_000L) return

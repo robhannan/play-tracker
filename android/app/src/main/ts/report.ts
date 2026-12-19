@@ -46,16 +46,25 @@ let gamesRefresh: (() => void) | undefined;
   }
 
   function send(btn: HTMLButtonElement, body: Body, url?: string): void {
-    btn.disabled = true; say(btn, "Saving…", "");
+    const listChange = url === "/v1/want" || url === "/v1/continue";
+    btn.disabled = true;
+    if (listChange) btn.setAttribute("aria-busy", "true");
+    say(btn, listChange ? "" : "Saving…", "");
+    function failed(reason: string): void {
+      btn.removeAttribute("aria-busy");
+      btn.disabled = false;
+      say(btn, "Failed: " + reason, "bad");
+    }
     post(body, url).then((r) => {
       if (r.ok) {
-        say(btn, "Saved, reloading…", "ok");
-        if ((body.action === "split" || body.action === "hide") && location.pathname.indexOf("/game/") === 0) location.assign("/");
+        if (!listChange) say(btn, "Saved, reloading…", "ok");
+        if (url === "/v1/want" && body.add === false && document.querySelector('.gamehead[data-key=""]')) location.replace("/#want");
+        else if ((body.action === "split" || body.action === "hide") && location.pathname.indexOf("/game/") === 0) location.assign("/");
         else location.reload();
       } else {
-        btn.disabled = false; say(btn, "Failed: " + (r.j.error || "error"), "bad");
+        failed(r.j.error || "error");
       }
-    }).catch(() => { btn.disabled = false; say(btn, "Failed: network error", "bad"); });
+    }).catch(() => failed("network error"));
   }
 
   const form = byId<HTMLFormElement>("want-form");

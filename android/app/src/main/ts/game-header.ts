@@ -8,6 +8,19 @@ type PrefName = "rating" | "favourite" | "bookmark";
 
 (function () {
   const head = document.querySelector<HTMLElement>(".gamehead")!;
+  // Share the game name only. The report URL is private and may include sign-in parameters.
+  document.getElementById("share")!.onclick = () => {
+    const heading = head.querySelector("h1")!;
+    const title = heading.querySelector("img")?.alt || heading.textContent || "";
+    if (navigator.share) {
+      navigator.share({ text: title }).catch((e: Error) => {
+        if (e.name !== "AbortError") window.prompt("Copy game title", title);
+      });
+    } else window.prompt("Copy game title", title);
+  };
+
+  // A Start Playing entry without a library key has no tracking or preference controls.
+  if (!head.dataset.key) return;
   const menu = head.querySelector<HTMLDetailsElement>(".more")!;
   const toastEl = document.querySelector<HTMLElement>(".toast")!;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -35,17 +48,6 @@ type PrefName = "rating" | "favourite" | "bookmark";
     if (target.closest("#advanced")) (document.getElementById("advanced") as HTMLDetailsElement).open = true;
     closeMenu();
   });
-
-  // Share the game name only. The report URL is private and may include sign-in parameters.
-  document.getElementById("share")!.onclick = () => {
-    const heading = head.querySelector("h1")!;
-    const title = heading.querySelector("img")?.alt || heading.textContent || "";
-    if (navigator.share) {
-      navigator.share({ text: title }).catch((e: Error) => {
-        if (e.name !== "AbortError") window.prompt("Copy game title", title);
-      });
-    } else window.prompt("Copy game title", title);
-  };
 
   const buttons = head.querySelectorAll<HTMLButtonElement>("[data-pref]");
   const saved = (head.dataset.saved || "").split(" ");

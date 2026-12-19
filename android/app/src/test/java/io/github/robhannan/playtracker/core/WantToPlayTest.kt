@@ -8,6 +8,11 @@ import io.github.robhannan.playtracker.core.report.ReportData
 import io.github.robhannan.playtracker.core.report.ReportGame
 import io.github.robhannan.playtracker.core.report.ReportKey
 import io.github.robhannan.playtracker.core.report.WantToPlay
+import io.github.robhannan.playtracker.core.report.GameKey
+import io.github.robhannan.playtracker.core.report.IgdbDetail
+import io.github.robhannan.playtracker.core.igdb.IgdbMeta
+import io.github.robhannan.playtracker.core.igdb.IgdbTrailer
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.Instant
@@ -43,6 +48,15 @@ class WantToPlayTest {
         val html = Html.render(ReportData(now, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), wantedGames = entries), "csrf")
         assertTrue(html.contains("https://images.igdb.com/igdb/image/upload/t_cover_big/co_new.jpg"))
         assertTrue(html.contains(">2006</span>"))
+        for (entry in listOf(old, new)) {
+            val url = GameKey.href(entry.pageKey)
+            assertTrue(html.contains("""<a class="gl" href="$url">Prey</a>"""))
+            assertEquals(entry.pageKey, GameKey.parsePath(url))
+        }
+        assertNotEquals(old.pageKey, new.pageKey)
+        val ambiguous = ReportData(now, listOf(game.copy(name = "Prey")), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), wantedGames = entries)
+        val shelf = Html.render(ambiguous, "csrf").substringAfter("""<section id="want">""").substringBefore("</section>")
+        assertTrue(entries.all { shelf.contains(GameKey.href(it.pageKey)) })
     }
 
     @Test fun rejectsInvalidInput() {
@@ -60,19 +74,39 @@ class WantToPlayTest {
         return Html.render(data, "csrf").substringAfter("""<section id="want">""").substringBefore("</section>")
     }
 
-    @Test fun worksWithoutGamesAndLinksOnlyUniqueMatches() {
+    @Test fun opensSavedDetailsUnlessThereIsAUniqueLibraryMatch() {
         val empty = section(emptyList())
         assertTrue(empty.contains("Search IGDB"))
         assertFalse(empty.contains("Add title only"))
         assertTrue(empty.contains("""&lt;script&gt;"""))
-        assertFalse(empty.contains("/game/"))
+        val saved = GameKey.href(WantToPlay("Outer Wilds").pageKey)
+        assertTrue(empty.contains(saved))
         assertTrue(section(listOf(game)).contains("/game/steam%7C1"))
-        assertFalse(section(listOf(game, game.copy(id = 2))).contains("/game/"))
+        assertTrue(section(listOf(game, game.copy(id = 2))).contains(saved))
     }
 
-    @Test fun gamePageOffersTheOppositeAction() {
+    @Test fun unplayedGameUsesTheGamePageWithoutTrackingControls() {
+        val entry = WantToPlay("A & B", true, 12, "co_12", 2027)
+        val page = GamePage.render(entry.detail(now, null), "csrf").substringBefore("<script>").substringAfter("<body>")
+        assertTrue(page.contains("<h1>A &amp; B</h1>") && page.contains("co_12.jpg") && page.contains(">2027</p>"))
+        val header = page.substringBefore("</section>")
+        assertTrue(header.contains("<span>In Start Playing</span>") && header.contains(">Drop</button>"))
+        assertTrue(header.contains("""aria-label="Drop from Start Playing · A &amp; B"""))
+        assertFalse(page.contains(">Drop from Start Playing</button>") || page.contains(">Start Playing</p>"))
+        assertTrue(page.contains("Game details are unavailable") && page.contains("Search IGDB"))
+        assertFalse(page.contains("data-pref=") || page.contains("Tracking details") || page.contains("Play history"))
+        val json = IgdbMeta.trim(JSONObject("""{"name":"A & B","summary":"A saved game","genres":[{"name":"Adventure"}]}"""), null)
+        val info = requireNotNull(IgdbMeta.parse(json.toString()))
+        val withTrailer = IgdbDetail(null, info.copy(trailers = listOf(IgdbTrailer("abc_DEF-123", "Trailer"))))
+        val enriched = GamePage.render(entry.detail(now, withTrailer), "csrf")
+        val toolbar = enriched.substringAfter("""class="tools saved-tools"""").substringBefore("</section>")
+        assertTrue(toolbar.contains("abc_DEF-123") && toolbar.contains("Watch trailer</a>") && toolbar.contains(">Drop</button>"))
+        assertTrue(enriched.contains("A saved game") && enriched.contains("Adventure") && enriched.contains("id=\"about\""))
+    }
+
+    @Test fun trackedGameOnlyOffersDropInTheMenuWhenSaved() {
         fun page(saved: Boolean) = GamePage.render(GameDetail(now, game, emptyList(), emptyList(), emptyList(), 0, emptyList(), wanted = if (saved) WantToPlay(game.name) else null), "csrf")
-        assertTrue(page(false).contains(">Add to Start Playing</button>"))
-        assertTrue(page(true).contains(">Drop from Start Playing</button>"))
+        assertFalse(page(false).contains("""data-act="want""""))
+        assertTrue(page(true).substringAfter("""class="more"""").substringBefore("</details>").contains(">Drop from Start Playing</button>"))
     }
 }

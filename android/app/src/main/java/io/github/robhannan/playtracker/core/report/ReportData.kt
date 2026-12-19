@@ -124,6 +124,8 @@ class GameDetail(
 
     val wanted: WantToPlay? = null,
 ) {
+    val plannedOnly: Boolean get() = wanted != null && game.keys.isEmpty()
+
     companion object { const val MAX_SESSIONS = 200 }
 }
 

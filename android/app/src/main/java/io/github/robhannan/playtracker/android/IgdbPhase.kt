@@ -12,8 +12,9 @@ import io.github.robhannan.playtracker.core.Secrets
 import io.github.robhannan.playtracker.core.byteDelta
 import io.github.robhannan.playtracker.core.igdb.IgdbCreds
 import io.github.robhannan.playtracker.core.igdb.IgdbLimits
-import io.github.robhannan.playtracker.core.igdb.IgdbPlanner
 import io.github.robhannan.playtracker.core.igdb.IgdbRun
+import io.github.robhannan.playtracker.core.igdb.IgdbPlanner
+import io.github.robhannan.playtracker.core.report.IgdbDetail
 import io.github.robhannan.playtracker.core.iso
 import org.json.JSONObject
 import java.time.Instant
@@ -57,6 +58,30 @@ object IgdbPhase {
         }
     }
 
+    /** Fill a missing Start Playing page immediately. The regular job handles later refreshes. */
+    fun savedDetail(c: Context, id: Long): IgdbDetail {
+        val db = Db.get(c)
+        fun cached() = Db.savedIgdbDetail(db.readableDatabase, id)
+        if (!lock.tryLock()) return cached()
+        try {
+            // A row containing {} is a cached IGDB miss. Respect its regular retry interval too.
+            val exists = db.readableDatabase.rawQuery("SELECT 1 FROM igdb_meta WHERE id = ?", arrayOf(id.toString())).use { it.moveToFirst() }
+            val now = Instant.now()
+            if (exists || blockedUntil(db)?.isAfter(now) == true) return cached()
+            val secrets = KeystoreSecrets.get(c)
+            val creds = credentials(secrets) ?: return cached()
+            val plan = IgdbPlanner.plan(emptyList(), now, mapOf(id to null))
+            val result = IgdbRun.run(searchHttp, secrets, creds, plan, now, IgdbLimits(maxRequests = 4, maxMs = 8_000))
+            result.blockUntil?.let { db.putState(STATE, JSONObject().put("block_until", it)) }
+            db.commitIgdb(result.writes)
+        } catch (e: Exception) {
+            Journal.log("IGDB saved game lookup failed: ${e.javaClass.simpleName}")
+        } finally {
+            lock.unlock()
+        }
+        return cached()
+    }
+
     /**
      * [rxSoFar]: bytes the job already received; [wallLeftMs]: what is left of the job's 60 s. Returns how many matched games' details are still due
      * (missing, from an older [io.github.robhannan.playtracker.core.igdb.IgdbMeta.VERSION], or past the refresh), so the job books 10-minute catch-up
@@ -77,7 +102,7 @@ object IgdbPhase {
         runCatching { db.replayArt() }  // IGDB pins restored from a backup, if any, before the plan reads igdb_game
         val blocked = blockedUntil(db)
         if (blocked != null && blocked.isAfter(now)) return 0
-        val plan = IgdbPlanner.plan(db.igdbGames(), now)
+        val plan = db.igdbPlan(now)
         fun due(p: io.github.robhannan.playtracker.core.igdb.IgdbPlan) = p.details.size + p.pinnedDetails.size
         val bytes = IgdbLimits.bytesFor(rxSoFar)
         if (bytes < 30_000L) return due(plan)   // the run's network budget is spent: try again at the next run
@@ -109,6 +134,6 @@ object IgdbPhase {
             return 0
         }
         val blockedNow = blockedUntil(db)
-        return if (blockedNow != null && blockedNow.isAfter(now)) 0 else due(IgdbPlanner.plan(db.igdbGames(), now))
+        return if (blockedNow != null && blockedNow.isAfter(now)) 0 else due(db.igdbPlan(now))
     }
 }

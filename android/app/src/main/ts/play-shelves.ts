@@ -14,7 +14,7 @@
   }
   const cards = document.querySelectorAll("#totals > article");
   document.querySelectorAll<HTMLElement>("#continue [data-plays]").forEach(function (group) {
-    const items = JSON.parse(group.dataset.plays!) as [number, string, string?, boolean?, number?][];
+    const items = JSON.parse(group.dataset.plays!) as [number, string, (string[] | null)?, boolean?, number?][];
     let offset = 0;
     function append() {
       const end = Math.min(offset + 10, items.length);
@@ -25,24 +25,46 @@
         const name = card.querySelector(".gname")!.cloneNode(true) as HTMLElement,
           link = name.querySelector("a"),
           btn = row.querySelector("button")!;
-        const tile = card.querySelector(".tile")!.cloneNode(true) as HTMLElement,
-          time = card.querySelector(".gt");
-        if (item[2]) {
+        const source = card.querySelector(".tile")!;
+        const tile = source.cloneNode(false) as HTMLElement;
+        const time = card.querySelector(".gt");
+        function useTile() {
+          tile.replaceChildren(...Array.from(source.children, (child) => child.cloneNode(true)));
+          const cover = tile.querySelector("img");
+          if (!cover) return;
+          // Keep portrait and square covers intact, using their colours to fill the sides.
+          cover.onload = () => {
+            if (!cover.naturalWidth || cover.naturalWidth > cover.naturalHeight) return;
+            const background = cover.cloneNode(true) as HTMLImageElement;
+            background.alt = "";
+            background.className = "play-blur";
+            tile.classList.add("play-cover");
+            tile.prepend(background);
+          };
+        }
+        const wide = item[2] ?? [];
+        function loadWide(index: number) {
+          if (index >= wide.length) return useTile();
           const image = new Image();
           image.referrerPolicy = "no-referrer";
           image.loading = "lazy";
           image.alt = "";
-          image.onerror = () => {
-            image.remove();
-          };
-          image.src = item[2];
+          image.onerror = () => { image.remove(); loadWide(index + 1); };
+          image.src = wide[index];
           tile.appendChild(image);
         }
+        loadWide(0);
         row.prepend(tile);
         if (time) {
           const badge = document.createElement("span");
           badge.className = "play-time";
-          badge.textContent = time.textContent;
+          // Reuse the library's labelled platform icons, including merged games.
+          for (const platform of card.querySelectorAll(".gm > summary > [role=img]")) {
+            badge.appendChild(platform.cloneNode(true));
+          }
+          const duration = document.createElement("span");
+          duration.textContent = time.textContent;
+          badge.appendChild(duration);
           row.appendChild(badge);
         }
         row.querySelector(".gb")!.prepend(name);

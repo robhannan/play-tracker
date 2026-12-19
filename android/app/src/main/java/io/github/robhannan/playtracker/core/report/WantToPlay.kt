@@ -2,6 +2,10 @@ package io.github.robhannan.playtracker.core.report
 
 import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.Kind
+import io.github.robhannan.playtracker.core.art.ArtRole
+import io.github.robhannan.playtracker.core.art.SgdbGameIn
+import io.github.robhannan.playtracker.core.art.SgdbMatchRow
+import io.github.robhannan.playtracker.core.art.SgdbRoleRow
 import io.github.robhannan.playtracker.core.Observation
 import io.github.robhannan.playtracker.core.igdb.IgdbApi
 import io.github.robhannan.playtracker.core.igdb.IgdbCandidate
@@ -23,12 +27,27 @@ data class WantToPlay(
 
     fun observation(at: Instant) = Observation("manual", Kind.WANT, at.iso(), null, null, null, payload(), "want:${UUID.randomUUID()}")
 
+    // A report address and artwork cache key only. Never add this key to game_aliases or the user's play history.
+    val pageKey: KeyRef get() = KeyRef(PAGE_SOURCE, igdbId?.toString() ?: UUID.nameUUIDFromBytes(key(title).toByteArray()).toString())
+
+    fun artworkInput(steamUrl: String?, match: SgdbMatchRow?, roles: Map<ArtRole, SgdbRoleRow>): SgdbGameIn {
+        val appId = steamUrl?.let { steamApp.find(it)?.groupValues?.get(1) }
+        return SgdbGameIn(pageKey, title, appId, null, match, roles, detailOnly = true, releaseYear = year)
+    }
+
+    fun detail(now: Instant, metadata: IgdbDetail?, art: GameArt = GameArt()) = GameDetail(
+        now, ReportGame(0, title, emptyList()), emptyList(), emptyList(), emptyList(), 0, emptyList(),
+        art = art.copy(poster = art.poster ?: cover, backdrop = art.backdrop ?: art.poster ?: cover, igdbId = igdbId, attention = null), igdb = metadata, wanted = this,
+    )
+
     val cover: ArtRef? get() = coverId?.takeIf(IgdbMeta.imageId::matches)?.let {
         ArtRef("https://images.igdb.com/igdb/image/upload/t_cover_big/$it.jpg", 264, 374)
     }
 
     companion object {
+        const val PAGE_SOURCE = "start"
         const val MAX_TITLE = Observation.MAX_FIELD
+        private val steamApp = Regex("""^https?://store\.steampowered\.com/app/([0-9]+)(?:[/?#]|$)""")
         private val spaces = Regex("\\s+")
         fun key(title: String) = title.trim().replace(spaces, " ").lowercase()
 

@@ -113,13 +113,16 @@ object Html {
         val rows = data.games.map { Row(it, (totalsByGame[it.id] ?: emptyList()).sortedBy { t -> t.platform }, AchView.span(data.ach[it.id], zone), data.reportedLast[it.id]) }
             .sortedWith(compareByDescending<Row> { it.sortLast ?: "" }.thenByDescending { it.lifetime + it.tracked }.thenBy { it.game.name.lowercase() })
         continueSection(sb, data, rows, today, zone)
-        wantSection(sb, data)
-        PlayShelves.recentActivity(sb, data, today)
-
-        sb.append(Overview.WEEK_SWITCH)
+        sb.append("""<details class="breakdown"><summary class="play-week">${GameHeader.calendarCheck}""")
+        PlayShelves.weekSummary(sb, thisMonday, today, daysByDate)
+        PlayShelves.weekSummary(sb, lastMonday, today, daysByDate)
+        sb.append("</summary>").append(Overview.WEEK_SWITCH)
         week(sb, "This week", thisMonday, today, true, daysByDate, gamesById, sessionsByDay, both, data)
         week(sb, "Last week", lastMonday, today, false, daysByDate, gamesById, sessionsByDay, both, data)
-        sb.append("</div><section id=\"activity\"><h2>Activity</h2>")
+        sb.append("</details>")
+        wantSection(sb, data)
+
+        sb.append("<section id=\"activity\"><h2>Activity</h2>")
         Heatmap.render(sb, data, today, both)
         sb.append("</section>")
         if (data.items.isNotEmpty()) resolveSection(sb, data, zone)
@@ -275,9 +278,6 @@ object Html {
         sb.append("<section id=\"").append(id).append("\"><h2>").append(esc(title)).append(" <span class=\"sub\">")
             .append(esc(Fmt.dayLabel(monday))).append(" to ").append(esc(Fmt.dayLabel(monday.plusDays(6)))).append("</span>")
             .append("<span class=\"total\">").append(esc(Fmt.minutes(total))).append("</span></h2>")
-        val days = Weeks.dates(monday).flatMap { byDate[it].orEmpty() }
-        Overview.shelf(sb, days, games, both, data)
-        sb.append("<details class=\"breakdown\"><summary>Daily breakdown</summary>")
         PlatformCharts.dayBars(sb, monday, today, byDate, Fmt.pcBoth(byDate.values.flatten().map { it.platform }.toSet()))
         var shown = 0
         for (i in 6L downTo 0L) {
@@ -311,7 +311,7 @@ object Html {
             sb.append("</div>")
         }
         if (shown == 0) sb.append("<p class=\"muted\">No days yet.</p>")
-        sb.append("</details></section>")
+        sb.append("</section>")
     }
 
     // ---- items to resolve ----
@@ -347,17 +347,18 @@ object Html {
             <form class="edit" id="want-form"><input type="text" aria-label="Game title" placeholder="Game title" required maxlength="${WantToPlay.MAX_TITLE}">
             <button type="submit">Search IGDB</button>
             <span class="msg" role="status"></span></form>
-            <div id="want-results" hidden><div class="gh"><strong>IGDB results</strong><button type="button" class="quiet" id="want-close">Close</button></div><div id="want-hits"></div></div></div>""")
+            <div id="want-results" hidden><div class="want-head"><strong>IGDB results</strong><button type="button" class="quiet" id="want-close">Close</button></div><div id="want-hits"></div></div></div>""")
         if (data.wantedGames.isEmpty()) {
             sb.append("""<p class="muted">Search IGDB and choose a game to add it here. This list won’t affect your stats.</p>""")
         } else {
             sb.append("""<div class="play-strip posters" tabindex="0" role="group" aria-label="Start Playing games">""")
             val names = data.games.groupBy { WantToPlay.key(it.name) }
+            val editions = data.wantedGames.groupingBy { WantToPlay.key(it.title) }.eachCount()
             val ids = data.games.groupBy { data.art[it.id]?.igdbId }
             for (entry in data.wantedGames) {
                 val byId = entry.igdbId?.let { ids[it] }
                 val game = if (byId != null) byId.singleOrNull() else names[WantToPlay.key(entry.title)]?.singleOrNull()
-                    ?.takeIf { entry.igdbId == null || data.art[it.id]?.igdbId == null }
+                    ?.takeIf { entry.igdbId == null || (data.art[it.id]?.igdbId == null && editions[WantToPlay.key(entry.title)] == 1) }
                 wantRow(sb, entry.copy(add = false), game, game?.let { data.art[it.id]?.tile })
             }
             sb.append("</div>")
@@ -373,7 +374,7 @@ object Html {
         sb.append("""<div class="gc">""")
         tile(sb, choice.title, "", art = choice.cover ?: art)
         sb.append("""<div class="gb"><span class="gname">""")
-        nameLink(sb, game, choice.title)
+        nameLink(sb, game, choice.title, if (choice.add) null else choice.pageKey)
         sb.append("</span>")
         choice.year?.let { sb.append("""<span class="muted small">$it</span>""") }
         sb.append("</div>")
@@ -411,7 +412,11 @@ object Html {
             for ((g, day) in active) {
                 val label = day?.let { relative(today.toEpochDay() - it.toEpochDay()) ?: Fmt.dateLabel(it) }
                 val item = JSONArray().put(positions.getValue(g.id)).put(label ?: "")
-                data.art[g.id]?.backdrop?.src?.let { item.put(it) }
+                data.art[g.id]?.let { art ->
+                    val wide = listOfNotNull(art.landscape, art.backdrop, art.platformBackdrop)
+                        .filter { it.width > it.height }.map { it.src }.distinct()
+                    if (wide.isNotEmpty()) item.put(JSONArray(wide))
+                }
                 data.gamePrefs[g.id]?.let { prefs ->
                     if (prefs.favourite || prefs.rating > 0) item.put(3, prefs.favourite).put(prefs.rating)
                 }
@@ -533,8 +538,8 @@ object Html {
     }
 
     /** A game's name as a link to its detail page (plain text for a game with no keys). */
-    private fun nameLink(sb: StringBuilder, g: ReportGame?, name: String) {
-        val href = g?.let(GameKey::href)
+    private fun nameLink(sb: StringBuilder, g: ReportGame?, name: String, fallback: KeyRef? = null) {
+        val href = g?.let(GameKey::href) ?: fallback?.let(GameKey::href)
         if (href == null) sb.append(esc(name)) else sb.append("<a class=\"gl\" href=\"").append(esc(href)).append("\">").append(esc(name)).append("</a>")
     }
 
@@ -694,12 +699,16 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .pill.gold{border-color:var(--gold);color:var(--gold);background:var(--gold-bg)}
 .back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-size:.88rem;font-weight:500;line-height:1.3;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text)}@media(hover:hover){.back:hover{border-color:var(--accent);color:var(--accent)}}.back svg{flex:none;display:block}
 .pill.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)}
-#want-form{margin-bottom:16px;max-width:650px}
-#want-results{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:12px 16px 0;margin-bottom:20px}
-#want-results .gh{margin-bottom:10px}
+#want-form{margin-bottom:16px;max-width:650px;gap:10px}
+#want-form input{flex:1;min-width:0}
+#want-results{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:0 16px;margin-bottom:20px}
+.want-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0}
 #want-hits .gc .tile{width:52px;height:74px}
-#want-hits .gc .edit{margin:0;justify-content:flex-end;max-width:45%}
-@media(max-width:540px){#want-form input{flex-basis:100%}}
+#want-hits .gb{display:flex;flex-direction:column;align-items:flex-start;gap:3px;overflow-wrap:anywhere}
+#want-hits .edit{margin:0;flex-direction:column;align-items:flex-end;gap:0;max-width:45%}
+#want-hits .msg:not(:empty){margin-top:6px;text-align:right}
+#want-search:has(#want-results:not([hidden])) + p{display:none}
+@media(max-width:540px){#want-form input,#want-form button{flex-basis:100%}#want-form .msg:empty{display:none}}
 .glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
 .gc{display:flex;gap:12px;background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px;min-width:0}
 .gb{flex:1;min-width:0;display:flex;flex-direction:column}
@@ -722,6 +731,11 @@ select,input[type=search],input[type=text]{font:inherit;color:var(--text);backgr
 button{font:inherit;font-size:.88rem;font-weight:600;color:var(--btnfg);background:var(--btn);border:1px solid var(--btn);border-radius:10px;padding:6px 14px;cursor:pointer}
 button.quiet{background:transparent;color:var(--accent);border-color:var(--border)}
 button:disabled{opacity:.6;cursor:default}
+/* Keep the label in place for sizing and accessibility, including in the shelf menus. */
+button[data-act][aria-busy=true]{position:relative;cursor:progress;opacity:1;color:transparent!important}
+button[data-act][aria-busy=true]::after{content:"";position:absolute;inset:0;margin:auto;width:1em;height:1em;border:2px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:list-spin .75s linear infinite}
+@keyframes list-spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){button[data-act][aria-busy=true]::after{content:"…";color:var(--accent);border:0;animation:none;line-height:1}}
 button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .edit{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px}
 .edit details{flex-basis:100%}

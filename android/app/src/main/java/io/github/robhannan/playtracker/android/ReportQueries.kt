@@ -541,7 +541,18 @@ object ReportWeb {
                 ReplayPage.render(Replay.compute(input), input)
             },
             achievements = { key -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { AchView.page(it) } },
-            game = { key, csrf -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { GamePage.render(it, csrf) } },
+            game = { key, csrf ->
+                val db = Db.get(app).readableDatabase
+                val detail = if (key.source == WantToPlay.PAGE_SOURCE) {
+                    // Only look up an id from an active saved entry, never an arbitrary URL parameter.
+                    Db.wantedGames(db).singleOrNull { it.pageKey == key }?.let { entry ->
+                        val metadata = entry.igdbId?.let { IgdbPhase.savedDetail(app, it) }
+                        val art = SgdbPhase.savedArt(app, entry, metadata?.info?.steamUrl)
+                        entry.detail(Instant.now(), metadata, art)
+                    }
+                } else ReportQueries.loadGame(db, Instant.now(), key)
+                detail?.let { GamePage.render(it, csrf) }
+            },
             artChoice = { c ->
                 Db.get(app).storeArtChoice(c).also {
                     Journal.log(if (c.igdb != null) "art: IGDB game ${(c.igdb as? io.github.robhannan.playtracker.core.igdb.IgdbRef.Id)?.id ?: "by address"} set by the user for $it key(s)" else if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")

@@ -30,6 +30,8 @@ import io.github.robhannan.playtracker.core.art.SgdbMatchRow
 import io.github.robhannan.playtracker.core.art.SgdbRoleRow
 import io.github.robhannan.playtracker.core.art.SgdbWrite
 import io.github.robhannan.playtracker.core.igdb.IgdbGameIn
+import io.github.robhannan.playtracker.core.igdb.IgdbPlan
+import io.github.robhannan.playtracker.core.igdb.IgdbPlanner
 import io.github.robhannan.playtracker.core.igdb.IgdbMatchRow
 import io.github.robhannan.playtracker.core.igdb.IgdbMeta
 import io.github.robhannan.playtracker.core.igdb.IgdbBrief
@@ -42,6 +44,8 @@ import io.github.robhannan.playtracker.core.report.IgdbDetail
 import io.github.robhannan.playtracker.core.report.IgdbMatchInfo
 import io.github.robhannan.playtracker.core.report.IgdbPick
 import io.github.robhannan.playtracker.core.report.ArtRow
+import io.github.robhannan.playtracker.core.report.ArtPick
+import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.SgdbMatchInfo
 import io.github.robhannan.playtracker.core.derive.Derive
@@ -401,7 +405,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
         fun rank(k: KeyRef) = when (k.source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "nintendo" -> 3; else -> 9 }
         val keyOrder = compareBy<KeyRef>({ rank(it) }, { it.source }, { it.sourceGameId })
-        return games.values.filter { it.keys.isNotEmpty() }.map { g ->
+        val tracked = games.values.filter { it.keys.isNotEmpty() }.map { g ->
             val ks = g.keys.sortedWith(keyOrder)
             val withMatch = ks.filter { matches.containsKey(it) }
             val matchKey = withMatch.firstOrNull { matches[it]!!.first == ArtStatus.CLEARED }
@@ -411,6 +415,36 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             val steam = ks.firstOrNull { it.source == "steam" && it.sourceGameId.isNotEmpty() && it.sourceGameId.all(Char::isDigit) }?.sourceGameId
             SgdbGameIn(key, g.name, steam, g.last, matches[key]?.second, roles[key].orEmpty())
         }
+        val saved = wantedGames(db).mapNotNull { entry ->
+            val id = entry.igdbId ?: return@mapNotNull null
+            val key = entry.pageKey
+            val match = matches[key]?.second
+            val steam = if (match == null) cachedInfo(db, id)?.steamUrl else null
+            entry.artworkInput(steam, match, roles[key].orEmpty())
+        }
+        return tracked + saved
+    }
+
+    /** Start Playing has no game_aliases row. Read just the match and images for its saved key. */
+    fun savedArt(entry: WantToPlay, steamUrl: String?): Pair<SgdbGameIn, GameArt> {
+        val db = readableDatabase
+        val key = entry.pageKey
+        val args = arrayOf(key.source, key.sourceGameId)
+        val match = db.rawQuery("SELECT status, sgdb_id, name, tries, next_try, how FROM sgdb_game WHERE source = ? AND source_game_id = ?", args).use { c ->
+            if (!c.moveToFirst()) null else SgdbMatchRow(ArtStatus.parse(c.getString(0)), if (c.isNull(1)) null else c.getLong(1), c.getString(2), c.getInt(3), c.getString(4), c.getString(5))
+        }
+        val roles = mutableMapOf<ArtRole, SgdbRoleRow>()
+        val rows = mutableListOf<ArtRow>()
+        db.rawQuery("SELECT role, status, tries, next_try, url, shape, w, h FROM art WHERE source = ? AND source_game_id = ? AND origin = 'sgdb'", args).use { c ->
+            while (c.moveToNext()) {
+                val role = ArtRole.parse(c.getString(0)) ?: continue
+                val status = ArtStatus.parse(c.getString(1))
+                roles[role] = SgdbRoleRow(status, c.getInt(2), c.getString(3))
+                if (status == ArtStatus.OK) rows.add(ArtRow(key.source, key.sourceGameId, role, ArtOrigin.SGDB, c.getString(4), ArtShape.parse(c.getString(5)) ?: continue, c.getInt(6), c.getInt(7)))
+            }
+        }
+        val info = match?.let { SgdbMatchInfo(key.source, key.sourceGameId, it.status, it.sgdbId, it.name, it.how) }
+        return entry.artworkInput(steamUrl, match, roles) to ArtPick.choose(rows, listOfNotNull(info))
     }
 
     /** Stores a run's results in one transaction. A new or changed match for a key drops that key's old SteamGridDB images (they belong to the old match). */
@@ -528,7 +562,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
      * platforms, the stored match and when its details were fetched. A game's row lives under one of its keys: the key of its best match row (the user's first),
      * else its best key (Steam, PSN, Xbox, Nintendo, then the rest).
      */
-    fun igdbGames(): List<IgdbGameIn> {
+    fun igdbPlan(now: Instant): IgdbPlan {
         val db = readableDatabase
         class G(val id: Int, val name: String, val last: String?) { val keys = ArrayList<KeyRef>(); val platforms = HashSet<String>() }
         val games = LinkedHashMap<Int, G>()
@@ -562,7 +596,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
         val needConcept = chosen.any { (g, k) -> matches[k]?.status != ArtStatus.OK && g.keys.any { it.source == "psn" } }
         val concepts = if (needConcept) psnConcepts() else emptyMap()
-        return chosen.map { (g, key) ->
+        val tracked = chosen.map { (g, key) ->
             val ks = g.keys.sortedWith(keyOrder)
             val steam = ks.firstOrNull { it.source == "steam" && it.sourceGameId.isNotEmpty() && it.sourceGameId.all(Char::isDigit) }?.sourceGameId
             val concept = ks.firstOrNull { it.source == "psn" && concepts.containsKey(it.sourceGameId) }?.let { concepts[it.sourceGameId] }
@@ -570,6 +604,8 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             val m = matches[key]
             IgdbGameIn(key, g.name, steam, concept, xbox, g.platforms, g.last, m, m?.igdbId?.let { fetched[it] })
         }
+        val saved = wantedGames(db).mapNotNull { it.igdbId }.associateWith { fetched[it] }
+        return IgdbPlanner.plan(tracked, now, saved)
     }
 
     /** Stores a run's results in one transaction. An automatic match never replaces the user's pin; details replace the id's earlier row. */
@@ -1200,9 +1236,16 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         fun igdbDetail(db: SQLiteDatabase, gameId: Int): IgdbDetail? {
             val matches = igdbMatches(db, gameId)[gameId].orEmpty()
             val sel = IgdbPick.select(matches) ?: return null
-            val info = sel.igdbId?.let { id ->
-                db.rawQuery("SELECT json FROM igdb_meta WHERE id = ?", arrayOf(id.toString())).use { if (it.moveToFirst()) IgdbMeta.parse(it.getString(0)) else null }
-            }
+            return cachedDetail(db, sel.igdbId, gameId, sel, matches)
+        }
+
+        fun savedIgdbDetail(db: SQLiteDatabase, id: Long) = cachedDetail(db, id, 0, null, emptyList())
+
+        private fun cachedInfo(db: SQLiteDatabase, id: Long) =
+            db.rawQuery("SELECT json FROM igdb_meta WHERE id = ?", arrayOf(id.toString())).use { if (it.moveToFirst()) IgdbMeta.parse(it.getString(0)) else null }
+
+        private fun cachedDetail(db: SQLiteDatabase, igdbId: Long?, gameId: Int, sel: IgdbMatchInfo?, matches: List<IgdbMatchInfo>): IgdbDetail {
+            val info = igdbId?.let { cachedInfo(db, it) }
             val ids = (info?.similar.orEmpty() + info?.addons.orEmpty()).map { it.id }.distinct()
             val library = HashMap<Long, KeyRef>()
             if (ids.isNotEmpty()) {

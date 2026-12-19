@@ -6,23 +6,26 @@ import java.time.LocalDate
 object PlayShelves {
     fun menu(title: String) = """<details class="play-actions"><summary aria-label="Actions for ${Html.esc(title)}"><svg viewBox="0 0 16 24" width="16" height="22" aria-hidden="true"><circle cx="8" cy="5" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="8" cy="19" r="2"/></svg></summary>"""
 
-    fun recentActivity(sb: StringBuilder, data: ReportData, today: LocalDate) {
-        val daily = Heatmap.daily(data)
-        fun active(day: LocalDate) = day in daily || day in data.importedDaily || day in data.unknownDays
-        val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
-        val count = week.count(::active)
-        if (count == 0) return
-        val label = "Played $count of 7 days"
-        sb.append("""<a class="play-week" href="#activity">${GameHeader.calendarCheck}$label<span aria-label="Last seven days">""")
+    fun weekSummary(sb: StringBuilder, monday: LocalDate, today: LocalDate, byDate: Map<String, List<ReportDay>>) {
+        val week = (0L..6L).map { monday.plusDays(it) }
+        fun played(day: LocalDate) = day <= today && !byDate[day.toString()].isNullOrEmpty()
+        val last = week.last() < today
+        val label = "Played ${week.count(::played)} of 7 days" + if (last) " last week" else ""
+        sb.append("""<span class="week-count" data-week="${if (last) "last-week" else "this-week"}"${if (last) " hidden" else ""}>$label<span class="week-days" aria-hidden="true">""")
         for (day in week) {
-            val played = active(day)
-            sb.append("""<i class="${if (played) "played" else "idle"}" title="${Fmt.dateLabel(day)} · ${if (played) "Played" else "No play"}"></i>""")
+            val (style, state) = when {
+                day > today -> "upcoming" to "Upcoming"
+                played(day) -> "played" to "Played"
+                else -> "idle" to "No play"
+            }
+            val current = if (day == today) " aria-current=\"date\"" else ""
+            sb.append("""<i class="$style"$current title="${Fmt.dayLabel(day)} · $state"></i>""")
         }
-        sb.append("""</span><b aria-hidden="true">›</b></a>""")
+        sb.append("</span></span>")
     }
 
     const val CSS = """
-.report>#want,.report>#continue{margin-top:22px;margin-bottom:0}
+.report>#continue{margin-top:22px;margin-bottom:0}
 .report #continue h2,.report #want h2{align-items:center;min-height:34px;gap:9px;margin-bottom:10px}
 #continue .sub,#want .sub{font-size:.76rem;background:var(--raised);border-radius:20px;padding:2px 8px;font-weight:600;letter-spacing:0}
 #want-toggle{margin-left:auto;border:0;background:#7048d8;color:white;border-radius:22px;padding:7px 15px;font-size:.82rem}
@@ -32,18 +35,21 @@ object PlayShelves {
 .play-arrows button:disabled{opacity:.35}
 .play-strip{display:flex;gap:var(--gap);--gap:clamp(9px,1.45vw,16px);overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding:2px 0 5px}
 .play-strip::-webkit-scrollbar{display:none}
-.play-strip.landscape{--width:calc((100% - 3 * var(--gap))/4);--ratio:16/9}
+.play-strip.landscape{--width:calc((100% - 3 * var(--gap))/4);--ratio:920/430}
 .play-strip.posters{--width:calc((100% - 5 * var(--gap))/6);--ratio:2/3}
 .report .play-strip .gc{position:relative;display:block;flex:none;width:var(--width);padding:0;border:0;scroll-snap-align:start;container-type:inline-size}
 .play-strip .gc>.tile{width:100%;height:auto;aspect-ratio:var(--ratio);border-radius:14px;overflow:hidden;font-size:1.5rem;background:linear-gradient(135deg,var(--pf,#69549a),#302345);color:white}
 .play-strip .tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.play-strip .play-cover img.play-blur{object-fit:cover;filter:blur(12px) brightness(.65);transform:scale(1.3)}
+.play-strip .play-cover img:not(.play-blur){object-fit:contain}
 .play-strip .tile .warn{display:none}
 .report .play-strip .gb{display:block;margin-top:7px}
 .play-strip .gname,.play-strip .small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
 .play-strip .gname{font-size:.91rem;font-weight:600}
 .play-strip .small{font-size:.8rem}
 .play-strip .gl:after{content:"";position:absolute;inset:0;z-index:1}
-.play-strip .gc:focus-within{outline:2px solid var(--accent);outline-offset:-2px;border-radius:14px}
+.play-strip .gl:focus-visible{outline:none}
+.play-strip .gc:has(.gl:focus-visible)>.tile:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--accent)}
 .play-actions{position:absolute;right:0;top:0;z-index:2}
 .play-actions summary{display:grid;place-items:center;list-style:none;cursor:pointer;width:38px;height:38px;border-radius:0 14px 0 100%;background:radial-gradient(at right top,#0009,transparent 72%);color:white}
 .play-actions summary::-webkit-details-marker{display:none}
@@ -53,20 +59,29 @@ object PlayShelves {
 .play-actions .edit button:hover{background:var(--accent-bg);color:var(--accent)}
 .play-actions .msg:not(:empty){display:block;max-width:100px}
 .play-prefs:not([hidden]),.play-time{position:absolute;left:8px;display:flex;align-items:center;height:22px;padding:0 8px;background:#121016d9;color:white;border-radius:16px;font-size:.75rem;font-weight:650;line-height:1;pointer-events:none}
-.play-time{top:calc(56.25cqw - 30px)}
+.play-time{top:calc(100cqw * 430 / 920 - 30px);gap:5px;max-width:calc(100% - 16px);white-space:nowrap}
+.play-time [role=img]{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.play-time .ci{display:block;fill:var(--pf,var(--accent));width:16px;max-width:100%;height:16px}
+.play-time .pw{width:26px}
+.play-time span:last-child{flex:none}
 .play-prefs:not([hidden]){top:8px;gap:6px}
 .play-prefs span:not([hidden]){display:flex;align-items:center;gap:3px}
 .play-prefs svg{width:14px;height:14px;fill:currentColor;stroke:currentColor;stroke-linejoin:round}
 .play-rating b{font-weight:inherit;font-variant-numeric:tabular-nums;text-box:trim-both cap alphabetic}
 @supports not (text-box:trim-both cap alphabetic){.play-rating b{transform:translateY(.5px)}}
 .play-heart svg{color:#fc8198}.play-rating svg{color:#ffce72}
-.play-week{display:flex;align-items:center;gap:10px;margin:22px var(--pad);border-radius:22px;background:var(--raised);box-shadow:var(--shadow);padding:15px 18px;text-decoration:none;font-size:1rem;font-weight:700;color:var(--text)}
+.play-week{display:flex;align-items:center;gap:10px;list-style:none;border-radius:22px;background:var(--raised);box-shadow:var(--shadow);padding:15px 18px;text-decoration:none;font-size:1rem;font-weight:700;color:var(--text)}
 .play-week svg{width:24px;height:24px;flex:none;color:var(--accent)}
-.play-week span{margin-left:auto;display:flex;gap:5px}
+.week-count{display:flex;align-items:center;flex:1;gap:8px}
+.week-days{margin-left:auto;display:flex;gap:5px}
 .play-week i{width:6px;height:19px;border-radius:6px;border:1px solid var(--border)}
 .play-week .played{background:#8659ee;border-color:#8659ee}
-.play-week i:last-child{outline:1px solid var(--muted);outline-offset:2px}
-.play-week b{margin-left:5px;font-size:1.4rem;line-height:1;color:var(--muted)}
+.play-week .upcoming{opacity:.45}
+.play-week i[aria-current]{outline:1px solid var(--muted);outline-offset:2px}
+.play-week::-webkit-details-marker{display:none}
+.play-week:after{content:"";width:7px;height:7px;flex:none;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 3px 4px 4px}
+.breakdown[open] .play-week:after{transform:rotate(225deg);margin-bottom:-4px}
+.report>#want{margin-top:24px;margin-bottom:22px}
 .report>.hero{padding-bottom:0}
 @media(max-width:850px){
  .report nav a[href="#continue"],.report nav a[href="#want"]{display:none}
@@ -80,9 +95,9 @@ object PlayShelves {
  .play-strip.posters{--width:calc(33.333% - 9px)}
  .play-strip{margin-right:-4.34%;padding-right:4%}
  .play-strip .gname{font-size:.8rem}.play-strip .small{font-size:.73rem}
- .report>#continue,.report>#want{margin-top:14px}
- .play-week{padding:13px;gap:6px;margin-top:16px}
- .play-week span{gap:4px}
+ .report>#continue{margin-top:14px}
+ .play-week{padding:13px;gap:6px}
+ .week-days{gap:4px}
  .play-arrows button{width:28px;height:28px;font-size:20px}
 }
 @media(max-width:600px) and (pointer:coarse){.play-arrows:not([hidden]){display:none}}

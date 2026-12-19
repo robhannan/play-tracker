@@ -84,6 +84,25 @@ class IgdbTest {
         match: IgdbMatchRow? = null, fetched: String? = null,
     ) = IgdbGameIn(KeyRef("steam", id), name, steam, psn, xbox, platforms, last, match, fetched)
 
+    @Test fun startPlayingSchedulesOnlyMissingOrStaleMetadataWithoutMatching() {
+        val p = IgdbPlanner.plan(emptyList(), now, mapOf(10L to null, 11L to now.toString(), 12L to "2024-01-01T00:00:00Z"))
+        assertEquals(listOf(10L, 12L), p.details)
+        assertTrue(p.search.isEmpty() && p.pinned.isEmpty())
+    }
+
+    @Test fun openingASavedGameFetchesOnlyItsMetadataAndTimeToBeat() {
+        val http = net()
+        val p = IgdbPlanner.plan(emptyList(), now, mapOf(72L to null))
+        val out = IgdbRun.run(http, tokenSecrets(), creds, p, now, IgdbLimits(maxRequests = 4, maxMs = 8_000))
+        val meta = out.writes.single() as IgdbWrite.Meta
+        assertEquals(72L, meta.igdbId)
+        val info = requireNotNull(IgdbMeta.parse(meta.json))
+        assertTrue(info.hasContent && !info.summary.isNullOrBlank())
+        assertNotNull(info.ttb)
+        assertEquals(listOf(IgdbApi.games(listOf(72L))), http.bodies("games"))
+        assertEquals(listOf(IgdbApi.timeToBeat(listOf(72L))), http.bodies("game_time_to_beats"))
+    }
+
     private fun plan(vararg g: IgdbGameIn) = IgdbPlanner.plan(g.toList(), now)
 
     // ---- requests ----

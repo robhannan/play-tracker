@@ -37,6 +37,8 @@ data class GameArt(val poster: ArtRef? = null, val backdrop: ArtRef? = null, val
     /** True when one of the game's keys has an IGDB match in use (the Games list's "Metadata error" filter). */
     val igdb: Boolean = false,
     val igdbId: Long? = null,
+    val landscape: ArtRef? = null,
+    val platformBackdrop: ArtRef? = null,
 ) {
     /** What a small tile shows: the poster, else the wide image cropped. */
     val tile: ArtRef? get() = poster ?: backdrop
@@ -88,6 +90,8 @@ object ArtPick {
         val cover = selected?.takeIf { it.source == "android" && it.igdbId != null }?.coverId
         return GameArt(
             poster = poster ?: cover?.let { ArtRef("https://images.igdb.com/igdb/image/upload/t_cover_big/$it.jpg", 264, 374) },
+            landscape = sg.firstOrNull { it.role == ArtRole.LANDSCAPE }?.let(::ref),
+            platformBackdrop = plat.filter { it.role == ArtRole.BACKDROP && it.shape == ArtShape.LANDSCAPE }.minWithOrNull(tie)?.let(::ref),
             backdrop = best(ArtRole.BACKDROP, compareBy<ArtRow> { backdropRank(it.shape) }.then(tie)),
             logo = best(ArtRole.LOGO, tie),
             icon = sg.firstOrNull { it.role == ArtRole.ICON }?.let(::ref),   // SteamGridDB only; the platforms have no icon (the day card falls back to the tile)

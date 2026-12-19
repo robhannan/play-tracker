@@ -2,7 +2,10 @@
 
 (function () {
   const toggle = document.querySelector<HTMLElement>(".week-toggle")!, buttons = toggle.querySelectorAll("button");
+  const breakdown = toggle.closest("details")!;
+  const counts = breakdown.querySelectorAll<HTMLElement>(".week-count");
   function select(id: string): void {
+    counts.forEach((count) => { count.hidden = count.dataset.week !== id; });
     buttons.forEach((b) => {
       const k = b.getAttribute("aria-controls")!;
       b.setAttribute("aria-pressed", String(k === id));
@@ -23,7 +26,8 @@
     if (id.indexOf("games?") === 0) document.getElementById("games")!.scrollIntoView();
     if (id === "last-week" || id === "this-week") {
       select(id);
-      toggle.parentElement!.scrollIntoView();
+      breakdown.open = true;
+      breakdown.scrollIntoView();
     }
   }
   document.querySelector(".sync")!.addEventListener("click", openSources);
@@ -34,7 +38,7 @@
       if (!e.metaKey && !e.ctrlKey && !e.shiftKey) document.getElementById("games")!.scrollIntoView();
     });
   });
-  document.querySelector('.hero a[href="#this-week"]')!.addEventListener("click", () => select("this-week"));
+  document.querySelector('.hero a[href="#this-week"]')!.addEventListener("click", () => { select("this-week"); breakdown.open = true; });
   follow();
   window.addEventListener("hashchange", follow);
 })();
