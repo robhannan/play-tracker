@@ -85,7 +85,7 @@ object Html {
             updated == null -> "waiting"
             else -> "ready"
         }
-        val nav = """<nav aria-label="Sections"><a href="#overview">Overview</a><a href="#continue">Continue Playing</a><a href="#want">Start Playing</a><a href="#activity">Activity</a><a href="#games">Games</a><a href="${ReplayPage.PATH}" class="replay">${BuildConfig.PLAYD_REPLAY}${Replay.defaultYear(data.now, zone)} Replay</a>
+        val nav = """<nav aria-label="Sections"><a href="#overview">Overview</a><a href="#continue">Continue Playing</a><a href="#want">Start Playing</a><a href="#activity">Activity</a><a href="${ReplayPage.PATH}" class="replay">${BuildConfig.PLAYD_REPLAY}${Replay.defaultYear(data.now, zone)} Replay</a>
             <a href="#sources" class="sync $status" aria-label="Sources" title="Sources"><span>$updatedHtml</span></a></nav>"""
         Hero.header(sb, data, zone, today, both, title, nav)
 
@@ -128,10 +128,12 @@ object Html {
         sb.append("</section>")
         if (data.items.isNotEmpty()) resolveSection(sb, data, zone)
         gamesSection(sb, data, gamesById, today, both, zone, rows)
-        quietSources(sb, data, zone, attention)
+        sb.append("""<section id="settings"><h2>Settings</h2><h3>Sources</h3>""")
+        sourceStatus(sb, data, zone, attention)
+        sb.append("</section>")
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
-        sb.append("</main><script>").append(WebScripts.PLAY_SHELVES).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(Motion.JS).append("</script></body></html>")
+        sb.append("</main>").append(Overview.toolbar(rows.isNotEmpty())).append("<script>").append(WebScripts.PLAY_SHELVES).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(Motion.JS).append("</script></body></html>")
         return sb.toString()
     }
 
@@ -592,14 +594,9 @@ object Html {
 
     // ---- sources ----
 
-    /**
-     * Sources at the foot of the page as one collapsed line ("All 7 sources ok · last run Tue 15 Dec 23:02", or "1 source needs
-     * attention · …" in red) with the usual cards inside. It stays folded even when a source fails: the header's amber dot and the
-     * banner link here, and the page's script opens it when followed.
-     */
-    private fun quietSources(sb: StringBuilder, data: ReportData, zone: ZoneId, attention: Int) {
+    private fun sourceStatus(sb: StringBuilder, data: ReportData, zone: ZoneId, attention: Int) {
         val last = data.sources.mapNotNull { s -> s.lastOk?.let(::parseInstant) }.maxOrNull()
-        sb.append("<details id=\"sources\" class=\"quietsrc\"><summary class=\"muted small\">")
+        sb.append("<details id=\"sources\" class=\"quietsrc\" open><summary class=\"muted small\">")
         if (data.sources.isEmpty()) sb.append("No source has run yet")
         else if (attention > 0) sb.append("<span class=\"err\">").append(if (attention == 1) "1 source needs attention" else "$attention sources need attention").append("</span>")
         else sb.append(if (data.sources.size == 1) "1 source ok" else "All ${data.sources.size} sources ok")

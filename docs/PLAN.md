@@ -2266,3 +2266,9 @@ The game page's Play history and Sessions sections were two long columns of bord
 - **Only the unusual is labelled:** "inferred" (or any basis other than exact), "time unknown", "from total change" and "Sony data report". The common cases ("exact", "from sessions", "daily report") go unsaid. Platform chips under a day appear only when the game has more than one platform. The month summaries keep their old markup, with no bar.
 - **Right column:** Activity moved there, followed by a new "When you play" card (`whenYouPlay`). It shows the loaded sessions as bands on a 24-hour strip, a minutes-by-hour chart, and a line giving the busiest hours (contiguous hours of at least 35% of the peak) and the most common start hour. It's left out when there are no sessions.
 - `GamePageTest.writeHistorySample` writes a sample page when `REPORT_HISTORY_SAMPLE_OUT` is set. It was checked at desktop and phone widths, in light and dark. Screenshots taken right after load can catch `details[open]>*`'s 220 ms fade from `Motion.kt` and make the open months look dim.
+
+### WP9 · Report toolbar (2026-12-19)
+
+The floating toolbar opens Home, Games and Settings, jumps to Activity, and focuses Search when the library has games. Settings opens with source status expanded. Existing source links open it directly. The existing Games fragment also selects the view, so clearing the filters keeps `#games` and filtered links still open the library. Without JavaScript the report stays readable as one page.
+
+Verified with `./gradlew --console=plain -q :app:testDebugUnitTest` in `android` (673 tests) and `git diff --check`. Device layout and keyboard behaviour remain unverified.
