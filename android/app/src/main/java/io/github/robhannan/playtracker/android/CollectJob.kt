@@ -29,8 +29,8 @@ import java.util.concurrent.TimeoutException
  * inside a 60 s wall cap, then stops. No wake locks beyond what JobScheduler holds for a running job. If audio is
  * playing it defers 15 minutes with a one-off job, at most 8 times in a row (the counter is persisted).
  *
- * Catch-up: while games still wait for their first achievement-item fetch, or for IGDB details ([IgdbPhase.run]: a new IgdbMeta.VERSION asks for every
- * game again), a run books a one-off run [CATCHUP_MS] later (job [CATCHUP_ID]); it stops by
+ * Catch-up: while games still wait for their first achievement-item fetch, for IGDB details ([IgdbPhase.run]: a new IgdbMeta.VERSION asks for every
+ * game again), or for a full-size SteamGridDB poster ([SgdbPhase.run]), a run books a one-off run [CATCHUP_MS] later (job [CATCHUP_ID]); it stops by
  * itself once the fill is done (ids 3 and 4 take turns, see [catchUp]). One-off jobs leave the periodic job's timing alone. A forced periodic run (`cmd jobscheduler run -f … 1`) does not: Android
  * moves the next window a whole period on for every run inside the current one, so a dozen forced runs put the next hourly run 38 h out (16 Dec 2026).
  * [ensureScheduled] repairs that: a periodic job with no start for [STALE_MS] is cancelled and scheduled again.
@@ -304,6 +304,8 @@ class CollectJob : JobService() {
                 val left = WALL_CAP_MS - (SystemClock.elapsedRealtime() - wallStart)
                 if (left > 8_000) runCatching { SgdbPhase.run(c, sctx.http, secrets, byteDelta(rxJob0, TrafficStats.getUidRxBytes(uid)) ?: 0L, left) }
                     .onFailure { Journal.log("steamgriddb failed: ${it.javaClass.simpleName}") }
+                    // full-size posters still to backfill (schema 19): every 10 minutes until they are in, not hourly
+                    .onSuccess { left -> if (left > 0) catchUp(c, left, jobId, "steamgriddb posters: $left still to backfill") }
             }
             // Then IGDB: game details (summary, genres, time to beat) for the library, at most 30 small requests and about 300 KB, never past 0.95 MB for the whole run.
             if (!Thread.currentThread().isInterrupted) {

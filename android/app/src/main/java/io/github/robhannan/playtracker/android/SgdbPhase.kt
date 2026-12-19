@@ -56,27 +56,30 @@ object SgdbPhase {
         }
     }
 
-    /** [rxSoFar]: bytes the job already received; [wallLeftMs]: what is left of the job's 60 s. */
-    fun run(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()) {
-        if (!lock.tryLock()) return
-        try {
+    /**
+     * [rxSoFar]: bytes the job already received; [wallLeftMs]: what is left of the job's 60 s. Returns how many posters still wait for their full-size
+     * address ([SgdbPlanner.backfillsLeft]) after a run that made progress without an error, else 0, so the job books a catch-up run only while the backfill moves.
+     */
+    fun run(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()): Int {
+        if (!lock.tryLock()) return 0
+        return try {
             collect(c, http, secrets, rxSoFar, wallLeftMs, now)
         } finally {
             lock.unlock()
         }
     }
 
-    private fun collect(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant) {
+    private fun collect(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant): Int {
         val key = secrets.get("steamgriddb.apikey")?.trim().orEmpty()
-        if (key.isEmpty()) return
+        if (key.isEmpty()) return 0
         val db = Db.get(c)
         runCatching { db.replayArt() }  // art choices restored from a backup, if any, before the plan reads sgdb_game
         val blocked = blockedUntil(db)
-        if (blocked != null && blocked.isAfter(now)) return
+        if (blocked != null && blocked.isAfter(now)) return 0
         val bytes = SgdbLimits.bytesFor(rxSoFar)
-        if (bytes < 20_000L) return
+        if (bytes < 20_000L) return 0
         val plan = SgdbPlanner.plan(db.sgdbGames(), now)
-        if (plan.isEmpty()) return
+        if (plan.isEmpty()) return 0
 
         val uid = Process.myUid()
         val startedAt = Instant.now()
@@ -100,10 +103,12 @@ object SgdbPhase {
                 STATE, startedAt.iso(), Instant.now().iso(), error == null, error, stored, Process.getElapsedCpuTime() - cpu0,
                 byteDelta(rx0, TrafficStats.getUidRxBytes(uid)), byteDelta(tx0, TrafficStats.getUidTxBytes(uid)),
             )
+            return if (error == null && out.writes.isNotEmpty()) SgdbPlanner.backfillsLeft(db.sgdbGames()) else 0
         } catch (e: Exception) {
             val what = "steamgriddb: ${e.javaClass.simpleName}"
             db.recordRun(STATE, startedAt.iso(), Instant.now().iso(), false, what, 0, Process.getElapsedCpuTime() - cpu0, byteDelta(rx0, TrafficStats.getUidRxBytes(uid)), byteDelta(tx0, TrafficStats.getUidTxBytes(uid)))
             Journal.log(what)
+            return 0
         }
     }
 }

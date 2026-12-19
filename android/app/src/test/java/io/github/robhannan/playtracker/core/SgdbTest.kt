@@ -316,6 +316,17 @@ class SgdbTest {
         assertTrue(plan.dropLast(1).none { (it as? SgdbTask.Fetch)?.backfill == true })
     }
 
+    @Test fun theBackfillBacklogCountsOnlyMatchedPostersStillWithoutAFullImage() {
+        val done = mapOf(ArtRole.POSTER to SgdbRoleRow(ArtStatus.OK, url = oldThumb))
+        val games = listOf(
+            game("a", "2026-12-14", ok(17830), stale()), game("b", null, ok(1), stale()),
+            game("done", "2026-12-14", ok(2), done), game("cleared", "2026-12-14", SgdbMatchRow(ArtStatus.CLEARED, 5, "x"), stale()),
+            game("unmatched", "2026-12-14", null, stale()), game("new", "2026-12-14", ok(3)),
+        )
+        assertEquals(2, SgdbPlanner.backfillsLeft(games))
+        assertEquals(0, SgdbPlanner.backfillsLeft(games.drop(2)))
+    }
+
     private fun backfill(thumb: String, reply: (String) -> HttpResult): List<SgdbWrite> {
         val g = SgdbGameIn(KeyRef("steam", "620"), "Portal 2", "620", "2026-12-14", ok(17830), stale(thumb))
         val plan = SgdbPlanner.plan(listOf(g), now)

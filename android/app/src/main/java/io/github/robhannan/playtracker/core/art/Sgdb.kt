@@ -266,6 +266,14 @@ object SgdbPlanner {
     val ACTIVE: Duration = Duration.ofDays(365)
     val NONE_RETRY: Duration = Duration.ofDays(30)
 
+    /**
+     * Posters still waiting for their full-size address ([SgdbRoleRow.needsFull]) on games with a usable match: the backfill's backlog, which books
+     * catch-up runs (every 10 minutes, like the achievement and IGDB fills) until it is empty.
+     */
+    fun backfillsLeft(games: List<SgdbGameIn>): Int = games.count { g ->
+        g.match?.status == ArtStatus.OK && g.match.sgdbId != null && g.roles[ArtRole.POSTER]?.let { it.status == ArtStatus.OK && it.needsFull } == true
+    }
+
     /** After a failure: 2 h, 4 h, 8 h ... capped at a week. */
     fun backoff(tries: Int): Duration = Duration.ofHours(2L shl minOf(maxOf(tries - 1, 0), 8)).let { if (it > Duration.ofDays(7)) Duration.ofDays(7) else it }
 

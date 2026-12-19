@@ -1596,6 +1596,9 @@ copy used only by the big poster (`Html.tile(big = true)`); cards, day rows and 
 - *Backfill*: an `ok` poster with a NULL `full_url` is planned last of all (`SgdbTask.Fetch(backfill = true)`, after landscape grids), one grids request (~4.5 KB) each,
   within the usual caps. It keeps the same picture (`SgdbPick.samePoster`, by its stored thumb) and writes only `full_url` (`SgdbWrite.Full`); if that picture is gone
   from the list, today's pick replaces it; a 404 or an empty list settles `full_url` as "" and the poster stays; a server error writes nothing, so the next run asks again.
+- *Catch-up*: `SgdbPhase.run` returns the backlog (`SgdbPlanner.backfillsLeft`: matched games whose `ok` poster has no `full_url`) after a run that wrote something
+  without an error, and while it is above 0 the job books a catch-up run 10 minutes later (ids 3 and 4, as for achievement items and IGDB details). A run that stored
+  nothing, or erred (429, bad key), books none, so a stuck backfill falls back to the hourly runs. Journal: `steamgriddb posters: N still to backfill, catch-up run in 10 min`.
 - *Fallback*: the big `<img>` loads `large` with the tile address in `data-src`; `onerror` (`Html.ON_ERROR_LARGE`) swaps to it once, then shows the monogram as before.
 - *Tests*: `ArtTest` (`largeUrl`, `ArtPick` large per origin and allow-list, the big tile markup and fallback, small tiles unchanged), `SgdbTest` (poster `full`, backfill
   order, same picture kept, re-pick, 404, empty, 5xx). `./gradlew --console=plain -q testDebugUnitTest assembleDebug` passes (672 tests). Not yet checked on the SHIELD.
