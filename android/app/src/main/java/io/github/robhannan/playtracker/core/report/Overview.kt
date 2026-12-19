@@ -9,6 +9,10 @@ internal object Overview {
     private fun symbol(id: String, svg: String) =
         svg.replaceFirst("<svg ", """<symbol id="$id" """).replace("</svg>", "</symbol>")
 
+    // The dialog owns the single inline animation. Widgets reference its artwork with <use>.
+    const val LOADER = """<svg class="widget-loader" viewBox="0 0 100 100" role="img" aria-label="Loading"><use href="#playd-loading"/></svg>"""
+    val reload = """<dialog id="reload" aria-label="Reloading Playd">${BuildConfig.PLAYD_LOADING}</dialog>"""
+
     val marks = """<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
         ${symbol("finished", BuildConfig.PLAYD_COMPLETED)}${symbol("collection-complete", BuildConfig.PLAYD_COLLECTION)}${symbol("perfect", BuildConfig.PLAYD_TROPHY)}${symbol("dlc-mark", BuildConfig.PLAYD_DLC)}
         </defs></svg>"""

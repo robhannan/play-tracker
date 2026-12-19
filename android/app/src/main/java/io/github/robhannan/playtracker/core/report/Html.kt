@@ -71,7 +71,7 @@ object Html {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(StoryView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append(Overview.CSS).append(PlayShelves.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append(Overview.marks).append("<main class=\"report\" id=\"overview\">")
+        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(StoryView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append(Overview.CSS).append(PlayShelves.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append(Overview.marks).append(Overview.reload).append("<main class=\"report\" id=\"overview\">")
 
         // "Updated" is the data's age: the latest successful run of any source (not the render time, which is always now); with no successful run yet
         // there is nothing to date.
@@ -347,6 +347,7 @@ object Html {
             <form class="edit" id="want-form"><input type="text" aria-label="Game title" placeholder="Game title" required maxlength="${WantToPlay.MAX_TITLE}">
             <button type="submit">Search IGDB</button>
             <span class="msg" role="status"></span></form>
+            <div id="want-loading" role="status" hidden>${Overview.LOADER}</div>
             <div id="want-results" hidden><div class="want-head"><strong>IGDB results</strong><button type="button" class="quiet" id="want-close">Close</button></div><div id="want-hits"></div></div></div>""")
         if (data.wantedGames.isEmpty()) {
             sb.append("""<p class="muted">Search IGDB and choose a game to add it here. This list won’t affect your stats.</p>""")
@@ -422,7 +423,7 @@ object Html {
                 }
                 items.put(item)
             }
-            sb.append("""<div class="play-strip landscape" tabindex="0" role="group" aria-label="Continue Playing games" data-plays="${esc(items.toString())}"></div>""")
+            sb.append("""<div class="play-strip landscape" tabindex="0" role="group" aria-label="Continue Playing games" data-plays="${esc(items.toString())}">${Overview.LOADER}</div>""")
         }
         sb.append("""<template id="continue-row"><div class="gc"><div class="gb"><span class="muted small"></span></div>
             <span class="play-prefs" hidden role="img"><span class="play-heart">${GameHeader.heart}</span><span class="play-rating">${GameHeader.star}<b></b></span></span>
@@ -731,11 +732,16 @@ select,input[type=search],input[type=text]{font:inherit;color:var(--text);backgr
 button{font:inherit;font-size:.88rem;font-weight:600;color:var(--btnfg);background:var(--btn);border:1px solid var(--btn);border-radius:10px;padding:6px 14px;cursor:pointer}
 button.quiet{background:transparent;color:var(--accent);border-color:var(--border)}
 button:disabled{opacity:.6;cursor:default}
-/* Keep the label in place for sizing and accessibility, including in the shelf menus. */
-button[data-act][aria-busy=true]{position:relative;cursor:progress;opacity:1;color:transparent!important}
-button[data-act][aria-busy=true]::after{content:"";position:absolute;inset:0;margin:auto;width:1em;height:1em;border:2px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:list-spin .75s linear infinite}
-@keyframes list-spin{to{transform:rotate(1turn)}}
-@media(prefers-reduced-motion:reduce){button[data-act][aria-busy=true]::after{content:"…";color:var(--accent);border:0;animation:none;line-height:1}}
+/* The dialog blocks duplicate edits immediately. Fast requests never paint a loading state. */
+@keyframes playd-wait{from{opacity:0}to{opacity:1}}
+#reload[open],.widget-loader{animation:playd-wait 200ms steps(1,end)}
+#reload{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;background:#07060bc2;backdrop-filter:blur(2px);cursor:progress}
+#reload[open]{display:grid;place-items:center}
+#reload::backdrop{background:transparent}
+#reload svg{width:84px;height:84px}
+.widget-loader{display:block;width:44px;height:44px;margin:30px auto;pointer-events:none}
+@keyframes playd-reserve{from{height:0}to{height:104px}}
+#want-loading{overflow:hidden;animation:playd-reserve 200ms steps(1,end)}
 button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .edit{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px}
 .edit details{flex-basis:100%}

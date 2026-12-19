@@ -12,8 +12,33 @@
       [favourite ? "Favourite" : "", rating ? "Rated " + rating + " out of 5" : ""].filter(Boolean).join(", "),
     );
   }
+  // Lazy images can stay pending indefinitely off screen. Only animate visible shelf tiles.
+  const loader = document.querySelector("#want-loading .widget-loader")!;
+  const covers = new IntersectionObserver((entries) => {
+    for (const { target: tile, isIntersecting } of entries) {
+      const indicator = tile.querySelector(".widget-loader");
+      if (!isIntersecting || tile.querySelector("img")?.complete !== false) {
+        indicator?.remove();
+      } else if (!indicator) {
+        tile.appendChild(loader.cloneNode(true));
+      }
+    }
+  });
+  function watchCover(tile: Element) {
+    const image = tile.querySelector("img");
+    if (!image || image.complete) return;
+    function done() {
+      covers.unobserve(tile);
+      tile.querySelector(".widget-loader")?.remove();
+    }
+    image.addEventListener("load", done, { once: true });
+    image.addEventListener("error", done, { once: true });
+    covers.observe(tile);
+  }
+  document.querySelectorAll("#want .play-strip .tile").forEach(watchCover);
   const cards = document.querySelectorAll("#totals > article");
   document.querySelectorAll<HTMLElement>("#continue [data-plays]").forEach(function (group) {
+    group.querySelector(".widget-loader")?.remove();
     const items = JSON.parse(group.dataset.plays!) as [number, string, (string[] | null)?, boolean?, number?][];
     let offset = 0;
     function append() {
@@ -32,6 +57,7 @@
           tile.replaceChildren(...Array.from(source.children, (child) => child.cloneNode(true)));
           const cover = tile.querySelector("img");
           if (!cover) return;
+          watchCover(tile);
           // Keep portrait and square covers intact, using their colours to fill the sides.
           cover.onload = () => {
             if (!cover.naturalWidth || cover.naturalWidth > cover.naturalHeight) return;
@@ -49,9 +75,10 @@
           image.referrerPolicy = "no-referrer";
           image.loading = "lazy";
           image.alt = "";
-          image.onerror = () => { image.remove(); loadWide(index + 1); };
           image.src = wide[index];
           tile.appendChild(image);
+          watchCover(tile);
+          image.onerror = () => { image.remove(); loadWide(index + 1); };
         }
         loadWide(0);
         row.prepend(tile);

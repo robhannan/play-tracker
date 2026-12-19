@@ -45,19 +45,32 @@ let gamesRefresh: (() => void) | undefined;
     if (m) { m.textContent = text; m.className = "msg " + cls; }
   }
 
+  const reload = byId<HTMLDialogElement>("reload")!;
+  let saving: HTMLButtonElement | undefined;
+  reload.oncancel = (event) => event.preventDefault();
+  // A back/forward cache restore can bring back the previous page with its dialog still open.
+  function resetSave() {
+    if (!saving) return;
+    saving.removeAttribute("aria-busy");
+    saving.disabled = false;
+    saving = undefined;
+    reload.close();
+  }
+  window.addEventListener("pageshow", (event) => { if (event.persisted) resetSave(); });
+
   function send(btn: HTMLButtonElement, body: Body, url?: string): void {
-    const listChange = url === "/v1/want" || url === "/v1/continue";
+    if (saving) return;
+    saving = btn;
     btn.disabled = true;
-    if (listChange) btn.setAttribute("aria-busy", "true");
-    say(btn, listChange ? "" : "Saving…", "");
+    btn.setAttribute("aria-busy", "true");
+    say(btn, "", "");
+    reload.showModal();
     function failed(reason: string): void {
-      btn.removeAttribute("aria-busy");
-      btn.disabled = false;
+      resetSave();
       say(btn, "Failed: " + reason, "bad");
     }
     post(body, url).then((r) => {
       if (r.ok) {
-        if (!listChange) say(btn, "Saved, reloading…", "ok");
         if (url === "/v1/want" && body.add === false && document.querySelector('.gamehead[data-key=""]')) location.replace("/#want");
         else if ((body.action === "split" || body.action === "hide") && location.pathname.indexOf("/game/") === 0) location.assign("/");
         else location.reload();
@@ -72,9 +85,11 @@ let gamesRefresh: (() => void) | undefined;
     const input = form.querySelector("input")!, submit = form.querySelector<HTMLButtonElement>("[type=submit]")!;
     const toggle = byId("want-toggle")!, box = byId("want-search")!;
     const results = byId("want-results")!, hits = byId("want-hits")!;
+    const loading = byId("want-loading")!;
     let request = 0;
     function clearHits() {
       request++;
+      loading.hidden = true;
       hits.textContent = "";
       results.hidden = true;
       submit.disabled = false;
@@ -94,7 +109,7 @@ let gamesRefresh: (() => void) | undefined;
       clearHits();
       const id = request;
       submit.disabled = true;
-      say(submit, "Searching…", "");
+      loading.hidden = false;
       const unavailable = "Search unavailable. Try again later.";
       try {
         const r = await post({ title: input.value }, "/v1/want/search");
@@ -107,7 +122,10 @@ let gamesRefresh: (() => void) | undefined;
       } catch {
         if (id === request) say(submit, unavailable, "bad");
       } finally {
-        if (id === request) submit.disabled = false;
+        if (id === request) {
+          loading.hidden = true;
+          submit.disabled = false;
+        }
       }
     };
   }

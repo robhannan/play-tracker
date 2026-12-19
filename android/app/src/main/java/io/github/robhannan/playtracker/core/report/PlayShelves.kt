@@ -43,6 +43,8 @@ object PlayShelves {
 .play-strip .play-cover img.play-blur{object-fit:cover;filter:blur(12px) brightness(.65);transform:scale(1.3)}
 .play-strip .play-cover img:not(.play-blur){object-fit:contain}
 .play-strip .tile .warn{display:none}
+.play-strip .tile .widget-loader{position:absolute;inset:0;margin:auto;width:min(44px,60%);height:auto}
+.play-strip .tile:has(.widget-loader)~:is(.play-time,.play-prefs){opacity:0;transition:opacity 0s 200ms}
 .report .play-strip .gb{display:block;margin-top:7px}
 .play-strip .gname,.play-strip .small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
 .play-strip .gname{font-size:.91rem;font-weight:600}
