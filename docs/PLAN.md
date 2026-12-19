@@ -2269,6 +2269,6 @@ The game page's Play history and Sessions sections were two long columns of bord
 
 ### WP9 · Report toolbar (2026-12-19)
 
-The floating toolbar opens Home, Games and Settings and focuses Search when the library has games. Activity stays on Home. Settings opens with source status expanded. Existing source links open it directly. The existing Games fragment also selects the view, so clearing the filters keeps `#games` and filtered links still open the library. Without JavaScript the report stays readable as one page.
+The floating toolbar opens Home, Games and Settings and focuses Search when the library has games. The selection slides between tabs with the week switch’s timing and changes instantly with reduced motion. Activity stays on Home. Settings opens with source status expanded. Existing source links open it directly. The existing Games fragment also selects the view, so clearing the filters keeps `#games` and filtered links still open the library. Without JavaScript the report stays readable as one page.
 
 Verified with `./gradlew --console=plain -q :app:testDebugUnitTest` in `android` (673 tests) and `git diff --check`. Device layout and keyboard behaviour remain unverified.
