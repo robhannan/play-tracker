@@ -82,12 +82,12 @@ class MainActivity : Activity() {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            addView(TextView(context).apply { text = "Playd phone"; textSize = 22f })
+            addView(TextView(context).apply { text = "Phone tracking"; textSize = 22f })
             addView(status)
             addView(access); addView(runNow)
             addView(heading("Games")); addView(allow); addView(deny); addView(saveLists); addView(listsNote)
             addView(heading("Pairing"))
-            addView(TextView(context).apply { textSize = 13f; text = "On the TV, open Playd and choose Pair Android phone. Scan the code with the camera and open the link with Playd phone." })
+            addView(TextView(context).apply { textSize = 13f; text = "On the TV, open Playd and choose Pair Android phone. Scan the code with the camera and open the link with Playd." })
             addView(paste); addView(pair); addView(unpair)
             addView(heading("Log")); addView(logView)
         }

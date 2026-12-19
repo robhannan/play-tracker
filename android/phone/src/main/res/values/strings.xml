@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Playd phone</string>
+    <string name="app_name">Playd</string>
+    <!-- The status, games and pairing screen: no launcher icon of its own; the long-press shortcut on Playd. -->
+    <string name="tracking_name">Phone tracking</string>
+    <string name="tracking_long">Phone tracking and pairing</string>
+    <color name="report_icon_background">#5135a4</color>
 </resources>

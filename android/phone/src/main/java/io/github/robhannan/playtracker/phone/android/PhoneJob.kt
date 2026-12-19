@@ -131,6 +131,9 @@ object Http {
 
     fun icon(url: String, png: ByteArray, token: String): HttpResult? = request(url, "POST", png, token, "image/png")
 
+    /** The report screen's sign-in (`ReportSession`): an empty POST. A short connect timeout, so the LAN address fails fast away from home. */
+    fun reportSession(url: String, token: String): HttpResult? = request(url, "POST", ByteArray(0), token, connectMs = 2_500)
+
     /** `GET /v1/health` (no auth, no data): whether the receiver answers. */
     fun healthy(base: String): Boolean = request("$base/v1/health", "GET", null, null)?.status == 200
 
@@ -146,10 +149,10 @@ object Http {
         return buf.toString("UTF-8")
     }
 
-    private fun request(url: String, method: String, bytes: ByteArray?, token: String?, type: String = "application/json"): HttpResult? {
+    private fun request(url: String, method: String, bytes: ByteArray?, token: String?, type: String = "application/json", connectMs: Int = CONNECT_MS): HttpResult? {
         val conn = try { URL(url).openConnection() as HttpURLConnection } catch (e: IOException) { return null }
         return try {
-            conn.connectTimeout = CONNECT_MS
+            conn.connectTimeout = connectMs
             conn.readTimeout = READ_MS
             conn.instanceFollowRedirects = false
             conn.useCaches = false

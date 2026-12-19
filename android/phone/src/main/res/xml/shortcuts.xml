@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press on the Playd icon: the phone tracking screen (status, game lists, pairing), which has no launcher icon of its own. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="tracking"
+        android:enabled="true"
+        android:icon="@drawable/controller"
+        android:shortcutShortLabel="@string/tracking_name"
+        android:shortcutLongLabel="@string/tracking_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.robhannan.playtracker.phone"
+            android:targetClass="io.github.robhannan.playtracker.phone.android.MainActivity" />
+    </shortcut>
+</shortcuts>
