@@ -23,6 +23,8 @@ The design, contracts and a log of what was built and verified are in [docs/PLAN
 - **Start Playing** lets you use **+ Add** to search IGDB by title and choose a game by cover and release year, even before
   you’ve played it. Search sends the title
   through the SHIELD to IGDB only when you submit it.
+  Drag a poster with a mouse or use the dotted handle on a touchscreen to reorder games. With the handle focused,
+  use the left and right arrow keys. The SHIELD saves your order across devices. New games appear first.
   Tap a poster to open game details. For games outside your library, the SHIELD fetches missing details from IGDB
   and, when SteamGridDB is configured, a poster, logo and backdrop on the same visit.
   It caches them without adding play history.

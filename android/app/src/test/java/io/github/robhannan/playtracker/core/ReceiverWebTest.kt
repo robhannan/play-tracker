@@ -95,6 +95,19 @@ class ReceiverWebTest {
         assertEquals(listOf(true), saved)
     }
 
+    @Test fun movingSavedGamesRequiresAuthenticationAndAnExplicitDestination() {
+        val edits = mutableListOf<String>()
+        val hooks = WebHooks(web.page, web.resolve, wantMove = { edits.add(it.move) })
+        fun post(headers: Map<String, String>, body: String = """{"move":"14","before":null}""") =
+            handle(req("POST", "/v1/want/move", headers, body), w = hooks).status
+        assertEquals(401, post(emptyMap()))
+        assertEquals(403, post(cookie))
+        assertEquals(400, post(cookie + sameOrigin, """{"move":"14"}"""))
+        assertEquals(400, post(cookie + sameOrigin, """{"move":"14","before":"14"}"""))
+        assertEquals(200, post(cookie + sameOrigin))
+        assertEquals(listOf("14"), edits)
+    }
+
     @Test fun wantToPlayRequiresAnAuthenticatedWriteAndValidTitle() {
         val edits = mutableListOf<String>()
         val hooks = WebHooks(web.page, web.resolve, wantChoice = { edits.add(it.title) })

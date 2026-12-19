@@ -46,6 +46,7 @@ class WantToPlayTest {
         assertNull(WantToPlay.match(entries, "Prey", null))
         assertEquals(listOf(new), WantToPlay.entries(rows + old.copy(add = false).observation(now.plusSeconds(10))))
         val html = Html.render(ReportData(now, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), wantedGames = entries), "csrf")
+        assertTrue(html.contains("""class="want-grip" data-id="14""""))
         assertTrue(html.contains("https://images.igdb.com/igdb/image/upload/t_cover_big/co_new.jpg"))
         assertTrue(html.contains(">2006</span>"))
         for (entry in listOf(old, new)) {
@@ -57,6 +58,23 @@ class WantToPlayTest {
         val ambiguous = ReportData(now, listOf(game.copy(name = "Prey")), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), wantedGames = entries)
         val shelf = Html.render(ambiguous, "csrf").substringAfter("""<section id="want">""").substringBefore("</section>")
         assertTrue(entries.all { shelf.contains(GameKey.href(it.pageKey)) })
+    }
+
+    @Test fun movesSurviveRestoreWithoutChangingEditionsOrCreatingPlay() {
+        val plain = WantToPlay("Hades")
+        val old = WantToPlay("Prey", igdbId = 12)
+        val new = WantToPlay("Prey", igdbId = 14)
+        val entries = listOf(plain, old, new)
+        val rows = entries.mapIndexed { i, game -> game.observation(now.plusSeconds(i.toLong())) }
+        val front = WantToPlay.Move(plain.pageKey.sourceGameId, "14").observation(entries, now.plusSeconds(3))
+        val end = WantToPlay.Move("14", null).observation(entries, now.plusSeconds(4))
+        assertEquals(listOf(plain, new, old), WantToPlay.entries(rows + front))
+        val restored = Observation.parseRestore(Observation.toJsonArray(rows + front + end).toString()).reversed()
+        assertEquals(listOf(plain, old, new), WantToPlay.entries(restored))
+        assertEquals(listOf("Doom", "Hades", "Prey"), titles(restored + choice("Doom", 5) + old.copy(add = false).observation(now.plusSeconds(6))))
+        assertEquals(Derive.run(emptyList()), Derive.run(restored))
+        assertThrows(InvalidObservation::class.java) { WantToPlay.Move("12", "99").observation(entries, now) }
+        assertThrows(InvalidObservation::class.java) { WantToPlay.Move("99", null).observation(entries, now) }
     }
 
     @Test fun rejectsInvalidInput() {

@@ -585,6 +585,7 @@ object ReportWeb {
             artOptions = { id, role -> SgdbPhase.artOptions(app, id, role) },
             wantSearch = { IgdbPhase.search(app, it) },
             continueChoice = { Db.get(app).storeContinue(it) },
+            wantMove = { Db.get(app).moveWant(it) },
             wantChoice = { Db.get(app).storeWant(it) },
             goalChoice = { d ->
                 synchronized(resolveLock) {

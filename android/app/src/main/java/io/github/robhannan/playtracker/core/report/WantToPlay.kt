@@ -28,7 +28,7 @@ data class WantToPlay(
     fun observation(at: Instant) = Observation("manual", Kind.WANT, at.iso(), null, null, null, payload(), "want:${UUID.randomUUID()}")
 
     // A report address and artwork cache key only. Never add this key to game_aliases or the user's play history.
-    val pageKey: KeyRef get() = KeyRef(PAGE_SOURCE, igdbId?.toString() ?: UUID.nameUUIDFromBytes(key(title).toByteArray()).toString())
+    val pageKey: KeyRef get() = KeyRef(PAGE_SOURCE, igdbId?.toString() ?: plainId(title))
 
     fun artworkInput(steamUrl: String?, match: SgdbMatchRow?, roles: Map<ArtRole, SgdbRoleRow>): SgdbGameIn {
         val appId = steamUrl?.let { steamApp.find(it)?.groupValues?.get(1) }
@@ -44,11 +44,33 @@ data class WantToPlay(
         IgdbCover.ref(it)
     }
 
+    /** Insert immediately before another saved game, or at the end when before is null. */
+    data class Move(val move: String, val before: String?) {
+        fun observation(entries: List<WantToPlay>, at: Instant): Observation {
+            val ids = entries.map { it.pageKey.sourceGameId }
+            if (move !in ids || (before != null && before !in ids)) throw InvalidObservation("List changed. Refresh and try again.")
+            val payload = JSONObject().put("move", move).put("before", before ?: JSONObject.NULL)
+            return Observation("manual", Kind.WANT, at.iso(), null, null, null, payload, "want:${UUID.randomUUID()}")
+        }
+
+        companion object {
+            fun parseBody(body: String) = parse(bodyObject(body)) ?: throw InvalidObservation("Invalid Start Playing move.")
+
+            fun parse(json: JSONObject): Move? {
+                val move = json.opt("move") as? String ?: return null
+                val before = if (json.opt("before") === JSONObject.NULL) null else json.opt("before") as? String ?: return null
+                if (move.isBlank() || before?.isBlank() == true || move == before) return null
+                return Move(move, before)
+            }
+        }
+    }
+
     companion object {
         const val PAGE_SOURCE = "start"
         const val MAX_TITLE = Observation.MAX_FIELD
         private val steamApp = Regex("""^https?://store\.steampowered\.com/app/([0-9]+)(?:[/?#]|$)""")
         private val spaces = Regex("\\s+")
+        private fun plainId(title: String) = UUID.nameUUIDFromBytes(key(title).toByteArray()).toString()
         fun key(title: String) = title.trim().replace(spaces, " ").lowercase()
 
         private fun bodyObject(body: String) = try { JSONObject(body) } catch (_: JSONException) { throw InvalidObservation("expected a JSON object") }
@@ -75,13 +97,27 @@ data class WantToPlay(
 
         /** A search pick upgrades a plain title. Different IGDB editions can coexist. */
         fun entries(rows: List<Observation>): List<WantToPlay> {
-            val saved = linkedMapOf<String, WantToPlay>()
+            var saved = linkedMapOf<String, WantToPlay>()
             val pickedTitles = hashMapOf<String, Int>()
             for (row in rows.sortedBy { it.observedAt }) {
                 if (row.kind != Kind.WANT || row.source != "manual") continue
+                if (row.payload.has("move")) {
+                    val move = Move.parse(row.payload) ?: continue
+                    val game = saved[move.move] ?: continue
+                    if (move.before != null && move.before !in saved) continue
+                    // The shelf displays the insertion map in reverse, so insert after the anchor.
+                    val ordered = linkedMapOf<String, WantToPlay>()
+                    if (move.before == null) ordered[move.move] = game
+                    for ((id, entry) in saved) {
+                        if (id != move.move) ordered[id] = entry
+                        if (id == move.before) ordered[move.move] = game
+                    }
+                    saved = ordered
+                    continue
+                }
                 val choice = parse(row.payload) ?: continue
-                val plain = "title:" + key(choice.title)
-                val id = choice.igdbId?.let { "igdb:$it" } ?: plain
+                val plain = plainId(choice.title)
+                val id = choice.igdbId?.toString() ?: plain
                 when {
                     choice.igdbId != null -> {
                         saved[id]?.let {

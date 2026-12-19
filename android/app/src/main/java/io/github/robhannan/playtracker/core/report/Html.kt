@@ -133,7 +133,7 @@ object Html {
         sb.append("</section>")
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
-        sb.append("</main>").append(Overview.toolbar(rows.isNotEmpty())).append("<script>").append(WebScripts.PLAY_SHELVES).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(Motion.JS).append("</script></body></html>")
+        sb.append("</main>").append(Overview.toolbar(rows.isNotEmpty())).append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(Motion.JS).append("</script></body></html>")
         return sb.toString()
     }
 
@@ -373,7 +373,7 @@ object Html {
                 val selected = art?.poster?.takeIf { ArtRole.POSTER in art.customRoles } ?: data.savedPosters[entry.pageKey]
                 wantRow(sb, entry.copy(add = false), game, selected ?: entry.cover ?: art?.tile)
             }
-            sb.append("</div>")
+            sb.append("""</div><div id="want-status" role="status"></div>""")
         }
         sb.append("</section>")
     }
@@ -390,7 +390,10 @@ object Html {
         sb.append("</span>")
         choice.year?.let { sb.append("""<span class="muted small">$it</span>""") }
         sb.append("</div>")
-        if (!choice.add) sb.append(PlayShelves.menu(choice.title))
+        if (!choice.add) {
+            sb.append("""<button type="button" class="want-grip" data-id="${choice.pageKey.sourceGameId}" aria-label="Move ${esc(choice.title)} with left or right arrow" title="Drag or use left and right arrows"><svg width="16" height="20" viewBox="0 0 16 20" aria-hidden="true"><path d="M5 4h.1M11 4h.1M5 10h.1M11 10h.1M5 16h.1M11 16h.1" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>""")
+            sb.append(PlayShelves.menu(choice.title))
+        }
         wantButton(sb, choice, compact = true)
         if (!choice.add) sb.append("</details>")
         sb.append("</div>")

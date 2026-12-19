@@ -103,6 +103,7 @@ class WebHooks(
     val achievements: ((KeyRef) -> String?)? = null,
     val wantSearch: ((String) -> List<io.github.robhannan.playtracker.core.igdb.IgdbCandidate>)? = null,
     val continueChoice: ((ContinueChoice) -> Unit)? = null,
+    val wantMove: ((WantToPlay.Move) -> Unit)? = null,
     val wantChoice: ((WantToPlay) -> Unit)? = null,
     val storeIcon: ((String, ByteArray) -> Boolean)? = null,
     val artOptions: ((Long, ArtRole) -> List<ImageChoice>)? = null,
@@ -547,6 +548,10 @@ object ReceiverLogic {
         }
         if (web?.continueChoice != null && head.method == "POST" && head.path == "/v1/continue") return reportAction(head, input, token()) {
             web.continueChoice.invoke(ContinueChoice.parseBody(it))
+            """{"stored":1}"""
+        }
+        if (web?.wantMove != null && head.method == "POST" && head.path == "/v1/want/move") return reportAction(head, input, token()) {
+            web.wantMove.invoke(WantToPlay.Move.parseBody(it))
             """{"stored":1}"""
         }
         if (web?.wantChoice != null && head.method == "POST" && head.path == "/v1/want") return reportAction(head, input, token()) {

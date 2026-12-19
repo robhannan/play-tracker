@@ -187,6 +187,10 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
 
     fun storeWant(choice: WantToPlay) = storeListDecision(Kind.WANT) { _, at -> listOf(choice.observation(at)) }
 
+    fun moveWant(move: WantToPlay.Move) = storeListDecision(Kind.WANT) { db, at ->
+        listOf(move.observation(wantedGames(db), at))
+    }
+
     fun storeContinue(choice: ContinueChoice) = storeListDecision(Kind.DROP) { db, at ->
         // Resolve the link inside the transaction, so a later merge, split or rebuild keeps the decision on its source keys.
         val keys = db.rawQuery(
