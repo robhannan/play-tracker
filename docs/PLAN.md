@@ -439,6 +439,7 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | `POST /v1/restore` | bearer token only | JSON array (at most 5000 rows, 1 MB) of rows as `/v1/export` writes them (`id` ignored): any stored source (`psn xbox steam nintendo mac tv android gpg manual import:<name>`) and kind, same field checks and `INSERT OR IGNORE` on `dedupe_key` (a row without one gets `restore:<sha256>`); answers `{stored, duplicates}`, then derive is requested as after any write. `tools/restore` |
 | `POST /v1/story` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/art`) | A story-completion decision from the game page's Advanced section: the payload of a `story` observation (4.2), validated by `StoryOverrides.parseBody` (64 KB, `Content-Length` required); stored after every earlier `story` row, then that one game's `story_result` is recomputed for story changes. Trophy changes are read directly by the report. Answers `{"stored":1}`; 400 for a bad payload or an unknown game or achievement. `tools/story-pin` sends the same payloads through `/v1/restore` instead |
 | `POST /v1/continue` | same as `/v1/want` | A game page path in `game` and a boolean `drop`. The receiver resolves the path and records the choice for every linked source key in one transaction. |
+| `POST /v1/want/move` | same as `/v1/want` | Send `{"move":"14","before":"12"}` using saved page IDs, or set `before` to null to move to the end. Both IDs must be current and distinct. Records one manual `want` observation with that payload. |
 | `POST /v1/want/search` | same as `/v1/want` | Send `{"title":"Outer Wilds"}` to search IGDB. Returns JSON containing escaped result markup in `html` for up to ten choices. No play or list writes. |
 | `POST /v1/want` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A `want` decision with a title of 1–512 characters and a boolean `add`. A selection may also include the IGDB fields above. Same body limits as goals. Returns `{"stored":1}` or 400 for invalid input. |
 | `POST /v1/goals` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/story`) | A goal decision (`Goals.parseBody`, 64 KB, `Content-Length` required): the payload of a `goal` observation (4.2), where a list may be sent as `"text"` (one goal per line, `GoalText`). `Db.storeGoal` requires a known game key and, for progress, a goal of the current list (400 otherwise); a new list, or progress on a story goal, also stores the `story` decision the list implies (`finished` on the day of the last story goal, else `not_finished`) when it differs from the one in force, then recomputes that game's story. Answers `{"stored":1}` |
@@ -2221,6 +2222,12 @@ The report accepts a title before any platform supplies a game key. Decisions tr
 Explicit searches share the hourly job’s IGDB token handling and cooldown. The search form requires an IGDB selection. Existing title-only records and additions from game pages remain supported. Only the selected cover identifier is backed up. The browser loads the image from the existing IGDB image host, with initials as fallback.
 
 `./gradlew --console=plain -q :app:testDebugUnitTest :app:assembleDebug` passed (626 passed, 10 skipped). Chrome at 390 and 1100 px sent the expected search, selection, removal and manual title requests with simulated responses. No live IGDB request or SHIELD install.
+
+### WP9 · Manual Start Playing order (2026-12-19)
+
+Drag a poster with a mouse or drag its handle on a touchscreen. The handle also accepts left and right arrows. Moves use saved page IDs so different editions can move independently. The SHIELD checks membership in the write transaction. Replaying the existing `want` history preserves the order through restore. New games still appear first.
+
+`npm run check` passed. `./gradlew --console=plain -q :app:testDebugUnitTest` ran 681 tests with 11 skipped and no failures. Checked the generated report with simulated responses in Chrome at 390 and 1100 px, including touch and mouse drags, keyboard moves, edge scrolling, Escape and rollback after a failed save.
 
 ### WP9 · Continue Playing and Start Playing
 

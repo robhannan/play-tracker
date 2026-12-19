@@ -52,6 +52,14 @@ object PlayShelves {
 .play-strip .gl:after{content:"";position:absolute;inset:0;z-index:1}
 .play-strip .gl:focus-visible{outline:none}
 .play-strip .gc:has(.gl:focus-visible)>.tile:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--accent)}
+.posters .gc:only-child .want-grip{display:none}
+.posters .want-grip{position:absolute;top:0;left:0;z-index:2;border:0;padding:0;display:grid;place-items:center;width:38px;height:38px;color:white;background:radial-gradient(at left top,#0009,transparent 72%);border-radius:14px 0 100%;touch-action:none;cursor:grab}
+.want-grip svg{filter:drop-shadow(0 1px 2px #000)}
+.posters{user-select:none;-webkit-user-select:none}
+.posters.sorting{scroll-snap-type:none}
+.posters .moving{z-index:3;opacity:.85;pointer-events:none}
+.posters.sorting,.posters.sorting *{cursor:grabbing}
+#want-status{color:var(--muted);font-size:.85rem}
 .play-actions{position:absolute;right:0;top:0;z-index:2}
 .play-actions summary{display:grid;place-items:center;list-style:none;cursor:pointer;width:38px;height:38px;border-radius:0 14px 0 100%;background:radial-gradient(at right top,#0009,transparent 72%);color:white}
 .play-actions summary::-webkit-details-marker{display:none}
