@@ -28,7 +28,7 @@ internal object DiscoverView {
             append("""<p class="muted">$message</p>""")
         } else {
             used[hero.id] = hero
-            val image = hero.backdrop?.let { "https://images.igdb.com/igdb/image/upload/t_screenshot_big/$it.jpg" } ?: hero.choice.cover?.src
+            val image = hero.banner() ?: hero.choice.cover?.src
             append("""<article class="spotlight">""")
             if (image != null) append("""<img src="${esc(image)}" alt="">""")
             append("""<div><strong>✦ ${if (pick == null) "Featured game" else "Top pick for you"}</strong><h3>${esc(hero.info.name)}</h3>""")
@@ -105,19 +105,51 @@ internal object DiscoverView {
             append("""<p class="small muted">Games and artwork from IGDB. Release dates may vary by region.</p>""")
         }
         for (game in used.values) {
-            val info = game.info
-            val details = listOfNotNull(info.releaseDate?.format(date), info.genres.firstOrNull(), game.score?.let {
-                if (info.criticScore != null) "Critics $it/100" else "Players $it/100"
-            }).joinToString(" · ")
-            append("""<template id="pick-${game.id}"><h3 id="pick-name">${esc(info.name)}</h3><p>${esc(details)}</p>""")
-            append("""<p class="muted">${esc(game.platforms.mapNotNull { IgdbPlatforms.NAMES[it] }.joinToString(" · "))}</p>""")
             val similar = liked.filter { taste -> taste.info.similar.any { it.id == game.id } }
-            if (similar.isNotEmpty()) append("<p>Similar to ${esc(similar.take(3).joinToString(", ") { it.label() })}</p>")
-            info.summary?.let { append("<p>${esc(it)}</p>") }
-            info.igdbUrl?.let { append("""<a href="${esc(it)}" target="_blank" rel="noopener noreferrer">View on IGDB ↗</a>""") }
-            Html.wantButton(this, game.choice)
-            append("""<button class="quiet" data-dismiss="${game.id}">Not interested</button></template>""")
+            detail(game, similar)
         }
+    }
+
+    private fun Discovery.banner() = backdrop?.let { "https://images.igdb.com/igdb/image/upload/t_screenshot_big/$it.jpg" }
+
+    private val platformIcons = mapOf(6 to "pc", 14 to "mac", 34 to "android", 48 to "ps4", 167 to "ps5",
+        12 to "xbox", 49 to "xbox", 169 to "xbox", 130 to "switch", 508 to "switch2")
+
+    private fun StringBuilder.detail(game: Discovery, similar: List<Taste>) {
+        val info = game.info
+        val banner = game.banner()
+        append("""<template id="pick-${game.id}"><div class="pick-scroll"><div class="pick-art">""")
+        banner?.let { append("""<img src="${esc(it)}" alt="">""") }
+        append("""<div class="pick-heading">""")
+        game.choice.cover?.let { append("""<img src="${esc(it.src)}" alt="">""") }
+        append("<div>")
+        info.developers.firstOrNull()?.let { append("""<small>${esc(it)}</small>""") }
+        append("""<h3 id="pick-name">${esc(info.name)}</h3>""")
+        val facts = listOfNotNull(info.releaseDate?.format(date), info.genres.firstOrNull())
+        if (facts.isNotEmpty()) append("""<span>${esc(facts.joinToString(" · "))}</span>""")
+        append("""</div></div></div><div class="pick-body"><div class="pick-meta">""")
+        game.score?.let {
+            val source = if (info.criticScore != null) "Critics" else "Players"
+            append("""<span class="pick-score"><b style="--score:$it%">$it</b>$source</span>""")
+        }
+        for (id in game.platforms) {
+            val name = IgdbPlatforms.NAMES[id] ?: continue
+            append("""<span class="pick-platform">${platformIcons[id]?.let(PlatformIcons::use).orEmpty()}${esc(name)}</span>""")
+        }
+        append("</div>")
+        if (similar.isNotEmpty()) {
+            append("""<div class="pick-reason"><strong>✦ Similar to</strong>""")
+            for (taste in similar.take(3)) {
+                val rating = if (taste.prefs.rating >= 4) "${taste.prefs.rating} ★" else "♥ Favourite"
+                append("""<div>${esc(taste.info.name)} <b>$rating</b></div>""")
+            }
+            append("</div>")
+        }
+        info.summary?.let { append("<p>${esc(it)}</p>") }
+        info.igdbUrl?.let { append("""<a href="${esc(it)}" target="_blank" rel="noopener noreferrer">View on IGDB ↗</a>""") }
+        append("""</div></div><div class="pick-actions">""")
+        Html.wantButton(this, game.choice)
+        append("""<button class="quiet" data-dismiss="${game.id}">Not interested</button></div></template>""")
     }
 
     private fun poster(game: Discovery) = game.choice.cover?.let { """<img loading="lazy" src="${esc(it.src)}" alt="">""" } ?: "<span></span>"
@@ -147,11 +179,39 @@ internal object DiscoverView {
 .discover-chart em{color:var(--accent);font-size:1.1rem;min-width:40px}
 .discover-chart img{width:48px;margin:0;border-radius:6px}
 .discover-chart small{margin-left:auto;color:var(--ok);white-space:nowrap}
-#pick-dialog{color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:16px;width:min(92%,460px);padding:22px}
-#pick-dialog::backdrop{background:#090616aa}
-#pick-dialog form{float:right;margin-left:10px}
-#pick-dialog .edit{margin:14px 0}
-#pick-dialog h3{font-size:1.3rem}
+#pick-dialog{color:var(--text);background:var(--surface);border:0;border-radius:22px;width:min(94%,540px);padding:0;overflow:hidden;box-shadow:0 24px 90px #0007}
+#pick-dialog::backdrop{background:#090616b8;backdrop-filter:blur(6px)}
+#pick-dialog form{position:absolute;top:12px;right:12px;z-index:2}
+#pick-dialog form button{width:40px;height:40px;display:grid;place-items:center;background:#090817b8;color:white;border:1px solid #ffffff40;border-radius:50%;padding:0}
+#pick-dialog>div{display:flex;flex-direction:column;max-height:88vh;max-height:88dvh}
+.pick-scroll{overflow:auto;overscroll-behavior:contain}
+.pick-art{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at top left,#57448c,#151027 80%);color:white}
+.pick-art>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.pick-art:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 12%,#09071385 44%,#090713f7);z-index:-1}
+.pick-heading{display:flex;gap:16px;align-items:flex-end;padding:68px 20px 20px}
+.pick-art>img+.pick-heading{padding-top:clamp(94px,24vw,136px)}
+.pick-heading>img{width:23%;aspect-ratio:264/374;object-fit:cover;border-radius:9px;box-shadow:0 3px 14px #0006;outline:1px solid #ffffff38;flex:none}
+#pick-dialog h3{display:block;font-size:clamp(1.35rem,5.6vw,1.9rem);line-height:1.09;letter-spacing:-.55px;margin:5px 0 7px;text-shadow:0 1px 6px #0008}
+.pick-heading small,.pick-heading span{font-size:.81rem;line-height:1.4;display:block;text-shadow:0 1px 5px #000}
+.pick-heading small{font-weight:650;color:#e0d8ff}
+.pick-body{padding:18px 20px;line-height:1.55}
+.pick-body p{margin:16px 0 0}
+.pick-body a{display:inline-block;margin-top:14px;font-size:.86rem;text-decoration:none;font-weight:600}
+.pick-meta,.pick-meta span{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.81rem;font-weight:600}
+.pick-meta:empty{display:none}
+.pick-score{margin-right:6px}
+.pick-score b{display:grid;place-items:center;width:39px;height:39px;font-size:.95rem;border-radius:50%;background:radial-gradient(closest-side,var(--surface) 81%,transparent 84%),conic-gradient(var(--accent) var(--score),var(--border) 0)}
+.pick-platform{padding:5px 10px;border-radius:8px;background:var(--raised);color:var(--text)}
+.pick-platform svg{width:15px;height:15px;fill:currentColor}.pick-platform .pw{width:22px}
+.pick-reason{padding:12px 15px;margin-top:16px;border-radius:13px;background:var(--accent-bg);font-weight:600;font-size:.91rem}
+.pick-reason strong{display:block;color:var(--accent);font-size:.72rem;letter-spacing:1.1px;text-transform:uppercase;margin-bottom:3px}
+.pick-reason b{white-space:nowrap;color:var(--gold);margin-left:4px}
+.pick-actions{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--border);padding:14px 18px}
+#pick-dialog .edit{margin:0;flex:2 1 auto}
+#pick-dialog .edit button{background:var(--btn);color:var(--btnfg);width:100%;border:0;border-radius:24px;min-height:44px}
+#pick-dialog .msg:empty{display:none}
+#pick-dialog [data-dismiss]{color:var(--muted);border:0;flex:1 1 auto;padding:8px;min-height:44px}
+@media(max-width:380px){.pick-actions{padding:10px;gap:2px}.pick-actions button{font-size:.81rem}.pick-heading{gap:12px;padding-inline:16px}}
 @media(max-width:540px){
  .spotlight>div{padding-top:106px}
  .spotlight:before{background:linear-gradient(0deg,#0c0918 5%,#0c0918cf 58%,transparent)}

@@ -129,7 +129,7 @@ object Html {
         if (data.items.isNotEmpty()) resolveSection(sb, data, zone)
         sb.append("""<section id="discover"><h2>Discover</h2><div id="discover-content">${Overview.LOADER}</div>
             <p id="discover-status" class="msg" role="status"></p>
-            <dialog id="pick-dialog" aria-labelledby="pick-name"><form method="dialog"><button class="quiet">Close</button></form><div></div></dialog></section>""")
+            <dialog id="pick-dialog" aria-labelledby="pick-name"><form method="dialog"><button aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 15 15M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form><div></div></dialog></section>""")
         gamesSection(sb, data, gamesById, today, both, zone, rows)
         sb.append("""<section id="settings"><h2>Settings</h2><h3>Sources</h3>""")
         sourceStatus(sb, data, zone, attention)
