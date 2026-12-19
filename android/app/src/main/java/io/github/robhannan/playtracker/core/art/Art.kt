@@ -196,4 +196,24 @@ object ArtUrls {
         if (!resizes || !u.rawQuery.isNullOrEmpty()) return stored
         return "$stored?w=${role.maxWidth}"
     }
+
+    /** The width the game page's big poster asks a resizing image server for: its column is up to about 370 CSS px, so about 2x of that. */
+    const val LARGE_POSTER_WIDTH = 720
+
+    /**
+     * A sharper address of a stored platform poster for the game page's big poster ([displayUrl] stays for the small tiles), or null when the host has
+     * nothing bigger: PSN and Microsoft resize to [LARGE_POSTER_WIDTH]; IGDB's `t_cover_big` (264x374) has a `t_cover_big_2x` (528x748). Steam's
+     * `library_600x900` is already large enough.
+     */
+    fun largeUrl(stored: String, role: ArtRole): String? {
+        if (role != ArtRole.POSTER) return null
+        val u = try { URI(stored) } catch (e: java.net.URISyntaxException) { return null }
+        val host = u.host?.lowercase() ?: return null
+        if ((host == "image.api.playstation.com" || host == "store-images.s-microsoft.com") && u.rawQuery.isNullOrEmpty()) return "$stored?w=$LARGE_POSTER_WIDTH"
+        return igdbLarge(stored)
+    }
+
+    /** IGDB's double-size cover of a `t_cover_big` address, else null. */
+    fun igdbLarge(url: String): String? =
+        if (url.startsWith("https://images.igdb.com/igdb/image/upload/t_cover_big/")) url.replace("/t_cover_big/", "/t_cover_big_2x/") else null
 }

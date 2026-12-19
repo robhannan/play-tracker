@@ -232,6 +232,8 @@ object Html {
      * deterministic URLs 404 for old apps).
      */
     internal const val ON_ERROR_TILE = "this.parentNode.classList.add('na');this.remove()"
+    /** The big poster's: its sharper copy failed, so it falls back once to the tile's own address (`data-src`), then to the monogram. */
+    internal const val ON_ERROR_LARGE = "var s=this.dataset.src;if(s){delete this.dataset.src;this.src=s}else{$ON_ERROR_TILE}"
     internal const val ON_ERROR_LOGO = "var h=this.parentNode;h.className='';h.textContent=this.alt"
     internal const val ON_ERROR_DROP = "this.remove()"
 
@@ -240,7 +242,8 @@ object Html {
 
     /**
      * The game's tile: its poster (loaded from the art host, lazy, its size set so nothing shifts, alt text the game's name) over the platform colour and the
-     * monogram, which shows when the image fails; else the plain monogram tile. [big] is the detail page's larger poster.
+     * monogram, which shows when the image fails; else the plain monogram tile. [big] is the detail page's larger poster: it loads the art's sharper
+     * [ArtRef.large] when there is one, falling back to [ArtRef.src].
      */
     internal fun tile(sb: StringBuilder, name: String, platform: String, big: Boolean = false, art: ArtRef? = null, attention: SgdbAttention? = null) {
         if (art != null) {
@@ -250,8 +253,11 @@ object Html {
                 else { w = 150; h = maxOf(60, Math.round(150.0 * art.height / maxOf(art.width, 1)).toInt()) }   // a square or wide image at its own shape
             }
             sb.append("<span class=\"tile art ").append(if (big) "big " else "").append(pcls(platform)).append("\" style=\"--w:").append(w).append("px;--h:").append(h).append("px\">")
-                .append("<img src=\"").append(esc(art.src)).append("\" width=\"").append(w).append("\" height=\"").append(h).append("\"").append(imgAttrs(ON_ERROR_TILE))
-                .append(" alt=\"").append(esc(name)).append("\"><b aria-hidden=\"true\">").append(esc(monogram(name))).append("</b>").append(badge(attention)).append("</span>")
+            val large = art.large?.takeIf { big && it != art.src }
+            sb.append("<img src=\"").append(esc(large ?: art.src)).append("\"")
+            if (large != null) sb.append(" data-src=\"").append(esc(art.src)).append("\"")
+            sb.append(" width=\"").append(w).append("\" height=\"").append(h).append("\"").append(imgAttrs(if (large != null) ON_ERROR_LARGE else ON_ERROR_TILE))
+            sb.append(" alt=\"").append(esc(name)).append("\"><b aria-hidden=\"true\">").append(esc(monogram(name))).append("</b>").append(badge(attention)).append("</span>")
             return
         }
         if (attention != null) {

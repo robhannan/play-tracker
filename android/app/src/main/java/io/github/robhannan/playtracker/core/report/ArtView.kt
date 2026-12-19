@@ -6,8 +6,11 @@ import io.github.robhannan.playtracker.core.art.ArtShape
 import io.github.robhannan.playtracker.core.art.ArtStatus
 import io.github.robhannan.playtracker.core.art.ArtUrls
 
-/** An image the page loads from an image host: its address (an allow-listed https URL) and size (for width/height attributes, so nothing jumps while loading). */
-data class ArtRef(val src: String, val width: Int, val height: Int)
+/**
+ * An image the page loads from an image host: its address (an allow-listed https URL) and size (for width/height attributes, so nothing jumps while loading).
+ * [large] is a sharper copy of the same picture for the game page's big poster (SteamGridDB's full grid, a bigger PSN/Xbox/IGDB size), null when [src] is all there is.
+ */
+data class ArtRef(val src: String, val width: Int, val height: Int, val large: String? = null)
 
 /**
  * Where a game's SteamGridDB art stands, for the detail page: [id] and [name] of the matched SteamGridDB game (null when there is no match), and
@@ -50,9 +53,13 @@ data class GameArt(val poster: ArtRef? = null, val backdrop: ArtRef? = null, val
     }
 }
 
-/** A stored image address of one key, as the page chooser sees it. [width]/[height] are 0 when not known (platform hints). */
+/**
+ * A stored image address of one key, as the page chooser sees it. [width]/[height] are 0 when not known (platform hints). [full] is SteamGridDB's full-size
+ * image of a poster whose [url] is the thumb (null when not stored yet, or not a SteamGridDB poster).
+ */
 data class ArtRow(
     val source: String, val sourceGameId: String, val role: ArtRole, val origin: ArtOrigin, val url: String, val shape: ArtShape, val width: Int = 0, val height: Int = 0,
+    val full: String? = null,
 )
 
 /** A stored SteamGridDB match (`sgdb_game`) of one of a game's keys. */
@@ -71,7 +78,8 @@ object ArtPick {
     private fun ref(r: ArtRow): ArtRef {
         val (dw, dh) = r.shape.defaultSize(r.role)
         val known = r.width > 0 && r.height > 0
-        return ArtRef(ArtUrls.displayUrl(r.url, r.role), if (known) r.width else dw, if (known) r.height else dh)
+        val large = if (r.origin == ArtOrigin.SGDB) r.full?.let(ArtUrls::normalize)?.takeIf { r.role == ArtRole.POSTER } else ArtUrls.largeUrl(r.url, r.role)
+        return ArtRef(ArtUrls.displayUrl(r.url, r.role), if (known) r.width else dw, if (known) r.height else dh, large)
     }
 
     /** [rows] are the stored images of all of one game's keys; [matches] its keys' SteamGridDB matches. */
@@ -89,7 +97,7 @@ object ArtPick {
         val selected = IgdbPick.select(igdb)?.takeIf { it.status == ArtStatus.OK }
         val cover = selected?.takeIf { it.source == "android" && it.igdbId != null }?.coverId
         return GameArt(
-            poster = poster ?: cover?.let { ArtRef("https://images.igdb.com/igdb/image/upload/t_cover_big/$it.jpg", 264, 374) },
+            poster = poster ?: cover?.let { IgdbCover.ref(it) },
             landscape = sg.firstOrNull { it.role == ArtRole.LANDSCAPE }?.let(::ref),
             platformBackdrop = plat.filter { it.role == ArtRole.BACKDROP && it.shape == ArtShape.LANDSCAPE }.minWithOrNull(tie)?.let(::ref),
             backdrop = best(ArtRole.BACKDROP, compareBy<ArtRow> { backdropRank(it.shape) }.then(tie)),
@@ -110,5 +118,13 @@ object ArtPick {
                 else -> null
             },
         )
+    }
+}
+
+/** An IGDB cover by image id: `t_cover_big` (264x374) for tiles, `t_cover_big_2x` for the game page's big poster. */
+object IgdbCover {
+    fun ref(imageId: String): ArtRef {
+        val url = "https://images.igdb.com/igdb/image/upload/t_cover_big/$imageId.jpg"
+        return ArtRef(url, 264, 374, ArtUrls.igdbLarge(url))
     }
 }

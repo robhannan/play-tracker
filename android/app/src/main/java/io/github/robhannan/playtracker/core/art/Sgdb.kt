@@ -167,15 +167,26 @@ object SgdbMatch {
     }
 }
 
-/** What is stored for one chosen image: the address (SteamGridDB's thumb), its shape and its original size (the ratio matters, the pixels are the full image's). */
-data class SgdbStored(val url: String, val shape: ArtShape, val width: Int, val height: Int)
+/**
+ * What is stored for one chosen image: the address (SteamGridDB's thumb), its shape and its original size (the ratio matters, the pixels are the full image's).
+ * [full] is the full image's address, kept for posters only (the game page's big poster; the 267x400 thumb looks soft there); "" when it is not on an
+ * allowed host, null for the other roles.
+ */
+data class SgdbStored(val url: String, val shape: ArtShape, val width: Int, val height: Int, val full: String? = null)
 
 /** Choosing one image of a few: the API's own order (by score) is kept; these rules only filter out the unsuitable and rank styles. */
 object SgdbPick {
     private fun ok(i: SgdbImage) = !i.epilepsy && !i.nsfw && !i.humor && i.width > 0 && i.height > 0 && ArtUrls.normalize(i.thumb ?: i.url) != null
 
     private fun stored(i: SgdbImage, role: ArtRole): SgdbStored =
-        SgdbStored(ArtUrls.normalize(i.thumb ?: i.url)!!, if (role == ArtRole.LOGO) ArtShape.LANDSCAPE else ArtShape.of(i.width, i.height), i.width, i.height)
+        SgdbStored(
+            ArtUrls.normalize(i.thumb ?: i.url)!!, if (role == ArtRole.LOGO) ArtShape.LANDSCAPE else ArtShape.of(i.width, i.height), i.width, i.height,
+            if (role == ArtRole.POSTER) ArtUrls.normalize(i.url) ?: "" else null,
+        )
+
+    /** The poster stored as [thumb], if it is still in [items] (so a backfill of its full address keeps the same picture). */
+    fun samePoster(items: List<SgdbImage>, thumb: String): SgdbStored? =
+        items.firstOrNull { ok(it) && ArtUrls.normalize(it.thumb ?: it.url) == thumb }?.let { stored(it, ArtRole.POSTER) }
 
     private fun <T> firstBy(items: List<T>, rank: (T) -> Int): T? = items.withIndex().minWithOrNull(compareBy({ rank(it.value) }, { it.index }))?.value
 
@@ -228,8 +239,11 @@ data class SgdbMatchRow(val status: ArtStatus, val sgdbId: Long?, val name: Stri
     val byUser: Boolean get() = how == "user"
 }
 
-/** The stored SteamGridDB image state for one role (`art`, origin sgdb). */
-data class SgdbRoleRow(val status: ArtStatus, val tries: Int = 0, val nextTry: String? = null)
+/**
+ * The stored SteamGridDB image state for one role (`art`, origin sgdb). [url] is the stored address; [needsFull] marks an `ok` poster stored before
+ * schema 19, which has no full-size address yet (the planner backfills it).
+ */
+data class SgdbRoleRow(val status: ArtStatus, val tries: Int = 0, val nextTry: String? = null, val url: String? = null, val needsFull: Boolean = false)
 
 /**
  * One merged game as the SteamGridDB phase sees it. [key] is the key the rows are stored under (the match row's key if there is one, else the
@@ -243,7 +257,8 @@ data class SgdbGameIn(
 sealed class SgdbTask {
     abstract val game: SgdbGameIn
     data class Resolve(override val game: SgdbGameIn) : SgdbTask()
-    data class Fetch(override val game: SgdbGameIn, val role: ArtRole) : SgdbTask()
+    /** [backfill]: the role is already `ok` and only its full-size address is missing (see [SgdbRoleRow.needsFull]). */
+    data class Fetch(override val game: SgdbGameIn, val role: ArtRole, val backfill: Boolean = false) : SgdbTask()
 }
 
 object SgdbPlanner {
@@ -297,6 +312,11 @@ object SgdbPlanner {
                 if (g.detailOnly && (role == ArtRole.ICON || role == ArtRole.LANDSCAPE)) continue
                 val t = tier(role, if (g.detailOnly) 0L else age) ?: continue
                 val r = g.roles[role]
+                if (resolved && r?.status == ArtStatus.OK && r.needsFull) {
+                    // Last of all: a poster that is already shown, only missing its full-size address (one grids request, the same picture kept).
+                    items.add(Item(5, t, g.lastPlayed ?: "", 1, SgdbTask.Fetch(g, role, backfill = true)))
+                    continue
+                }
                 if (r != null && (r.status == ArtStatus.OK || (r.status != ArtStatus.CLEARED && !waitOver(r.nextTry, now)))) continue
                 val priority = when (role) {
                     ArtRole.ICON -> 3
@@ -334,6 +354,8 @@ sealed class SgdbWrite {
     abstract val key: KeyRef
     data class Match(override val key: KeyRef, val status: ArtStatus, val sgdbId: Long?, val name: String?, val how: String, val tries: Int, val nextTry: String?, val at: String) : SgdbWrite()
     data class Art(override val key: KeyRef, val role: ArtRole, val status: ArtStatus, val stored: SgdbStored?, val tries: Int, val nextTry: String?, val at: String) : SgdbWrite()
+    /** Only the full-size address of an `ok` image ("" when there is none to be had, so it is not asked for again). */
+    data class Full(override val key: KeyRef, val role: ArtRole, val full: String, val at: String) : SgdbWrite()
 }
 
 /** [error] is a safe message (no key, no URL) or null; [blockUntil] asks the job to stay away until then (bad key, rate limit). */
@@ -448,6 +470,19 @@ object SgdbRun {
                         stopFor(r)?.let { throw it }
                         val tries = (g.roles[t.role]?.tries ?: 0) + 1
                         val list = (r as? Reply.Body)?.let { SgdbParse.images(it.text) }
+                        if (t.backfill) {
+                            // Never drops the poster in use: the same picture gets its full address, else a fresh pick replaces it, else it stays as it is.
+                            // A server or other HTTP error writes nothing, so the next run asks again; a 404 or a bad body settles it ("").
+                            if (r !is Reply.Body && r !is Reply.NotFound) continue
+                            val same = list?.let { l -> g.roles[t.role]?.url?.let { SgdbPick.samePoster(l, it) } }
+                            val fresh = if (same == null && list != null) SgdbPick.pick(t.role, list) else null
+                            writes.add(when {
+                                same != null -> SgdbWrite.Full(g.key, t.role, same.full ?: "", at)
+                                fresh != null -> SgdbWrite.Art(g.key, t.role, ArtStatus.OK, fresh, 0, null, at)
+                                else -> SgdbWrite.Full(g.key, t.role, "", at)
+                            })
+                            continue
+                        }
                         when {
                             r is Reply.NotFound && g.match?.byUser == true -> {
                                 // The id the user gave does not exist: say so once and stop asking (only the user can change it).

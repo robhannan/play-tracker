@@ -384,7 +384,7 @@ class IgdbPageTest {
         val db = src("android/Db.kt")
         assertTrue(db.contains("ALTER TABLE igdb_meta ADD COLUMN cover_id TEXT"))
         assertTrue(db.contains("DELETE FROM igdb_game WHERE source = 'android' AND how IS NOT 'user'"))
-        assertTrue(db.contains("const val VERSION = 18") && db.contains("12 to { db -> MIGRATION_V12_SQL.forEach(db::execSQL) }"))
+        assertTrue(db.contains("const val VERSION = 19") && db.contains("12 to { db -> MIGRATION_V12_SQL.forEach(db::execSQL) }"))
         for (col in listOf("CREATE TABLE IF NOT EXISTS igdb_game", "igdb_id INTEGER, name TEXT, how TEXT", "CREATE TABLE IF NOT EXISTS igdb_meta", "id INTEGER PRIMARY KEY, json TEXT NOT NULL, fetched_at TEXT NOT NULL", "genres TEXT, released TEXT"))
             assertTrue(col, db.contains(col))
         assertTrue("replay also applies pins, with its own marker", db.contains("IgdbPins.parse(o)") && db.contains("IGDB_APPLIED") && db.contains("pinIgdb(listOf(p.key), p.ref)"))

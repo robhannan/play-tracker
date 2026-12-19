@@ -291,6 +291,55 @@ class SgdbTest {
         assertTrue(out.bytes > 0 && out.requests == 6)
     }
 
+    // ---- full-size posters (schema 19) ----
+
+    @Test fun aPosterKeepsItsFullImageAddressButOtherRolesDoNot() {
+        val p = SgdbPick.poster(SgdbParse.images(res("grids-portal2.json"))!!)!!
+        assertEquals("https://cdn2.steamgriddb.com/thumb/7668636048c4fbe8df8ffb388679e933.jpg", p.url)
+        assertEquals("https://cdn2.steamgriddb.com/grid/7668636048c4fbe8df8ffb388679e933.png", p.full)
+        assertNull(SgdbPick.logo(SgdbParse.images(res("logos-portal2.json"))!!)!!.full)
+        assertNull(SgdbPick.backdrop(SgdbParse.images(res("heroes-portal2.json"))!!)!!.full)
+    }
+
+    private val oldThumb = "https://cdn2.steamgriddb.com/thumb/7668636048c4fbe8df8ffb388679e933.jpg"
+    private fun stale(thumb: String = oldThumb) = mapOf(
+        ArtRole.POSTER to SgdbRoleRow(ArtStatus.OK, url = thumb, needsFull = true), ArtRole.LOGO to SgdbRoleRow(ArtStatus.OK), ArtRole.BACKDROP to SgdbRoleRow(ArtStatus.OK),
+        ArtRole.ICON to SgdbRoleRow(ArtStatus.OK), ArtRole.LANDSCAPE to SgdbRoleRow(ArtStatus.OK),
+    )
+
+    @Test fun postersWithoutAFullImageAreBackfilledLastOfAll() {
+        val games = listOf(game("old", "2026-12-14", ok(17830), stale()), game("new", "2025-01-01"), game("unmatched", "2026-12-14", null, stale()))
+        val plan = SgdbPlanner.plan(games, now)
+        assertEquals("poster:old", desc(plan).last())
+        assertTrue((plan.last() as SgdbTask.Fetch).backfill)
+        assertEquals("only matched games are backfilled", 1, plan.count { (it as? SgdbTask.Fetch)?.backfill == true })
+        assertTrue(plan.dropLast(1).none { (it as? SgdbTask.Fetch)?.backfill == true })
+    }
+
+    private fun backfill(thumb: String, reply: (String) -> HttpResult): List<SgdbWrite> {
+        val g = SgdbGameIn(KeyRef("steam", "620"), "Portal 2", "620", "2026-12-14", ok(17830), stale(thumb))
+        val plan = SgdbPlanner.plan(listOf(g), now)
+        assertEquals(listOf("poster:620"), desc(plan))
+        return SgdbRun.run(Fake(reply), "KEY", plan, now).writes
+    }
+
+    @Test fun aBackfillKeepsThePictureAndOnlyAddsItsFullAddress() {
+        assertEquals(
+            listOf(SgdbWrite.Full(KeyRef("steam", "620"), ArtRole.POSTER, "https://cdn2.steamgriddb.com/grid/7668636048c4fbe8df8ffb388679e933.png", "2026-12-15T21:00:00Z")),
+            backfill(oldThumb, ::answers),
+        )
+        // The stored picture is gone from SteamGridDB's list: today's pick replaces it, full address included.
+        val fresh = backfill("https://cdn2.steamgriddb.com/thumb/gone.jpg", ::answers).single() as SgdbWrite.Art
+        assertEquals(ArtStatus.OK, fresh.status); assertEquals(oldThumb, fresh.stored!!.url); assertTrue(fresh.stored.full!!.startsWith("https://cdn2.steamgriddb.com/grid/"))
+    }
+
+    @Test fun aBackfillNeverDropsThePosterInUse() {
+        val settled = SgdbWrite.Full(KeyRef("steam", "620"), ArtRole.POSTER, "", "2026-12-15T21:00:00Z")
+        assertEquals("a 404 settles it without the full image", listOf(settled), backfill(oldThumb) { notFound })
+        assertEquals("nothing suitable left: the poster stays", listOf(settled), backfill(oldThumb) { ok("""{"success":true,"data":[]}""") })
+        assertEquals("a server error writes nothing (asked again next run)", emptyList<SgdbWrite>(), backfill(oldThumb) { HttpResult.Failure(503, "") })
+    }
+
     @Test fun androidLauncherAbbreviationUsesTheCatalogueTitle() {
         val title = "Pokémon Trading Card Game Pocket"
         val http = Fake { url ->
