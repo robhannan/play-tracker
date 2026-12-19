@@ -80,7 +80,7 @@ class ArtDecisionTest {
         src.insert(ArtDecisions.toObservations(Resolve.ArtChoice(listOf(psn, steam), false, 4242), t0, ::id))
         src.insert(ArtDecisions.toObservations(Resolve.ArtChoice(listOf(KeyRef("xbox", "T1")), true), t0.plusSeconds(60), ::id))
         src.insert(ArtDecisions.toObservations(Resolve.ArtChoice(listOf(steam), false, 99), t0.plusSeconds(120), ::id))  // re-pin: latest wins
-        val thumbnail = io.github.robhannan.playtracker.core.art.Thumbnail(99, "https://cdn2.steamgriddb.com/thumb/grid.jpg")
+        val thumbnail = io.github.robhannan.playtracker.core.art.ImageChoice(99, io.github.robhannan.playtracker.core.art.ArtRole.LANDSCAPE, io.github.robhannan.playtracker.core.report.ArtRef("https://cdn2.steamgriddb.com/thumb/grid.jpg", 920, 430))
         src.insert(thumbnail.observations(listOf(steam), t0.plusSeconds(180)))
         val live = Tables().also { it.replay(src) }
         assertEquals(mapOf(psn to 4242L, steam to 99L), live.pin)
@@ -108,7 +108,7 @@ class ArtDecisionTest {
         assertEquals(0, restored.replay(dst))
         ReceiverLogic.handle(ByteArrayInputStream(req("POST", "/v1/restore", "[" + lines.joinToString(",") + "]")), { token }, dst::insert)
         assertEquals(5, dst.rows.size)
-        assertEquals(thumbnail, io.github.robhannan.playtracker.core.art.Thumbnail.parse(JSONObject(dst.rows.last().payload)))
+        assertEquals(thumbnail, io.github.robhannan.playtracker.core.art.ImageChoice.parse(JSONObject(dst.rows.last().payload)))
         assertEquals(0, restored.replay(dst))
         assertEquals(3, restored.applyLog.size)
     }

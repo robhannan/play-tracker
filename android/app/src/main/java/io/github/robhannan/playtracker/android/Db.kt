@@ -148,7 +148,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                 ?.let { runCatching { Instant.parse(it) }.getOrNull() }
             val start = if (last != null && !last.isBefore(now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) last.plusSeconds(1) else now
             insertIn(db, when {
-                choice.thumbnail != null -> choice.thumbnail.observations(choice.keys, start)
+                choice.imageChoice != null -> choice.imageChoice.observations(choice.keys, start)
                 choice.igdb != null -> IgdbPins.toObservations(choice.keys, choice.igdb, start)
                 else -> ArtDecisions.toObservations(choice, start)
             })
@@ -381,7 +381,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     // ---- SteamGridDB (tables `sgdb_game` and `art` rows with origin 'sgdb'; see core/art/Sgdb.kt) ----
 
     /** The picker needs only one matched key, without planning artwork for the whole library. */
-    fun thumbnailGame(id: Long): SgdbGameIn? = readableDatabase.rawQuery(
+    fun artworkGame(id: Long): SgdbGameIn? = readableDatabase.rawQuery(
         "SELECT source, source_game_id, name FROM sgdb_game WHERE sgdb_id = ? AND status = 'ok' LIMIT 1",
         arrayOf(id.toString()),
     ).use { c ->

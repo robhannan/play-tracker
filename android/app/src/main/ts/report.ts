@@ -131,39 +131,53 @@ let gamesRefresh: (() => void) | undefined;
   }
 
   const keysOf = (b: HTMLElement): KeyRef[] => (JSON.parse(b.dataset.keys || "[]") as string[]).map(key);
-  async function thumbnails(button: HTMLButtonElement, box: HTMLElement) {
-    const options = byId("thumb-options")!;
-    const current = box.dataset.current;
+  async function showArtOptions(button: HTMLButtonElement, row: HTMLElement, sgdbId: number) {
+    const results = row.querySelector<HTMLElement>(".art-results")!;
+    const options = row.querySelector<HTMLElement>(".art-options")!;
+    if (button.dataset.loaded) {
+      results.hidden = !results.hidden;
+      button.setAttribute("aria-expanded", String(!results.hidden));
+      button.textContent = results.hidden ? button.dataset.label! : "Close";
+      say(button, "", "");
+      return;
+    }
+    const current = row.dataset.current, hero = row.dataset.hero;
     options.replaceChildren();
-    function add(src: string, image: string, label: string) {
+    function add(src: string, option: ArtOption, label: string) {
       const choice = document.createElement("button"), preview = document.createElement("img");
       choice.type = "button";
       choice.className = "quiet";
-      choice.dataset.act = "thumbnail";
-      choice.dataset.image = image;
+      choice.dataset.act = "art-select";
+      choice.dataset.option = JSON.stringify(option);
       preview.alt = "";
       preview.referrerPolicy = "no-referrer";
+      preview.onerror = () => {
+        choice.remove();
+        if (!options.childElementCount && !button.disabled) say(button, "No other images available.", "");
+      };
       preview.src = src;
-      preview.onerror = () => choice.remove();
       choice.append(preview, label);
       options.append(choice);
     }
-    const hero = box.dataset.hero;
-    if (hero && hero !== current) add(hero, "backdrop", "Use backdrop");
+    if (hero && hero !== current) add(hero, { image: "backdrop" }, "Use backdrop");
     button.disabled = true;
-    say(button, "Loading thumbnails…", "");
+    results.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    say(button, "Loading images…", "");
     try {
-      const { ok, j } = await post(Number(box.dataset.id), "/v1/thumbnails");
+      const { ok, j } = await post({ sgdbId, role: row.dataset.role }, "/v1/art-options");
       if (!ok || !j.images) {
-        say(button, j.error || "Could not load thumbnails.", "bad");
+        say(button, j.error || "Could not load images.", "bad");
         return;
       }
-      const grids = j.images.filter(src => src !== current && src !== hero);
-      grids.forEach((src, i) => add(src, src, "Use image " + (i + 1)));
-      say(button, grids.length ? "Select an image to save it." : "No other SteamGridDB grids available.", "");
-      button.hidden = true;
+      j.images.filter(o => o.image !== current && o.image !== hero)
+        .forEach((option, i) => add(option.image, option, "Use image " + (i + 1)));
+      say(button, options.childElementCount ? "Select an image to save it." : "No other images available.", "");
+      button.dataset.loaded = "true";
+      button.dataset.label = button.textContent!;
+      button.textContent = "Close";
     } catch {
-      say(button, "Could not load thumbnails. Try again.", "bad");
+      say(button, "Could not load images. Try again.", "bad");
     } finally {
       button.disabled = false;
     }
@@ -210,10 +224,14 @@ let gamesRefresh: (() => void) | undefined;
     } else if (a === "assign") {
       const it = b.closest<HTMLElement>(".item")!;
       send(b, { action: "assign", interval: { device: it.dataset.device, start: it.dataset.start }, game: key(it.querySelector("select")!.value) });
-    } else if (a === "thumbnails" || a === "thumbnail") {
-      const box = byId("thumb-picker")!;
-      if (a === "thumbnails") void thumbnails(b, box);
-      else send(b, { use: "thumbnail", keys: keysOf(box), sgdbId: Number(box.dataset.id), image: b.dataset.image }, "/v1/art");
+    } else if (a === "art-options" || a === "art-select") {
+      const box = b.closest<HTMLElement>(".art-picker")!, row = b.closest<HTMLElement>(".art-row")!;
+      const sgdbId = Number(box.dataset.id);
+      if (a === "art-options") void showArtOptions(b, row, sgdbId);
+      else {
+        const option: ArtOption = b.dataset.option ? JSON.parse(b.dataset.option) : { image: "auto" };
+        send(b, { ...option, use: "image", role: row.dataset.role, sgdbId, keys: keysOf(box) }, "/v1/art");
+      }
     } else if (a === "artplat" || a === "artsgdb") {
       send(b, { use: a === "artplat" ? "platform" : "sgdb", keys: keysOf(b) }, "/v1/art");
     } else if (a === "igpin") {

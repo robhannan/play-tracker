@@ -43,14 +43,23 @@ class ReceiverWebTest {
 
     @Test fun thumbnailLookupRequiresAuthAndAValidGameId() {
         val ids = mutableListOf<Long>()
-        val hooks = WebHooks(web.page, web.resolve, thumbnails = { ids.add(it); listOf("grid") })
+        val hooks = WebHooks(web.page, web.resolve, artOptions = { id, role ->
+            ids.add(id)
+            listOf(io.github.robhannan.playtracker.core.art.ImageChoice(id, role, io.github.robhannan.playtracker.core.report.ArtRef("grid", 920, 430)))
+        })
         fun lookup(headers: Map<String, String>, body: String = "42") =
             handle(req("POST", "/v1/thumbnails", headers, body), w = hooks)
         assertEquals(401, lookup(emptyMap()).status)
         assertEquals(403, lookup(cookie).status)
         assertEquals(400, lookup(cookie + sameOrigin, "0").status)
         assertEquals("grid", org.json.JSONObject(lookup(cookie + sameOrigin).body).getJSONArray("images").getString(0))
-        assertEquals(listOf(42L), ids)
+        fun options(role: String) = handle(req("POST", "/v1/art-options", cookie + sameOrigin,
+            """{"sgdbId":42,"role":"$role"}"""), w = hooks)
+        assertEquals(400, options("invalid").status)
+        val option = org.json.JSONObject(options("poster").body).getJSONArray("images").getJSONObject(0)
+        assertEquals("poster", option.getString("role"))
+        assertEquals(920, option.getInt("width"))
+        assertEquals(listOf(42L, 42L), ids)
     }
 
     @Test fun searchChecksAuthBeforeCallingIgdbAndEscapesResults() {

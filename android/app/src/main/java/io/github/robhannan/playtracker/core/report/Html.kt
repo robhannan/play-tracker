@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.core.report
 
 import io.github.robhannan.playtracker.BuildConfig
+import io.github.robhannan.playtracker.core.art.ArtRole
 import io.github.robhannan.playtracker.core.art.SgdbId
 import io.github.robhannan.playtracker.core.igdb.IgdbId
 import io.github.robhannan.playtracker.core.derive.Totals
@@ -366,7 +367,9 @@ object Html {
                 val byId = entry.igdbId?.let { ids[it] }
                 val game = if (byId != null) byId.singleOrNull() else names[WantToPlay.key(entry.title)]?.singleOrNull()
                     ?.takeIf { entry.igdbId == null || (data.art[it.id]?.igdbId == null && editions[WantToPlay.key(entry.title)] == 1) }
-                wantRow(sb, entry.copy(add = false), game, game?.let { data.art[it.id]?.tile })
+                val art = game?.let { data.art[it.id] }
+                val selected = art?.poster?.takeIf { ArtRole.POSTER in art.customRoles } ?: data.savedPosters[entry.pageKey]
+                wantRow(sb, entry.copy(add = false), game, selected ?: entry.cover ?: art?.tile)
             }
             sb.append("</div>")
         }
@@ -377,9 +380,9 @@ object Html {
         for (hit in hits) wantRow(this, WantToPlay.fromHit(hit))
     }
 
-    private fun wantRow(sb: StringBuilder, choice: WantToPlay, game: ReportGame? = null, art: ArtRef? = null) {
+    private fun wantRow(sb: StringBuilder, choice: WantToPlay, game: ReportGame? = null, art: ArtRef? = choice.cover) {
         sb.append("""<div class="gc">""")
-        tile(sb, choice.title, "", art = choice.cover ?: art)
+        tile(sb, choice.title, "", art = art)
         sb.append("""<div class="gb"><span class="gname">""")
         nameLink(sb, game, choice.title, if (choice.add) null else choice.pageKey)
         sb.append("</span>")

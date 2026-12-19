@@ -30,7 +30,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
-import io.github.robhannan.playtracker.core.art.ThumbnailChoices
+import io.github.robhannan.playtracker.core.art.ImageChoices
 import io.github.robhannan.playtracker.core.report.ArtRef
 import io.github.robhannan.playtracker.core.report.SgdbInfo
 import org.junit.Test
@@ -193,16 +193,16 @@ class SgdbPinTest {
     @Test fun thumbnailIsIndependentOfOtherArtworkAndBoundToTheMatch() {
         val url = "https://cdn2.steamgriddb.com/thumb/abc.jpg"
         fun choice(image: String) = Resolve.parseArt("""{"use":"thumbnail","sgdbId":42,"image":"$image","keys":[{"source":"steam","source_game_id":"1"}]}""")
-        val picks = ThumbnailChoices()
+        val picks = ImageChoices()
         fun select(image: String) {
             val c = choice(image)
-            picks.add(c.thumbnail!!.observations(c.keys, now).single().payload)
+            picks.add(c.imageChoice!!.observations(c.keys, now).single().payload)
         }
         val art = GameArt(sgdb = SgdbInfo(42, null, false), match = mi(ArtStatus.OK, "user", 42, "steam"),
             landscape = ArtRef("automatic", 920, 430), backdrop = ArtRef("hero", 1920, 620))
         select(url)
         val selected = picks.applyTo(art)
-        assertEquals(art.copy(thumbnail = url), selected)
+        assertEquals(art.copy(thumbnail = url, customRoles = setOf(ArtRole.LANDSCAPE)), selected)
         assertEquals(listOf(url, "automatic", "hero"), selected.wideImages)
         val page = GamePage.render(detail(selected), "c")
         assertTrue(page.contains("Choose thumbnail") && page.contains("Use automatic") && page.contains(url))
@@ -223,7 +223,7 @@ class SgdbPinTest {
         val grid = """{"url":"$url","width":920,"height":430}"""
         val http = Fake { HttpResult.Ok(200, """{"success":true,"data":[$grid,$grid,${grid.replace("920","600")},${grid.replace("a.jpg","b.jpg").replace("{","{\"nsfw\":true,")}]}""", emptyMap()) }
         var images = emptyList<String>()
-        SgdbRun.run(http, "K", listOf(SgdbTask.Fetch(g, ArtRole.LANDSCAPE)), now) { images = it }
+        SgdbRun.run(http, "K", listOf(SgdbTask.Fetch(g, ArtRole.LANDSCAPE)), now) { images = it.map { choice -> choice.ref!!.src } }
         assertEquals(listOf(url), images)
         assertEquals(1, http.urls.size)
     }

@@ -43,6 +43,7 @@ data class GameArt(val poster: ArtRef? = null, val backdrop: ArtRef? = null, val
     val landscape: ArtRef? = null,
     val platformBackdrop: ArtRef? = null,
     val thumbnail: String = "auto",
+    val customRoles: Set<ArtRole> = emptySet(),
 ) {
     val wideImages: List<String> get() {
         val normal = listOfNotNull(landscape, backdrop, platformBackdrop).filter { it.width > it.height }.map { it.src }

@@ -3,5 +3,7 @@
 /** A game's source key on the wire. */
 type KeyRef = { source: string; source_game_id: string };
 
+type ArtOption = { image: string; width?: number; height?: number; full?: string };
+
 /** The answer of [post]: whether the status was 2xx, and the JSON body (an `error` on failure). */
-type PostResult = { ok: boolean; j: { error?: string; html?: string; images?: string[] } };
+type PostResult = { ok: boolean; j: { error?: string; html?: string; images?: ArtOption[] } };

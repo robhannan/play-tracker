@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.core.report
 
 import io.github.robhannan.playtracker.core.art.ArtStatus
+import io.github.robhannan.playtracker.core.art.ArtRole
 import io.github.robhannan.playtracker.core.art.SgdbId
 import io.github.robhannan.playtracker.core.derive.Totals
 import io.github.robhannan.playtracker.core.report.Html.esc
@@ -59,6 +60,13 @@ object GamePage {
                 val search = io.github.robhannan.playtracker.core.igdb.IgdbId.searchUrl(g.name)
                 sb.append("""<section class="about" id="about"><h2>About</h2><p class="muted">Game details are unavailable right now.</p>""")
                 sb.append("""<a href="${esc(search)}" target="_blank" rel="noopener noreferrer">Search IGDB</a></section>""")
+            }
+            val saved = d.wanted
+            if (saved != null && d.art?.sgdb?.id != null) {
+                val key = saved.pageKey
+                sb.append("""<section id="art"><h2>Artwork</h2>""")
+                artworkPicker(sb, d.art, esc(Html.keysJson(listOf(ReportKey(key.source, key.sourceGameId, "saved")))), planned = true)
+                sb.append("</section>")
             }
             return finish(sb)
         }
@@ -492,16 +500,7 @@ object GamePage {
         } else {
             sb.append("</p>")
         }
-        if (useGrid) {
-            val current = a.wideImages.firstOrNull().orEmpty()
-            val hero = a.backdrop?.takeIf { it.width > it.height }?.src.orEmpty()
-            sb.append("""<div class="edit" id="thumb-picker" data-keys="$keys" data-id="${sg?.id}" data-current="${esc(current)}" data-hero="${esc(hero)}">
-                <h3>Continue Playing thumbnail</h3>""")
-            if (current.isNotEmpty()) sb.append("""<img class="thumb-preview" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()" src="${esc(current)}" alt="Current thumbnail">""")
-            sb.append("""<div><button type="button" class="quiet" data-act="thumbnails">Choose thumbnail</button>""")
-            if (a.thumbnail != "auto") sb.append(""" <button type="button" class="quiet" data-act="thumbnail" data-image="auto">Use automatic</button>""")
-            sb.append("""</div><span class="msg" role="status"></span><div id="thumb-options"></div></div>""")
-        }
+        if (useGrid) artworkPicker(sb, a, keys, planned = false)
         val id = m?.sgdbId
         sb.append("<p class=\"small\" id=\"sgnow\">SteamGridDB game: ")
         if (id != null) sb.append("<a href=\"").append(SgdbId.gameUrl(id)).append("\" target=\"_blank\" rel=\"noopener noreferrer\" referrerpolicy=\"no-referrer\">").append(id).append("</a>")
@@ -511,6 +510,28 @@ object GamePage {
         sb.append("<div class=\"edit sgform\"><label for=\"sgid\">SteamGridDB game</label><input id=\"sgid\" type=\"text\" maxlength=\"200\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"ID or steamgriddb.com/game/...\">")
         sb.append("<button type=\"button\" data-act=\"sgpin\" data-keys=\"").append(keys).append("\">Use this</button><span class=\"msg\" role=\"status\"></span></div>")
         sb.append("</section>")
+    }
+
+    private fun artworkPicker(sb: StringBuilder, art: GameArt, keys: String, planned: Boolean) {
+        val id = art.sgdb?.takeUnless { it.cleared }?.id ?: return
+        sb.append("""<div class="art-picker" data-keys="$keys" data-id="$id">""")
+        fun row(role: ArtRole, label: String, src: String?, action: String) {
+            val current = esc(src.orEmpty())
+            val hero = if (role == ArtRole.LANDSCAPE) art.backdrop?.takeIf { it.width > it.height }?.src else null
+            sb.append("""<div class="edit art-row" data-role="${role.wire}" data-current="$current" data-hero="${esc(hero.orEmpty())}">
+                <div class="art-preview">""")
+            if (current.isNotEmpty()) sb.append("""<img loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()" src="$current" alt="Current $label">""")
+            else sb.append("""<span class="small muted">None</span>""")
+            sb.append("""</div><div><h3>$label</h3><button type="button" class="quiet" data-act="art-options" aria-expanded="false">Choose $action</button>""")
+            if (role in art.customRoles) sb.append(""" <button type="button" class="quiet" data-act="art-select" aria-label="Use automatic $action">Use automatic</button>""")
+            sb.append("""</div><div class="art-results" hidden><div class="art-options"></div></div><span class="msg" role="status"></span></div>""")
+        }
+        if (!planned) row(ArtRole.LANDSCAPE, "Continue Playing thumbnail", art.wideImages.firstOrNull(), "thumbnail")
+        row(ArtRole.POSTER, "Poster", art.poster?.src, "poster")
+        row(ArtRole.BACKDROP, "Backdrop", art.backdrop?.src, "backdrop")
+        row(ArtRole.LOGO, "Logo", art.logo?.src, "logo")
+        if (!planned) row(ArtRole.ICON, "Calendar icon", art.icon?.src, "icon")
+        sb.append("</div>")
     }
 
     /** Everything about how this game was put together (keys, name merge, Split/Reset, art choice), collapsed at the bottom of the page. */
@@ -552,11 +573,16 @@ object GamePage {
     }
 
     private const val CSS = """
-#thumb-picker{display:block;margin:16px 0}#thumb-picker h3{font-size:1rem;margin-bottom:8px}
-.thumb-preview,#thumb-options img{display:block;width:100%;aspect-ratio:920/430;object-fit:cover;border-radius:9px}
-.thumb-preview{max-width:240px;margin-bottom:8px}
-#thumb-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-top:8px}
-#thumb-options button{padding:3px;border-radius:12px;min-width:0}#thumb-options img{margin-bottom:4px}
+.art-picker{margin:16px 0}
+.art-picker .art-row{display:grid;grid-template-columns:clamp(80px,22vw,136px) minmax(0,1fr);gap:8px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--border)}
+.art-row h3{font-size:1rem;margin:0 0 6px}.art-row .msg,.art-results{grid-column:1/-1}.art-row .msg:empty{display:none}
+.art-preview{height:76px;display:grid;place-items:center}.art-preview img,.art-options img{display:block;width:100%;height:100%;object-fit:contain;border-radius:8px}
+.art-preview img{max-height:76px}.art-row[data-role=poster] .art-preview,.art-row[data-role=poster] .art-preview img{height:104px;max-height:104px}
+.art-options{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--card,155px),100%),1fr));gap:10px}
+.art-options button{padding:4px;border-radius:12px;min-width:0}
+.art-options img{height:auto;aspect-ratio:var(--ratio,920/430);margin-bottom:5px}
+.art-row[data-role=poster]{--ratio:2/3;--card:108px}.art-row[data-role=icon]{--ratio:1;--card:88px}
+.art-row[data-role=logo] img{background:#24232c}.art-row[data-role=backdrop]{--ratio:3/1;--card:220px}
 details.adv{margin:16px 0}details.adv>summary{padding:4px 0}details.adv section{margin:8px 0 0}
 .tracking{margin:16px 0}
 .overview .card{background:none;padding:8px 0;border:0}
