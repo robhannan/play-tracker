@@ -155,7 +155,7 @@ class GamePageTest {
         assertTrue(html.contains("No tracked play yet."))
         assertTrue(html.contains("10 h in the total was played before tracking began"))
         assertTrue(html.contains("No tracked play in the last 26 weeks."))
-        assertTrue(html.contains("No session times for this game."))
+        assertFalse(html.contains("id=\"when\""))                     // no sessions, no time-of-day card
         assertTrue(html.contains("Nothing stored from the platforms"))
         assertTrue(html.contains("First played 1 May 2020"))
         assertTrue(html.contains("<strong>10 h</strong>"))
@@ -175,8 +175,9 @@ class GamePageTest {
         val dec = html.indexOf("December 2026"); val nov = html.indexOf("November 2026")
         assertTrue(dec in 0 until nov)
         assertTrue(html.indexOf("Tue 15 Dec") < html.indexOf("Wed 2 Dec"))
-        assertTrue(html.contains("played, time unknown"))
-        assertTrue(html.contains("daily report") && html.contains("from total change") && html.contains("from sessions"))
+        assertTrue(html.contains("time unknown") && html.contains("from total change"))
+        assertFalse("the usual bases go unsaid", html.contains("daily report") || html.contains("from sessions"))
+        assertTrue("days without session times say so", html.contains("no times reported") && html.contains("times not listed"))
         assertTrue(html.contains("1 h 30 m"))
         assertTrue(html.contains("class=\"wk\""))   // some play in the last 26 weeks
         assertTrue(html.contains("<summary><span>December 2026</span><span class=\"sub\">2 days</span><span class=\"total\">2 h</span>"))
@@ -203,17 +204,30 @@ class GamePageTest {
         assertTrue("the band takes the main platform's colour", both.contains("<section class=\"band steam\">"))
     }
 
-    @Test fun sessionsAreListedWithDurationsOnlyWhenPresent() {
+    @Test fun sessionsSitUnderTheirDayOnATimeOfDayTrack() {
         val s = listOf(
             ReportSession(1, "mac", "2026-12-15T19:05:00Z", "2026-12-15T20:25:00Z", "exact"),
             ReportSession(1, "ps5", "2026-12-14T17:40:00Z", null, "inferred"),
         )
-        val html = page(detail(sessions = s, sessionCount = 5, days = listOf(ReportDay(1, "mac", "2026-12-15", 80, true, "sessions"))))
-        assertTrue(html.contains("Tue 15 Dec 19:05–20:25"))
-        assertTrue(html.contains("1 h 20 m") && html.contains(">exact<") && html.contains(">inferred<") && html.contains("no end"))
-        assertTrue(html.contains("The newest 2 of 5 are shown."))
-        assertTrue(html.contains("5 sessions"))
-        assertTrue(page(detail()).contains("No session times for this game."))
+        val days = listOf(ReportDay(1, "mac", "2026-12-15", 80, true, "sessions"), ReportDay(1, "ps5", "2026-12-14", 0, false, "daily"))
+        val html = page(detail(sessions = s, sessionCount = 5, days = days))
+        assertTrue(html.contains("19:05–20:25") && html.contains("17:40– no end"))
+        assertTrue(html.indexOf("Tue 15 Dec") < html.indexOf("19:05–20:25") && html.indexOf("19:05–20:25") < html.indexOf("Mon 14 Dec"))
+        assertTrue("19:05 is 79.5% of the day", html.contains("<i class=\"mac\" style=\"left:79.51%;width:5.56%\""))
+        assertTrue(html.contains("1 h 20 m") && html.contains("<span class=\"pill gold\">inferred</span>") && !html.contains("<span class=\"pill gold\">exact</span>"))
+        assertTrue(html.contains("Session times are listed for the newest 2 of 5 sessions."))
+        assertTrue(html.contains("2 days · 5 sessions"))
+        assertTrue(html.contains("id=\"when\"") && html.contains("newest 2 sessions") && html.contains("Mostly <b>19:00–21:00</b>"))
+        assertFalse("no separate sessions list", html.contains("id=\"sessions\""))
+    }
+
+    @Test fun aSessionPastMidnightShowsOnBothDays() {
+        val s = listOf(ReportSession(1, "mac", "2026-12-15T23:30:00Z", "2026-12-16T00:30:00Z", "exact"))
+        val days = listOf(ReportDay(1, "mac", "2026-12-15", 30, true, "sessions"), ReportDay(1, "mac", "2026-12-16", 30, true, "sessions"))
+        val html = page(detail(sessions = s, days = days))
+        assertTrue(html.contains("<i class=\"mac\" style=\"left:97.92%;width:2.08%\"") && html.contains("<i class=\"mac\" style=\"left:0.00%;width:2.08%\""))
+        assertEquals("listed once, under the day it started", 1, Regex("23:30–00:30").findAll(html).count() - Regex("title=\"23:30–00:30\"").findAll(html).count())
+        assertFalse("one platform: no chips under the days", html.contains("<div class=\"hd-s\"><span><span class=\"chip"))
     }
 
     @Test fun psnEditionsSharePlatformStatsAndOneTrophyList() {
@@ -314,5 +328,37 @@ class GamePageTest {
             assertTrue("$s is inside the advanced block", html.indexOf(s) > adv)
         assertTrue("after the page's own sections", adv > html.indexOf("id=\"platforms\"").let { if (it < 0) 0 else it })
         assertTrue("a split from the detail page goes back to the report", scriptHas(html, "location.assign('/')"))
+    }
+
+    /** With REPORT_HISTORY_SAMPLE_OUT set, writes a game page with a few months of Mac sessions and PS5 days. */
+    @Test fun writeHistorySample() {
+        val out = System.getenv("REPORT_HISTORY_SAMPLE_OUT")
+        org.junit.Assume.assumeTrue(out != null)
+        val rnd = java.util.Random(7)
+        val today = java.time.LocalDate.of(2026, 12, 15)
+        val days = ArrayList<ReportDay>(); val imported = ArrayList<ReportDay>(); val sessions = ArrayList<ReportSession>()
+        for (back in 0 until 170) {
+            val d = today.minusDays(back.toLong())
+            val rate = if (d.monthValue >= 10) .32 else if (d.monthValue >= 8) .12 else .06
+            if (back != 0 && rnd.nextDouble() >= rate) continue
+            if (d.monthValue >= 10 && (back == 0 || rnd.nextDouble() < .72)) {
+                var start = if (rnd.nextDouble() < .15) 12 * 60 + 20 else 19 * 60 + rnd.nextInt(150)
+                var total = 0
+                repeat(if (rnd.nextDouble() < .25) 2 else 1) {
+                    val len = 25 + rnd.nextInt(140)
+                    val s = d.atStartOfDay(java.time.ZoneOffset.UTC).plusMinutes(start.toLong())
+                    sessions.add(ReportSession(1, "mac", s.toInstant().toString(), s.plusMinutes(len.toLong()).toInstant().toString(), if (rnd.nextDouble() < .08) "inferred" else "exact"))
+                    total += len; start += len + 30 + rnd.nextInt(60)
+                }
+                days.add(ReportDay(1, "mac", d.toString(), total, true, "sessions"))
+                if (rnd.nextDouble() < .18) days.add(ReportDay(1, "ps5", d.toString(), 20 + rnd.nextInt(90), true, "daily"))
+            } else if (d.monthValue < 10) imported.add(ReportDay(1, "ps5", d.toString(), 30 + rnd.nextInt(150), true, "import"))
+            else if (rnd.nextDouble() < .15) days.add(ReportDay(1, "ps5", d.toString(), 0, false, "daily"))
+            else days.add(ReportDay(1, "ps5", d.toString(), 30 + rnd.nextInt(150), true, if (rnd.nextDouble() < .4) "delta" else "daily"))
+        }
+        val totals = listOf(ReportTotal(1, "mac", 0, days.filter { it.platform == "mac" }.sumOf { it.minutes }, null, null, null),
+            ReportTotal(1, "ps5", 600, days.filter { it.platform == "ps5" }.sumOf { it.minutes }, null, null, null))
+        sessions.sortByDescending { it.start }
+        java.io.File(out!!).apply { parentFile?.mkdirs() }.writeText(page(detail(name = "Hollow Lanterns", totals = totals, days = days, sessions = sessions, importedDays = imported)))
     }
 }

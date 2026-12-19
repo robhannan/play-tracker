@@ -2236,3 +2236,13 @@ The overview, game and achievement pages now have subtle motion. Its styles are 
 - **Not added:** pulsing or looping indicators, a stagger across the heatmap's cells, and any fade on the reload dialog, which keeps its 200 ms delay so fast requests never show a loading state.
 
 Checked in headless Chrome against the `SampleReportTest` pages. The script runs without console errors, and the week toggle's highlight ends on the pressed week with equal widths.
+
+### WP9 · Game page: one play history timeline (2026-12-19)
+
+The game page's Play history and Sessions sections were two long columns of bordered cards that mostly said the same thing twice (a day with one session appeared in both). They are now one timeline in `GamePage.history`.
+
+- **One list:** months, then days, newest first. Only the newest two months start open (`OPEN_MONTHS`, was 6). Each day is a plain divided row: its name, a midnight-to-midnight track and its minutes. The sessions that start that day are listed under it with their times. The separate Sessions section and its "no session times" empty state are gone.
+- **The track shows when, not how long:** each session is a block at its clock time, in its platform's colour, with 00/06/12/18/24 labels at the top of each month. An earlier draft drew a bar against the longest day, which nothing explained. A session that runs past midnight is drawn on both days' tracks but listed under the day it started. A day without session times says "no times reported", or "times not listed" when its minutes come from sessions older than the newest `MAX_SESSIONS` (200) loaded.
+- **Only the unusual is labelled:** "inferred" (or any basis other than exact), "time unknown", "from total change" and "Sony data report". The common cases ("exact", "from sessions", "daily report") go unsaid. Platform chips under a day appear only when the game has more than one platform. The month summaries keep their old markup, with no bar.
+- **Right column:** Activity moved there, followed by a new "When you play" card (`whenYouPlay`). It shows the loaded sessions as bands on a 24-hour strip, a minutes-by-hour chart, and a line giving the busiest hours (contiguous hours of at least 35% of the peak) and the most common start hour. It's left out when there are no sessions.
+- `GamePageTest.writeHistorySample` writes a sample page when `REPORT_HISTORY_SAMPLE_OUT` is set. It was checked at desktop and phone widths, in light and dark. Screenshots taken right after load can catch `details[open]>*`'s 220 ms fade from `Motion.kt` and make the open months look dim.
