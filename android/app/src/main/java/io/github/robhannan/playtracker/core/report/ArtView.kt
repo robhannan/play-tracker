@@ -42,7 +42,19 @@ data class GameArt(val poster: ArtRef? = null, val backdrop: ArtRef? = null, val
     val igdbId: Long? = null,
     val landscape: ArtRef? = null,
     val platformBackdrop: ArtRef? = null,
+    val thumbnail: String = "auto",
+    val customRoles: Set<ArtRole> = emptySet(),
 ) {
+    val wideImages: List<String> get() {
+        val normal = listOfNotNull(landscape, backdrop, platformBackdrop).filter { it.width > it.height }.map { it.src }
+        val first = when (thumbnail) {
+            "auto" -> null
+            "backdrop" -> backdrop?.takeIf { it.width > it.height }?.src
+            else -> thumbnail
+        }
+        return (listOfNotNull(first) + normal).distinct()
+    }
+
     /** What a small tile shows: the poster, else the wide image cropped. */
     val tile: ArtRef? get() = poster ?: backdrop
 

@@ -5,6 +5,9 @@ import io.github.robhannan.playtracker.core.report.WantToPlay
 import io.github.robhannan.playtracker.core.ach.AchGpg
 import io.github.robhannan.playtracker.core.ach.StoryOverrides
 import io.github.robhannan.playtracker.core.art.ArtUrls
+import io.github.robhannan.playtracker.core.art.ArtRole
+import io.github.robhannan.playtracker.core.art.ImageChoice
+import io.github.robhannan.playtracker.core.art.SgdbId
 import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.report.WebApp
 import io.github.robhannan.playtracker.core.report.GameKey
@@ -102,6 +105,7 @@ class WebHooks(
     val continueChoice: ((ContinueChoice) -> Unit)? = null,
     val wantChoice: ((WantToPlay) -> Unit)? = null,
     val storeIcon: ((String, ByteArray) -> Boolean)? = null,
+    val artOptions: ((Long, ArtRole) -> List<ImageChoice>)? = null,
 )
 
 /** The receiver's request handling (4.4), on plain streams so it is tested on the Mac. */
@@ -527,6 +531,15 @@ object ReceiverLogic {
         if (web?.goalChoice != null && head.method == "POST" && head.path == "/v1/goals") return reportAction(head, input, token()) {
             web.goalChoice.invoke(io.github.robhannan.playtracker.core.goals.Goals.parseBody(it))
             """{"stored":1}"""
+        }
+        if (web?.artOptions != null && head.method == "POST" && (head.path == "/v1/art-options" || head.path == "/v1/thumbnails")) return reportAction(head, input, token()) {
+            val legacy = head.path == "/v1/thumbnails"
+            val request = if (legacy) null else try { org.json.JSONObject(it) } catch (_: org.json.JSONException) { throw InvalidObservation("Invalid artwork request") }
+            val id = SgdbId.parse(request?.optString("sgdbId") ?: it) ?: throw InvalidObservation("Invalid SteamGridDB id")
+            val role = if (request == null) ArtRole.LANDSCAPE else ArtRole.parse(request.optString("role")) ?: throw InvalidObservation("Invalid artwork role")
+            val options = web.artOptions.invoke(id, role)
+            val images = if (legacy) options.mapNotNull { choice -> choice.ref?.src } else options.map { choice -> choice.payload() }
+            org.json.JSONObject().put("images", org.json.JSONArray(images)).toString()
         }
         if (web?.wantSearch != null && head.method == "POST" && head.path == "/v1/want/search") return reportAction(head, input, token()) {
             val hits = web.wantSearch.invoke(WantToPlay.searchTerm(it))

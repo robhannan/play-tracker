@@ -147,7 +147,11 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             val last = db.rawQuery("SELECT MAX(observed_at) FROM observations WHERE kind = 'art'", null).use { if (it.moveToFirst()) it.getString(0) else null }
                 ?.let { runCatching { Instant.parse(it) }.getOrNull() }
             val start = if (last != null && !last.isBefore(now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) last.plusSeconds(1) else now
-            insertIn(db, if (choice.igdb != null) IgdbPins.toObservations(choice.keys, choice.igdb, start) else ArtDecisions.toObservations(choice, start))
+            insertIn(db, when {
+                choice.imageChoice != null -> choice.imageChoice.observations(choice.keys, start)
+                choice.igdb != null -> IgdbPins.toObservations(choice.keys, choice.igdb, start)
+                else -> ArtDecisions.toObservations(choice, start)
+            })
             replayArt()
             db.setTransactionSuccessful()
         } finally {
@@ -375,6 +379,16 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     }
 
     // ---- SteamGridDB (tables `sgdb_game` and `art` rows with origin 'sgdb'; see core/art/Sgdb.kt) ----
+
+    /** The picker needs only one matched key, without planning artwork for the whole library. */
+    fun artworkGame(id: Long): SgdbGameIn? = readableDatabase.rawQuery(
+        "SELECT source, source_game_id, name FROM sgdb_game WHERE sgdb_id = ? AND status = 'ok' LIMIT 1",
+        arrayOf(id.toString()),
+    ).use { c ->
+        if (!c.moveToFirst()) return@use null
+        val match = SgdbMatchRow(ArtStatus.OK, id, c.getString(2))
+        SgdbGameIn(KeyRef(c.getString(0), c.getString(1)), match.name.orEmpty(), null, null, match)
+    }
 
     /**
      * Every merged game with what the SteamGridDB phase needs: name, last played date, Steam appid (a Steam key, if any), and the stored match and image

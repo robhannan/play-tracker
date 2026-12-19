@@ -166,6 +166,7 @@ class ReportData(
     val droppedKeys: Set<KeyRef> = emptySet(),
     val gamePrefs: Map<Int, io.github.robhannan.playtracker.core.prefs.GamePrefs> = emptyMap(),
     val wantedGames: List<WantToPlay> = emptyList(),
+    val savedPosters: Map<KeyRef, ArtRef> = emptyMap(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */

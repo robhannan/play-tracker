@@ -4,6 +4,10 @@ import android.content.Context
 import android.net.TrafficStats
 import android.os.Process
 import android.os.SystemClock
+import io.github.robhannan.playtracker.core.InvalidObservation
+import io.github.robhannan.playtracker.core.art.ArtRole
+import io.github.robhannan.playtracker.core.art.ImageChoice
+import io.github.robhannan.playtracker.core.art.SgdbTask
 import io.github.robhannan.playtracker.core.Http
 import io.github.robhannan.playtracker.core.Secrets
 import io.github.robhannan.playtracker.core.art.SgdbLimits
@@ -32,6 +36,27 @@ object SgdbPhase {
 
     private fun blockedUntil(db: Db) = db.getState(STATE)?.optString("block_until")?.takeIf { it.isNotEmpty() }
         ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+    /** Run one normal, rate-limited artwork request without committing its automatic pick. */
+    fun artOptions(c: Context, id: Long, role: ArtRole): List<ImageChoice> {
+        val db = Db.get(c)
+        if (!lock.tryLock()) throw InvalidObservation("Artwork is refreshing. Try again shortly.")
+        try {
+            val now = Instant.now()
+            if (blockedUntil(db)?.isAfter(now) == true) throw InvalidObservation("SteamGridDB is temporarily unavailable.")
+            val key = KeystoreSecrets.get(c).get("steamgriddb.apikey")?.trim().orEmpty()
+            if (key.isEmpty()) throw InvalidObservation("SteamGridDB is not configured.")
+            val game = db.artworkGame(id)
+                ?: throw InvalidObservation("Reload the game to check its artwork match.")
+            val task = SgdbTask.Fetch(game, role)
+            var images: List<ImageChoice>? = null
+            val out = SgdbRun.run(reportHttp, key, listOf(task), now, SgdbLimits(maxRequests = 1)) { images = it }
+            out.blockUntil?.let { db.putState(STATE, JSONObject().put("block_until", it)) }
+            return images ?: throw InvalidObservation("Could not load images. Try again later.")
+        } finally {
+            lock.unlock()
+        }
+    }
 
     fun savedArt(c: Context, entry: WantToPlay, steamUrl: String?): GameArt {
         val db = Db.get(c)

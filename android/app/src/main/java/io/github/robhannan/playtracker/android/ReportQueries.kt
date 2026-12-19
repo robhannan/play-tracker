@@ -22,7 +22,9 @@ import io.github.robhannan.playtracker.core.report.StoryDetail
 import io.github.robhannan.playtracker.core.derive.SessionSql
 import io.github.robhannan.playtracker.core.derive.Totals
 import org.json.JSONObject
+import io.github.robhannan.playtracker.core.art.ImageChoices
 import io.github.robhannan.playtracker.core.report.ArtPick
+import io.github.robhannan.playtracker.core.report.ArtRef
 import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.GameDetail
 import io.github.robhannan.playtracker.core.report.GamePage
@@ -70,10 +72,11 @@ object ReportQueries {
             val decisions = game.keys.flatMap { prefsByKey[it.ref].orEmpty() }
             if (decisions.isEmpty()) null else game.id to io.github.robhannan.playtracker.core.prefs.Prefs.current(decisions)
         }.toMap()
+        val picks = imageChoices(db)
         return ReportData(
-            now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), withGoals(loadAch(db), loadGoals(db)),
+            now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db, picks = picks), withGoals(loadAch(db), loadGoals(db)),
             heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
-            loadSeenAt(db, since), wantedGames = Db.wantedGames(db), droppedKeys = Db.droppedKeys(db), gamePrefs = gamePrefs,
+            loadSeenAt(db, since), wantedGames = Db.wantedGames(db), savedPosters = savedPosters(db, picks), droppedKeys = Db.droppedKeys(db), gamePrefs = gamePrefs,
         )
     }
 
@@ -308,17 +311,38 @@ object ReportQueries {
         return ReportData(now, loadGames(db, since), loadDays(db, since), emptyList(), emptyList(), loadSources(db, expectedSources), emptyList())
     }
 
+    fun imageChoices(db: SQLiteDatabase): ImageChoices {
+        val picks = ImageChoices()
+        db.rawQuery("SELECT payload FROM observations WHERE kind = 'art' ORDER BY observed_at, id", null).use { c ->
+            while (c.moveToNext()) {
+                val payload = runCatching { JSONObject(c.getString(0)) }.getOrNull() ?: continue
+                picks.add(payload)
+            }
+        }
+        return picks
+    }
+
+    private fun savedPosters(db: SQLiteDatabase, picks: ImageChoices): Map<KeyRef, ArtRef> = buildMap {
+        db.rawQuery("SELECT source_game_id, sgdb_id FROM sgdb_game WHERE source = ? AND status = 'ok'", arrayOf(WantToPlay.PAGE_SOURCE)).use { c ->
+            while (c.moveToNext()) {
+                val key = KeyRef(WantToPlay.PAGE_SOURCE, c.getString(0))
+                picks.poster(key, c.getLong(1))?.let { put(key, it) }
+            }
+        }
+    }
+
     /**
      * The artwork of every game (or of [gameId] only): stored image addresses chosen per game from all its keys by [ArtPick] (SteamGridDB first, then the
      * platforms, then IGDB for Android).
      */
-    fun loadArt(db: SQLiteDatabase, gameId: Int? = null): Map<Int, GameArt> {
+    fun loadArt(db: SQLiteDatabase, gameId: Int? = null, picks: ImageChoices = imageChoices(db)): Map<Int, GameArt> {
         val (rows, matches) = Db.artRows(db, gameId)
         val igdb = Db.igdbMatches(db, gameId)
         val icons = PhoneIcons.packages(db, gameId)
         val empty = GameArt()
         return (rows.keys + matches.keys + igdb.keys + icons.keys).associateWith {
-            ArtPick.choose(rows[it].orEmpty(), matches[it].orEmpty(), igdb[it].orEmpty()).withPhoneIcon(icons[it])
+            val art = ArtPick.choose(rows[it].orEmpty(), matches[it].orEmpty(), igdb[it].orEmpty()).withPhoneIcon(icons[it])
+            picks.applyTo(art)
         }.filterValues { it != empty }
     }
 
@@ -548,16 +572,17 @@ object ReportWeb {
                     Db.wantedGames(db).singleOrNull { it.pageKey == key }?.let { entry ->
                         val metadata = entry.igdbId?.let { IgdbPhase.savedDetail(app, it) }
                         val art = SgdbPhase.savedArt(app, entry, metadata?.info?.steamUrl)
-                        entry.detail(Instant.now(), metadata, art)
+                        entry.detail(Instant.now(), metadata, ReportQueries.imageChoices(db).applyTo(art))
                     }
                 } else ReportQueries.loadGame(db, Instant.now(), key)
                 detail?.let { GamePage.render(it, csrf) }
             },
             artChoice = { c ->
                 Db.get(app).storeArtChoice(c).also {
-                    Journal.log(if (c.igdb != null) "art: IGDB game ${(c.igdb as? io.github.robhannan.playtracker.core.igdb.IgdbRef.Id)?.id ?: "by address"} set by the user for $it key(s)" else if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")
+                    Journal.log(if (c.imageChoice != null) "art: ${c.imageChoice.role.wire} updated for $it key(s)" else if (c.igdb != null) "art: IGDB game ${(c.igdb as? io.github.robhannan.playtracker.core.igdb.IgdbRef.Id)?.id ?: "by address"} set by the user for $it key(s)" else if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")
                 }
             },
+            artOptions = { id, role -> SgdbPhase.artOptions(app, id, role) },
             wantSearch = { IgdbPhase.search(app, it) },
             continueChoice = { Db.get(app).storeContinue(it) },
             wantChoice = { Db.get(app).storeWant(it) },

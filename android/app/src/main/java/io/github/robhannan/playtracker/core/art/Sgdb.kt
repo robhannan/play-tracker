@@ -5,6 +5,7 @@ import io.github.robhannan.playtracker.core.Http
 import io.github.robhannan.playtracker.core.HttpResult
 import io.github.robhannan.playtracker.core.iso
 import io.github.robhannan.playtracker.core.report.KeyRef
+import io.github.robhannan.playtracker.core.report.ArtRef
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -196,9 +197,21 @@ object SgdbPick {
             when (it.style) { "alternate" -> 0; "no_logo" -> 2; else -> 1 }
         }?.let { stored(it, ArtRole.POSTER) }
 
+    private fun landscapes(items: List<SgdbImage>) = items.filter {
+        ok(it) && ((it.width == 920 && it.height == 430) || (it.width == 460 && it.height == 215))
+    }
+
+    /** Reuse each role's normal filters, including PNG previews for ICO files. */
+    fun options(id: Long, role: ArtRole, items: List<SgdbImage>): List<ImageChoice> =
+        items.mapNotNull { item ->
+            val stored = pick(role, listOf(item)) ?: return@mapNotNull null
+            val ref = ArtRef(stored.url, stored.width, stored.height, stored.full?.ifEmpty { null })
+            ImageChoice.forImage(id, role, ref)
+        }.distinctBy { it.ref?.src }.take(8)
+
     /** Prefer a titled grid, then the larger size, retaining score order for ties. */
     fun landscape(items: List<SgdbImage>): SgdbStored? =
-        firstBy(items.filter { ok(it) && ((it.width == 920 && it.height == 430) || (it.width == 460 && it.height == 215)) }) {
+        firstBy(landscapes(items)) {
             (if (it.style == "no_logo") 2 else 0) + (if (it.width == 920) 0 else 1)
         }?.let { stored(it, ArtRole.LANDSCAPE) }
 
@@ -387,7 +400,8 @@ object SgdbRun {
      * 12 h break; a 429 ends it and asks for a break of at least 15 minutes (or Retry-After); two server errors in a row end it; a network error ends it
      * without recording anything. A failed item is recorded with a backoff, a "none" with a 30 day wait. The key is only ever sent in the Authorization header.
      */
-    fun run(http: Http, key: String, plan: List<SgdbTask>, now: Instant, limits: SgdbLimits = SgdbLimits()): SgdbOutcome {
+    fun run(http: Http, key: String, plan: List<SgdbTask>, now: Instant, limits: SgdbLimits = SgdbLimits(),
+            onOptions: ((List<ImageChoice>) -> Unit)? = null): SgdbOutcome {
         val writes = ArrayList<SgdbWrite>()
         val notes = ArrayList<String>()
         val ids = HashMap<KeyRef, Long?>()          // resolved this run or stored; null = known not to resolve this run
@@ -470,6 +484,7 @@ object SgdbRun {
                         stopFor(r)?.let { throw it }
                         val tries = (g.roles[t.role]?.tries ?: 0) + 1
                         val list = (r as? Reply.Body)?.let { SgdbParse.images(it.text) }
+                        if (list != null) onOptions?.invoke(SgdbPick.options(id, t.role, list))
                         if (t.backfill) {
                             // Never drops the poster in use: the same picture gets its full address, else a fresh pick replaces it, else it stays as it is.
                             // A server or other HTTP error writes nothing, so the next run asks again; a 404 or a bad body settles it ("").

@@ -2232,6 +2232,10 @@ Continue Playing reads favourites and ratings from the same SHIELD decisions as 
 
 Continue Playing uses SteamGridDB landscape grids (920×430 or 460×215) in a separate artwork role. The hourly job fills missing grids after existing artwork tasks within the same request, byte and time limits. The browser tries the grid, hero and platform header in order before fitting the full cover over blurred side panels. Detail pages retain their hero.
 
+Advanced → Artwork lets you choose a poster, backdrop, logo, calendar icon and Continue Playing thumbnail independently. Games saved to Start Playing before any tracked play offer the first three choices on their detail pages. A selected poster takes precedence over the saved IGDB cover and retains its full-size version for game details.
+
+Authenticated `POST /v1/art-options` accepts `sgdbId` and `role`. Each request fetches up to eight candidates using the hourly job’s filters and rate limits. Selecting one posts `use: "image"`, the role, game ID, keys, image URL, dimensions and optional full poster URL to `/v1/art`. The image field also accepts `auto` to reset that role or `backdrop` for a thumbnail that follows the current backdrop. Manual art observations preserve choices across restores. The latest decision for each key, match and role wins. Older thumbnail observations and the numeric `/v1/thumbnails` request still work.
+
 Continue Playing shows the library’s platform icons beside the total playtime, including multiple platforms for merged games. Both Weekly play tabs now go straight from the dates and total to the expandable days-played bar. Start Playing keeps its poster carousel.
 
 Start Playing posters open the tracked game page when the library match is unique. Otherwise the authenticated game route resolves a Start Playing entry by IGDB id or a stable title identifier for older saves. The page shares the game header, summary, About and Drop controls, with no tracking actions or synthetic play history. The IGDB job includes saved ids in its existing metadata queue without writing platform matches. Dropping the entry makes its saved-only URL return 404.
