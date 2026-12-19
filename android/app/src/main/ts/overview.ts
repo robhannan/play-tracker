@@ -28,7 +28,7 @@
     const games = id === "games" || id.startsWith("games?") || id === "hidden-games" || id === "q";
     const settings = id === "settings" || id === "sources";
     report.dataset.view = games ? "games" : settings ? "settings" : "home";
-    const current = report.dataset.view === "home" ? (id === "activity" ? "activity" : "overview") : report.dataset.view;
+    const current = report.dataset.view === "home" ? "overview" : report.dataset.view;
     dock.querySelectorAll("a").forEach((link) => {
       if (link.hash === "#" + current) link.setAttribute("aria-current", "location");
       else link.removeAttribute("aria-current");

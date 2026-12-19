@@ -33,6 +33,8 @@ class GameFilterTest {
     @Test fun gamesTabKeepsItsAddressWhenFiltersClearAndOnlyOffersSearchWithGames() {
         val html = render(listOf(g(1, "A")), listOf(t(1, "steam", 60, 0, null)))
         fun dock(page: String) = page.substringAfter("""<nav class="dock" """).substringBefore("</nav>")
+        assertFalse(dock(html).contains("""href="#activity" """))
+        assertTrue(html.contains("""<section id="activity">"""))
         assertTrue(dock(html).contains("""href="#games" aria-label="Games" """))
         assertTrue(dock(html).contains("""href="#q" aria-label="Search games" """))
         assertTrue(scriptHas(html, """a.length ? "#games?" + a.join("&") : "#games" """))
