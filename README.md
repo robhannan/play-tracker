@@ -187,9 +187,9 @@ in Vivaldi), turn on **Insecure origins treated as secure**, add the exact origi
 shares the browser's sign-in. Browsers other than Chrome install a shortcut, which Android marks with a small badge
 of the browser.
 
-If the Playd phone app is installed (`android/phone`), it has a second launcher icon, **Playd**, that opens the report full
-screen with no flag and no browser badge. The first time, on the TV choose **Show Tailscale link**, scan the code with the
-camera, copy the link instead of opening it, and paste it into the app. The sign-in lasts 30 days, like the browser's.
+If the phone app is installed (`android/phone`), its **Playd** icon opens the report full screen with no flag and no browser
+badge (long-press it for **Phone tracking**: status, game lists and pairing). It signs in with the phone app's pairing (**Pair Android phone** on the TV), so
+there is nothing to scan or paste; pair with the Tailscale name included and it works away from home too.
 
 ### 9. Mac agent (exact sessions for Mac games, and the backup)
 

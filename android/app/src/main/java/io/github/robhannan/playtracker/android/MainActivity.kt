@@ -310,7 +310,7 @@ class MainActivity : Activity() {
             ?: return showNote("The phone token is not made yet. Open this screen again in a moment.")
         val code = PhonePair.qr(lan, ReceiverService.PORT, token, secrets.get("tailscale.host"))
             ?: return showNote("This network address can't be used for pairing (it must be a private address).")
-        drawQr(code, "On the phone, open Playd phone once, then scan this with the camera and open the link in Playd phone.")
+        drawQr(code, "On the phone, install Playd and open it once, then scan this with the camera and open the link in Playd.")
     }
 
     private fun drawQr(code: Qr.Code, prompt: String) {

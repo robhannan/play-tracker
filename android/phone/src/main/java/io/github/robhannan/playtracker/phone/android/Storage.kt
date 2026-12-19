@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import io.github.robhannan.playtracker.phone.core.GameRules
-import io.github.robhannan.playtracker.phone.core.PairLink
 import io.github.robhannan.playtracker.phone.core.Pairing
 import io.github.robhannan.playtracker.phone.core.PhoneState
 import org.json.JSONArray
@@ -111,11 +110,6 @@ object Store {
     fun status(c: Context): JSONObject = read(File(c.filesDir, "status.json"))?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
 
     fun saveStatus(c: Context, o: JSONObject) = runCatching { write(File(c.filesDir, "status.json"), o.toString()) }
-
-    /** The report screen's receiver (`http://host:port`, checked as a pairing URL), or null before the first sign-in. Not a secret: no token. */
-    fun reportOrigin(c: Context): String? = read(File(c.filesDir, "report-origin.txt"))?.trim()?.takeIf { PairLink.receiverUrl(it) == it }
-
-    fun saveReportOrigin(c: Context, origin: String) = write(File(c.filesDir, "report-origin.txt"), origin)
 }
 
 /** A short log in `files/log.txt` (the last 200 lines), shown on the screen. Never holds the token or the receiver's answer bodies. */

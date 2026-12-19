@@ -449,6 +449,17 @@ object ReceiverLogic {
     }
 
     /**
+     * `POST /v1/report-session`: the phone app's report screen signs in with its pairing instead of the report link. The phone-only token as a bearer
+     * (the receiver token and a cookie get the same 401 as a wrong one; a paired phone already holds the phone token, so it stands for the person). No
+     * body is read. Answers `{"cookie":"pt_session","session":<the cookie value>,"max_age":<seconds>}`: the derived value the report link's cookie holds,
+     * never the receiver token, so it opens the report and nothing the token opens (export, restore, the Mac agent's API). 401 before there is a token.
+     */
+    private fun reportSession(head: RequestHead, tok: String?, phoneToken: String?): Response {
+        if (tok.isNullOrEmpty() || !tokenMatches(phoneToken, bearer(head.headers["authorization"]))) return Response(401, """{"error":"unauthorized"}""")
+        return Response(200, org.json.JSONObject().put("cookie", COOKIE).put("session", sessionValue(tok)).put("max_age", COOKIE_MAX_AGE).toString())
+    }
+
+    /**
      * `POST /v1/refresh`: the TV watcher's nudge that a console stopped being used ([Refresh]). No token: it carries and reveals nothing and only
      * books one early collect run, bounded by [Refresh.COOLDOWN]. `Content-Length` required, at most [Refresh.MAX_BODY]. Answers `{"console","run_at"}`.
      */
@@ -513,6 +524,7 @@ object ReceiverLogic {
         if (web?.prefChoice != null && head.method == "POST" && head.path == "/v1/prefs") return prefChoice(head, input, token(), web)
         if (export != null && head.method == "GET" && head.path == "/v1/export") return exportRoute(head, token(), export)
         if (gpg != null && head.method == "POST" && head.path == "/v1/gpg") return gpgRoute(head, input, token(), gpg)
+        if (web != null && head.method == "POST" && head.path == "/v1/report-session") return reportSession(head, token(), phoneToken())
         if (refresh != null && head.method == "POST" && head.path == "/v1/refresh") return refreshRoute(head, input, refresh)
         val restore = head.method == "POST" && head.path == "/v1/restore"
         if (!restore && !(head.method == "POST" && head.path == "/v1/observations")) return Response(404, """{"error":"not found"}""")

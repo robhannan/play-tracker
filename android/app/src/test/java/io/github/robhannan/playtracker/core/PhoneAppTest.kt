@@ -45,6 +45,37 @@ class PhoneAppTest {
         assertTrue(r.playDays.all { it.basis == "sessions" && it.platform == "android" && it.date == "2026-12-15" })
     }
 
+    @Test fun phoneTokenGetsTheReportCookieAndNothingMore() {
+        val web = WebHooks({ "<html>report</html>" }, { 0 })
+        fun session(auth: String?, phone: String? = phoneToken, token: String? = receiverToken) = ReceiverLogic.handle(
+            ByteArrayInputStream(req("POST", "/v1/report-session", auth)), { token }, { IngestResult(0, 0) }, web, null, { phone },
+        )
+        val ok = session(phoneToken)
+        assertEquals(200, ok.status)
+        assertEquals("no-store", ok.cacheControl)
+        val o = JSONObject(ok.body)
+        assertEquals(ReceiverLogic.COOKIE, o.getString("cookie"))
+        assertEquals(ReceiverLogic.sessionValue(receiverToken), o.getString("session"))
+        assertEquals(ReceiverLogic.COOKIE_MAX_AGE, o.getInt("max_age"))
+        assertTrue(!ok.body.contains(receiverToken) && !ok.body.contains(phoneToken))
+        // The value opens the report page as the report link's cookie does.
+        val page = ReceiverLogic.handle(
+            ByteArrayInputStream("GET / HTTP/1.1\r\nHost: x\r\nCookie: ${ReceiverLogic.COOKIE}=${o.getString("session")}\r\n\r\n".toByteArray()),
+            { receiverToken }, { IngestResult(0, 0) }, web,
+        )
+        assertEquals(200, page.status)
+        // Only the phone token: the receiver token, a wrong one, none, or no phone token yet all get the same 401.
+        assertEquals(401, session(receiverToken).status)
+        assertEquals(401, session("f".repeat(64)).status)
+        assertEquals(401, session(null).status)
+        assertEquals(401, session(phoneToken, phone = null).status)
+        assertEquals(401, session(phoneToken, token = null).status)
+        // Without the report wired in, the route does not exist; GET is not it.
+        assertEquals(404, handle(req("POST", "/v1/report-session", phoneToken)).status)
+        val get = ReceiverLogic.handle(ByteArrayInputStream(req("GET", "/v1/report-session", phoneToken)), { receiverToken }, { IngestResult(0, 0) }, web, null, { phoneToken })
+        assertEquals(404, get.status)
+    }
+
     @Test fun phoneTokenMayOnlySendAndroidSessions() {
         val stored = mutableListOf<Observation>()
         val ok = handle(req("POST", "/v1/observations", phoneToken, PHONE_BATCH), stored)

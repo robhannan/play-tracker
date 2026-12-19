@@ -2,21 +2,16 @@ package io.github.robhannan.playtracker.phone.android
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
 import android.content.res.Configuration
 import android.graphics.Color
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.text.InputType
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.Window
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.webkit.CookieManager
@@ -26,37 +21,39 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.window.OnBackInvokedDispatcher
 import android.widget.Button
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import io.github.robhannan.playtracker.phone.core.ReportLink
+import io.github.robhannan.playtracker.phone.core.ReportSession
 
 /**
  * The report as an app: its own launcher icon ("Playd", adaptive, with a themed variant) opening the SHIELD's report full screen in a WebView. The
  * browser route needs HTTPS to install properly (WP9, "Installable report"); this does not.
  *
- * Sign-in is the report's own: the user pastes the link from the TV's "Show Tailscale link" (or "Show phone link") QR code, the WebView loads it
- * once and the receiver sets its session cookie (30 days) in the WebView's cookie store. Only the origin is kept (`files/report-origin.txt`); the
- * token is never stored, logged or shown. A 401 from the report brings the sign-in panel back.
+ * Sign-in is the phone's pairing ([ReportSession]): on each opening (and when coming back after [RELOAD_AFTER_MS]) the screen asks the pairing's
+ * receivers in order, LAN then Tailscale, for the report's session cookie, puts it in the WebView's cookie store for the one that answered and loads
+ * the report there. Nothing to scan or paste; nothing kept but the WebView's cookie. The phone token is sent only in that request's header and the
+ * receiver token never reaches the phone. Not paired, or the pairing refused: a panel says to pair, with a button to the phone tracking screen.
  *
  * The WebView stays on that one origin: any other address (store pages, SteamGridDB) opens in the browser. JavaScript is on (the report's scripts);
  * file and content access are off; no JavaScript interface is added.
  */
 class ReportActivity : Activity() {
     private lateinit var web: WebView
-    private lateinit var signIn: View
-    private lateinit var paste: EditText
-    private lateinit var signInNote: TextView
-    private lateinit var retry: Button
+    private lateinit var panel: View
+    private lateinit var title: TextView
+    private lateinit var note: TextView
+    private lateinit var action: Button
     private var origin: String? = null
     private var pausedAt = 0L
+    /** One sign-in at a time; a 401 from the page gets one fresh sign-in before the panel shows. */
+    private var signingIn = false
+    private var retried401 = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestWindowFeature(Window.FEATURE_NO_TITLE)   // the report has its own header
-        origin = Store.reportOrigin(this)
         CookieManager.getInstance().setAcceptCookie(true)
         web = WebView(this).apply {
             setBackgroundColor(pageBackground)
@@ -67,12 +64,12 @@ class ReportActivity : Activity() {
             settings.setSupportMultipleWindows(false)
             webViewClient = Client()
         }
-        signIn = signInPanel()
+        panel = panel()
         val root = FrameLayout(this).apply {
             setBackgroundColor(pageBackground)
             addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(signIn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            // Edge to edge is enforced from targetSdk 35 on Android 15+: keep the page clear of the status and navigation bars and the keyboard.
+            addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            // Edge to edge is enforced from targetSdk 35 on Android 15+: keep the page clear of the status and navigation bars.
             // (Android 10 is not edge to edge here, and its insets API is older: nothing to do there.)
             if (Build.VERSION.SDK_INT >= 30) setOnApplyWindowInsetsListener { v, insets ->
                 val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
@@ -84,17 +81,14 @@ class ReportActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         }
-        val o = origin
-        when {
-            o == null -> showSignIn(null)
-            savedInstanceState != null && web.restoreState(savedInstanceState) != null -> showPage()
-            else -> { showPage(); web.loadUrl("$o/") }
-        }
+        val saved = savedInstanceState?.getString(ORIGIN)
+        if (saved != null && web.restoreState(savedInstanceState) != null) { origin = saved; showPage() } else signIn()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
+        origin?.let { outState.putString(ORIGIN, it) }
     }
 
     override fun onPause() {
@@ -105,8 +99,8 @@ class ReportActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // Back after a while: show today's numbers, not the ones from when the app was last opened.
-        if (pausedAt != 0L && SystemClock.elapsedRealtime() - pausedAt > RELOAD_AFTER_MS && signIn.visibility != View.VISIBLE) web.reload()
+        // Back after a while: sign in again (the phone may have moved between home and away) and show today's numbers.
+        if (pausedAt != 0L && SystemClock.elapsedRealtime() - pausedAt > RELOAD_AFTER_MS) { retried401 = false; signIn(keepPage = true) }
     }
 
     // Android 10 to 12 only: from 13 the OnBackInvokedCallback registered in onCreate handles back, gestures included.
@@ -115,90 +109,109 @@ class ReportActivity : Activity() {
     override fun onBackPressed() = back()
 
     private fun back() {
-        if (signIn.visibility != View.VISIBLE && web.canGoBack()) web.goBack() else finish()
+        if (panel.visibility != View.VISIBLE && web.canGoBack()) web.goBack() else finish()
     }
 
-    private fun showPage() { signIn.visibility = View.GONE; web.visibility = View.VISIBLE }
+    /**
+     * Gets a session from the pairing off the main thread, then loads the report. [keepPage]: reload the page being shown when the receiver is the
+     * same one, rather than going back to the front page.
+     */
+    private fun signIn(keepPage: Boolean = false) {
+        if (signingIn) return
+        val pairing = SecretStore.pairing(this)
+        if (pairing == null) {
+            showPanel("Pair this phone first", "Pair this phone with the SHIELD: on the TV, open Playd and choose Pair Android phone. " +
+                "The report then opens here with no sign-in.", "Open phone tracking") { openPhoneApp() }
+            return
+        }
+        signingIn = true
+        if (panel.visibility == View.VISIBLE || origin == null) showPanel("Opening the report", "Connecting to ${pairing.describe()}…", null, null)
+        Thread({
+            val outcome = ReportSession.open(pairing) { url -> Http.reportSession(url, pairing.token) }
+            runOnUiThread { signingIn = false; if (!isDestroyed) signedIn(outcome, keepPage) }
+        }, "report-sign-in").start()
+    }
 
-    private fun showSignIn(note: String?, offline: Boolean = false) {
-        signInNote.text = note ?: ""
-        signInNote.visibility = if (note == null) View.GONE else View.VISIBLE
-        retry.visibility = if (offline) View.VISIBLE else View.GONE
-        signIn.visibility = View.VISIBLE
+    private fun signedIn(outcome: ReportSession.Outcome, keepPage: Boolean) {
+        when (outcome) {
+            is ReportSession.Outcome.Signed -> {
+                val s = outcome.session
+                val cookies = CookieManager.getInstance()
+                cookies.setCookie(s.origin, s.setCookie)
+                cookies.flush()
+                val same = s.origin == origin && web.url?.let { ReportSession.sameOrigin(s.origin, it) } == true
+                origin = s.origin
+                showPage()
+                if (keepPage && same) web.reload() else web.loadUrl("${s.origin}/")
+            }
+            is ReportSession.Outcome.Refused -> {
+                Log.add(this, "report: ${outcome.origin.removePrefix("http://")} refused the pairing")
+                showPanel("Pair this phone again", "The SHIELD did not accept this phone's pairing (it may have a new phone code). Open phone tracking and pair it again.",
+                    "Open phone tracking") { openPhoneApp() }
+            }
+            is ReportSession.Outcome.Failed -> {
+                Log.add(this, "report: sign-in at ${outcome.origin.removePrefix("http://")} answered HTTP ${outcome.status}")
+                showPanel("Could not open the report", "The SHIELD answered HTTP ${outcome.status}. Its Playd app may need updating.", "Try again") { signIn() }
+            }
+            ReportSession.Outcome.Unreachable -> showPanel(
+                "Could not reach the SHIELD",
+                "Tried ${SecretStore.pairing(this)?.describe() ?: "the SHIELD"}. Check Wi-Fi, or that Tailscale is on, and try again.", "Try again",
+            ) { signIn() }
+        }
+    }
+
+    private fun openPhoneApp() {
+        runCatching { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    private fun showPage() { panel.visibility = View.GONE; web.visibility = View.VISIBLE }
+
+    private fun showPanel(heading: String, text: String, button: String?, onClick: (() -> Unit)?) {
+        title.text = heading
+        note.text = text
+        action.text = button ?: ""
+        action.visibility = if (button == null) View.GONE else View.VISIBLE
+        action.setOnClickListener { onClick?.invoke() }
+        panel.visibility = View.VISIBLE
         web.visibility = View.INVISIBLE
     }
 
-    private fun signInPanel(): View {
+    private fun panel(): View {
         val pad = (24 * resources.displayMetrics.density).toInt()
-        signInNote = TextView(this).apply { textSize = 14f }
-        paste = EditText(this).apply {
-            hint = "Paste the report link"
-            // No suggestions and no learning: the link holds the token.
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-            isSingleLine = true
-            imeOptions = EditorInfo.IME_ACTION_GO
-            setOnEditorActionListener { _, action, event ->
-                val enter = event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN
-                if (action == EditorInfo.IME_ACTION_GO || enter) { submit(); true } else false
-            }
-        }
-        val go = Button(this).apply { text = "Sign in"; setOnClickListener { submit() } }
-        retry = Button(this).apply { text = "Try again"; setOnClickListener { origin?.let { o -> showPage(); web.loadUrl("$o/") } } }
+        title = TextView(this).apply { textSize = 24f }
+        note = TextView(this).apply { textSize = 15f; setPadding(0, pad / 2, 0, pad / 2) }
+        action = Button(this)
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(pad, pad, pad, pad)
             setBackgroundColor(pageBackground)
-            addView(TextView(context).apply { text = "Sign in to Playd"; textSize = 24f })
-            addView(signInNote)
-            addView(retry)
-            addView(TextView(context).apply {
-                textSize = 15f; setPadding(0, pad / 2, 0, pad / 2)
-                text = "On the TV, open Playd and choose Show Tailscale link (works away from home) or Show phone link (home network only). " +
-                    "Scan the code with the camera, copy the link instead of opening it, and paste it here. The sign-in lasts 30 days."
-            })
-            addView(paste)
-            addView(go)
+            addView(title)
+            addView(note)
+            addView(action)
         }
-    }
-
-    private fun submit() {
-        val link = paste.text.toString()
-        paste.setText("")
-        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(paste.windowToken, 0)
-        signInWith(link)
-    }
-
-    private fun signInWith(link: String) {
-        val r = ReportLink.parse(link)
-        if (r == null) {
-            AlertDialog.Builder(this).setMessage("That is not a Playd report link. On the TV, open Playd and choose Show Tailscale link.").setPositiveButton("OK", null).show()
-            return
-        }
-        Store.saveReportOrigin(this, r.origin)
-        origin = r.origin
-        Log.add(this, "report signed in at ${r.origin.removePrefix("http://")}")
-        showPage()
-        web.loadUrl(r.signInUrl)
     }
 
     private inner class Client : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val o = origin ?: return true
             val url = request.url.toString()
-            if (ReportLink.sameOrigin(o, url)) return false
+            if (ReportSession.sameOrigin(o, url)) return false
             if (request.url.scheme == "http" || request.url.scheme == "https") runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             return true
         }
 
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-            if (request.isForMainFrame && response.statusCode == 401) runOnUiThread { showSignIn("The sign-in has expired or the token changed.") }
+            // The cookie expired or the receiver token changed: one fresh sign-in, then the panel if the page still says 401.
+            if (request.isForMainFrame && response.statusCode == 401) runOnUiThread {
+                if (!retried401) { retried401 = true; signIn() }
+                else showPanel("Could not open the report", "The report would not accept this phone's session.", "Try again") { retried401 = false; signIn() }
+            }
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
             if (request.isForMainFrame) runOnUiThread {
-                showSignIn("Could not reach the SHIELD at ${origin?.removePrefix("http://")}. Check Tailscale or Wi-Fi and try again, or sign in with another link.", offline = true)
+                showPanel("Could not reach the SHIELD", "Lost ${origin?.removePrefix("http://")}. Check Wi-Fi, or that Tailscale is on, and try again.", "Try again") { signIn() }
             }
         }
     }
@@ -209,5 +222,6 @@ class ReportActivity : Activity() {
 
     companion object {
         private const val RELOAD_AFTER_MS = 10 * 60 * 1000L
+        private const val ORIGIN = "report-origin"
     }
 }
