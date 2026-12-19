@@ -22,6 +22,7 @@ import io.github.robhannan.playtracker.core.report.StoryDetail
 import io.github.robhannan.playtracker.core.derive.SessionSql
 import io.github.robhannan.playtracker.core.derive.Totals
 import org.json.JSONObject
+import io.github.robhannan.playtracker.core.art.ThumbnailChoices
 import io.github.robhannan.playtracker.core.report.ArtPick
 import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.GameDetail
@@ -316,9 +317,18 @@ object ReportQueries {
         val (rows, matches) = Db.artRows(db, gameId)
         val igdb = Db.igdbMatches(db, gameId)
         val icons = PhoneIcons.packages(db, gameId)
+        // Read thumbnail decisions directly, including restored ones. The last decision for this key and match wins.
+        val picks = ThumbnailChoices()
+        db.rawQuery("SELECT payload FROM observations WHERE kind = 'art' AND payload LIKE '%thumbnail%' ORDER BY observed_at, id", null).use { c ->
+            while (c.moveToNext()) {
+                val payload = runCatching { JSONObject(c.getString(0)) }.getOrNull() ?: continue
+                picks.add(payload)
+            }
+        }
         val empty = GameArt()
         return (rows.keys + matches.keys + igdb.keys + icons.keys).associateWith {
-            ArtPick.choose(rows[it].orEmpty(), matches[it].orEmpty(), igdb[it].orEmpty()).withPhoneIcon(icons[it])
+            val art = ArtPick.choose(rows[it].orEmpty(), matches[it].orEmpty(), igdb[it].orEmpty()).withPhoneIcon(icons[it])
+            picks.applyTo(art)
         }.filterValues { it != empty }
     }
 
@@ -555,9 +565,10 @@ object ReportWeb {
             },
             artChoice = { c ->
                 Db.get(app).storeArtChoice(c).also {
-                    Journal.log(if (c.igdb != null) "art: IGDB game ${(c.igdb as? io.github.robhannan.playtracker.core.igdb.IgdbRef.Id)?.id ?: "by address"} set by the user for $it key(s)" else if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")
+                    Journal.log(if (c.thumbnail != null) "art: Continue Playing thumbnail updated for $it key(s)" else if (c.igdb != null) "art: IGDB game ${(c.igdb as? io.github.robhannan.playtracker.core.igdb.IgdbRef.Id)?.id ?: "by address"} set by the user for $it key(s)" else if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")
                 }
             },
+            thumbnails = { SgdbPhase.thumbnails(app, it) },
             wantSearch = { IgdbPhase.search(app, it) },
             continueChoice = { Db.get(app).storeContinue(it) },
             wantChoice = { Db.get(app).storeWant(it) },

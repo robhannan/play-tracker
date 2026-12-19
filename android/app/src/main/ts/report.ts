@@ -131,6 +131,44 @@ let gamesRefresh: (() => void) | undefined;
   }
 
   const keysOf = (b: HTMLElement): KeyRef[] => (JSON.parse(b.dataset.keys || "[]") as string[]).map(key);
+  async function thumbnails(button: HTMLButtonElement, box: HTMLElement) {
+    const options = byId("thumb-options")!;
+    const current = box.dataset.current;
+    options.replaceChildren();
+    function add(src: string, image: string, label: string) {
+      const choice = document.createElement("button"), preview = document.createElement("img");
+      choice.type = "button";
+      choice.className = "quiet";
+      choice.dataset.act = "thumbnail";
+      choice.dataset.image = image;
+      preview.alt = "";
+      preview.referrerPolicy = "no-referrer";
+      preview.src = src;
+      preview.onerror = () => choice.remove();
+      choice.append(preview, label);
+      options.append(choice);
+    }
+    const hero = box.dataset.hero;
+    if (hero && hero !== current) add(hero, "backdrop", "Use backdrop");
+    button.disabled = true;
+    say(button, "Loading thumbnails…", "");
+    try {
+      const { ok, j } = await post(Number(box.dataset.id), "/v1/thumbnails");
+      if (!ok || !j.images) {
+        say(button, j.error || "Could not load thumbnails.", "bad");
+        return;
+      }
+      const grids = j.images.filter(src => src !== current && src !== hero);
+      grids.forEach((src, i) => add(src, src, "Use image " + (i + 1)));
+      say(button, grids.length ? "Select an image to save it." : "No other SteamGridDB grids available.", "");
+      button.hidden = true;
+    } catch {
+      say(button, "Could not load thumbnails. Try again.", "bad");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   const achOf = (o: HTMLOptionElement): AchRef => ({ source: o.dataset.s || "", source_game_id: o.dataset.g || "", ach_id: o.dataset.a || "" });
   const value = (root: ParentNode, sel: string) => root.querySelector<HTMLInputElement>(sel)!.value;
 
@@ -172,6 +210,10 @@ let gamesRefresh: (() => void) | undefined;
     } else if (a === "assign") {
       const it = b.closest<HTMLElement>(".item")!;
       send(b, { action: "assign", interval: { device: it.dataset.device, start: it.dataset.start }, game: key(it.querySelector("select")!.value) });
+    } else if (a === "thumbnails" || a === "thumbnail") {
+      const box = byId("thumb-picker")!;
+      if (a === "thumbnails") void thumbnails(b, box);
+      else send(b, { use: "thumbnail", keys: keysOf(box), sgdbId: Number(box.dataset.id), image: b.dataset.image }, "/v1/art");
     } else if (a === "artplat" || a === "artsgdb") {
       send(b, { use: a === "artplat" ? "platform" : "sgdb", keys: keysOf(b) }, "/v1/art");
     } else if (a === "igpin") {

@@ -30,6 +30,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import io.github.robhannan.playtracker.core.art.ThumbnailChoices
+import io.github.robhannan.playtracker.core.report.ArtRef
+import io.github.robhannan.playtracker.core.report.SgdbInfo
 import org.junit.Test
 import java.time.Instant
 
@@ -185,5 +188,43 @@ class SgdbPinTest {
         assertTrue(GamePage.render(detail(GameArt(attention = SgdbAttention.FAILED_PIN, match = mi(ArtStatus.FAILED, "user", 5))), "c").contains("SteamGridDB has no game with this id"))
         assertTrue("with nothing known the form is still there", GamePage.render(detail(null), "c").contains("data-act=\"sgpin\""))
         assertFalse(amb.contains("<script src") || amb.replace(Favicon.LINK, "").contains("<link "))
+    }
+
+    @Test fun thumbnailIsIndependentOfOtherArtworkAndBoundToTheMatch() {
+        val url = "https://cdn2.steamgriddb.com/thumb/abc.jpg"
+        fun choice(image: String) = Resolve.parseArt("""{"use":"thumbnail","sgdbId":42,"image":"$image","keys":[{"source":"steam","source_game_id":"1"}]}""")
+        val picks = ThumbnailChoices()
+        fun select(image: String) {
+            val c = choice(image)
+            picks.add(c.thumbnail!!.observations(c.keys, now).single().payload)
+        }
+        val art = GameArt(sgdb = SgdbInfo(42, null, false), match = mi(ArtStatus.OK, "user", 42, "steam"),
+            landscape = ArtRef("automatic", 920, 430), backdrop = ArtRef("hero", 1920, 620))
+        select(url)
+        val selected = picks.applyTo(art)
+        assertEquals(art.copy(thumbnail = url), selected)
+        assertEquals(listOf(url, "automatic", "hero"), selected.wideImages)
+        val page = GamePage.render(detail(selected), "c")
+        assertTrue(page.contains("Choose thumbnail") && page.contains("Use automatic") && page.contains(url))
+        assertEquals("auto", picks.applyTo(art.copy(sgdb = SgdbInfo(43, null, false))).thumbnail)
+        assertEquals("auto", picks.applyTo(art.copy(sgdb = SgdbInfo(42, null, true))).thumbnail)
+        select("backdrop")
+        assertEquals(listOf("hero", "automatic"), picks.applyTo(art).wideImages)
+        select("auto")
+        assertEquals(art, picks.applyTo(art))
+        for (bad in listOf("https://other.example/thumb/a.jpg", "$url?token=bad", "javascript:alert(1)", "")) {
+            org.junit.Assert.assertThrows(InvalidObservation::class.java) { choice(bad) }
+        }
+    }
+
+    @Test fun pickerUsesOneRequestAndOnlyShowsDistinctSafeLandscapeGrids() {
+        val g = game("pin", null, SgdbMatchRow(ArtStatus.OK, 42, null))
+        val url = "https://cdn2.steamgriddb.com/thumb/a.jpg"
+        val grid = """{"url":"$url","width":920,"height":430}"""
+        val http = Fake { HttpResult.Ok(200, """{"success":true,"data":[$grid,$grid,${grid.replace("920","600")},${grid.replace("a.jpg","b.jpg").replace("{","{\"nsfw\":true,")}]}""", emptyMap()) }
+        var images = emptyList<String>()
+        SgdbRun.run(http, "K", listOf(SgdbTask.Fetch(g, ArtRole.LANDSCAPE)), now) { images = it }
+        assertEquals(listOf(url), images)
+        assertEquals(1, http.urls.size)
     }
 }

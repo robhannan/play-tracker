@@ -492,6 +492,16 @@ object GamePage {
         } else {
             sb.append("</p>")
         }
+        if (useGrid) {
+            val current = a.wideImages.firstOrNull().orEmpty()
+            val hero = a.backdrop?.takeIf { it.width > it.height }?.src.orEmpty()
+            sb.append("""<div class="edit" id="thumb-picker" data-keys="$keys" data-id="${sg?.id}" data-current="${esc(current)}" data-hero="${esc(hero)}">
+                <h3>Continue Playing thumbnail</h3>""")
+            if (current.isNotEmpty()) sb.append("""<img class="thumb-preview" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()" src="${esc(current)}" alt="Current thumbnail">""")
+            sb.append("""<div><button type="button" class="quiet" data-act="thumbnails">Choose thumbnail</button>""")
+            if (a.thumbnail != "auto") sb.append(""" <button type="button" class="quiet" data-act="thumbnail" data-image="auto">Use automatic</button>""")
+            sb.append("""</div><span class="msg" role="status"></span><div id="thumb-options"></div></div>""")
+        }
         val id = m?.sgdbId
         sb.append("<p class=\"small\" id=\"sgnow\">SteamGridDB game: ")
         if (id != null) sb.append("<a href=\"").append(SgdbId.gameUrl(id)).append("\" target=\"_blank\" rel=\"noopener noreferrer\" referrerpolicy=\"no-referrer\">").append(id).append("</a>")
@@ -542,6 +552,11 @@ object GamePage {
     }
 
     private const val CSS = """
+#thumb-picker{display:block;margin:16px 0}#thumb-picker h3{font-size:1rem;margin-bottom:8px}
+.thumb-preview,#thumb-options img{display:block;width:100%;aspect-ratio:920/430;object-fit:cover;border-radius:9px}
+.thumb-preview{max-width:240px;margin-bottom:8px}
+#thumb-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-top:8px}
+#thumb-options button{padding:3px;border-radius:12px;min-width:0}#thumb-options img{margin-bottom:4px}
 details.adv{margin:16px 0}details.adv>summary{padding:4px 0}details.adv section{margin:8px 0 0}
 .tracking{margin:16px 0}
 .overview .card{background:none;padding:8px 0;border:0}

@@ -4,6 +4,7 @@ import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.Kind
 import io.github.robhannan.playtracker.core.Observation
 import io.github.robhannan.playtracker.core.art.SgdbId
+import io.github.robhannan.playtracker.core.art.Thumbnail
 import io.github.robhannan.playtracker.core.igdb.IgdbId
 import io.github.robhannan.playtracker.core.igdb.IgdbRef
 import io.github.robhannan.playtracker.core.iso
@@ -100,7 +101,7 @@ object Resolve {
      * `POST /v1/art`: `{"use":"platform"|"sgdb","keys":[KEY,...]}`. "platform" makes the game (all those keys) use the platforms' images instead of the
      * SteamGridDB match; "sgdb" undoes that. Not an observation (artwork is not play data), so it has its own small parser.
      */
-    data class ArtChoice(val keys: List<KeyRef>, val usePlatform: Boolean, val sgdbId: Long? = null, val igdb: IgdbRef? = null)
+    data class ArtChoice(val keys: List<KeyRef>, val usePlatform: Boolean, val sgdbId: Long? = null, val igdb: IgdbRef? = null, val thumbnail: Thumbnail? = null)
 
     /**
      * `use: "sgdb"` may carry `sgdbId`: the SteamGridDB game the user says this game is (a positive integer of at most 10 digits; a string of digits or a
@@ -109,6 +110,10 @@ object Resolve {
     fun parseArt(text: String): ArtChoice {
         val o = try { JSONObject(text.trim()) } catch (e: JSONException) { throw InvalidObservation("body is not JSON") }
         val use = o.opt("use") as? String
+        if (use == "thumbnail") {
+            val thumbnail = Thumbnail.parse(o) ?: throw InvalidObservation("Invalid thumbnail")
+            return ArtChoice(keys(o), false, thumbnail = thumbnail)
+        }
         if (use != "platform" && use != "sgdb" && use != "igdb") throw InvalidObservation("use must be platform, sgdb or igdb")
         if (use == "igdb") {
             // `use: "igdb"` pins the game's IGDB id: a number, a string of digits, or an igdb.com/games/<slug> address (looked up by the next phase run).

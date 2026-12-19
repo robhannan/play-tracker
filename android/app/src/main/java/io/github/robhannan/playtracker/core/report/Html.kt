@@ -420,8 +420,7 @@ object Html {
                 val label = day?.let { relative(today.toEpochDay() - it.toEpochDay()) ?: Fmt.dateLabel(it) }
                 val item = JSONArray().put(positions.getValue(g.id)).put(label ?: "")
                 data.art[g.id]?.let { art ->
-                    val wide = listOfNotNull(art.landscape, art.backdrop, art.platformBackdrop)
-                        .filter { it.width > it.height }.map { it.src }.distinct()
+                    val wide = art.wideImages
                     if (wide.isNotEmpty()) item.put(JSONArray(wide))
                 }
                 data.gamePrefs[g.id]?.let { prefs ->

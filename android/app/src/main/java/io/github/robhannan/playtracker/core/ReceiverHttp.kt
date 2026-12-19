@@ -102,6 +102,7 @@ class WebHooks(
     val continueChoice: ((ContinueChoice) -> Unit)? = null,
     val wantChoice: ((WantToPlay) -> Unit)? = null,
     val storeIcon: ((String, ByteArray) -> Boolean)? = null,
+    val thumbnails: ((Long) -> List<String>)? = null,
 )
 
 /** The receiver's request handling (4.4), on plain streams so it is tested on the Mac. */
@@ -527,6 +528,10 @@ object ReceiverLogic {
         if (web?.goalChoice != null && head.method == "POST" && head.path == "/v1/goals") return reportAction(head, input, token()) {
             web.goalChoice.invoke(io.github.robhannan.playtracker.core.goals.Goals.parseBody(it))
             """{"stored":1}"""
+        }
+        if (web?.thumbnails != null && head.method == "POST" && head.path == "/v1/thumbnails") return reportAction(head, input, token()) {
+            val id = io.github.robhannan.playtracker.core.art.SgdbId.parse(it) ?: throw InvalidObservation("Invalid SteamGridDB id")
+            org.json.JSONObject().put("images", org.json.JSONArray(web.thumbnails.invoke(id))).toString()
         }
         if (web?.wantSearch != null && head.method == "POST" && head.path == "/v1/want/search") return reportAction(head, input, token()) {
             val hits = web.wantSearch.invoke(WantToPlay.searchTerm(it))

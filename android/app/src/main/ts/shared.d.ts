@@ -4,4 +4,4 @@
 type KeyRef = { source: string; source_game_id: string };
 
 /** The answer of [post]: whether the status was 2xx, and the JSON body (an `error` on failure). */
-type PostResult = { ok: boolean; j: { error?: string; html?: string } };
+type PostResult = { ok: boolean; j: { error?: string; html?: string; images?: string[] } };
