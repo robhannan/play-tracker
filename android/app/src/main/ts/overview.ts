@@ -35,7 +35,25 @@
     try {
       const { ok, j } = await post(action, "/v1/discover");
       if (!ok || !j.html) throw new Error();
-      discover.innerHTML = j.html;
+      const previous = discover.querySelector<HTMLDetailsElement>(".dismissed[open]");
+      const top = previous?.getBoundingClientRect().top;
+      const buttons = Array.from(previous?.querySelectorAll<HTMLButtonElement>("[data-restore]") ?? []);
+      const index = buttons.findIndex(button => button.dataset.restore === action.restore);
+      // Open before insertion so restoring one title doesn't replay the disclosure animation.
+      const next = document.createElement("template");
+      next.innerHTML = j.html;
+      const list = next.content.querySelector<HTMLDetailsElement>(".dismissed");
+      if (previous && list) list.open = true;
+      discover.replaceChildren(next.content);
+      if (action.restore && report.dataset.view === "discover") {
+        if (list && top !== undefined) {
+          const remaining = list.querySelectorAll<HTMLButtonElement>("[data-restore]");
+          remaining[Math.min(index, remaining.length - 1)]?.focus({ preventScroll: true });
+          window.scrollBy(0, list.getBoundingClientRect().top - top);
+        } else {
+          status.textContent = "All games restored.";
+        }
+      }
       loaded = true;
     } catch {
       if (!loaded) discover.replaceChildren();

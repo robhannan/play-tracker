@@ -53,6 +53,15 @@ class DiscoverTest {
         for (card in cards) assertEquals(card.choice, WantToPlay.parseBody(card.choice.payload().toString()))
     }
 
+    @Test fun dismissedTitlesHaveAccessibleRestoreActionsAndAnAccurateCount() {
+        val hidden = JSONObject().put("7", "Test <script>").put("8", "Next")
+        val html = DiscoverView.render(JSONObject(), emptyList(), emptyList(), hidden, day, true)
+        assertTrue(html.contains("Not interested <span>2</span>"))
+        assertTrue(html.contains("""data-restore="7" aria-label="Restore Test &lt;script&gt;""""))
+        assertTrue(html.contains("""data-restore="8" aria-label="Restore Next""""))
+        assertFalse(html.contains("<script>"))
+    }
+
     @Test fun viewEscapesMetadataShowsRealRankChangesAndUsesTheExistingSaveAction() {
         val cache = cache()
         val cards = Discover.games(cache, setOf(6))

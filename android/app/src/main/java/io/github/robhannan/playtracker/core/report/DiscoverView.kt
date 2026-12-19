@@ -97,8 +97,12 @@ internal object DiscoverView {
             it.info.developers.first(developers::contains)
         }
         if (hidden.length() > 0) {
-            append("""<details class="merge"><summary>Not interested (${hidden.length()})</summary>""")
-            for (id in hidden.keys()) append("""<div class="edit">${esc(hidden.optString(id))}<button class="quiet" data-restore="${esc(id)}">Restore</button></div>""")
+            append("""<details class="dismissed"><summary>Not interested <span>${hidden.length()}</span>
+                <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>""")
+            for (id in hidden.keys()) {
+                val name = esc(hidden.optString(id))
+                append("""<div><span>$name</span><button data-restore="${esc(id)}" aria-label="Restore $name">Restore</button></div>""")
+            }
             append("</details>")
         }
         if (hero != null) {
@@ -155,6 +159,16 @@ internal object DiscoverView {
     private fun poster(game: Discovery) = game.choice.cover?.let { """<img loading="lazy" src="${esc(it.src)}" alt="">""" } ?: "<span></span>"
 
     const val CSS = """
+.dismissed{margin:24px 0 16px;border-block:1px solid var(--border)}
+.dismissed summary,.dismissed>div{display:flex;align-items:center;gap:10px}
+.dismissed summary{list-style:none;color:var(--text);font-size:1rem;font-weight:600;min-height:56px}
+.dismissed summary::-webkit-details-marker{display:none}
+.dismissed summary span{background:var(--raised);color:var(--muted);font-size:.8rem;padding:2px 8px;border-radius:20px}
+.dismissed summary svg{margin-left:auto;color:var(--muted)}
+.dismissed[open] summary svg{transform:rotate(180deg)}
+.dismissed>div{justify-content:space-between;border-top:1px solid var(--border);font-size:.9rem;padding:4px 0}
+.dismissed button{background:none;border:0;color:var(--accent);padding:0 4px 0 10px;min-height:44px;font-size:.84rem}
+.dismissed button:hover{text-decoration:underline}
 #discover>h2{font-size:1.8rem}
 #chart-period{flex:0 1 auto;font-size:.85rem;font-weight:500}
 #discover button[data-open]:hover b{color:var(--accent)}
