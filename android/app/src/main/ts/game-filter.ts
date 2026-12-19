@@ -114,6 +114,13 @@
     return true;
   }
 
+  // Cards a change brings back fade in (Motion.kt); the first apply only sets up the page. Only the first 40 fade: the rest are off screen.
+  let ready = false;
+  function fadeIn(els: HTMLElement[]): void {
+    if (!els.length || !els[0].animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    els.slice(0, 40).forEach((el) => el.animate({ opacity: [0, 1], transform: ["translateY(4px)", "none"] }, { duration: 220, easing: "ease-out" }));
+  }
+
   function apply(write: boolean): void {
     const s = q!.value.trim().toLowerCase(), ps = picked(), r = gt.value.split("-");
     const lo = r[0] && gt.value !== "unk" ? Number(r[0]) * 60 : 0, hi = gt.value && r[1] ? Number(r[1]) * 60 : Infinity;
@@ -126,12 +133,22 @@
       sortCards(gs.value, sd).forEach((c) => fr.appendChild(c.el));
       t!.appendChild(fr); cur = want;
     }
+    const back: HTMLElement[] = [], wasAll = t!.classList.contains("all");
     cards.forEach((c) => {
       const ok = (!s || c.n.indexOf(s) >= 0) && keep(c, ps, lo, hi);
       if (ok) n++;
-      if (c.el.hidden === ok) c.el.hidden = !ok;
+      if (c.el.hidden === ok) { c.el.hidden = !ok; if (ok) back.push(c.el); }
     });
     t!.classList.toggle("all", active || !!(all && all.getAttribute("aria-expanded") === "true"));
+    // Lifting the compact list's limit of four ("Show all", or any filter) brings back the cards after the fourth as well.
+    if (t!.classList.contains("compact") && !wasAll && t!.classList.contains("all")) {
+      for (let i = 4; i < t!.children.length; i++) {
+        const el = t!.children[i] as HTMLElement;
+        if (!el.hidden && back.indexOf(el) < 0) back.push(el);
+      }
+    }
+    if (ready) fadeIn(back);
+    ready = true;
     const k = (ps.length > 1 ? 1 : 0) + (gc.value ? 1 : 0) + (gt.value ? 1 : 0) + (gp.value ? 1 : 0) + (gv ? 1 : 0) + (lv ? 1 : 0) + (sd !== defaultDir(gs.value) ? 1 : 0);
     gfn.textContent = k ? " · " + k + " on" : "";
     cnt.textContent = active ? n + " of " + cards.length + " games" : cards.length + " games";

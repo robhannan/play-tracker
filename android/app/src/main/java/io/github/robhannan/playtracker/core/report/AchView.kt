@@ -122,7 +122,7 @@ object AchView {
         val name = esc(d.game.name)
         append("""<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">""")
         append("""<meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">""").append(Favicon.LINK)
-        append("<title>Achievements · ").append(name).append(" - Playd</title><style>").append(Html.CSS).append(CSS).append(AchIcon.CSS).append(AchFilter.CSS)
+        append("<title>Achievements · ").append(name).append(" - Playd</title><style>").append(Html.CSS).append(CSS).append(AchIcon.CSS).append(AchFilter.CSS).append(Motion.CSS)
         append("</style></head><body>").append(Overview.marks).append("""<main class="achpage">""")
         append("""<a href="${esc(GameKey.href(d.game) ?: "/")}">‹ $name</a><h1>Achievements</h1>""")
         append(AchFilter.CONTROLS)
@@ -162,7 +162,7 @@ object AchView {
             }
             append("</section>")
         }
-        append("</main><script>").append(AchFilter.JS).append("</script></body></html>")
+        append("</main><script>").append(AchFilter.JS).append(Motion.JS).append("</script></body></html>")
     }
 
     private fun platformName(r: AchRow) = r.detail?.optString("plat", "")?.takeIf { it.isNotEmpty() }?.let { Fmt.platform(it) } ?: label(r)

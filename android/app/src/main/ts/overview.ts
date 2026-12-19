@@ -12,7 +12,9 @@
       document.getElementById(k)!.hidden = k !== id;
     });
   }
-  buttons.forEach((b) => { b.onclick = () => select(b.getAttribute("aria-controls")!); });
+  // Switching weeks regrows the day bars at once; opening the breakdown waits for it to open (Motion.kt).
+  buttons.forEach((b) => { b.onclick = () => { breakdown.classList.add("switched"); select(b.getAttribute("aria-controls")!); }; });
+  breakdown.addEventListener("toggle", () => { if (!breakdown.open) breakdown.classList.remove("switched"); });
   toggle.hidden = false;
   select(location.hash === "#last-week" ? "last-week" : "this-week");
 
