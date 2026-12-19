@@ -1,0 +1,155 @@
+package io.github.robhannan.playtracker.core.report
+
+import io.github.robhannan.playtracker.core.igdb.*
+import io.github.robhannan.playtracker.core.report.Html.esc
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+internal object DiscoverView {
+    private val date = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK)
+    private fun Taste.label() = info.name + if (prefs.rating >= 4) " · ${prefs.rating}★" else " · Favourite"
+
+    fun render(cache: JSONObject, games: List<Discovery>, tastes: List<Taste>, hidden: JSONObject, today: LocalDate, configured: Boolean) = buildString {
+        val ranked = Discover.rank(games, tastes)
+        val used = linkedMapOf<Long, Discovery>()
+        val chartDay = cache.optJSONObject("history")?.keys()?.asSequence()?.maxOrNull()?.let(LocalDate::parse)
+        val current = chartDay?.let { Discover.ranks(cache, it) }.orEmpty()
+        val popular = games.filter { it.id in current }.sortedBy { current[it.id] }
+        val pick = ranked.firstOrNull { it.reason != null && it.points > 0 }
+        val hero = pick?.game ?: popular.firstOrNull() ?: ranked.firstOrNull()?.game
+        if (hero == null) {
+            val message = when {
+                !configured -> "Connect IGDB on the SHIELD to get new releases and recommendations."
+                !cache.has("feeds") -> "Discover will fill in after the next IGDB sync."
+                else -> "No more games to show on your platforms. Check back after the next sync."
+            }
+            append("""<p class="muted">$message</p>""")
+        } else {
+            used[hero.id] = hero
+            val image = hero.backdrop?.let { "https://images.igdb.com/igdb/image/upload/t_screenshot_big/$it.jpg" } ?: hero.choice.cover?.src
+            append("""<article class="spotlight">""")
+            if (image != null) append("""<img src="${esc(image)}" alt="">""")
+            append("""<div><strong>✦ ${if (pick == null) "Featured game" else "Top pick for you"}</strong><h3>${esc(hero.info.name)}</h3>""")
+            pick?.reason?.let { append("<p>Because you loved ${esc(it.label())}</p>") }
+            hero.info.summary?.let { append("""<p class="synopsis">${esc(it)}</p>""") }
+            append("""<div class="edit"><button data-act="want" data-choice="${esc(hero.choice.payload().toString())}">+ Start Playing</button>
+                <button data-open="${hero.id}">Details</button><span class="msg" role="status"></span></div></div></article>""")
+            if (tastes.none { it.weight > 0 }) append("""<p class="muted">Rate games four or five stars or mark favourites to personalise your picks.</p>""")
+        }
+
+        fun shelf(title: String, entries: List<Discovery>, caption: (Discovery) -> String) {
+            val cards = entries.filter { it.id != hero?.id }.take(12)
+            if (cards.isEmpty()) return
+            append("""<h3>${esc(title)}</h3><div class="discover-strip">""")
+            for (game in cards) {
+                used[game.id] = game
+                append("""<button data-open="${game.id}">${poster(game)}<b>${esc(game.info.name)}</b><small>${esc(caption(game))}</small></button>""")
+            }
+            append("</div>")
+        }
+        val dated = games.filter { it.info.releaseDate != null }.sortedBy { it.info.releaseDate }
+        shelf("New releases", dated.filter { it.info.releaseDate!! in today.minusDays(29)..today }.reversed()) { date.format(it.info.releaseDate) }
+        if (popular.isNotEmpty() && chartDay != null) {
+            val periods = listOf(7L, 30L).associateWith { Discover.ranks(cache, chartDay.minusDays(it)) }.filterValues { it.isNotEmpty() }
+            append("""<h3>Trending games <select aria-label="Chart period" id="chart-period"><option value="0">Popular now</option>""")
+            for (days in periods.keys) append("""<option value="$days">Rising · $days days</option>""")
+            append("""</select></h3><small class="muted">IGDB visits · Top 100 · ${date.format(chartDay)}</small>""")
+            for ((days, before) in mapOf(0L to emptyMap<Long, Int>()) + periods) {
+                fun rise(g: Discovery) = (before[g.id] ?: 101) - current.getValue(g.id)
+                val rows = if (days == 0L) popular else popular.filter { rise(it) > 0 }.sortedByDescending(::rise)
+                append("""<div class="discover-chart" data-period="$days" ${if (days != 0L) "hidden" else ""}>""")
+                if (rows.isEmpty()) append("<p>No games climbed the chart in this period.</p>")
+                for (game in rows.take(6)) {
+                    used[game.id] = game
+                    val change = when {
+                        days == 0L -> ""
+                        game.id !in before -> "New"
+                        else -> "↑ ${rise(game)}"
+                    }
+                    append("""<button data-open="${game.id}"><em>#${current[game.id]}</em>${poster(game)}<b>${esc(game.info.name)}</b><small>$change</small></button>""")
+                }
+                append("</div>")
+            }
+        }
+        val picks = ranked.filter { it.reason != null && it.points > 0 && it.game != hero }.take(8)
+        shelf("More for you", picks.map { it.game }) { g -> "Because you loved " + picks.first { it.game == g }.reason!!.label() }
+        val liked = tastes.filter { it.weight > 0 }.sortedByDescending { it.weight }
+        val seeds = liked.filter { taste -> taste.info.similar.any { s -> games.any { it.id == s.id && it != hero } } }
+        if (seeds.isNotEmpty()) {
+            val seed = seeds[(today.toEpochDay() % seeds.size).toInt()]
+            shelf("Because you loved ${seed.info.name}", ranked.map { it.game }.filter { g -> seed.info.similar.any { it.id == g.id } }) {
+                it.info.genres.firstOrNull().orEmpty()
+            }
+        }
+        shelf("Coming soon", dated.filter { it.info.releaseDate!! in today.plusDays(1)..today.plusDays(180) }) { date.format(it.info.releaseDate) }
+        shelf("Hidden gems", games.filter { (it.info.userScore ?: 0) >= 80 && (it.info.userCount ?: 0) in 10..99 }
+            .sortedByDescending { it.info.userScore }) { "${it.info.userScore}/100 · ${it.info.userCount} ratings" }
+        val developers = liked.flatMap { it.info.developers }.toSet()
+        shelf("From developers you love", ranked.map { it.game }.filter { it.info.developers.any(developers::contains) }) {
+            it.info.developers.first(developers::contains)
+        }
+        if (hidden.length() > 0) {
+            append("""<details class="merge"><summary>Not interested (${hidden.length()})</summary>""")
+            for (id in hidden.keys()) append("""<div class="edit">${esc(hidden.optString(id))}<button class="quiet" data-restore="${esc(id)}">Restore</button></div>""")
+            append("</details>")
+        }
+        if (hero != null) {
+            append("""<p class="small muted">Games and artwork from IGDB. Release dates may vary by region.</p>""")
+        }
+        for (game in used.values) {
+            val info = game.info
+            val details = listOfNotNull(info.releaseDate?.format(date), info.genres.firstOrNull(), game.score?.let {
+                if (info.criticScore != null) "Critics $it/100" else "Players $it/100"
+            }).joinToString(" · ")
+            append("""<template id="pick-${game.id}"><h3 id="pick-name">${esc(info.name)}</h3><p>${esc(details)}</p>""")
+            append("""<p class="muted">${esc(game.platforms.mapNotNull { IgdbPlatforms.NAMES[it] }.joinToString(" · "))}</p>""")
+            val similar = liked.filter { taste -> taste.info.similar.any { it.id == game.id } }
+            if (similar.isNotEmpty()) append("<p>Similar to ${esc(similar.take(3).joinToString(", ") { it.label() })}</p>")
+            info.summary?.let { append("<p>${esc(it)}</p>") }
+            info.igdbUrl?.let { append("""<a href="${esc(it)}" target="_blank" rel="noopener noreferrer">View on IGDB ↗</a>""") }
+            Html.wantButton(this, game.choice)
+            append("""<button class="quiet" data-dismiss="${game.id}">Not interested</button></template>""")
+        }
+    }
+
+    private fun poster(game: Discovery) = game.choice.cover?.let { """<img loading="lazy" src="${esc(it.src)}" alt="">""" } ?: "<span></span>"
+
+    const val CSS = """
+#discover>h2{font-size:1.8rem}
+#chart-period{flex:0 1 auto;font-size:.85rem;font-weight:500}
+#discover button[data-open]:hover b{color:var(--accent)}
+#discover .discover-strip button{min-width:0;overflow-wrap:anywhere}
+#discover h3{font-size:1.2rem;margin:24px 0 12px;justify-content:space-between;flex-wrap:wrap}
+#discover .spotlight{position:relative;isolation:isolate;overflow:hidden;border-radius:18px;color:white;background:#17132b}
+.spotlight>img,.spotlight:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.spotlight:before{content:"";background:linear-gradient(90deg,#0c0918f5,#0c0918b8 52%,#0c091822);z-index:-1}
+.spotlight>div{padding:clamp(20px,4vw,44px);max-width:620px}
+.spotlight strong{color:#d4caff;text-transform:uppercase;letter-spacing:1.6px;font-size:.75rem}
+#discover .spotlight h3{font-size:clamp(1.9rem,4vw,3rem);line-height:1.1;letter-spacing:-1px;margin:12px 0}
+.spotlight .synopsis{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.spotlight button{border-radius:24px;padding:9px 14px;background:#bbaaff;color:#150e27;border-color:transparent}
+.spotlight button[data-open]{background:#151326a8;color:white;border-color:#ffffff66}
+.discover-strip{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px}
+#discover button[data-open]:not(.spotlight button){color:inherit;background:none;border:0;text-align:left;padding:0}
+.discover-strip button{flex:0 0 clamp(116px,30vw,158px);scroll-snap-align:start;display:flex;flex-direction:column;gap:4px}
+.discover-strip img,.discover-strip span,.discover-chart img{width:100%;aspect-ratio:264/374;object-fit:cover;border-radius:10px;background:var(--raised);margin-bottom:4px}
+.discover-strip small{color:var(--muted);font-weight:400;font-size:.8rem}
+.discover-chart:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 24px;margin-top:8px}
+#discover .discover-chart button[data-open]{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--border)}
+.discover-chart em{color:var(--accent);font-size:1.1rem;min-width:40px}
+.discover-chart img{width:48px;margin:0;border-radius:6px}
+.discover-chart small{margin-left:auto;color:var(--ok);white-space:nowrap}
+#pick-dialog{color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:16px;width:min(92%,460px);padding:22px}
+#pick-dialog::backdrop{background:#090616aa}
+#pick-dialog form{float:right;margin-left:10px}
+#pick-dialog .edit{margin:14px 0}
+#pick-dialog h3{font-size:1.3rem}
+@media(max-width:540px){
+ .spotlight>div{padding-top:106px}
+ .spotlight:before{background:linear-gradient(0deg,#0c0918 5%,#0c0918cf 58%,transparent)}
+}
+@media print{#discover{display:none}}
+"""
+}

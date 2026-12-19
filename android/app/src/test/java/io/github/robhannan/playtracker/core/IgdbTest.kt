@@ -511,6 +511,17 @@ class IgdbTest {
         assertEquals(2, http3.reqs.size)
     }
 
+    @Test fun discoverSharesTheLibraryBudgetAndRateLimitEvenOnAnEmptyPlan() {
+        val net = Net({ error("stored token") }) { _, _, _ -> HttpResult.RateLimited(1200) }
+        fun run(limits: IgdbLimits) = IgdbRun.run(net, tokenSecrets(), creds, plan(), now, limits,
+            discover = { ask -> ask("popularity_primitives", "fields game_id;") })
+        assertEquals(0, run(IgdbLimits(maxBytes = 80_000)).requests)
+        assertEquals(0, run(IgdbLimits(maxMs = 0)).requests)
+        assertEquals(0, run(IgdbLimits(maxRequests = 2)).requests)
+        assertEquals(now.plusSeconds(1200).toString(), run(IgdbLimits()).blockUntil)
+        assertEquals(1, net.reqs.size)
+    }
+
     @Test fun theRunStopsAtItsRequestByteAndTimeCaps() {
         val searchers = (1..50).map { game("q$it", "Quest $it", last = "2026-12-%02d".format(1 + it % 28)) }
         val p = IgdbPlanner.plan(searchers, now)

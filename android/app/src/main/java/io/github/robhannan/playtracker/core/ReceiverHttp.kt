@@ -106,6 +106,7 @@ class WebHooks(
     val wantMove: ((WantToPlay.Move) -> Unit)? = null,
     val wantChoice: ((WantToPlay) -> Unit)? = null,
     val storeIcon: ((String, ByteArray) -> Boolean)? = null,
+    val discover: ((String) -> String)? = null,
     val artOptions: ((Long, ArtRole) -> List<ImageChoice>)? = null,
 )
 
@@ -541,6 +542,9 @@ object ReceiverLogic {
             val options = web.artOptions.invoke(id, role)
             val images = if (legacy) options.mapNotNull { choice -> choice.ref?.src } else options.map { choice -> choice.payload() }
             org.json.JSONObject().put("images", org.json.JSONArray(images)).toString()
+        }
+        if (web?.discover != null && head.method == "POST" && head.path == "/v1/discover") return reportAction(head, input, token()) {
+            org.json.JSONObject().put("html", web.discover.invoke(it)).toString()
         }
         if (web?.wantSearch != null && head.method == "POST" && head.path == "/v1/want/search") return reportAction(head, input, token()) {
             val hits = web.wantSearch.invoke(WantToPlay.searchTerm(it))

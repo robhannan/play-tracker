@@ -1,0 +1,90 @@
+package io.github.robhannan.playtracker.android
+
+import android.database.sqlite.SQLiteDatabase
+import io.github.robhannan.playtracker.core.InvalidObservation
+import io.github.robhannan.playtracker.core.igdb.*
+import io.github.robhannan.playtracker.core.prefs.Prefs
+import io.github.robhannan.playtracker.core.report.DiscoverView
+import io.github.robhannan.playtracker.core.report.KeyRef
+import io.github.robhannan.playtracker.core.report.WantToPlay
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+/** Only the collection job contacts IGDB. Opening Discover reads the last successful batches. */
+internal object DiscoverStore {
+    private const val CACHE = "discover"
+    private const val HIDDEN = "discover_hidden"
+
+    fun due(db: Db, day: LocalDate) = db.getState("discover_date")?.optString("day") != day.toString()
+
+    private fun platforms(sql: SQLiteDatabase): Set<Int> {
+        val names = mutableListOf<String>()
+        sql.rawQuery("SELECT platform FROM lifetime_totals UNION SELECT platform FROM play_days", null).use {
+            while (it.moveToNext()) names.add(it.getString(0))
+        }
+        return IgdbPlatforms.idsFor(names)
+    }
+
+    private fun tastes(sql: SQLiteDatabase): List<Taste> {
+        val prefs = Db.prefDecisions(sql).groupBy { it.decision.game }
+        if (prefs.isEmpty()) return emptyList()
+        val groups = mutableMapOf<Int, MutableList<KeyRef>>()
+        sql.rawQuery("SELECT game_id, source, source_game_id FROM game_aliases", null).use {
+            while (it.moveToNext()) groups.getOrPut(it.getInt(0)) { mutableListOf() }.add(KeyRef(it.getString(1), it.getString(2)))
+        }
+        val ratings = groups.mapValues { (_, keys) -> Prefs.current(keys.flatMap { prefs[it].orEmpty() }) }
+            .filterValues { it.favourite || it.rating in 1..2 || it.rating >= 4 }
+        if (ratings.isEmpty()) return emptyList()
+        val result = mutableMapOf<Int, Taste>()
+        sql.rawQuery(
+            "SELECT a.game_id, m.json FROM game_aliases a JOIN igdb_game g ON g.source=a.source AND g.source_game_id=a.source_game_id " +
+                "JOIN igdb_meta m ON m.id=g.igdb_id WHERE g.status='ok' AND a.game_id IN (${ratings.keys.joinToString(",")}) " +
+                "ORDER BY a.game_id, CASE WHEN g.how='user' THEN 0 ELSE 1 END, g.source, g.source_game_id", null,
+        ).use {
+            while (it.moveToNext()) {
+                val id = it.getInt(0)
+                if (id !in result) IgdbMeta.parse(it.getString(1))?.let { info -> result[id] = Taste(info, ratings.getValue(id)) }
+            }
+        }
+        return result.values.toList()
+    }
+
+    fun refresh(db: Db, day: LocalDate, ask: (String, String) -> String?) {
+        val cache = db.getState(CACHE) ?: JSONObject()
+        val sql = db.readableDatabase
+        Discover.refresh(cache, day, platforms(sql), tastes(sql), ask)
+        db.putState(CACHE, cache)
+        if (cache.optString("day") == day.toString()) db.putState("discover_date", JSONObject().put("day", day.toString()))
+    }
+
+    @Synchronized
+    fun report(db: Db, body: String, configured: Boolean): String {
+        val request = runCatching { JSONObject(body) }.getOrNull() ?: throw InvalidObservation("Invalid Discover request")
+        val hidden = db.getState(HIDDEN) ?: JSONObject()
+        val cache = db.getState(CACHE) ?: JSONObject()
+        val sql = db.readableDatabase
+        val games = Discover.games(cache, platforms(sql))
+        if (request.has("dismiss")) {
+            val id = request.opt("dismiss").toString().toLongOrNull()
+            val game = games.find { it.id == id } ?: throw InvalidObservation("Game no longer available")
+            hidden.put(game.id.toString(), game.info.name)
+            db.putState(HIDDEN, hidden)
+        } else if (request.has("restore")) {
+            hidden.remove(request.optString("restore"))
+            db.putState(HIDDEN, hidden)
+        }
+        val ids = mutableSetOf<Long>()
+        val names = mutableSetOf<String>()
+        sql.rawQuery("SELECT DISTINCT igdb_id FROM igdb_game WHERE status='ok'", null).use {
+            while (it.moveToNext()) ids.add(it.getLong(0))
+        }
+        sql.rawQuery("SELECT name FROM games", null).use {
+            while (it.moveToNext()) names.add(WantToPlay.key(it.getString(0)))
+        }
+        ReportQueries.hiddenGames(sql).forEach { names.add(WantToPlay.key(it.name)) }
+        Db.wantedGames(sql).forEach { it.igdbId?.let(ids::add); names.add(WantToPlay.key(it.title)) }
+        val available = games.filterNot { it.id in ids || WantToPlay.key(it.info.name) in names || hidden.has(it.id.toString()) }
+        return DiscoverView.render(cache, available, tastes(sql), hidden, LocalDate.now(ZoneOffset.UTC), configured)
+    }
+}

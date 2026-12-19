@@ -42,10 +42,11 @@ internal object Overview {
         fun link(id: String, name: String, svg: String) =
             """<a href="#$id" aria-label="$name" title="$name">$svg</a>"""
         val home = icon("""<path d="M3 10 12 3l9 7v10H3Z"/><path d="M10 20v-7h4v7"/>""")
+        val discover = icon("""<circle cx="12" cy="12" r="10"/><path d="m16.5 7.5-2.8 6.2-6.2 2.8 2.8-6.2Z"/>""")
         val settings = icon("""<path d="M10 2h4l.5 2.3 1.6.7 2-1.3 2.2 2.2-1.3 2 .7 1.6L22 10v4l-2.3.5-.7 1.6 1.3 2-2.2 2.2-2-1.3-1.6.7L14 22h-4l-.5-2.3-1.6-.7-2 1.3-2.2-2.2 1.3-2-.7-1.6L2 14v-4l2.3-.5.7-1.6-1.3-2 2.2-2.2 2 1.3 1.6-.7Z"/><circle cx="12" cy="12" r="3.5"/>""")
         val search = icon("""<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>""")
         return """<nav class="dock" aria-label="Report">
-            <div>${link("overview", "Home", home)}${link("games", "Games", BuildConfig.PLAYD_GAMES)}${link("settings", "Settings", settings)}</div>
+            <div>${link("overview", "Home", home)}${link("discover", "Discover", discover)}${link("games", "Games", BuildConfig.PLAYD_GAMES)}${link("settings", "Settings", settings)}</div>
             ${if (searchable) link("q", "Search games", search) else ""}
             </nav>"""
     }
@@ -54,7 +55,8 @@ internal object Overview {
 @media screen{
  html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
  main.report{padding-bottom:calc(108px + env(safe-area-inset-bottom))}
- .report[data-view=home]>:is(#games,#settings),
+ .report[data-view=home]>:is(#discover,#games,#settings),
+ .report[data-view=discover]>:not(#discover):not(footer),
  .report[data-view=games]>:not(#games):not(footer),
  .report[data-view=settings]>:not(#settings):not(footer){display:none}
  .report[data-view=games]>#games{border-top:0!important}

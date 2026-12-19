@@ -72,7 +72,7 @@ object Html {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(StoryView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append(Overview.CSS).append(PlayShelves.CSS).append(Motion.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append(Overview.marks).append(Overview.reload).append("<main class=\"report\" id=\"overview\">")
+        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(StoryView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append(Overview.CSS).append(DiscoverView.CSS).append(PlayShelves.CSS).append(Motion.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append(Overview.marks).append(Overview.reload).append("<main class=\"report\" id=\"overview\">")
 
         // "Updated" is the data's age: the latest successful run of any source (not the render time, which is always now); with no successful run yet
         // there is nothing to date.
@@ -127,6 +127,9 @@ object Html {
         Heatmap.render(sb, data, today, both)
         sb.append("</section>")
         if (data.items.isNotEmpty()) resolveSection(sb, data, zone)
+        sb.append("""<section id="discover"><h2>Discover</h2><div id="discover-content">${Overview.LOADER}</div>
+            <p id="discover-status" class="msg" role="status"></p>
+            <dialog id="pick-dialog" aria-labelledby="pick-name"><form method="dialog"><button class="quiet">Close</button></form><div></div></dialog></section>""")
         gamesSection(sb, data, gamesById, today, both, zone, rows)
         sb.append("""<section id="settings"><h2>Settings</h2><h3>Sources</h3>""")
         sourceStatus(sb, data, zone, attention)

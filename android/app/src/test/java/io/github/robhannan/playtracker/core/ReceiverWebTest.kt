@@ -62,6 +62,18 @@ class ReceiverWebTest {
         assertEquals(listOf(42L, 42L), ids)
     }
 
+    @Test fun discoverRequiresReportAuthenticationAndCsrfBeforeReadingOrDismissing() {
+        val calls = mutableListOf<String>()
+        val hooks = WebHooks(web.page, web.resolve, discover = { calls.add(it); "<h3>Popular now</h3>" })
+        val body = """{"dismiss":19}"""
+        fun post(headers: Map<String, String>) = handle(req("POST", "/v1/discover", headers, body), w = hooks)
+        assertEquals(401, post(emptyMap()).status)
+        assertEquals(403, post(cookie).status)
+        assertTrue(calls.isEmpty())
+        assertEquals("<h3>Popular now</h3>", org.json.JSONObject(post(cookie + sameOrigin).body).getString("html"))
+        assertEquals(listOf(body), calls)
+    }
+
     @Test fun searchChecksAuthBeforeCallingIgdbAndEscapesResults() {
         val terms = mutableListOf<String>()
         val hooks = WebHooks(web.page, web.resolve, wantSearch = {
