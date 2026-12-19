@@ -68,7 +68,7 @@ class DiscoverTest {
         assertTrue(html.contains("Popular now</option>"))
         for (page in listOf(firstDay, html)) {
             val heading = page.substringAfter("<h3>Trending games").substringBefore("""<div class="discover-chart"""")
-            assertTrue(heading.contains("Excludes games you’ve played or marked <strong>Not interested</strong>."))
+            assertTrue(heading.contains("""<small class="muted">Excludes games you’ve played or marked “Not interested”."""))
         }
         for (part in listOf("↑ 2", "Rising · 7 days", "Test &lt;script&gt;", "Portal &lt;2&gt;", "New releases", "Coming soon",
             "Hidden gems", "From developers you love", "sc7.jpg", "data-act=\"want\"", "data-dismiss=\"7\"")) assertTrue(part, html.contains(part))

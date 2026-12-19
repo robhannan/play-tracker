@@ -59,7 +59,7 @@ internal object DiscoverView {
                 for (days in periods.keys) append("""<option value="$days">Rising · $days days</option>""")
                 append("</select>")
             }
-            append("""</h3><div>Excludes games you’ve played or marked <strong>Not interested</strong>.</div><small class="muted">""")
+            append("""</h3><small class="muted">Excludes games you’ve played or marked “Not interested”.<br>""")
             if (periods.isEmpty()) append("Popular now · ")
             append("IGDB visits · Top 100 · ${date.format(chartDay)}</small>")
             for ((days, before) in mapOf(0L to emptyMap<Long, Int>()) + periods) {
