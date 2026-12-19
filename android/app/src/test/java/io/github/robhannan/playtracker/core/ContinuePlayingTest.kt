@@ -56,6 +56,16 @@ class ContinuePlayingTest {
         assertTrue(html.contains("""<details class="play-actions">"""))
     }
 
+    @Test fun shelvesAndSearchReuseTheDelayedReloadAnimation() {
+        val html = Html.render(report(), "csrf")
+        val dialog = html.substringAfter("""<dialog id="reload" """).substringBefore("</dialog>")
+        assertTrue(dialog.contains("""id="playd-loading" """))
+        assertTrue(dialog.contains("prefers-reduced-motion: no-preference"))
+        assertTrue(html.substringAfter("""data-plays="""").substringBefore("</div>").contains("href=\"#playd-loading\""))
+        assertTrue(html.substringAfter("""id="want-loading" """).substringBefore("</div>").contains("href=\"#playd-loading\""))
+        assertTrue(html.contains("#reload[open],.widget-loader{animation:playd-wait 200ms"))
+    }
+
     @Test fun dropAndRestoreSurviveBackupAndDoNotChangeHistoryOrStartPlaying() {
         val drop = ContinueChoice.parseBody("""{"game":"/game/steam%7C1","drop":true}""")
         val rows = listOf(drop.observation(now), drop.copy(drop = false).observation(now.plusSeconds(1)))

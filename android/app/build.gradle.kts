@@ -25,7 +25,7 @@ android {
         buildConfigField("String", "STEAM_ID", "\"${steamId.filter { it.isDigit() }}\"")
 
         // Inline the same SVG as the brand asset so the report can style it without a network request.
-        for ((field, file) in listOf("PLAYD_LOGO" to "playd", "PLAYD_TROPHY" to "playd-trophy", "PLAYD_GAMES" to "playd-games", "PLAYD_COMPLETED" to "playd-completed", "PLAYD_COLLECTION" to "playd-collection", "PLAYD_DLC" to "playd-dlc", "PLAYD_REPLAY" to "playd-replay")) {
+        for ((field, file) in listOf("PLAYD_LOGO" to "playd", "PLAYD_LOADING" to "playd-loading", "PLAYD_TROPHY" to "playd-trophy", "PLAYD_GAMES" to "playd-games", "PLAYD_COMPLETED" to "playd-completed", "PLAYD_COLLECTION" to "playd-collection", "PLAYD_DLC" to "playd-dlc", "PLAYD_REPLAY" to "playd-replay")) {
             val svg = providers.fileContents(rootProject.layout.projectDirectory.file("../brand/$file.svg")).asText.get()
             buildConfigField("String", field, groovy.json.JsonOutput.toJson(svg.trim()))
         }
