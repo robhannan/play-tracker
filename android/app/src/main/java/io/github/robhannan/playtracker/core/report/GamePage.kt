@@ -48,7 +48,7 @@ object GamePage {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>").append(esc(g.name)).append(" - Playd</title><style>").append(Html.CSS).append(AchView.CSS).append(StoryView.CSS).append(GoalView.CSS).append(IgdbView.CSS).append(GameHeader.CSS).append(CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append(Overview.marks).append(Overview.reload).append("<main>")
+        sb.append("<title>").append(esc(g.name)).append(" - Playd</title><style>").append(Html.CSS).append(AchView.CSS).append(StoryView.CSS).append(GoalView.CSS).append(IgdbView.CSS).append(GameHeader.CSS).append(CSS).append(Motion.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append(Overview.marks).append(Overview.reload).append("<main>")
         val total = when {
             allUnk -> Fmt.UNKNOWN
             someUnk -> Fmt.total(lifetime, tracked, anyAtLeast) + " + ?"
@@ -123,7 +123,7 @@ object GamePage {
     }
 
     private fun finish(sb: StringBuilder): String {
-        sb.append("</main><script>").append(Html.JS).append(GameHeader.JS).append(GoalView.JS).append("</script></body></html>")
+        sb.append("</main><script>").append(Html.JS).append(GameHeader.JS).append(GoalView.JS).append(Motion.JS).append("</script></body></html>")
         return sb.toString()
     }
 
