@@ -2,6 +2,7 @@ package io.github.robhannan.playtracker.android
 
 import android.content.Context
 import io.github.robhannan.playtracker.core.InvalidObservation
+import io.github.robhannan.playtracker.core.igdb.Discover
 import io.github.robhannan.playtracker.core.igdb.IgdbCandidate
 import java.util.concurrent.locks.ReentrantLock
 import android.net.TrafficStats
@@ -41,6 +42,8 @@ object IgdbPhase {
         if (id.isEmpty() || secret.isEmpty()) return null
         return IgdbCreds(id, secret)
     }
+
+    fun configured(c: Context) = credentials(KeystoreSecrets.get(c)) != null
 
     fun search(c: Context, title: String): List<IgdbCandidate> {
         if (!lock.tryLock()) throw InvalidObservation("IGDB is busy. Try again shortly.")
@@ -106,7 +109,9 @@ object IgdbPhase {
         fun due(p: io.github.robhannan.playtracker.core.igdb.IgdbPlan) = p.details.size + p.pinnedDetails.size
         val bytes = IgdbLimits.bytesFor(rxSoFar)
         if (bytes < 30_000L) return due(plan)   // the run's network budget is spent: try again at the next run
-        if (plan.isEmpty) return 0
+        val day = now.atZone(java.time.ZoneOffset.UTC).toLocalDate()
+        val discover = bytes >= Discover.RESERVE_BYTES && DiscoverStore.due(db, day)
+        if (plan.isEmpty && !discover) return 0
 
         val uid = Process.myUid()
         val startedAt = Instant.now()
@@ -115,7 +120,9 @@ object IgdbPhase {
         val tx0 = TrafficStats.getUidTxBytes(uid)
         val limits = IgdbLimits(maxBytes = bytes, maxMs = minOf(20_000L, wallLeftMs - 6_000L), clock = { SystemClock.elapsedRealtime() })
         try {
-            val out = IgdbRun.run(http, secrets, creds, plan, now, limits)
+            val out = IgdbRun.run(http, secrets, creds, plan, now, limits, discover = if (!discover) null else { ask ->
+                DiscoverStore.refresh(db, day, ask)
+            })
             db.commitIgdb(out.writes)
             if (out.blockUntil != null) db.putState(STATE, JSONObject().put("block_until", out.blockUntil))
             else if (blocked != null) db.putState(STATE, JSONObject())

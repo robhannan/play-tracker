@@ -248,7 +248,11 @@ object IgdbRun {
      * ends the run and asks for a 12 h break; a 429 ends it and asks for at least 15 minutes (or Retry-After); two server errors in a row end it; a network
      * error ends it without recording anything. A failed item is recorded with a backoff, a "none" with a 30 day wait. Nothing secret is ever in an error or note.
      */
-    fun run(http: Http, secrets: Secrets, creds: IgdbCreds, plan: IgdbPlan, now: Instant, limits: IgdbLimits = IgdbLimits(), batch: Int = BATCH): IgdbOutcome {
+    fun run(
+        http: Http, secrets: Secrets, creds: IgdbCreds, plan: IgdbPlan, now: Instant,
+        limits: IgdbLimits = IgdbLimits(), batch: Int = BATCH,
+        discover: (((String, String) -> String?) -> Unit)? = null,
+    ): IgdbOutcome {
         val writes = ArrayList<IgdbWrite>()
         val notes = ArrayList<String>()
         val client = Client(http, secrets, creds, now, limits)
@@ -357,6 +361,26 @@ object IgdbRun {
                     }
                 }
                 if (!did && n == 0) break
+            }
+            // Reserve room for token renewal and a batch response. Library sync always gets first use of the budget.
+            fun canDiscover() = limits.room(3) && limits.maxBytes - limits.bytes >= Discover.RESERVE_BYTES
+            if (discover != null && canDiscover()) {
+                try {
+                    discover { endpoint, query ->
+                        if (!canDiscover()) null else {
+                            val reply = client.api(endpoint, query)
+                            if (reply is Reply.Bad) notes.add("Discover $endpoint HTTP ${reply.status}")
+                            (reply as? Reply.Body)?.text
+                        }
+                    }
+                } catch (s: Stop) {
+                    throw s
+                } catch (e: InterruptedException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Keep library writes even if the optional catalogue cache fails.
+                    notes.add("Discover: ${e.javaClass.simpleName}")
+                }
             }
             if (!limits.allows() && (queue().isNotEmpty() || searches.hasNext())) notes.add("budget reached")
         } catch (s: Stop) {

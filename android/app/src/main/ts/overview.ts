@@ -24,10 +24,76 @@
   }
   const report = document.querySelector<HTMLElement>("main.report")!;
   const dock = document.querySelector<HTMLElement>(".dock")!;
+  const discover = document.getElementById("discover-content")!;
+  const status = document.getElementById("discover-status")!;
+  const dialog = document.getElementById("pick-dialog") as HTMLDialogElement;
+  let loaded = false, loading = false;
+  async function loadDiscover(action: { dismiss?: string; restore?: string } = {}): Promise<void> {
+    if (loading) return;
+    loading = true;
+    status.textContent = "";
+    try {
+      const { ok, j } = await post(action, "/v1/discover");
+      if (!ok || !j.html) throw new Error();
+      const previous = discover.querySelector<HTMLDetailsElement>(".dismissed[open]");
+      const top = previous?.getBoundingClientRect().top;
+      const buttons = Array.from(previous?.querySelectorAll<HTMLButtonElement>("[data-restore]") ?? []);
+      const index = buttons.findIndex(button => button.dataset.restore === action.restore);
+      // Open before insertion so restoring one title doesn't replay the disclosure animation.
+      const next = document.createElement("template");
+      next.innerHTML = j.html;
+      const list = next.content.querySelector<HTMLDetailsElement>(".dismissed");
+      if (previous && list) list.open = true;
+      discover.replaceChildren(next.content);
+      if (action.restore && report.dataset.view === "discover") {
+        if (list && top !== undefined) {
+          const remaining = list.querySelectorAll<HTMLButtonElement>("[data-restore]");
+          remaining[Math.min(index, remaining.length - 1)]?.focus({ preventScroll: true });
+          window.scrollBy(0, list.getBoundingClientRect().top - top);
+        } else {
+          status.textContent = "All games restored.";
+        }
+      }
+      loaded = true;
+    } catch {
+      if (!loaded) discover.replaceChildren();
+      status.textContent = "Discover couldn’t update. ";
+      const retry = document.createElement("button");
+      retry.textContent = "Try again";
+      retry.onclick = () => loadDiscover(action);
+      status.append(retry);
+    } finally {
+      loading = false;
+    }
+  }
+  discover.addEventListener("change", (event) => {
+    const select = event.target;
+    if (!(select instanceof HTMLSelectElement)) return;
+    discover.querySelectorAll<HTMLElement>("[data-period]").forEach(el => { el.hidden = el.dataset.period !== select.value; });
+  });
+  discover.addEventListener("click", (event) => {
+    const button = (event.target as Element).closest("button");
+    if (!button || loading) return;
+    if (button.dataset.restore) void loadDiscover({ restore: button.dataset.restore });
+    if (button.dataset.open) {
+      const template = document.getElementById("pick-" + button.dataset.open) as HTMLTemplateElement;
+      dialog.querySelector("div")!.replaceChildren(template.content.cloneNode(true));
+      dialog.showModal();
+    }
+  });
+  dialog.addEventListener("click", (event) => {
+    const dismiss = (event.target as Element).closest("button")?.dataset.dismiss;
+    if (dismiss) {
+      dialog.close();
+      void loadDiscover({ dismiss });
+    }
+  });
   function showView(id: string): void {
     const games = id === "games" || id.startsWith("games?") || id === "hidden-games" || id === "q";
     const settings = id === "settings" || id === "sources";
-    report.dataset.view = games ? "games" : settings ? "settings" : "home";
+    report.dataset.view = games ? "games" : settings ? "settings" : id === "discover" ? "discover" : "home";
+    if (id === "discover" && !loaded) void loadDiscover();
+    if (id !== "discover" && dialog.open) dialog.close();
     const current = report.dataset.view === "home" ? "overview" : report.dataset.view;
     dock.querySelectorAll("a").forEach((link) => {
       if (link.hash === "#" + current) link.setAttribute("aria-current", "location");
@@ -66,4 +132,10 @@
   document.querySelector('.hero a[href="#this-week"]')!.addEventListener("click", () => { select("this-week"); breakdown.open = true; });
   follow();
   window.addEventListener("hashchange", follow);
+  // A rating edited on a game page can change recommendations when Back restores this document.
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    loaded = false;
+    if (report.dataset.view === "discover") void loadDiscover();
+  });
 })();
