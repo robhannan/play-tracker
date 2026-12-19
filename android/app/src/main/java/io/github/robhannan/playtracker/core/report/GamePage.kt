@@ -15,11 +15,7 @@ object GamePage {
     private val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
     private val SHORT = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
     private const val WEEKS = 26
-    private const val OPEN_MONTHS = 6
-
-    private fun basisLabel(b: String) = when (b) {
-        "daily" -> "daily report"; "delta" -> "from total change"; "sessions" -> "from sessions"; "import" -> "Sony data report"; else -> ""
-    }
+    private const val OPEN_MONTHS = 2
 
     fun render(d: GameDetail, csrf: String, zone: ZoneId = Totals.LONDON): String {
         val g = d.game
@@ -106,10 +102,10 @@ object GamePage {
         sb.append("</div></details>")
 
         sb.append("<div class=\"cols\"><div class=\"col\">")
-        history(sb, d, both, today)
-        activity(sb, d, today)
+        history(sb, d, both, today, zone)
         sb.append("</div><div class=\"col\">")
-        sessionsSection(sb, d, both, zone)
+        activity(sb, d, today)
+        whenYouPlay(sb, d, zone)
         factsSection(sb, d, both, zone, today)
         sb.append("</div></div>")
         if (g.keys.isNotEmpty()) {
@@ -214,17 +210,50 @@ object GamePage {
         sb.append("</div></section>")
     }
 
-    // ---- history ----
+    // ---- history: one timeline of days, each with its sessions on a midnight-to-midnight track ----
 
-    private fun history(sb: StringBuilder, d: GameDetail, both: Boolean, today: LocalDate) {
+    /** A session with its times parsed; [end] is null when it has none (or one before its start). */
+    private class Span(val s: ReportSession, val start: Instant, val end: Instant?)
+
+    private fun spans(d: GameDetail): List<Span> = d.sessions.mapNotNull { s ->
+        val start = Html.parseInstant(s.start) ?: return@mapNotNull null
+        Span(s, start, s.end?.let(Html::parseInstant)?.takeIf { !it.isBefore(start) })
+    }
+
+    private fun pct(from: Instant, at: Instant, len: Long): Double = Duration.between(from, at).seconds * 100.0 / len
+
+    private fun history(sb: StringBuilder, d: GameDetail, both: Boolean, today: LocalDate, zone: ZoneId) {
         val total = d.totals.sumOf { it.lifetimeMinutes ?: 0 }
         val all = d.days + d.importedDays
-        sb.append("<section id=\"history\"><h2>Play history <span class=\"sub\">").append(if (d.importedDays.isEmpty()) "tracked days" else "tracked days and days from the Sony data report").append("</span></h2>")
+        val dayCount = all.map { it.date }.toSet().size
+        sb.append("<section id=\"history\"><h2>Play history")
+        if (dayCount > 0) {
+            sb.append(" <span class=\"sub\">").append(dayCount).append(if (dayCount == 1) " day" else " days")
+            if (d.sessionCount > 0) sb.append(" · ").append(d.sessionCount).append(if (d.sessionCount == 1) " session" else " sessions")
+            sb.append("</span>")
+        }
+        sb.append("</h2>")
         if (all.isEmpty()) {
             sb.append("<p class=\"muted\">No tracked play yet.")
             if (total > 0) sb.append(" The ").append(esc(Fmt.lifetime(d.totals))).append(" in the total was played before tracking began, so it has no dates.")
             sb.append("</p></section>")
             return
+        }
+        val spans = spans(d)
+        val multi = (all.map { it.platform } + spans.map { it.s.platform }).toSet().size > 1
+        // Every local day a session touches, so one that runs past midnight shows on both days' tracks.
+        val byDate = HashMap<LocalDate, MutableList<Span>>()
+        for (sp in spans) {
+            var day = sp.start.atZone(zone).toLocalDate()
+            val last = (sp.end ?: sp.start).atZone(zone).toLocalDate()
+            var guard = 0
+            while (!day.isAfter(last) && guard++ < 7) { byDate.getOrPut(day) { ArrayList() }.add(sp); day = day.plusDays(1) }
+        }
+        val trackPlatforms = spans.map { it.s.platform }.toSet()
+        if (trackPlatforms.size > 1) {
+            sb.append("<div class=\"hlg\">")
+            for (p in trackPlatforms.sorted()) sb.append("<span class=\"").append(Html.pcls(p)).append("\"><i></i>").append(esc(Fmt.platform(p, both))).append("</span>")
+            sb.append("</div>")
         }
         val months = all.groupBy { it.date.take(7) }.toSortedMap(reverseOrder())
         var n = 0
@@ -234,48 +263,118 @@ object GamePage {
             val label = if (y != null && m != null && m in 1..12) "${MONTHS[m - 1]} $y" else ym
             val daysCount = rows.map { it.date }.toSet().size
             sb.append("<details class=\"mon\"").append(if (n++ < OPEN_MONTHS) " open" else "").append("><summary><span>").append(esc(label)).append("</span><span class=\"sub\">")
-                .append(daysCount).append(if (daysCount == 1) " day" else " days").append("</span><span class=\"total\">").append(esc(Fmt.minutes(rows.sumOf { it.minutes }))).append("</span></summary><ul class=\"rows\">")
-            for (r in rows.sortedWith(compareByDescending<ReportDay> { it.date }.thenBy { it.platform })) {
-                val date = Fmt.parseDate(r.date)
-                sb.append("<li class=\"row hrow\"><div class=\"rb\"><div class=\"rn\">").append(esc(if (date != null) Fmt.dayLabel(date) else r.date))
+                .append(daysCount).append(if (daysCount == 1) " day" else " days").append("</span><span class=\"total\">").append(esc(Fmt.minutes(rows.sumOf { it.minutes }))).append("</span></summary><ul class=\"days\">")
+            sb.append("<li class=\"htk\" aria-hidden=\"true\"><span></span><div><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div><span></span></li>")
+            for ((key, dayRows) in rows.groupBy { it.date }.toSortedMap(reverseOrder())) {
+                val date = Fmt.parseDate(key)
+                val sorted = dayRows.sortedBy { it.platform }
+                sb.append("<li class=\"hd\"><div class=\"hd-n\">").append(esc(if (date != null) Fmt.dayLabel(date) else key))
                 if (date == today) sb.append(" <span class=\"pill today\">today</span>")
-                sb.append("</div><div class=\"rm\">"); Html.chip(sb, r.platform, both)
-                val b = basisLabel(r.basis)
-                if (b.isNotEmpty()) sb.append(" <span class=\"muted\">").append(b).append("</span>")
-                sb.append("</div></div><div class=\"rt\">")
-                if (r.known) sb.append(esc(Fmt.minutes(r.minutes))) else sb.append("<span class=\"muted\">played, time unknown</span>")
-                sb.append("</div></li>")
+                sb.append("</div>")
+                val daySpans = date?.let { byDate[it] }.orEmpty().sortedBy { it.start }
+                if (date != null && daySpans.isNotEmpty()) {
+                    val from = date.atStartOfDay(zone).toInstant()
+                    val to = date.plusDays(1).atStartOfDay(zone).toInstant()
+                    val len = Duration.between(from, to).seconds
+                    sb.append("<div class=\"hd-t\" role=\"img\" aria-label=\"Sessions by time of day\">")
+                    for (sp in daySpans) {
+                        val a = maxOf(sp.start, from)
+                        val b = minOf(sp.end ?: sp.start, to)
+                        val left = pct(from, a, len)
+                        val width = maxOf(0.6, pct(a, b, len)).coerceAtMost(100.0 - left)
+                        sb.append("<i class=\"").append(Html.pcls(sp.s.platform)).append("\" style=\"left:").append(String.format(java.util.Locale.ROOT, "%.2f", left))
+                            .append("%;width:").append(String.format(java.util.Locale.ROOT, "%.2f", width)).append("%\" title=\"")
+                            .append(esc(Fmt.clock(sp.start, zone) + "–" + (sp.end?.let { Fmt.clock(it, zone) } ?: ""))).append("\"></i>")
+                    }
+                    sb.append("</div>")
+                } else {
+                    sb.append("<div class=\"hd-t none\">").append(if (sorted.any { it.basis == "sessions" }) "times not listed" else "no times reported").append("</div>")
+                }
+                val known = sorted.filter { it.known }
+                sb.append("<div class=\"hd-m\">")
+                if (known.isEmpty()) sb.append("<span class=\"muted\">–</span>") else sb.append(esc(Fmt.minutes(known.sumOf { it.minutes })))
+                sb.append("</div>")
+                // Under the track: the sessions that start this day, then each platform's day without session times.
+                val items = ArrayList<String>()
+                for (sp in daySpans) {
+                    if (sp.start.atZone(zone).toLocalDate() != date) continue
+                    val item = StringBuilder("<span>")
+                    if (multi) Html.chip(item, sp.s.platform, both)
+                    item.append(esc(Fmt.clock(sp.start, zone))).append("–")
+                    if (sp.end != null) item.append(esc(Fmt.clock(sp.end, zone))) else item.append(" no end")
+                    if (sp.s.basis != "exact") item.append(" <span class=\"pill gold\">").append(esc(sp.s.basis)).append("</span>")
+                    items.add(item.append("</span>").toString())
+                }
+                for (r in sorted) {
+                    if (r.basis == "sessions") continue
+                    val note = when (r.basis) { "import" -> "Sony data report"; "delta" -> "from total change"; else -> "" }
+                    val item = StringBuilder("<span>")
+                    if (multi) Html.chip(item, r.platform, both)
+                    val text = if (!r.known) "time unknown" else if (sorted.size > 1) Fmt.minutes(r.minutes) else ""
+                    item.append(esc(text))
+                    if (note.isNotEmpty()) item.append(" <span class=\"muted\">").append(note).append("</span>")
+                    if (multi || text.isNotEmpty() || note.isNotEmpty()) items.add(item.append("</span>").toString())
+                }
+                if (items.isNotEmpty()) sb.append("<div class=\"hd-s\">").append(items.joinToString("")).append("</div>")
+                sb.append("</li>")
             }
             sb.append("</ul></details>")
         }
+        if (d.sessionCount > d.sessions.size) sb.append("<p class=\"muted small\">Session times are listed for the newest ").append(d.sessions.size).append(" of ").append(d.sessionCount).append(" sessions.</p>")
         sb.append("</section>")
     }
 
-    // ---- sessions ----
+    // ---- when you play: the loaded sessions by time of day ----
 
-    private fun sessionsSection(sb: StringBuilder, d: GameDetail, both: Boolean, zone: ZoneId) {
-        sb.append("<section id=\"sessions\"><h2>Sessions")
-        if (d.sessionCount > 0) sb.append(" <span class=\"sub\">").append(d.sessionCount).append("</span>")
-        sb.append("</h2>")
-        if (d.sessions.isEmpty()) {
-            sb.append("<p class=\"muted\">No session times for this game. Exact start and end times come from the Mac agent; platforms that only report totals give days.</p></section>")
-            return
+    private fun whenYouPlay(sb: StringBuilder, d: GameDetail, zone: ZoneId) {
+        val spans = spans(d)
+        if (spans.isEmpty()) return
+        val hours = IntArray(24)
+        val starts = IntArray(24)
+        val bands = StringBuilder()
+        for (sp in spans) {
+            val z = sp.start.atZone(zone)
+            starts[z.hour]++
+            val a = z.hour * 60 + z.minute
+            val mins = sp.end?.let { Duration.between(sp.start, it).toMinutes().toInt() } ?: 0
+            val b = minOf(1440, a + mins)
+            bands.append("<i style=\"left:").append(String.format(java.util.Locale.ROOT, "%.2f", a / 14.4)).append("%;width:")
+                .append(String.format(java.util.Locale.ROOT, "%.2f", maxOf(0.4, (b - a) / 14.4))).append("%\"></i>")
+            var t = sp.start
+            val end = sp.end ?: continue
+            var guard = 0
+            while (t.isBefore(end) && guard++ < 72) {
+                val next = minOf(t.atZone(zone).truncatedTo(ChronoUnit.HOURS).plusHours(1).toInstant(), end)
+                hours[t.atZone(zone).hour] += Duration.between(t, next).toMinutes().toInt()
+                t = next
+            }
         }
-        sb.append("<ul class=\"rows\">")
-        for (s in d.sessions) {
-            val start = Html.parseInstant(s.start)
-            val end = s.end?.let(Html::parseInstant)
-            val label = if (start == null) s.start else Fmt.dayLabel(start.atZone(zone).toLocalDate()) + " " + Fmt.clock(start, zone) + "–" + (if (end != null) Fmt.clock(end, zone) else "")
-            sb.append("<li class=\"row hrow\"><div class=\"rb\"><div class=\"rn\">").append(esc(label)).append("</div><div class=\"rm\">")
-            Html.chip(sb, s.platform, both)
-            sb.append(" <span class=\"pill\">").append(esc(if (s.basis == "exact") "exact" else if (s.basis == "inferred") "inferred" else s.basis)).append("</span></div></div><div class=\"rt\">")
-            if (start != null && end != null && !end.isBefore(start)) sb.append(esc(Fmt.minutes(Duration.between(start, end).toMinutes().toInt()))) else sb.append("<span class=\"muted\">no end</span>")
-            sb.append("</div></li>")
+        sb.append("<section id=\"when\"><h2>When you play <span class=\"sub\">")
+        sb.append(if (d.sessionCount > spans.size) "newest ${spans.size} sessions" else if (spans.size == 1) "1 session" else "${spans.size} sessions").append("</span></h2>")
+        sb.append("<div class=\"wyp\" aria-hidden=\"true\">").append(bands).append("</div>")
+        val peak = hours.max()
+        if (peak > 0) {
+            sb.append("<div class=\"wyp-h\" role=\"img\" aria-label=\"Minutes played by hour of day\">")
+            for (h in 0 until 24) {
+                sb.append("<i title=\"").append(two(h)).append(":00 ").append(esc(Fmt.minutes(hours[h]))).append("\" style=\"height:").append(maxOf(if (hours[h] > 0) 4 else 0, hours[h] * 100 / peak)).append("%\"></i>")
+            }
+            sb.append("</div>")
         }
-        sb.append("</ul>")
-        if (d.sessionCount > d.sessions.size) sb.append("<p class=\"muted small\">The newest ").append(d.sessions.size).append(" of ").append(d.sessionCount).append(" are shown.</p>")
+        sb.append("<div class=\"wyp-l\" aria-hidden=\"true\"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>")
+        if (peak > 0) {
+            val top = hours.indexOfFirst { it == peak }
+            var lo = top; var hi = top
+            while (lo > 0 && hours[lo - 1] * 100 >= peak * 35) lo--
+            while (hi < 23 && hours[hi + 1] * 100 >= peak * 35) hi++
+            val start = starts.indices.maxByOrNull { starts[it] }!!
+            sb.append("<p class=\"small wyp-n\">Mostly <b>").append(two(lo)).append(":00–").append(two(hi + 1)).append(":00</b>. Sessions most often start between ")
+                .append(two(start)).append(":00 and ").append(two(start + 1)).append(":00.</p>")
+        }
         sb.append("</section>")
     }
+
+    /** An hour 0..24 as two digits. */
+    private fun two(h: Int) = h.toString().padStart(2, '0')
 
     // ---- what the platforms reported ----
 
@@ -461,13 +560,35 @@ details.adv{margin:16px 0}details.adv>summary{padding:4px 0}details.adv section{
 .wk i{display:block;width:100%;background:var(--accent);border-radius:3px 3px 1px 1px;min-height:2px}
 .wk i.z{background:var(--border)}
 .wk b{position:absolute;bottom:-18px;left:0;font-size:.66rem;font-weight:500;color:var(--muted);white-space:nowrap}
-details.mon{margin:0 0 8px;border:1px solid var(--border);border-radius:var(--r);background:var(--raised)}
-details.mon summary{display:flex;gap:8px;align-items:baseline;padding:8px 12px;font-weight:600;color:var(--text);font-size:.95rem;list-style:none}
+details.mon{border-top:1px solid var(--border)}
+details.mon:first-of-type{border-top:0}
+details.mon summary{display:flex;gap:8px;align-items:baseline;padding:10px 0;font-weight:600;color:var(--text);font-size:.95rem;list-style:none}
 details.mon summary::-webkit-details-marker{display:none}
-details.mon summary::before{content:"\25B8";color:var(--muted);font-size:.8rem}
+details.mon summary::before{content:"\25B8";color:var(--muted);font-size:.75rem;width:10px}
 details.mon[open] summary::before{content:"\25BE"}
-details.mon ul.rows{padding:0 8px 8px}
-.hrow{background:var(--surface)}
+details.mon summary .total{min-width:64px;text-align:right}
+ul.days{list-style:none;margin:0;padding:0 0 8px}
+.hd,.htk{display:grid;grid-template-columns:118px minmax(0,1fr) 64px;column-gap:12px}
+.htk{font-size:.64rem;color:var(--muted);font-variant-numeric:tabular-nums;padding:0 0 2px}
+.htk div,.wyp-l{display:flex;justify-content:space-between}
+.hd{align-items:center;padding:7px 0;border-top:1px solid color-mix(in srgb,var(--border) 60%,transparent)}
+.htk+.hd{border-top:0}
+.hd-n{font-weight:600;font-size:.9rem;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+.hd-t{position:relative;height:12px;border-radius:3px;overflow:hidden;background:linear-gradient(to right,transparent calc(25% - 1px),var(--border) calc(25% - 1px) 25%,transparent 25% calc(50% - 1px),var(--border) calc(50% - 1px) 50%,transparent 50% calc(75% - 1px),var(--border) calc(75% - 1px) 75%,transparent 75%),color-mix(in srgb,var(--border) 40%,transparent)}
+.hd-t i{position:absolute;top:0;bottom:0;border-radius:2px;background:var(--pf,var(--accent))}
+.hd-t.none{background:none;height:auto;font-size:.75rem;color:var(--muted);font-style:italic}
+.hd-m{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;font-size:.9rem}
+.hd-s{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:3px}
+.hd-s>span{display:inline-flex;gap:6px;align-items:center}
+.hd-s .chip{font-size:.66rem;padding:0 6px}
+.hlg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.78rem;color:var(--muted);margin:-4px 0 4px}
+.hlg span{display:inline-flex;gap:5px;align-items:center}.hlg i{width:10px;height:6px;border-radius:2px;background:var(--pf)}
+.wyp{position:relative;height:34px;border-radius:6px;overflow:hidden;background:color-mix(in srgb,var(--border) 45%,transparent)}
+.wyp i{position:absolute;top:0;bottom:0;background:var(--accent);opacity:.28;border-radius:2px}
+.wyp-h{display:flex;align-items:flex-end;gap:1px;height:28px;margin-top:10px}
+.wyp-h i{flex:1;background:var(--accent);opacity:.55;border-radius:2px 2px 0 0}
+.wyp-l{font-size:.64rem;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+.wyp-n{margin:10px 0 0}
 .pl summary{display:flex;align-items:center;gap:8px;font-size:.92rem;color:var(--text);list-style:none}
 .pl summary::-webkit-details-marker{display:none}
 .pl summary:after{content:"›";color:var(--muted);font-size:1.2rem;line-height:1}
@@ -485,6 +606,7 @@ details.mon ul.rows{padding:0 8px 8px}
 @media (max-width:640px){
  .stats{grid-template-columns:1fr 1fr}.stats .stat:last-child{grid-column:1/-1}
  .wk{gap:2px}
+ .hd,.htk{grid-template-columns:96px minmax(0,1fr) 56px;column-gap:8px}
 }
 """
 }
