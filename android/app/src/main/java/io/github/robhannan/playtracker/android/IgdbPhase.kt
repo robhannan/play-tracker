@@ -1,6 +1,9 @@
 package io.github.robhannan.playtracker.android
 
 import android.content.Context
+import io.github.robhannan.playtracker.core.InvalidObservation
+import io.github.robhannan.playtracker.core.igdb.IgdbCandidate
+import java.util.concurrent.locks.ReentrantLock
 import android.net.TrafficStats
 import android.os.Process
 import android.os.SystemClock
@@ -9,8 +12,9 @@ import io.github.robhannan.playtracker.core.Secrets
 import io.github.robhannan.playtracker.core.byteDelta
 import io.github.robhannan.playtracker.core.igdb.IgdbCreds
 import io.github.robhannan.playtracker.core.igdb.IgdbLimits
-import io.github.robhannan.playtracker.core.igdb.IgdbPlanner
 import io.github.robhannan.playtracker.core.igdb.IgdbRun
+import io.github.robhannan.playtracker.core.igdb.IgdbPlanner
+import io.github.robhannan.playtracker.core.report.IgdbDetail
 import io.github.robhannan.playtracker.core.iso
 import org.json.JSONObject
 import java.time.Instant
@@ -25,20 +29,80 @@ import java.time.Instant
 object IgdbPhase {
     const val STATE = "igdb"
 
+    private val lock = ReentrantLock()
+    private val searchHttp = UrlHttp()
+
+    private fun blockedUntil(db: Db) = db.getState(STATE)?.optString("block_until")?.takeIf { it.isNotEmpty() }
+        ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+    private fun credentials(secrets: Secrets): IgdbCreds? {
+        val id = secrets.get("igdb.clientid")?.trim().orEmpty()
+        val secret = secrets.get("igdb.secret")?.trim().orEmpty()
+        if (id.isEmpty() || secret.isEmpty()) return null
+        return IgdbCreds(id, secret)
+    }
+
+    fun search(c: Context, title: String): List<IgdbCandidate> {
+        if (!lock.tryLock()) throw InvalidObservation("IGDB is busy. Try again shortly.")
+        try {
+            val secrets = KeystoreSecrets.get(c)
+            val creds = credentials(secrets) ?: throw InvalidObservation("IGDB isn’t configured on the SHIELD.")
+            val db = Db.get(c)
+            val now = Instant.now()
+            if (blockedUntil(db)?.isAfter(now) == true) throw InvalidObservation("IGDB requests are paused. Try again later.")
+            val result = IgdbRun.search(searchHttp, secrets, creds, title, now)
+            result.blockUntil?.let { db.putState(STATE, JSONObject().put("block_until", it)) }
+            return result.games ?: throw InvalidObservation("IGDB is unavailable. Try again later.")
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    /** Fill a missing Start Playing page immediately. The regular job handles later refreshes. */
+    fun savedDetail(c: Context, id: Long): IgdbDetail {
+        val db = Db.get(c)
+        fun cached() = Db.savedIgdbDetail(db.readableDatabase, id)
+        if (!lock.tryLock()) return cached()
+        try {
+            // A row containing {} is a cached IGDB miss. Respect its regular retry interval too.
+            val exists = db.readableDatabase.rawQuery("SELECT 1 FROM igdb_meta WHERE id = ?", arrayOf(id.toString())).use { it.moveToFirst() }
+            val now = Instant.now()
+            if (exists || blockedUntil(db)?.isAfter(now) == true) return cached()
+            val secrets = KeystoreSecrets.get(c)
+            val creds = credentials(secrets) ?: return cached()
+            val plan = IgdbPlanner.plan(emptyList(), now, mapOf(id to null))
+            val result = IgdbRun.run(searchHttp, secrets, creds, plan, now, IgdbLimits(maxRequests = 4, maxMs = 8_000))
+            result.blockUntil?.let { db.putState(STATE, JSONObject().put("block_until", it)) }
+            db.commitIgdb(result.writes)
+        } catch (e: Exception) {
+            Journal.log("IGDB saved game lookup failed: ${e.javaClass.simpleName}")
+        } finally {
+            lock.unlock()
+        }
+        return cached()
+    }
+
     /**
      * [rxSoFar]: bytes the job already received; [wallLeftMs]: what is left of the job's 60 s. Returns how many matched games' details are still due
      * (missing, from an older [io.github.robhannan.playtracker.core.igdb.IgdbMeta.VERSION], or past the refresh), so the job books 10-minute catch-up
      * runs until they are in; 0 when IGDB can't be asked (no keys, blocked). Searches for unmatched games never keep the catch-up going.
      */
     fun run(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()): Int {
-        val id = secrets.get("igdb.clientid")?.trim().orEmpty()
-        val secret = secrets.get("igdb.secret")?.trim().orEmpty()
-        if (id.isEmpty() || secret.isEmpty()) return 0
+        if (!lock.tryLock()) return 0
+        try {
+            return collect(c, http, secrets, rxSoFar, wallLeftMs, now)
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    private fun collect(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant): Int {
+        val creds = credentials(secrets) ?: return 0
         val db = Db.get(c)
         runCatching { db.replayArt() }  // IGDB pins restored from a backup, if any, before the plan reads igdb_game
-        val blocked = db.getState(STATE)?.optString("block_until")?.takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        val blocked = blockedUntil(db)
         if (blocked != null && blocked.isAfter(now)) return 0
-        val plan = IgdbPlanner.plan(db.igdbGames(), now)
+        val plan = db.igdbPlan(now)
         fun due(p: io.github.robhannan.playtracker.core.igdb.IgdbPlan) = p.details.size + p.pinnedDetails.size
         val bytes = IgdbLimits.bytesFor(rxSoFar)
         if (bytes < 30_000L) return due(plan)   // the run's network budget is spent: try again at the next run
@@ -51,7 +115,7 @@ object IgdbPhase {
         val tx0 = TrafficStats.getUidTxBytes(uid)
         val limits = IgdbLimits(maxBytes = bytes, maxMs = minOf(20_000L, wallLeftMs - 6_000L), clock = { SystemClock.elapsedRealtime() })
         try {
-            val out = IgdbRun.run(http, secrets, IgdbCreds(id, secret), plan, now, limits)
+            val out = IgdbRun.run(http, secrets, creds, plan, now, limits)
             db.commitIgdb(out.writes)
             if (out.blockUntil != null) db.putState(STATE, JSONObject().put("block_until", out.blockUntil))
             else if (blocked != null) db.putState(STATE, JSONObject())
@@ -69,7 +133,7 @@ object IgdbPhase {
             Journal.log(what)
             return 0
         }
-        val blockedNow = db.getState(STATE)?.optString("block_until")?.takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
-        return if (blockedNow != null && blockedNow.isAfter(now)) 0 else due(IgdbPlanner.plan(db.igdbGames(), now))
+        val blockedNow = blockedUntil(db)
+        return if (blockedNow != null && blockedNow.isAfter(now)) 0 else due(db.igdbPlan(now))
     }
 }

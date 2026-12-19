@@ -66,7 +66,7 @@ class HtmlTest {
         }
     }
 
-    @Test fun weeklyCoversCombinePlatformsAndKeepPartialTimesAndDailyDetails() {
+    @Test fun weeklyPlayKeepsDailyDetailsWithoutPosterCarousels() {
         val games = listOf(game(1, "A & B", key("steam", "1")), game(2, "Other", key("psn", "2")))
         val rows = listOf(
             ReportDay(1, "deck", "2026-12-14", 40, true),
@@ -76,20 +76,30 @@ class HtmlTest {
             ReportDay(2, "ps4", "2026-12-12", 0, false),
         )
         val html = Html.render(data(games, rows), "c")
-        val shelf = html.substringAfter("<div class=\"shelf\">").substringBefore("<details")
-        assertEquals(2, Regex("class=\"cover\"").findAll(shelf).count())
-        assertTrue(shelf.contains("href=\"/game/steam%7C1\"") && shelf.contains("<b>A &amp; B</b>"))
-        assertTrue(shelf.indexOf("1 h 10 m + ?") in 0 until shelf.indexOf("<b>Other</b>"))
-        assertTrue(shelf.contains("pi-steam") && shelf.contains("pi-deck") && shelf.contains("pi-pc"))
-        assertTrue(html.substringAfter("<section id=\"last-week\">").substringBefore("<details").contains("Time unknown"))
-        assertTrue(html.contains("<summary>Daily breakdown</summary>") && html.contains("played, time unknown"))
+        val weekly = html.substringAfter("""<details class="breakdown">""").substringBefore("</details>")
+        assertTrue(weekly.startsWith("""<summary class="play-week">"""))
+        assertTrue(weekly.indexOf("week-toggle") > weekly.indexOf("</summary>"))
+        assertFalse(weekly.contains("""class="shelf""""))
+        assertFalse(weekly.contains("""class="cover""""))
+        assertTrue(weekly.contains("""href="/game/steam%7C1"""") && weekly.contains("A &amp; B"))
+        assertTrue(weekly.contains("pi-steam") && weekly.contains("pi-deck") && weekly.contains("pi-pc"))
+        val summaries = weekly.split("""<span class="week-count" """).drop(1).map { it.substringBefore("</summary>") }
+        assertEquals(2, summaries.size)
+        assertTrue(summaries[0].contains("Played 3 of 7 days"))
+        assertTrue(summaries[1].contains("Played 1 of 7 days"))
+        assertTrue(summaries[0].contains("aria-current=\"date\""))
+        assertFalse(summaries[1].contains("aria-current"))
+        assertEquals(4, Regex("Upcoming").findAll(summaries[0]).count())
+        assertTrue(html.contains("played, time unknown"))
     }
 
     @Test fun dailyBreakdownShowsNewestDaysFirstAndOmitsFutureDays() {
-        val weeks = Html.render(data(), "c").split("<summary>Daily breakdown</summary>").drop(1)
+        val html = Html.render(data(), "c")
+        assertEquals(2, Regex("Played 0 of 7 days").findAll(html).count())
+        val weeks = listOf("this-week", "last-week").map { html.substringAfter("""<section id="$it">""").substringBefore("</section>") }
         val headings = Regex("""<div class="day[^"]*"><h3>([^<]+)""")
         val days = weeks.map { week ->
-            headings.findAll(week.substringBefore("</details>")).map { it.groupValues[1].trim() }.toList()
+            headings.findAll(week).map { it.groupValues[1].trim() }.toList()
         }
         assertEquals(listOf("Wed 16 Dec", "Tue 15 Dec", "Mon 14 Dec"), days[0])
         assertEquals(listOf("Sun 13 Dec", "Sat 12 Dec", "Fri 11 Dec", "Thu 10 Dec", "Wed 9 Dec", "Tue 8 Dec", "Mon 7 Dec"), days[1])
@@ -305,7 +315,7 @@ class HtmlTest {
         assertTrue(thisWeek.contains("Mon 14 Dec to Sun 20 Dec"))
         assertTrue(thisWeek.contains("55 m"))   // 22 + 33 in the heading total
         assertTrue(thisWeek.contains("Wed 16 Dec") && thisWeek.contains("today"))
-        assertFalse("days after today are not listed", thisWeek.contains("Thu 17 Dec"))
+        assertFalse("days after today are not listed", thisWeek.substringAfter("</summary>").contains("Thu 17 Dec"))
         assertTrue(lastWeek.contains("Mon 7 Dec to Sun 13 Dec") && lastWeek.contains("Sun 13 Dec") && lastWeek.contains("11 m"))
         assertFalse(lastWeek.contains("44 m") || thisWeek.contains("44 m"))
         assertTrue(lastWeek.contains("Sat 12 Dec"))   // a whole last week is listed, empty days included

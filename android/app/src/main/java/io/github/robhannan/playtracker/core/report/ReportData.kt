@@ -121,7 +121,11 @@ class GameDetail(
     val achievementItems: List<io.github.robhannan.playtracker.core.ach.AchItem> = emptyList(),
     /** The person's rating, favourite and bookmark of this game (core/prefs). */
     val prefs: io.github.robhannan.playtracker.core.prefs.GamePrefs = io.github.robhannan.playtracker.core.prefs.GamePrefs(),
+
+    val wanted: WantToPlay? = null,
 ) {
+    val plannedOnly: Boolean get() = wanted != null && game.keys.isEmpty()
+
     companion object { const val MAX_SESSIONS = 200 }
 }
 
@@ -159,6 +163,9 @@ class ReportData(
      * Nintendo's daily minutes or a platform total that grew), for the last two weeks. Only the header's last-played tie-break uses it ([Hero.lastPlayed]).
      */
     val seenAt: Map<Pair<Int, String>, Instant> = emptyMap(),
+    val droppedKeys: Set<KeyRef> = emptySet(),
+    val gamePrefs: Map<Int, io.github.robhannan.playtracker.core.prefs.GamePrefs> = emptyMap(),
+    val wantedGames: List<WantToPlay> = emptyList(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */

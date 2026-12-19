@@ -21,7 +21,10 @@ enum class ArtRole(val wire: String, val maxWidth: Int) {
      * A small square icon (SteamGridDB `GET /icons/game/{id}`), shown beside the game's name in the heatmap's day card. SteamGridDB only: the platforms have
      * no such image, so a game with none falls back to its tile art or monogram on the page.
      */
-    ICON("icon", 64);
+    ICON("icon", 64),
+
+    /** Horizontal SteamGridDB library art for Continue Playing. */
+    LANDSCAPE("landscape", 460);
 
     companion object {
         fun parse(s: String): ArtRole? = entries.firstOrNull { it.wire == s }

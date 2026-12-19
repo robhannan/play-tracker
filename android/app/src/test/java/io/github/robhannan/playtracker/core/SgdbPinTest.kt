@@ -102,9 +102,9 @@ class SgdbPinTest {
 
     @Test fun aPinnedRowThatIsNotDueYetIsStillFetchedAndOneWithImagesIsNot() {
         val pin = SgdbMatchRow(ArtStatus.OK, 5, null, 0, null, "user")
-        val done = mapOf(ArtRole.POSTER to SgdbRoleRow(ArtStatus.OK), ArtRole.LOGO to SgdbRoleRow(ArtStatus.OK), ArtRole.BACKDROP to SgdbRoleRow(ArtStatus.OK), ArtRole.ICON to SgdbRoleRow(ArtStatus.OK))
+        val done = mapOf(ArtRole.POSTER to SgdbRoleRow(ArtStatus.OK), ArtRole.LOGO to SgdbRoleRow(ArtStatus.OK), ArtRole.BACKDROP to SgdbRoleRow(ArtStatus.OK), ArtRole.ICON to SgdbRoleRow(ArtStatus.OK), ArtRole.LANDSCAPE to SgdbRoleRow(ArtStatus.OK))
         assertTrue(SgdbPlanner.plan(listOf(game("p", null, pin, done)), now).isEmpty())
-        assertEquals(listOf("poster:p", "logo:p", "backdrop:p", "icon:p"), desc(SgdbPlanner.plan(listOf(game("p", null, pin)), now)))
+        assertEquals(listOf("poster:p", "logo:p", "backdrop:p", "icon:p", "landscape:p"), desc(SgdbPlanner.plan(listOf(game("p", null, pin)), now)))
     }
 
     // ---- the run: a 404 for a pinned id ----

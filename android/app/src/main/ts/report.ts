@@ -46,16 +46,70 @@ let gamesRefresh: (() => void) | undefined;
   }
 
   function send(btn: HTMLButtonElement, body: Body, url?: string): void {
-    btn.disabled = true; say(btn, "Saving…", "");
+    const listChange = url === "/v1/want" || url === "/v1/continue";
+    btn.disabled = true;
+    if (listChange) btn.setAttribute("aria-busy", "true");
+    say(btn, listChange ? "" : "Saving…", "");
+    function failed(reason: string): void {
+      btn.removeAttribute("aria-busy");
+      btn.disabled = false;
+      say(btn, "Failed: " + reason, "bad");
+    }
     post(body, url).then((r) => {
       if (r.ok) {
-        say(btn, "Saved, reloading…", "ok");
-        if ((body.action === "split" || body.action === "hide") && location.pathname.indexOf("/game/") === 0) location.assign("/");
+        if (!listChange) say(btn, "Saved, reloading…", "ok");
+        if (url === "/v1/want" && body.add === false && document.querySelector('.gamehead[data-key=""]')) location.replace("/#want");
+        else if ((body.action === "split" || body.action === "hide") && location.pathname.indexOf("/game/") === 0) location.assign("/");
         else location.reload();
       } else {
-        btn.disabled = false; say(btn, "Failed: " + (r.j.error || "error"), "bad");
+        failed(r.j.error || "error");
       }
-    }).catch(() => { btn.disabled = false; say(btn, "Failed: network error", "bad"); });
+    }).catch(() => failed("network error"));
+  }
+
+  const form = byId<HTMLFormElement>("want-form");
+  if (form) {
+    const input = form.querySelector("input")!, submit = form.querySelector<HTMLButtonElement>("[type=submit]")!;
+    const toggle = byId("want-toggle")!, box = byId("want-search")!;
+    const results = byId("want-results")!, hits = byId("want-hits")!;
+    let request = 0;
+    function clearHits() {
+      request++;
+      hits.textContent = "";
+      results.hidden = true;
+      submit.disabled = false;
+      say(submit, "", "");
+    }
+    toggle.onclick = () => {
+      box.hidden = !box.hidden;
+      toggle.setAttribute("aria-expanded", String(!box.hidden));
+      toggle.textContent = box.hidden ? "+ Add" : "Close";
+      if (!box.hidden) input.focus();
+    };
+    input.oninput = clearHits;
+    byId("want-close")!.onclick = () => { clearHits(); input.focus(); };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!input.value.trim()) { say(submit, "Enter a game title", "bad"); input.focus(); return; }
+      clearHits();
+      const id = request;
+      submit.disabled = true;
+      say(submit, "Searching…", "");
+      const unavailable = "Search unavailable. Try again later.";
+      try {
+        const r = await post({ title: input.value }, "/v1/want/search");
+        if (id !== request) return;
+        if (!r.ok) { say(submit, r.j.error || unavailable, "bad"); return; }
+        if (!r.j.html) { say(submit, "No matches. Try a different name.", ""); return; }
+        hits.innerHTML = r.j.html;
+        results.hidden = false;
+        say(submit, "", "");
+      } catch {
+        if (id === request) say(submit, unavailable, "bad");
+      } finally {
+        if (id === request) submit.disabled = false;
+      }
+    };
   }
 
   const keysOf = (b: HTMLElement): KeyRef[] => (JSON.parse(b.dataset.keys || "[]") as string[]).map(key);
@@ -83,7 +137,11 @@ let gamesRefresh: (() => void) | undefined;
     const b = (e.target as Element).closest<HTMLButtonElement>("button[data-act]");
     if (!b) return;
     const a = b.dataset.act || "";
-    if (a === "split" || a === "reset" || a === "hide" || a === "restore") {
+    if (a === "continue") {
+      send(b, { drop: true, game: b.dataset.game }, "/v1/continue");
+    } else if (a === "want") {
+      send(b, JSON.parse(b.dataset.choice!), "/v1/want");
+    } else if (a === "split" || a === "reset" || a === "hide" || a === "restore") {
       send(b, { action: a, keys: keysOf(b) });
     } else if (a === "splitsel") {
       const ks = Array.from(b.parentElement!.querySelectorAll<HTMLInputElement>("input[data-k]:checked"), (c) => key(c.dataset.k || ""));

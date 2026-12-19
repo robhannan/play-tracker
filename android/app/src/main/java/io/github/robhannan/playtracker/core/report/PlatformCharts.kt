@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core.report
 
+import io.github.robhannan.playtracker.BuildConfig
 import java.time.LocalDate
 
 /**
@@ -26,7 +27,7 @@ internal object PlatformCharts {
     /** The "Games tracked" tile: the number, a thin bar (segment widths by games per platform); hovering, focusing or tapping a segment shows its platform and count in a small tooltip ([JS]). */
     fun gamesTile(sb: StringBuilder, data: ReportData) {
         val per = gamesPerPlatform(data)
-        sb.append("""<div class="stat plat"><a href="#games"><span class="metric-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5h8q4 0 5 5l1 6q0 6-5 1l-2-2H9l-2 2q-5 5-5-1l1-6q1-5 5-5M6 10h4M8 8v4m7-1h.1M18 9h.1"/></svg><span class="muted">Games tracked</span></span><strong>${data.games.size}</strong></a>""")
+        sb.append("""<div class="stat plat"><a href="#games"><span class="muted">${BuildConfig.PLAYD_GAMES}Games tracked</span><strong>${data.games.size}</strong></a>""")
         if (per.isNotEmpty()) {
             val both = Fmt.pcBoth(per.keys)
             val ps = order(per.keys)

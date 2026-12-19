@@ -12,13 +12,15 @@ internal object GameHeader {
     private fun icon(path: String) = """<svg aria-hidden="true" viewBox="0 0 24 24"><path d="$path"/></svg>"""
 
     val clock = icon("M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2")
-    val calendar = icon("M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4M17 3v4M3 10h18")
+    private const val CALENDAR = "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4M17 3v4M3 10h18"
+    val calendar = icon(CALENDAR)
+    val calendarCheck = icon(CALENDAR + "M9 15.5l2 2 4-4")
     private val cup = icon("M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7M18 5h4q0 7-5 7M12 15v5M8 21h8")
     private val history = icon("M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2")
     private val bookmark = icon("M5 21V4q0-1 1-1h12q1 0 1 1v17l-7-4Z")
     private val video = icon("M2 12Q2 5 5 5Q12 4 19 5Q22 5 22 12T19 19Q12 20 5 19Q2 19 2 12ZM10 9v6l5-3Z")
-    private val star = icon("M12 2l3.2 6.5 7.2 1-5.2 5.1 1.2 7.1L12 18.3l-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z")
-    private val heart = icon("M12 21S2 15 2 8.5C2 3 8 1 12 6 16 1 22 3 22 8.5 22 15 12 21 12 21Z")
+    val star = icon("M12 2l3.2 6.5 7.2 1-5.2 5.1 1.2 7.1L12 18.3l-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z")
+    val heart = icon("M12 21S2 15 2 8.5C2 3 8 1 12 6 16 1 22 3 22 8.5 22 15 12 21 12 21Z")
     private val share = icon("M8 11 16 6M8 13l8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0")
 
     fun render(sb: StringBuilder, d: GameDetail, platform: String, platforms: List<String>, time: String, last: LocalDate?) {
@@ -61,6 +63,21 @@ internal object GameHeader {
             val meta = listOfNotNull(info.releaseDate?.year?.toString()) + info.genres.take(2)
             if (meta.isNotEmpty()) sb.append("<p>").append(esc(meta.joinToString(" · "))).append("</p>")
         }
+        if (d.plannedOnly) {
+            if (info?.releaseDate == null) d.wanted?.year?.let { sb.append("<p>$it</p>") }
+            sb.append("""<div class="tools saved-tools" role="group" aria-label="Start Playing">""")
+            val trailer = info?.trailers?.firstOrNull()
+            if (trailer != null) {
+                sb.append("""<a href="https://www.youtube.com/watch?v=${esc(trailer.videoId)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">$video Watch trailer</a>""")
+            } else {
+                sb.append("<span>In Start Playing</span>")
+            }
+            Html.wantButton(sb, requireNotNull(d.wanted).copy(add = false), compact = true)
+            sb.append("</div></div>")
+            IgdbView.summary(sb, info)
+            sb.append("</section></div>")
+            return
+        }
         if (platforms.isNotEmpty()) {
             sb.append("""<a class="devices" href="#platforms">""")
             for (p in platforms) sb.append(PlatformIcons.use(p))
@@ -80,7 +97,9 @@ internal object GameHeader {
         }
         sb.append("""<details class="more"><summary aria-label="More actions">•••</summary><div>""")
         if (g.keys.isNotEmpty()) sb.append("""<a href="#storyctl">Edit story completion</a><a href="#perfectctl">Edit 100% completion</a><a href="#goalsctl">${if (goals == null) "Track goals" else "Edit goals"}</a>""")
-        sb.append("""<a href="#art">Change artwork</a><a href="#igdb">Match game details</a><a href="#keys">Manage linked platforms</a><a href="#platform-facts">View source data</a></div></details></div></div>""")
+        sb.append("""<a href="#art">Change artwork</a><a href="#igdb">Match game details</a><a href="#keys">Manage linked platforms</a><a href="#platform-facts">View source data</a>""")
+        d.wanted?.let { Html.wantButton(sb, it.copy(add = false)) }
+        sb.append("</div></details></div></div>")
         sb.append("""<div class="rating" role="group" aria-label="Your rating and favourite">""")
         for (n in 1..5) preference(sb, Pref.RATING, "Rate $n out of 5", star, prefs, n)
         preference(sb, Pref.FAVOURITE, "Favourite", heart, prefs)
@@ -133,8 +152,15 @@ internal object GameHeader {
 .tools>a:first-child{background:#714dd6;border-radius:30px;width:48%;font-size:.86rem;font-weight:600;color:#fff}
 @media(hover:hover){.tools>a:first-child:hover{background:#825dea}}
 .tools>*{width:16%}.tools summary{width:100%;cursor:pointer;letter-spacing:2px}.tools summary::-webkit-details-marker{display:none}
+.tools.saved-tools{margin-top:18px;font-size:.86rem}
+.tools.saved-tools>:first-child{width:60%;text-align:center}
+.saved-tools>span{color:var(--muted)}
+.tools .edit{margin:0;gap:0}.tools .msg:empty{display:none}
+.saved-tools .edit{width:40%;justify-content:center}
+.saved-tools button.quiet{width:100%;color:#fff;font-size:inherit}
+@media(hover:hover){.saved-tools button.quiet:hover{color:var(--accent)}}
 .more{position:relative}.more>div{position:absolute;right:0;top:100%;z-index:2;background:#292730;border:1px solid #ffffff30;border-radius:14px;padding:6px;box-shadow:0 6px 20px #0006;width:228px}
-.more a{display:flex;justify-content:flex-start;padding:0 10px;font-size:.88rem}
+.more a,.more button.quiet{display:flex;justify-content:flex-start;padding:0 10px;font-size:.88rem}
 .rating{grid-area:3/1;justify-content:center;margin-top:18px;align-self:start}
 .rating button{position:relative;width:min(16%,38px)}
 .gamehead [aria-pressed=true] svg{fill:currentColor}

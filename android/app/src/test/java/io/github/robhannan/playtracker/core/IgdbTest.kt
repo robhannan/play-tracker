@@ -84,6 +84,25 @@ class IgdbTest {
         match: IgdbMatchRow? = null, fetched: String? = null,
     ) = IgdbGameIn(KeyRef("steam", id), name, steam, psn, xbox, platforms, last, match, fetched)
 
+    @Test fun startPlayingSchedulesOnlyMissingOrStaleMetadataWithoutMatching() {
+        val p = IgdbPlanner.plan(emptyList(), now, mapOf(10L to null, 11L to now.toString(), 12L to "2024-01-01T00:00:00Z"))
+        assertEquals(listOf(10L, 12L), p.details)
+        assertTrue(p.search.isEmpty() && p.pinned.isEmpty())
+    }
+
+    @Test fun openingASavedGameFetchesOnlyItsMetadataAndTimeToBeat() {
+        val http = net()
+        val p = IgdbPlanner.plan(emptyList(), now, mapOf(72L to null))
+        val out = IgdbRun.run(http, tokenSecrets(), creds, p, now, IgdbLimits(maxRequests = 4, maxMs = 8_000))
+        val meta = out.writes.single() as IgdbWrite.Meta
+        assertEquals(72L, meta.igdbId)
+        val info = requireNotNull(IgdbMeta.parse(meta.json))
+        assertTrue(info.hasContent && !info.summary.isNullOrBlank())
+        assertNotNull(info.ttb)
+        assertEquals(listOf(IgdbApi.games(listOf(72L))), http.bodies("games"))
+        assertEquals(listOf(IgdbApi.timeToBeat(listOf(72L))), http.bodies("game_time_to_beats"))
+    }
+
     private fun plan(vararg g: IgdbGameIn) = IgdbPlanner.plan(g.toList(), now)
 
     // ---- requests ----
@@ -457,6 +476,24 @@ class IgdbTest {
     }
 
     // ---- caps ----
+
+    @Test fun interactiveSearchGetsCoversWithoutFetchingDetailsAndHonoursLimits() {
+        val http = net(search = { query ->
+            assertTrue(query.contains("cover.image_id"))
+            assertTrue(query.startsWith("search " + IgdbApi.quote("A \"B\"")))
+            """[{"id":1,"name":"A","first_release_date":946684800,"cover":{"image_id":"co123"}},
+                {"id":2,"name":"B","cover":{"image_id":"../bad"}}]"""
+        })
+        val hits = IgdbRun.search(http, tokenSecrets(), creds, "A \"B\"", now).games!!
+        assertEquals(1, http.reqs.size)
+        assertEquals("co123", hits.first().coverId)
+        assertEquals(2000, hits.first().year)
+        assertNull(hits.last().coverId)
+        val limited = Net({ error("unexpected token request") }) { _, _, _ -> HttpResult.RateLimited(1800L) }
+        val result = IgdbRun.search(limited, tokenSecrets(), creds, "Game", now)
+        assertNull(result.games)
+        assertEquals(now.plusSeconds(1800).toString(), result.blockUntil)
+    }
 
     private fun tokenSecrets() = MemSecrets(hashMapOf("igdb.token" to "t", "igdb.token.expires" to (now.epochSecond + 9 * 86400).toString()))
 

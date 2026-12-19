@@ -1,5 +1,7 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.report.ContinueChoice
+import io.github.robhannan.playtracker.core.report.WantToPlay
 import io.github.robhannan.playtracker.core.ach.AchGpg
 import io.github.robhannan.playtracker.core.ach.StoryOverrides
 import io.github.robhannan.playtracker.core.art.ArtUrls
@@ -96,6 +98,9 @@ class WebHooks(
     val replayCover: ((Int) -> Response?)? = null,
     val readIcon: ((String) -> ByteArray?)? = null,
     val achievements: ((KeyRef) -> String?)? = null,
+    val wantSearch: ((String) -> List<io.github.robhannan.playtracker.core.igdb.IgdbCandidate>)? = null,
+    val continueChoice: ((ContinueChoice) -> Unit)? = null,
+    val wantChoice: ((WantToPlay) -> Unit)? = null,
     val storeIcon: ((String, ByteArray) -> Boolean)? = null,
 )
 
@@ -352,13 +357,11 @@ object ReceiverLogic {
         }
     }
 
-    /** `POST /v1/goals`: a game's goal list or progress on one goal (core/goals/Goals.kt). Same auth, CSRF and size limits as `/v1/story`. */
-    private fun goalChoice(head: RequestHead, input: InputStream, tok: String?, web: WebHooks): Response {
+    private fun reportAction(head: RequestHead, input: InputStream, tok: String?, action: (String) -> String): Response {
         val (body, err) = writeBody(head, input, tok)
         if (body == null) return err!!
         return try {
-            web.goalChoice!!.invoke(io.github.robhannan.playtracker.core.goals.Goals.parseBody(String(body, Charsets.UTF_8)))
-            Response(200, """{"stored":1}""")
+            Response(200, action(String(body, Charsets.UTF_8)))
         } catch (e: InvalidObservation) {
             Response(400, org.json.JSONObject().put("error", e.message).toString())
         } catch (e: Exception) {
@@ -520,8 +523,23 @@ object ReceiverLogic {
         if (web != null && head.method == "POST" && head.path == "/v1/resolve") return resolve(head, input, token(), web)
         if (web?.artChoice != null && head.method == "POST" && head.path == "/v1/art") return artChoice(head, input, token(), web)
         if (web?.storyChoice != null && head.method == "POST" && head.path == "/v1/story") return storyChoice(head, input, token(), web)
-        if (web?.goalChoice != null && head.method == "POST" && head.path == "/v1/goals") return goalChoice(head, input, token(), web)
         if (web?.prefChoice != null && head.method == "POST" && head.path == "/v1/prefs") return prefChoice(head, input, token(), web)
+        if (web?.goalChoice != null && head.method == "POST" && head.path == "/v1/goals") return reportAction(head, input, token()) {
+            web.goalChoice.invoke(io.github.robhannan.playtracker.core.goals.Goals.parseBody(it))
+            """{"stored":1}"""
+        }
+        if (web?.wantSearch != null && head.method == "POST" && head.path == "/v1/want/search") return reportAction(head, input, token()) {
+            val hits = web.wantSearch.invoke(WantToPlay.searchTerm(it))
+            org.json.JSONObject().put("html", Html.wantResults(hits)).toString()
+        }
+        if (web?.continueChoice != null && head.method == "POST" && head.path == "/v1/continue") return reportAction(head, input, token()) {
+            web.continueChoice.invoke(ContinueChoice.parseBody(it))
+            """{"stored":1}"""
+        }
+        if (web?.wantChoice != null && head.method == "POST" && head.path == "/v1/want") return reportAction(head, input, token()) {
+            web.wantChoice.invoke(WantToPlay.parseBody(it))
+            """{"stored":1}"""
+        }
         if (export != null && head.method == "GET" && head.path == "/v1/export") return exportRoute(head, token(), export)
         if (gpg != null && head.method == "POST" && head.path == "/v1/gpg") return gpgRoute(head, input, token(), gpg)
         if (web != null && head.method == "POST" && head.path == "/v1/report-session") return reportSession(head, token(), phoneToken())

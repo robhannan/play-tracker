@@ -56,6 +56,16 @@ object GamePage {
             else -> "–"
         }
         GameHeader.render(sb, d, mainPlatform, orderedPlatforms, total, lastPlayed)
+        if (d.plannedOnly) {
+            if (d.igdb?.info?.hasContent == true) {
+                IgdbView.about(sb, d.igdb)
+            } else {
+                val search = io.github.robhannan.playtracker.core.igdb.IgdbId.searchUrl(g.name)
+                sb.append("""<section class="about" id="about"><h2>About</h2><p class="muted">Game details are unavailable right now.</p>""")
+                sb.append("""<a href="${esc(search)}" target="_blank" rel="noopener noreferrer">Search IGDB</a></section>""")
+            }
+            return finish(sb)
+        }
         sb.append("<div class=\"cols overview\"><div class=\"col\">")
         platformsSection(sb, d, perPlat.sortedByDescending { it.second }, both, zone)
         sb.append("</div><div class=\"col\">")
@@ -109,6 +119,10 @@ object GamePage {
         advanced(sb, d, platforms = d.facts.groupBy { it.source to it.sourceGameId }.mapValues { e -> e.value.map { it.platform }.toSet() })
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("). A day's minutes come from each platform's own totals, so they are exact only where a session is listed. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
+        return finish(sb)
+    }
+
+    private fun finish(sb: StringBuilder): String {
         sb.append("</main><script>").append(Html.JS).append(GameHeader.JS).append(GoalView.JS).append("</script></body></html>")
         return sb.toString()
     }

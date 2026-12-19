@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.android
 
+import io.github.robhannan.playtracker.core.report.WantToPlay
 import android.content.Context
 import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.report.HiddenGame
@@ -64,10 +65,15 @@ object ReportQueries {
         val games = loadGames(db, null)
         val days = loadDays(db, since)
         val heat = loadHeat(db, today)
+        val prefsByKey = Db.prefDecisions(db).groupBy { it.decision.game }
+        val gamePrefs = games.mapNotNull { game ->
+            val decisions = game.keys.flatMap { prefsByKey[it.ref].orEmpty() }
+            if (decisions.isEmpty()) null else game.id to io.github.robhannan.playtracker.core.prefs.Prefs.current(decisions)
+        }.toMap()
         return ReportData(
             now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db), withGoals(loadAch(db), loadGoals(db)),
             heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
-            loadSeenAt(db, since),
+            loadSeenAt(db, since), wantedGames = Db.wantedGames(db), droppedKeys = Db.droppedKeys(db), gamePrefs = gamePrefs,
         )
     }
 
@@ -494,7 +500,9 @@ object ReportQueries {
         }
         val perfect = StoryOverrides.manualPerfect(DbStoryStore(db).trophies(), keys.map { it.ref }.toSet())
         val items = loadItems(db, keys)
-        return GameDetail(now, ReportGame(gameId, name, keys, perfect), loadTotals(db, gameId), days, sessions, sessionCount, facts, loadArt(db, gameId)[gameId], withGoals(loadAch(db, gameId), goals)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, items, gameId), goals = goals[gameId], achievementItems = items, prefs = loadPrefs(db, keys))
+        val art = loadArt(db, gameId)[gameId]
+        return GameDetail(now, ReportGame(gameId, name, keys, perfect), loadTotals(db, gameId), days, sessions, sessionCount, facts, art, withGoals(loadAch(db, gameId), goals)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, items, gameId), goals = goals[gameId], achievementItems = items, prefs = loadPrefs(db, keys),
+            wanted = WantToPlay.match(Db.wantedGames(db), name, art?.igdbId))
     }
 
     fun isKnownKey(db: SQLiteDatabase, k: KeyRef): Boolean =
@@ -533,12 +541,26 @@ object ReportWeb {
                 ReplayPage.render(Replay.compute(input), input)
             },
             achievements = { key -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { AchView.page(it) } },
-            game = { key, csrf -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { GamePage.render(it, csrf) } },
+            game = { key, csrf ->
+                val db = Db.get(app).readableDatabase
+                val detail = if (key.source == WantToPlay.PAGE_SOURCE) {
+                    // Only look up an id from an active saved entry, never an arbitrary URL parameter.
+                    Db.wantedGames(db).singleOrNull { it.pageKey == key }?.let { entry ->
+                        val metadata = entry.igdbId?.let { IgdbPhase.savedDetail(app, it) }
+                        val art = SgdbPhase.savedArt(app, entry, metadata?.info?.steamUrl)
+                        entry.detail(Instant.now(), metadata, art)
+                    }
+                } else ReportQueries.loadGame(db, Instant.now(), key)
+                detail?.let { GamePage.render(it, csrf) }
+            },
             artChoice = { c ->
                 Db.get(app).storeArtChoice(c).also {
                     Journal.log(if (c.igdb != null) "art: IGDB game ${(c.igdb as? io.github.robhannan.playtracker.core.igdb.IgdbRef.Id)?.id ?: "by address"} set by the user for $it key(s)" else if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")
                 }
             },
+            wantSearch = { IgdbPhase.search(app, it) },
+            continueChoice = { Db.get(app).storeContinue(it) },
+            wantChoice = { Db.get(app).storeWant(it) },
             goalChoice = { d ->
                 synchronized(resolveLock) {
                     val (gameId, story) = Db.get(app).storeGoal(d)
