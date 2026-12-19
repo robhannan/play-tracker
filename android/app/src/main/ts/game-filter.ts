@@ -98,7 +98,7 @@
     if (gg && gg.value) a.push("g=" + gg.value);
     if (gw && gw.value) a.push("w=" + gw.value);
     if (gl && gl.value) a.push("o=" + gl.value);
-    return a.length ? "#games?" + a.join("&") : "";
+    return a.length ? "#games?" + a.join("&") : "#games";
   }
 
   function keep(c: Card, ps: string[], lo: number, hi: number): boolean {
@@ -156,7 +156,7 @@
     if (all) all.hidden = active;
     if (write) {
       const h = toHash();
-      try { history.replaceState(null, "", h || location.pathname + location.search); } catch (e) { location.hash = h; }
+      try { history.replaceState(null, "", h); } catch (e) { location.hash = h; }
     }
   }
 

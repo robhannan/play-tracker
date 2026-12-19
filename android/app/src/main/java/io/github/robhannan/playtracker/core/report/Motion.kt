@@ -46,9 +46,15 @@ details[open]>:not(summary){animation:playd-open .22s ease-out}
 .play-actions[open]>.edit{transform-origin:top right;animation:playd-menu .16s ease-out}
 @keyframes playd-tip{from{opacity:0;transform:translateY(3px) scale(.98)}}
 .hm-tip:not([hidden]),.ptip:not([hidden]),.sc:focus::after{animation:playd-tip .14s ease-out}
+.report[data-view]+.dock>div{position:relative}
+.report[data-view]+.dock>div::before{content:"";position:absolute;inset:3px auto 3px 3px;width:calc((100% - 6px)/3);border-radius:999px;background:var(--accent-bg);pointer-events:none}
+.report[data-view=games]+.dock>div::before{transform:translateX(100%)}
+.report[data-view=settings]+.dock>div::before{transform:translateX(200%)}
+.report[data-view]+.dock div a{position:relative;background:none}
+.dock>div::before,.week-toggle::before{transition:transform .28s cubic-bezier(.2,.8,.2,1)}
 @supports selector(:has(a)){
  .week-toggle{position:relative;display:inline-grid;grid-template-columns:1fr 1fr}
- .week-toggle::before{content:"";position:absolute;left:4px;top:4px;bottom:4px;width:calc(50% - 5.5px);border-radius:24px;background:#714dd6;transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+ .week-toggle::before{content:"";position:absolute;left:4px;top:4px;bottom:4px;width:calc(50% - 5.5px);border-radius:24px;background:#714dd6}
  .week-toggle:has(button:last-child[aria-pressed=true])::before{transform:translateX(calc(100% + 3px))}
  .week-toggle button{position:relative}
  .week-toggle button[aria-pressed=true]{background:none}

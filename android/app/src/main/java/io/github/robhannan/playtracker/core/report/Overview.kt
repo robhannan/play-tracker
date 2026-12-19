@@ -37,9 +37,41 @@ internal object Overview {
     /** The page script: `src/main/ts/overview.ts`, compiled by `tsc` at build time. */
     val JS: String get() = WebScripts.OVERVIEW
 
+    fun toolbar(searchable: Boolean): String {
+        fun icon(paths: String) = """<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">$paths</svg>"""
+        fun link(id: String, name: String, svg: String) =
+            """<a href="#$id" aria-label="$name" title="$name">$svg</a>"""
+        val home = icon("""<path d="M3 10 12 3l9 7v10H3Z"/><path d="M10 20v-7h4v7"/>""")
+        val settings = icon("""<path d="M10 2h4l.5 2.3 1.6.7 2-1.3 2.2 2.2-1.3 2 .7 1.6L22 10v4l-2.3.5-.7 1.6 1.3 2-2.2 2.2-2-1.3-1.6.7L14 22h-4l-.5-2.3-1.6-.7-2 1.3-2.2-2.2 1.3-2-.7-1.6L2 14v-4l2.3-.5.7-1.6-1.3-2 2.2-2.2 2 1.3 1.6-.7Z"/><circle cx="12" cy="12" r="3.5"/>""")
+        val search = icon("""<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>""")
+        return """<nav class="dock" aria-label="Report">
+            <div>${link("overview", "Home", home)}${link("games", "Games", BuildConfig.PLAYD_GAMES)}${link("settings", "Settings", settings)}</div>
+            ${if (searchable) link("q", "Search games", search) else ""}
+            </nav>"""
+    }
+
     const val CSS = """
+@media screen{
+ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+ main.report{padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+ .report[data-view=home]>:is(#games,#settings),
+ .report[data-view=games]>:not(#games):not(footer),
+ .report[data-view=settings]>:not(#settings):not(footer){display:none}
+ .report[data-view=games]>#games{border-top:0!important}
+ .dock{position:fixed;z-index:20;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(92%,420px);gap:8px;flex-wrap:nowrap}
+ .dock>div,.dock>a{background:var(--raised);border:1px solid var(--border);border-radius:999px;box-shadow:0 5px 20px #0003}
+ .dock>div{display:flex;flex:1;padding:3px}
+ .dock a{display:grid;place-items:center;color:var(--text);padding:0}
+ .dock div a{flex:1;height:48px;border:0;background:none}
+ .report:not([data-view])+.dock>a{display:none}
+ .dock>a{width:56px;height:56px}
+ .dock svg{width:24px;height:24px}
+ .dock a[href="#games"] svg{width:28px}
+ .dock a[aria-current],.dock a:focus-visible{color:var(--accent);background:var(--accent-bg)}
+ @media(hover:hover){.dock a:hover{color:var(--accent)}}
+}
 .report{padding:0 0 40px;--pad:4%}
-.report>section,.report>.breakdown,.report>footer,.report>.quietsrc,.report>.banner,.report>.hero{margin-left:var(--pad);margin-right:var(--pad)}
+.report>section,.report>.breakdown,.report>footer,.report>.banner,.report>.hero{margin-left:var(--pad);margin-right:var(--pad)}
 .report>.hero{grid-template-columns:1.1fr 1.3fr 1fr 1fr;gap:0;margin-top:8px;margin-bottom:0;padding:14px 0 26px}
 .report>.hero .stat,#heat,.report>section:not(#resolve):not(#sources),.breakdown section,.report .gc{border:0;border-radius:0;box-shadow:none;background:none;padding:0}
 .report>.hero .stat{gap:6px;padding:0 12px 0 clamp(14px,2.4vw,30px);border-left:1px solid var(--border)}
