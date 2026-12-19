@@ -154,6 +154,23 @@ class ArtTest {
         assertEquals("${psn}a.png?x=1", ArtUrls.displayUrl(psn + "a.png?x=1", ArtRole.POSTER))
     }
 
+    @Test fun theBigPosterAsksForASharperCopyWhereTheHostHasOne() {
+        assertEquals("${psn}a.png?w=720", ArtUrls.largeUrl(psn + "a.png", ArtRole.POSTER))
+        assertEquals("https://store-images.s-microsoft.com/image/apps.1?w=720", ArtUrls.largeUrl("https://store-images.s-microsoft.com/image/apps.1", ArtRole.POSTER))
+        assertEquals("https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1.jpg", ArtUrls.largeUrl("https://images.igdb.com/igdb/image/upload/t_cover_big/co1.jpg", ArtRole.POSTER))
+        assertNull("Steam's 600x900 is enough", ArtUrls.largeUrl("https://cdn.cloudflare.steamstatic.com/steam/apps/1/library_600x900.jpg", ArtRole.POSTER))
+        assertNull("an address with its own query is left alone", ArtUrls.largeUrl(psn + "a.png?x=1", ArtRole.POSTER))
+        assertNull("posters only", ArtUrls.largeUrl(psn + "a.png", ArtRole.BACKDROP))
+        // The chooser: a SteamGridDB poster's full image (never one off the allow-list), a platform poster's bigger size, tiles unchanged.
+        val sgRow = ArtRow("steam", "620", ArtRole.POSTER, ArtOrigin.SGDB, "https://cdn2.steamgriddb.com/thumb/a.jpg", ArtShape.PORTRAIT, 600, 900, "https://cdn2.steamgriddb.com/grid/a.png")
+        val sgPick = ArtPick.choose(listOf(sgRow), listOf(m("steam", "620"))).poster!!
+        assertEquals("https://cdn2.steamgriddb.com/thumb/a.jpg", sgPick.src); assertEquals("https://cdn2.steamgriddb.com/grid/a.png", sgPick.large)
+        assertNull(ArtPick.choose(listOf(sgRow.copy(full = "https://evil.example.com/a.png")), listOf(m("steam", "620"))).poster!!.large)
+        assertNull("not stored yet: the thumb is all there is", ArtPick.choose(listOf(sgRow.copy(full = null)), listOf(m("steam", "620"))).poster!!.large)
+        val psnPick = ArtPick.choose(listOf(ArtRow("psn", "P1", ArtRole.POSTER, ArtOrigin.PLATFORM, psn + "p.png", ArtShape.PORTRAIT))).poster!!
+        assertEquals("${psn}p.png?w=300", psnPick.src); assertEquals("${psn}p.png?w=720", psnPick.large)
+    }
+
     @Test fun theCspListsExactlyTheNormalizedHosts() {
         val csp = ArtUrls.CSP_IMG_SRC
         for (h in ArtUrls.IMG_HOSTS) assertTrue(h, csp.contains("https://$h"))
@@ -349,6 +366,17 @@ class ArtTest {
         assertTrue(sq.contains("width=\"150\" height=\"150\""))
     }
 
+    @Test fun theBigPosterLoadsTheSharperCopyAndFallsBackToTheTile() {
+        val big = ArtRef("https://cdn2.steamgriddb.com/thumb/abc.jpg", 600, 900, "https://cdn2.steamgriddb.com/grid/abc.png")
+        val html = GamePage.render(detail(GameArt(poster = big)), "c")
+        assertTrue(html.contains("<span class=\"tile art big steam\" style=\"--w:120px;--h:180px\"><img src=\"https://cdn2.steamgriddb.com/grid/abc.png\" data-src=\"https://cdn2.steamgriddb.com/thumb/abc.jpg\" width=\"120\" height=\"180\""))
+        assertTrue(html.contains("onerror=\"${Html.ON_ERROR_LARGE}\""))
+        assertFalse("the handler fits in a double-quoted attribute", Html.ON_ERROR_LARGE.contains('"'))
+        // Small tiles keep the thumb.
+        val sb = StringBuilder(); Html.tile(sb, "Portal 2", "steam", art = big)
+        assertTrue(sb.contains("src=\"https://cdn2.steamgriddb.com/thumb/abc.jpg\"") && !sb.contains("grid/abc.png") && !sb.contains("data-src"))
+    }
+
     @Test fun detailPageSaysWhereTheArtCameFromAndOffersTheWayBack() {
         val matched = GamePage.render(detail(GameArt(posterRef, sgdb = SgdbInfo(17830, "Portal <2>", false))), "c")
         assertTrue(matched, matched.contains("Art: SteamGridDB</p>"))
@@ -369,7 +397,7 @@ class ArtTest {
         assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS sgdb_game") && sql.contains("PRIMARY KEY (source, source_game_id, role, origin)"))
         // The source: version 7, the cache directory deleted on upgrade from an older version, and nothing left that writes files.
         val db = source("android/Db.kt")
-        assertTrue(db.contains("const val VERSION = 18") && db.contains("7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) }"))
+        assertTrue(db.contains("const val VERSION = 19") && db.contains("7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) }"))
         assertTrue(db.contains("if (oldVersion < 7) runCatching { File(appContext.filesDir, \"art\").deleteRecursively() }"))
         for (gone in listOf("ArtFetcher", "ArtStore", "ArtImage")) assertFalse(gone, File("src/main/java/io/github/robhannan/playtracker/android/$gone.kt").exists() || File("app/src/main/java/io/github/robhannan/playtracker/android/$gone.kt").exists())
     }

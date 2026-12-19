@@ -60,7 +60,7 @@ class RunRow(
     val error: String?, val count: Int?, val cpuMs: Long?, val rxBytes: Long? = null, val txBytes: Long? = null,
 )
 
-/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations, 12: IGDB game details, `igdb_game` and `igdb_meta`, 13: `ach_items`, per-achievement items for story completion, 14: `story_result`, the precomputed story answer per game, 15: `ach_items.icon` and `icon_locked`, achievement icon addresses, 16: rebuild exact sessions, 17: IGDB covers, 18: Android icons). */
+/** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations, 12: IGDB game details, `igdb_game` and `igdb_meta`, 13: `ach_items`, per-achievement items for story completion, 14: `story_result`, the precomputed story answer per game, 15: `ach_items.icon` and `icon_locked`, achievement icon addresses, 16: rebuild exact sessions, 17: IGDB covers, 18: Android icons, 19: `art.full_url`, SteamGridDB's full-size poster). */
 class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION), ExportSource {
     private val appContext = context.applicationContext
 
@@ -397,10 +397,10 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             )
         }
         val roles = HashMap<KeyRef, HashMap<ArtRole, SgdbRoleRow>>()
-        db.rawQuery("SELECT source, source_game_id, role, status, tries, next_try FROM art WHERE origin = 'sgdb'", null).use { c ->
+        db.rawQuery("SELECT source, source_game_id, role, status, tries, next_try, url, full_url IS NULL FROM art WHERE origin = 'sgdb'", null).use { c ->
             while (c.moveToNext()) {
                 val role = ArtRole.parse(c.getString(2)) ?: continue
-                roles.getOrPut(KeyRef(c.getString(0), c.getString(1))) { HashMap() }[role] = SgdbRoleRow(ArtStatus.parse(c.getString(3)), c.getInt(4), c.getString(5))
+                roles.getOrPut(KeyRef(c.getString(0), c.getString(1))) { HashMap() }[role] = sgdbRoleRow(role, ArtStatus.parse(c.getString(3)), c.getInt(4), c.getString(5), c.getString(6), c.getInt(7) == 1)
             }
         }
         fun rank(k: KeyRef) = when (k.source) { "steam" -> 0; "psn" -> 1; "xbox" -> 2; "nintendo" -> 3; else -> 9 }
@@ -435,17 +435,21 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
         val roles = mutableMapOf<ArtRole, SgdbRoleRow>()
         val rows = mutableListOf<ArtRow>()
-        db.rawQuery("SELECT role, status, tries, next_try, url, shape, w, h FROM art WHERE source = ? AND source_game_id = ? AND origin = 'sgdb'", args).use { c ->
+        db.rawQuery("SELECT role, status, tries, next_try, url, shape, w, h, full_url FROM art WHERE source = ? AND source_game_id = ? AND origin = 'sgdb'", args).use { c ->
             while (c.moveToNext()) {
                 val role = ArtRole.parse(c.getString(0)) ?: continue
                 val status = ArtStatus.parse(c.getString(1))
-                roles[role] = SgdbRoleRow(status, c.getInt(2), c.getString(3))
-                if (status == ArtStatus.OK) rows.add(ArtRow(key.source, key.sourceGameId, role, ArtOrigin.SGDB, c.getString(4), ArtShape.parse(c.getString(5)) ?: continue, c.getInt(6), c.getInt(7)))
+                roles[role] = sgdbRoleRow(role, status, c.getInt(2), c.getString(3), c.getString(4), c.isNull(8))
+                if (status == ArtStatus.OK) rows.add(ArtRow(key.source, key.sourceGameId, role, ArtOrigin.SGDB, c.getString(4), ArtShape.parse(c.getString(5)) ?: continue, c.getInt(6), c.getInt(7), c.getString(8)?.ifEmpty { null }))
             }
         }
         val info = match?.let { SgdbMatchInfo(key.source, key.sourceGameId, it.status, it.sgdbId, it.name, it.how) }
         return entry.artworkInput(steamUrl, match, roles) to ArtPick.choose(rows, listOfNotNull(info))
     }
+
+    /** A stored SteamGridDB role; an `ok` poster without a `full_url` (stored before schema 19) needs its full-size address. */
+    private fun sgdbRoleRow(role: ArtRole, status: ArtStatus, tries: Int, nextTry: String?, url: String?, fullMissing: Boolean) =
+        SgdbRoleRow(status, tries, nextTry, url, needsFull = role == ArtRole.POSTER && status == ArtStatus.OK && fullMissing)
 
     /** Stores a run's results in one transaction. A new or changed match for a key drops that key's old SteamGridDB images (they belong to the old match). */
     fun commitSgdb(writes: List<SgdbWrite>) {
@@ -467,13 +471,19 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                     )
                 }
                 is SgdbWrite.Art -> db.execSQL(
-                    "INSERT INTO art(source, source_game_id, role, origin, url, shape, w, h, status, tries, next_try, checked_at) VALUES(?, ?, ?, 'sgdb', ?, ?, ?, ?, ?, ?, ?, ?) " +
+                    "INSERT INTO art(source, source_game_id, role, origin, url, shape, w, h, status, tries, next_try, checked_at, full_url) VALUES(?, ?, ?, 'sgdb', ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
                         "ON CONFLICT(source, source_game_id, role, origin) DO UPDATE SET url = excluded.url, shape = excluded.shape, w = excluded.w, h = excluded.h, " +
-                        "status = excluded.status, tries = excluded.tries, next_try = excluded.next_try, checked_at = excluded.checked_at",
+                        "status = excluded.status, tries = excluded.tries, next_try = excluded.next_try, checked_at = excluded.checked_at, full_url = excluded.full_url",
                     arrayOf<Any?>(
                         w.key.source, w.key.sourceGameId, w.role.wire, w.stored?.url ?: "", w.stored?.shape?.wire ?: ArtShape.SQUARE.wire, w.stored?.width, w.stored?.height,
                         w.status.wire, w.tries, w.nextTry, w.at,
+                        // A poster with no full image settles as "" (never asked again); other roles, and anything not found, keep NULL.
+                        if (w.role == ArtRole.POSTER && w.stored != null) w.stored.full ?: "" else null,
                     ),
+                )
+                is SgdbWrite.Full -> db.execSQL(
+                    "UPDATE art SET full_url = ?, checked_at = ? WHERE origin = 'sgdb' AND source = ? AND source_game_id = ? AND role = ? AND status = 'ok'",
+                    arrayOf<Any?>(w.full, w.at, w.key.source, w.key.sourceGameId, w.role.wire),
                 )
             }
             db.setTransactionSuccessful()
@@ -870,7 +880,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     fun observationCount(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM observations", null).use { it.moveToFirst(); it.getLong(0) }
 
     companion object {
-        const val VERSION = 18
+        const val VERSION = 19
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
@@ -1069,14 +1079,15 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             val where = if (gameId == null) "" else " WHERE g.game_id = $gameId"   // an Int, never user text
             val rows = HashMap<Int, MutableList<ArtRow>>()
             db.rawQuery(
-                "SELECT g.game_id, a.source, a.source_game_id, a.role, a.origin, a.url, a.shape, a.w, a.h FROM art a " +
+                "SELECT g.game_id, a.source, a.source_game_id, a.role, a.origin, a.url, a.shape, a.w, a.h, a.full_url FROM art a " +
                     "JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id${if (where.isEmpty()) " WHERE" else "$where AND"} a.status = 'ok' AND a.url <> ''",
                 null,
             ).use { c ->
                 while (c.moveToNext()) {
                     val role = ArtRole.parse(c.getString(3)) ?: continue
                     rows.getOrPut(c.getInt(0)) { ArrayList() }.add(
-                        ArtRow(c.getString(1), c.getString(2), role, ArtOrigin.parse(c.getString(4)), c.getString(5), ArtShape.parse(c.getString(6)) ?: ArtShape.SQUARE, if (c.isNull(7)) 0 else c.getInt(7), if (c.isNull(8)) 0 else c.getInt(8)),
+                        ArtRow(c.getString(1), c.getString(2), role, ArtOrigin.parse(c.getString(4)), c.getString(5), ArtShape.parse(c.getString(6)) ?: ArtShape.SQUARE, if (c.isNull(7)) 0 else c.getInt(7), if (c.isNull(8)) 0 else c.getInt(8),
+                            c.getString(9)?.ifEmpty { null }),
                     )
                 }
             }
@@ -1198,6 +1209,14 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             "CREATE TABLE IF NOT EXISTS android_icons (package TEXT PRIMARY KEY, png BLOB NOT NULL) WITHOUT ROWID",
         )
 
+        /**
+         * Version 19: `art.full_url`, the full-size image of a SteamGridDB poster (the stored `url` is the 267x400 thumb, soft on the game page's big poster).
+         * NULL on rows stored before it: the SteamGridDB phase backfills those last, one grids request each, keeping the same picture (core/art/Sgdb.kt). Additive.
+         */
+        val MIGRATION_V19_SQL = listOf(
+            "ALTER TABLE art ADD COLUMN full_url TEXT",
+        )
+
         /** The stored IGDB matches of every game (or of [gameId] only), through `game_aliases`. */
         fun igdbMatches(db: SQLiteDatabase, gameId: Int?): Map<Int, List<IgdbMatchInfo>> {
             val where = if (gameId == null) "" else " WHERE g.game_id = $gameId"   // an Int, never user text
@@ -1317,6 +1336,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             16 to { db -> MIGRATION_V16_SQL.forEach(db::execSQL) },
             17 to { db -> MIGRATION_V17_SQL.forEach(db::execSQL) },
             18 to { db -> MIGRATION_V18_SQL.forEach(db::execSQL) },
+            19 to { db -> MIGRATION_V19_SQL.forEach(db::execSQL) },
         )
 
         val SCHEMA_V1 = listOf(

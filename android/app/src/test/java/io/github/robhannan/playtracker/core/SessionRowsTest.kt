@@ -95,7 +95,7 @@ class SessionRowsTest {
     }
 
     @Test fun version16OnlyForgetsTheDeriveSignature() {
-        assertEquals(18, Db.VERSION)
+        assertEquals(19, Db.VERSION)
         assertEquals(listOf("DELETE FROM source_state WHERE source = 'derive'"), Db.MIGRATION_V16_SQL)
         assertTrue(Db.MIGRATIONS.containsKey(16))
     }

@@ -338,6 +338,7 @@ CREATE TABLE art (                -- game artwork as image URLs only (schema v7,
   origin TEXT NOT NULL DEFAULT 'platform',               -- 'platform' (hint from the source's own data) | 'sgdb' (SteamGridDB, preferred)
   url TEXT NOT NULL DEFAULT '', shape TEXT NOT NULL DEFAULT 'square',   -- public https URL on an allow-listed image host, no token ('' for status none); 'portrait' | 'square' | 'landscape'
   w INTEGER, h INTEGER,           -- sgdb: the original image's size (the ratio matters; the stored URL is the thumb); platform: NULL (shape says it)
+  full_url TEXT,                  -- schema v19: sgdb posters only, the full-size image for the game page's big poster ('' none to be had; NULL other roles, or not backfilled yet)
   status TEXT NOT NULL DEFAULT 'ok',                     -- platform: 'ok'. sgdb: 'ok' | 'none' (nothing for this role, rechecked after 30 days) | 'failed' (backoff)
   tries INTEGER NOT NULL DEFAULT 0, next_try TEXT, checked_at TEXT,
   PRIMARY KEY (source, source_game_id, role, origin)
@@ -1583,6 +1584,21 @@ A platform URL is stored only if it passes `ArtUrls.normalize`: https (http upgr
 - *Back-fill*: no marker is needed: a matched game with no `art` row for the role has no icon state, so `SgdbPlanner` plans just the icon request for it (an `ok` or still-waiting role is skipped as for the others; `none` is rechecked after 30 days, failures back off). Icons are their own last group in the plan (after every game's matching, posters, logos and backdrops), so 450 games' back-fill never delays a new game's match, and it uses only what the run's caps leave over. Same tiers as logos: only for games played within 365 days (older games and imports with no play days keep the tile art or monogram). Tier numbers moved from 0 to 5 to 0 to 7; the order of the existing roles is unchanged (tested).
 - *Cost*: one extra request per game (2 to 4 became 3 to 5 for a new game), about 4.5 KB of JSON with `limit=8` (about 0.8 KB gzipped), within the same caps (40 requests, 200 KB decompressed, 20 s, 300 ms apart). Back-filling icons for the games played in the last year is a few dozen requests over the hourly runs, then nothing. In the unit test with the fixture's 4 icons, 40 icon requests stay under the byte cap.
 - *Checked against the live API (16 Dec 2026, one request for Portal 2, `/icons/steam/620` with the same query):* 200, 5 KB, 8 icons. The parameters are accepted. ICO icons report `width`/`height` 0 and carry a PNG thumb (`…/icon/<hash>/32/256x256.png`); PNG icons are 512 to 1024 px with an `icon_thumb/<hash>.png`. The game's own `official` icon was an ICO. So the pick (`SgdbPick.icon`) counts an ICO with a PNG thumb as a 256 px square, ranks `official` first, then PNG over ICO, and always stores a PNG (the thumb, else the image itself); the fixtures `icons-portal2.json` and `icons-astro.json` now follow that shape.
+
+**Sharper game-page posters (2026-12-19).** The game page's poster had outgrown its art: the header gives it 31 % of the band (about 300 to 370 CSS px, so
+600 to 750 device px on a 2x screen; up to 300 CSS px on a phone), but it loaded the tile art, SteamGridDB's 267x400 thumb, PSN/Xbox at `?w=300` and IGDB's 264x374
+`t_cover_big`, so it was upscaled 2 to 3 times. The 120x180 size above, which made the thumb "large enough", no longer holds. Now `ArtRef.large` is a sharper
+copy used only by the big poster (`Html.tile(big = true)`); cards, day rows and shelves keep the small files.
+- *Platforms* (`ArtUrls.largeUrl`): PSN and Microsoft `?w=720`; IGDB `t_cover_big_2x` (528x748); Steam's `library_600x900` is left as it is.
+- *SteamGridDB*: the full grid's address can't be derived from the thumb (same hash, but `/thumb/<hash>.jpg` against `/grid/<hash>.png` or `.jpg` by the original's mime),
+  so schema 19 adds `art.full_url`, written for posters by `SgdbPick` (the API's `url`; "" when not on an allowed host). Full grids are 600x900, often a PNG of about
+  650 KB (thumb 60 KB); it is loaded by the viewer's browser for one image per game page, never by the SHIELD.
+- *Backfill*: an `ok` poster with a NULL `full_url` is planned last of all (`SgdbTask.Fetch(backfill = true)`, after landscape grids), one grids request (~4.5 KB) each,
+  within the usual caps. It keeps the same picture (`SgdbPick.samePoster`, by its stored thumb) and writes only `full_url` (`SgdbWrite.Full`); if that picture is gone
+  from the list, today's pick replaces it; a 404 or an empty list settles `full_url` as "" and the poster stays; a server error writes nothing, so the next run asks again.
+- *Fallback*: the big `<img>` loads `large` with the tile address in `data-src`; `onerror` (`Html.ON_ERROR_LARGE`) swaps to it once, then shows the monogram as before.
+- *Tests*: `ArtTest` (`largeUrl`, `ArtPick` large per origin and allow-list, the big tile markup and fallback, small tiles unchanged), `SgdbTest` (poster `full`, backfill
+  order, same picture kept, re-pick, 404, empty, 5xx). `./gradlew --console=plain -q testDebugUnitTest assembleDebug` passes (672 tests). Not yet checked on the SHIELD.
 
 ### Achievements (2026-12-15)
 

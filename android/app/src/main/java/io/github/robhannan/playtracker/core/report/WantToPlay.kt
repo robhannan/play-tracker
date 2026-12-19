@@ -41,7 +41,7 @@ data class WantToPlay(
     )
 
     val cover: ArtRef? get() = coverId?.takeIf(IgdbMeta.imageId::matches)?.let {
-        ArtRef("https://images.igdb.com/igdb/image/upload/t_cover_big/$it.jpg", 264, 374)
+        IgdbCover.ref(it)
     }
 
     companion object {

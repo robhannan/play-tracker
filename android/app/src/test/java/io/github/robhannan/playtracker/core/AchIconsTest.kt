@@ -145,7 +145,7 @@ class AchIconsTest {
     // ---- schema ----
 
     @Test fun migrationAddsTwoNullableColumnsAndTheVersionMoved() {
-        assertEquals(18, Db.VERSION)
+        assertEquals(19, Db.VERSION)
         assertEquals(listOf("ALTER TABLE ach_items ADD COLUMN icon TEXT", "ALTER TABLE ach_items ADD COLUMN icon_locked TEXT"), Db.MIGRATION_V15_SQL)
         assertTrue(Db.MIGRATIONS[15] != null)
         val db = File("src/main/java/io/github/robhannan/playtracker/android/Db.kt").readText()
