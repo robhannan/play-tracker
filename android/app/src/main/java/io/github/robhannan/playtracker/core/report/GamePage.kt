@@ -53,7 +53,7 @@ object GamePage {
             else -> "–"
         }
         GameHeader.render(sb, d, mainPlatform, orderedPlatforms, total, lastPlayed)
-        if (d.plannedOnly || d.historical) {
+        if (d.plannedOnly || d.historicalKey != null) {
             if (d.igdb?.info?.hasContent == true) {
                 IgdbView.about(sb, d.igdb)
             } else {

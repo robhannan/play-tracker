@@ -28,7 +28,7 @@ internal object DiscoverStore {
     }
 
     private fun tastes(sql: SQLiteDatabase): List<Taste> {
-        val prefs = Db.prefDecisions(sql).groupBy { it.decision.game }
+        val prefs = Db.prefsByKey(sql)
         if (prefs.isEmpty()) return emptyList()
         val groups = mutableMapOf<Int, MutableList<KeyRef>>()
         sql.rawQuery("SELECT game_id, source, source_game_id FROM game_aliases", null).use {
@@ -36,7 +36,19 @@ internal object DiscoverStore {
         }
         val ratings = groups.mapValues { (_, keys) -> Prefs.current(keys.flatMap { prefs[it].orEmpty() }) }
             .filterValues { it.favourite || it.rating in 1..2 || it.rating >= 4 }
-        if (ratings.isEmpty()) return emptyList()
+        val manual = prefs.filterKeys { it.source == PlayedChoice.PAGE_SOURCE }.mapKeys { it.key.sourceGameId.toLong() }
+            .mapValues { Prefs.current(it.value) }.filterValues { it.favourite || it.rating in 1..2 || it.rating >= 4 }
+        val historical = mutableListOf<Taste>()
+        if (manual.isNotEmpty()) {
+            sql.rawQuery(
+                "SELECT id, json FROM igdb_meta WHERE id IN (${manual.keys.joinToString(",")}) AND NOT EXISTS " +
+                    "(SELECT 1 FROM igdb_game g JOIN game_aliases a ON a.source=g.source AND a.source_game_id=g.source_game_id " +
+                    "WHERE g.status='ok' AND g.igdb_id=igdb_meta.id)", null,
+            ).use { c ->
+                while (c.moveToNext()) IgdbMeta.parse(c.getString(1))?.let { historical.add(Taste(it, manual.getValue(c.getLong(0)))) }
+            }
+        }
+        if (ratings.isEmpty()) return historical
         val result = mutableMapOf<Int, Taste>()
         sql.rawQuery(
             "SELECT a.game_id, m.json FROM game_aliases a JOIN igdb_game g ON g.source=a.source AND g.source_game_id=a.source_game_id " +
@@ -48,7 +60,7 @@ internal object DiscoverStore {
                 if (id !in result) IgdbMeta.parse(it.getString(1))?.let { info -> result[id] = Taste(info, ratings.getValue(id)) }
             }
         }
-        return result.values.toList()
+        return result.values + historical
     }
 
     fun refresh(db: Db, day: LocalDate, ask: (String, String) -> String?) {

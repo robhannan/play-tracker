@@ -32,7 +32,7 @@ internal object GameHeader {
         val lists = all.filter { it.source != io.github.robhannan.playtracker.core.goals.Goals.SOURCE }
         val goals = d.goals
         val info = d.igdb?.info
-        val key = GameKey.linkKey(g)?.let { Html.keyStr(it) }.orEmpty()
+        val key = (d.historicalKey ?: GameKey.linkKey(g))?.let { Html.keyStr(it) }.orEmpty()
         val prefs = d.prefs
         sb.append("""<div class="gamehead" data-key="${esc(key)}" data-saved="${prefs.set.joinToString(" ") { it.wire }}">""")
         if (bd != null) {
@@ -63,10 +63,9 @@ internal object GameHeader {
             val meta = listOfNotNull(info.releaseDate?.year?.toString()) + info.genres.take(2)
             if (meta.isNotEmpty()) sb.append("<p>").append(esc(meta.joinToString(" · "))).append("</p>")
         }
-        if (d.historical) {
+        if (d.historicalKey != null) {
             sb.append("<p>Played · Time unknown</p></div>")
-            IgdbView.summary(sb, info)
-            sb.append("</section></div>")
+            ratingAndSummary(sb, d)
             return
         }
         if (d.plannedOnly) {
@@ -106,6 +105,12 @@ internal object GameHeader {
         sb.append("""<a href="#art">Change artwork</a><a href="#igdb">Match game details</a><a href="#keys">Manage linked platforms</a><a href="#platform-facts">View source data</a>""")
         d.wanted?.let { Html.wantButton(sb, it.copy(add = false)) }
         sb.append("</div></details></div></div>")
+        ratingAndSummary(sb, d)
+    }
+
+    private fun ratingAndSummary(sb: StringBuilder, d: GameDetail) {
+        val prefs = d.prefs
+        val info = d.igdb?.info
         sb.append("""<div class="rating" role="group" aria-label="Your rating and favourite">""")
         for (n in 1..5) preference(sb, Pref.RATING, "Rate $n out of 5", star, prefs, n)
         preference(sb, Pref.FAVOURITE, "Favourite", heart, prefs)

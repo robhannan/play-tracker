@@ -69,7 +69,7 @@ object ReportQueries {
         val games = loadGames(db, null)
         val days = loadDays(db, since)
         val heat = loadHeat(db, today)
-        val prefsByKey = Db.prefDecisions(db).groupBy { it.decision.game }
+        val prefsByKey = Db.prefsByKey(db)
         val gamePrefs = games.mapNotNull { game ->
             val decisions = game.keys.flatMap { prefsByKey[it.ref].orEmpty() }
             if (decisions.isEmpty()) null else game.id to io.github.robhannan.playtracker.core.prefs.Prefs.current(decisions)
@@ -384,9 +384,9 @@ object ReportQueries {
     }
 
     /** The person's rating, favourite and bookmark of the game that has [keys] now, from the `pref` decisions that name any of them. */
-    fun loadPrefs(db: SQLiteDatabase, keys: List<ReportKey>): io.github.robhannan.playtracker.core.prefs.GamePrefs {
-        val own = keys.map { it.ref }.toSet()
-        return io.github.robhannan.playtracker.core.prefs.Prefs.current(Db.prefDecisions(db).filter { it.decision.game in own })
+    fun loadPrefs(db: SQLiteDatabase, keys: List<KeyRef>): io.github.robhannan.playtracker.core.prefs.GamePrefs {
+        val prefs = Db.prefsByKey(db)
+        return io.github.robhannan.playtracker.core.prefs.Prefs.current(keys.flatMap { prefs[it].orEmpty() })
     }
 
     /** The achievement rows with each goal sheet added as one more list (source `goals`), so the cards' marks, filters and 100% counts include it. */
@@ -542,7 +542,7 @@ object ReportQueries {
         val perfect = StoryOverrides.manualPerfect(DbStoryStore(db).trophies(), keys.map { it.ref }.toSet())
         val items = loadItems(db, keys)
         val art = loadArt(db, gameId)[gameId]
-        return GameDetail(now, ReportGame(gameId, name, keys, perfect), loadTotals(db, gameId), days, sessions, sessionCount, facts, art, withGoals(loadAch(db, gameId), goals)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, items, gameId), goals = goals[gameId], achievementItems = items, prefs = loadPrefs(db, keys),
+        return GameDetail(now, ReportGame(gameId, name, keys, perfect), loadTotals(db, gameId), days, sessions, sessionCount, facts, art, withGoals(loadAch(db, gameId), goals)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, items, gameId), goals = goals[gameId], achievementItems = items, prefs = loadPrefs(db, keys.map { it.ref }),
             wanted = WantToPlay.match(Db.wantedGames(db), name, art?.igdbId))
     }
 
@@ -593,7 +593,7 @@ object ReportWeb {
                     }
                 } else if (key.source == PlayedChoice.PAGE_SOURCE) {
                     Db.playedGames(db).values.singleOrNull { it.pageKey == key }?.let { entry ->
-                        entry.detail(Instant.now(), IgdbPhase.savedDetail(app, entry.igdbId))
+                        entry.detail(Instant.now(), IgdbPhase.savedDetail(app, entry.igdbId), ReportQueries.loadPrefs(db, listOf(key)))
                     }
                 } else ReportQueries.loadGame(db, Instant.now(), key)
                 detail?.let { GamePage.render(it, csrf) }

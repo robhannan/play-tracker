@@ -8,6 +8,7 @@ import io.github.robhannan.playtracker.core.prefs.StoredPref
 import io.github.robhannan.playtracker.core.report.GameDetail
 import io.github.robhannan.playtracker.core.report.GamePage
 import io.github.robhannan.playtracker.core.report.KeyRef
+import io.github.robhannan.playtracker.core.report.PlayedChoice
 import io.github.robhannan.playtracker.core.report.ReportGame
 import io.github.robhannan.playtracker.core.report.ReportKey
 import org.json.JSONObject
@@ -89,6 +90,27 @@ class PrefsTest {
         GameDetail(Instant.parse("2026-12-18T12:00:00Z"), ReportGame(1, "Game", listOf(ReportKey("steam", "1", "exact"))), emptyList(), emptyList(), emptyList(), 0, emptyList(), prefs = prefs),
         "c",
     )
+
+    @Test fun historicalGameUsesItsPlayedKeyForRatingsAndFavouritesWithoutPlatformControls() {
+        val entry = PlayedChoice(7, "Game", true)
+        val now = Instant.parse("2026-12-18T12:00:00Z")
+        fun decision(pref: Pref, value: Int, id: Long): StoredPref {
+            val choice = PrefDecision(entry.pageKey, pref, value)
+            val row = Prefs.toObservation(Prefs.parseBody(choice.payload().toString()), now)
+            return StoredPref(id, row.observedAt, requireNotNull(Prefs.parse(row.payload)))
+        }
+        val saved = listOf(decision(Pref.RATING, 4, 1), decision(Pref.FAVOURITE, 1, 2))
+        fun render(rows: List<StoredPref>) = GamePage.render(entry.detail(now, null, Prefs.current(rows)), "c")
+        val html = render(saved)
+        assertTrue(html.contains("""data-key="played|7" data-saved="rating favourite""""))
+        assertEquals(4, Regex("""data-pref="rating"[^>]*aria-pressed="true"""").findAll(html).count())
+        assertTrue(html.contains("""data-pref="favourite" value="1" aria-label="Favourite" title="Favourite" aria-pressed="true""""))
+        assertTrue(html.contains("""class="toast" role="status""""))
+        assertFalse(html.contains("""class="more""""))
+        assertFalse(html.contains("""data-pref="bookmark""""))
+        val cleared = render(saved + decision(Pref.RATING, 0, 3) + decision(Pref.FAVOURITE, 0, 4))
+        assertFalse(Regex("""data-pref="[^"]+"[^>]*aria-pressed="true"""").containsMatchIn(cleared))
+    }
 
     @Test fun theHeaderShowsTheStoredChoicesAndPostsChangesToTheShield() {
         val html = page(GamePrefs(3, true, false, setOf(Pref.RATING, Pref.FAVOURITE)))
