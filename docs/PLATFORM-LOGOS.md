@@ -1,6 +1,6 @@
 # Played platform logos
 
-The report serves these bundled SVGs locally. The numbers match IGDB platform IDs. Brand names and logos belong to their respective owners. The links give the source files and their attribution and licence information. SVG whitespace and line endings are normalised. The Nintendo 64 SVG places the original wordmark beside the N and uses one tone for the lettering. Series X|S uses the Xbox sphere with a text label.
+The report serves these bundled logos locally. The numbers match IGDB platform IDs. Brand names and logos belong to their respective owners. The links give the source files and their attribution and licence information. SVG whitespace and line endings are normalised. The Nintendo 64 SVG places the original wordmark beside the N and uses one tone for the lettering. Xbox Series X|S (169) uses the user-supplied transparent PNG, stored unchanged at 2000 × 740 pixels.
 
 The existing Android, Apple, Windows, Xbox, Nintendo Switch and Nintendo Switch 2 marks come from the platform sprite documented in PlatformIcons.kt. Tux is the Linux mascot by Larry Ewing (lewing@isc.tamu.edu), created with The GIMP. The SVG credits Larry Ewing, Simon Budig and Garrett LeSage. The DOS option uses Microsoft’s MS-DOS icon.
 

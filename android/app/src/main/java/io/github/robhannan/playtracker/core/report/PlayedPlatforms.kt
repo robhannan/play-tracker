@@ -49,10 +49,11 @@ internal object PlayedPlatforms {
     }
 
     // The compact Switch marks and OS logos already live in the report sprite.
-    private val sprite = local + mapOf(XBOX_PC to "xbox", 169 to "xbox", 6 to "pc", 14 to "mac", 34 to "android", 130 to "switch", 508 to "switch2")
+    private val sprite = local + mapOf(XBOX_PC to "xbox", 6 to "pc", 14 to "mac", 34 to "android", 130 to "switch", 508 to "switch2")
     private val compact = setOf(3, 7, 13, 23, 35)
     private val shaded = setOf(4, 13, 18, 24, 29)
-    val logoPaths = (names.keys - sprite.keys).associateBy { "/platforms/$it.svg" }
+    private fun logoPath(id: Int) = if (id == 169) "/platforms/169.png" else "/platforms/$id.svg"
+    val logoPaths = (names.keys - sprite.keys).mapTo(mutableSetOf(), ::logoPath)
 
     fun icon(id: Int): String {
         sprite[id]?.let { return PlatformIcons.use(it) }
@@ -63,7 +64,7 @@ internal object PlayedPlatforms {
             else -> " mono"
         }
         val version = if (id == 4) "?v=2" else ""
-        return """<img class="system-logo $shape$tone" alt="" src="/platforms/$id.svg$version"${Html.imgAttrs(Html.ON_ERROR_DROP)}>"""
+        return """<img class="system-logo $shape$tone" alt="" src="${logoPath(id)}$version"${Html.imgAttrs(Html.ON_ERROR_DROP)}>"""
     }
 
     fun labels(sb: StringBuilder, ids: Set<Int>) {
@@ -88,8 +89,7 @@ internal object PlayedPlatforms {
             append("""<fieldset class="played-brand"><legend>$brand</legend><div class="played-options">""")
             for (id in ids) {
                 val name = esc(names.getValue(id))
-                val label = if (id == 169) "Series X|S" else name
-                append("""<button type="button" value="$id" aria-pressed="false" aria-label="$name" title="$name">${icon(id)}<span class="platform-name">$label</span></button>""")
+                append("""<button type="button" value="$id" aria-pressed="false" aria-label="$name" title="$name">${icon(id)}<span class="platform-name">$name</span></button>""")
             }
             append("</div></fieldset>")
         }

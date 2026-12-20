@@ -93,7 +93,7 @@ class DiscoverTest {
         assertTrue(n64.contains("""aria-label="N64"""") && n64.contains("system-logo wordmark"))
         val series = dialog.substringAfter("""value="169" """).substringBefore("</button>")
         assertTrue(series.contains("""aria-label="Xbox Series X|S""""))
-        assertTrue(series.contains("#pi-xbox") && series.contains(">Series X|S</span>"))
+        assertTrue(series.contains("/platforms/169.png") && series.contains("system-logo wordmark"))
     }
 
     @Test fun genericXboxIsReadOnlyForExistingEntries() {

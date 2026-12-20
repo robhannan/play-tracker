@@ -225,12 +225,16 @@ object ReceiverLogic {
     )
 
     /** `GET /manifest.webmanifest` and its icons ([WebApp]): no login, like the favicon; constants with no data in them. */
+    private val STATIC_HEADERS = listOf("Content-Security-Policy" to "default-src 'none'", "X-Content-Type-Options" to "nosniff", "Referrer-Policy" to "no-referrer")
+
     private fun webAppFile(path: String): Response {
-        val headers = listOf("Content-Security-Policy" to "default-src 'none'", "X-Content-Type-Options" to "nosniff", "Referrer-Policy" to "no-referrer")
-        if (path == WebApp.PATH) return Response(200, WebApp.JSON, WebApp.CONTENT_TYPE, headers, cacheControl = WebApp.MANIFEST_CACHE_CONTROL)
+        if (path == WebApp.PATH) return Response(200, WebApp.JSON, WebApp.CONTENT_TYPE, STATIC_HEADERS, cacheControl = WebApp.MANIFEST_CACHE_CONTROL)
         val png = WebApp.icon(path) ?: return Response(404, """{"error":"not found"}""")
-        return Response(200, "", "image/png", headers, bytes = png, cacheControl = Favicon.CACHE_CONTROL)
+        return pngResponse(png)
     }
+
+    private fun pngResponse(png: ByteArray) = Response(200, "", "image/png",
+        STATIC_HEADERS, bytes = png, cacheControl = Favicon.CACHE_CONTROL)
 
     private fun page(head: RequestHead, tok: String?, web: WebHooks): Response {
         if (tok.isNullOrEmpty()) return Response(401, Html.unauthorized(), "text/html; charset=utf-8", HTML_HEADERS)
@@ -520,9 +524,11 @@ object ReceiverLogic {
         if (head.method == "GET" && head.path == "/v1/health") return Response(200, """{"ok":true}""")
         if (web != null && head.path.startsWith(ICON_PATH)) return icon(head, input, web, token, phoneToken)
         if (web != null && head.method == "GET" && head.path == Favicon.PATH) return svg(Favicon.SVG)
-        if (web != null && head.method == "GET") PlayedPlatforms.logoPaths[head.path]?.let { id ->
-            val logo = WebApp::class.java.getResourceAsStream("platforms/$id.svg")?.bufferedReader()?.use { it.readText() }
-            if (logo != null) return svg(logo)
+        if (web != null && head.method == "GET" && head.path in PlayedPlatforms.logoPaths) {
+            WebApp::class.java.getResourceAsStream(head.path.removePrefix("/"))?.use { logo ->
+                if (head.path.endsWith(".png")) return pngResponse(logo.readBytes())
+                return svg(logo.bufferedReader().readText())
+            }
         }
         if (web != null && head.method == "GET" && (head.path == WebApp.PATH || head.path in WebApp.ICONS)) return webAppFile(head.path)
         if (web != null && head.method == "GET" && head.path == "/") return page(head, token(), web)
