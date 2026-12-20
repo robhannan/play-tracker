@@ -112,6 +112,9 @@ type PrefName = "rating" | "favourite" | "bookmark";
     display(pref, n, animate ? before : undefined);
     return post({ game: key(head.dataset.key || ""), pref, value: n }, "/v1/prefs").then((r) => {
       if (!r.ok) throw new Error(r.j.error || "error");
+      if (pref !== "bookmark") {
+        try { sessionStorage.setItem("playedGameChanged", "1"); } catch { /* storage blocked */ }
+      }
     }).catch((e: Error) => {
       display(pref, before);
       toast("Couldn't save. " + (e.message === "Failed to fetch" || !e.message ? "The SHIELD didn't answer." : e.message));

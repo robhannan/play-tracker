@@ -172,6 +172,8 @@ class ReportData(
     val wantReleases: Map<Long, Long?> = emptyMap(),
     val playedGames: List<PlayedChoice> = emptyList(),
     val playedCompletions: Map<KeyRef, StoryBrief> = emptyMap(),
+    val playedPrefs: Map<KeyRef, io.github.robhannan.playtracker.core.prefs.GamePrefs> = emptyMap(),
+    val recentManualFinishes: Map<KeyRef, String> = emptyMap(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */

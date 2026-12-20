@@ -156,6 +156,10 @@
   document.querySelector('.hero a[href="#this-week"]')!.addEventListener("click", () => { select("this-week"); breakdown.open = true; });
   follow();
   window.addEventListener("hashchange", follow);
+  window.addEventListener("playd-preference", () => {
+    loaded = false;
+    if (report.dataset.view === "discover") void loadDiscover();
+  });
   // A rating edited on a game page can change recommendations when Back restores this document.
   window.addEventListener("pageshow", (event) => {
     // Back can restore a report rendered before a completion changed.

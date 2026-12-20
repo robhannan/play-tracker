@@ -8,6 +8,7 @@ import io.github.robhannan.playtracker.core.ach.AchItem
 import io.github.robhannan.playtracker.core.ach.IgdbMark
 import io.github.robhannan.playtracker.core.ach.KeyStat
 import io.github.robhannan.playtracker.core.ach.StoredStoryOverride
+import io.github.robhannan.playtracker.core.ach.StoryAction
 import io.github.robhannan.playtracker.core.ach.StoryGameRef
 import io.github.robhannan.playtracker.core.ach.Dlc
 import io.github.robhannan.playtracker.core.ach.StoryOverrides
@@ -20,6 +21,7 @@ import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.PlayedChoice
 import org.json.JSONException
 import org.json.JSONObject
+import java.time.Instant
 
 /**
  * Keeps `story_result` (schema v14) in line with `ach_items`, IGDB details and the `story` observations ([StoryResults.recompute] does the work; this is the
@@ -104,14 +106,20 @@ class DbStoryStore(private val db: SQLiteDatabase) : StoryStore {
         return rows + matched
     }
 
+    // An undated manual finish can trigger a prompt without inventing a date for the story.
+    fun recentManualFinishes(since: Instant) =
+        readDecisions(" AND observed_at >= ?", arrayOf(since.toString()))
+            .filter { it.override.action == StoryAction.FINISHED && it.override.date == null }
+            .associate { it.override.game to it.observedAt }
+
     fun playedCompletions() = PlayedChoice.completions(readDecisions(" AND payload LIKE '%played%'"))
 
     /** Avoid decoding the whole story history on each report request. The parser checks the actual action. */
     fun trophies(): List<StoredStoryOverride> = readDecisions(" AND payload LIKE '%perfect%'").filter { it.override.action.isTrophy }
 
-    private fun readDecisions(filter: String): List<StoredStoryOverride> {
+    private fun readDecisions(filter: String, args: Array<String>? = null): List<StoredStoryOverride> {
         val out = ArrayList<StoredStoryOverride>()
-        db.rawQuery("SELECT id, observed_at, payload FROM observations WHERE kind = 'story'$filter ORDER BY id", null).use { c ->
+        db.rawQuery("SELECT id, observed_at, payload FROM observations WHERE kind = 'story'$filter ORDER BY id", args).use { c ->
             while (c.moveToNext()) {
                 val o = try { JSONObject(c.getString(2)) } catch (e: JSONException) { continue }
                 StoryOverrides.parse(o)?.let { out.add(StoredStoryOverride(c.getLong(0), c.getString(1), it)) }
