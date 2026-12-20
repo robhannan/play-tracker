@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.android
 
 import io.github.robhannan.playtracker.core.report.ContinueChoice
+import io.github.robhannan.playtracker.core.report.PlayedChoice
 import io.github.robhannan.playtracker.core.report.WantToPlay
 import android.content.ContentValues
 import android.content.Context
@@ -185,6 +186,8 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         return gameId
     }
 
+    fun storePlayed(choice: PlayedChoice) = storeListDecision(Kind.PLAYED) { _, at -> listOf(choice.observation(at)) }
+
     fun storeWant(choice: WantToPlay) = storeListDecision(Kind.WANT) { _, at -> listOf(choice.observation(at)) }
 
     fun moveWant(move: WantToPlay.Move) = storeListDecision(Kind.WANT) { db, at ->
@@ -270,10 +273,13 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
      */
     fun storePref(d: io.github.robhannan.playtracker.core.prefs.PrefDecision, now: Instant = Instant.now()) {
         val db = writableDatabase
-        db.rawQuery("SELECT 1 FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(d.game.source, d.game.sourceGameId))
-            .use { if (!it.moveToFirst()) throw InvalidObservation("unknown game key") }
         db.beginTransaction()
         try {
+            val known = if (d.game.source == PlayedChoice.PAGE_SOURCE) {
+                playedGames(db).values.any { it.pageKey == d.game }
+            } else db.rawQuery("SELECT 1 FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(d.game.source, d.game.sourceGameId))
+                .use { it.moveToFirst() }
+            if (!known) throw InvalidObservation("unknown game key")
             insertIn(db, listOf(io.github.robhannan.playtracker.core.prefs.Prefs.toObservation(d, stampAfter(db, Kind.PREF, now))))
             db.setTransactionSuccessful()
         } finally {
@@ -935,7 +941,25 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             return out
         }
 
-        fun prefDecisions(db: SQLiteDatabase): List<io.github.robhannan.playtracker.core.prefs.StoredPref> {
+        // Keep the original Played key for its page. A later platform match inherits the same decisions by IGDB id.
+        fun prefsByKey(db: SQLiteDatabase): Map<KeyRef, List<io.github.robhannan.playtracker.core.prefs.StoredPref>> {
+            val groups = prefDecisions(db).groupBy { it.decision.game }.toMutableMap()
+            if (groups.keys.none { it.source == PlayedChoice.PAGE_SOURCE }) return groups
+            val active = playedGames(db).values.associateBy { it.pageKey }
+            groups.keys.removeAll { it.source == PlayedChoice.PAGE_SOURCE && it !in active }
+            val ids = active.values.filter { it.pageKey in groups }.associateBy { it.igdbId }
+            if (ids.isEmpty()) return groups
+            db.rawQuery("SELECT source, source_game_id, igdb_id FROM igdb_game WHERE status='ok' AND igdb_id IN (${ids.keys.joinToString(",")})", null).use { c ->
+                while (c.moveToNext()) {
+                    val key = KeyRef(c.getString(0), c.getString(1))
+                    val entry = ids.getValue(c.getLong(2))
+                    groups[key] = groups[key].orEmpty() + groups.getValue(entry.pageKey)
+                }
+            }
+            return groups
+        }
+
+        private fun prefDecisions(db: SQLiteDatabase): List<io.github.robhannan.playtracker.core.prefs.StoredPref> {
             val out = ArrayList<io.github.robhannan.playtracker.core.prefs.StoredPref>()
             db.rawQuery("SELECT id, observed_at, payload FROM observations WHERE kind = 'pref' ORDER BY id", null).use { c ->
                 while (c.moveToNext()) {
@@ -947,6 +971,8 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
 
         fun droppedKeys(db: SQLiteDatabase) = ContinueChoice.dropped(readKinds(db, "'drop'"))
+
+        fun playedGames(db: SQLiteDatabase): Map<Long, PlayedChoice> = PlayedChoice.entries(readKinds(db, "'played'"))
 
         fun wantedGames(db: SQLiteDatabase): List<WantToPlay> = WantToPlay.entries(readKinds(db, "'want'"))
 

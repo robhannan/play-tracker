@@ -21,7 +21,7 @@ type PrefName = "rating" | "favourite" | "bookmark";
 
   // A Start Playing entry without a library key has no tracking or preference controls.
   if (!head.dataset.key) return;
-  const menu = head.querySelector<HTMLDetailsElement>(".more")!;
+  const menu = head.querySelector<HTMLDetailsElement>(".more");
   const toastEl = document.querySelector<HTMLElement>(".toast")!;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -33,21 +33,23 @@ type PrefName = "rating" | "favourite" | "bookmark";
     toastTimer = setTimeout(() => toastEl.classList.remove("on"), 6000);
   }
 
-  function closeMenu(): void { menu.open = false; }
-  document.addEventListener("click", (e) => {
-    if (!menu.contains(e.target as Node)) closeMenu();
-  });
-  menu.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { closeMenu(); menu.querySelector<HTMLElement>("summary")!.focus(); }
-  });
-  menu.addEventListener("click", (e) => {
-    const link = (e.target as Element).closest("a");
-    if (!link) return;
-    const target = document.getElementById(link.hash.slice(1));
-    if (!target) return;
-    if (target.closest("#advanced")) (document.getElementById("advanced") as HTMLDetailsElement).open = true;
-    closeMenu();
-  });
+  if (menu) {
+    const closeMenu = () => { menu.open = false; };
+    document.addEventListener("click", (e) => {
+      if (!menu.contains(e.target as Node)) closeMenu();
+    });
+    menu.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { closeMenu(); menu.querySelector<HTMLElement>("summary")!.focus(); }
+    });
+    menu.addEventListener("click", (e) => {
+      const link = (e.target as Element).closest("a");
+      if (!link) return;
+      const target = document.getElementById(link.hash.slice(1));
+      if (!target) return;
+      if (target.closest("#advanced")) (document.getElementById("advanced") as HTMLDetailsElement).open = true;
+      closeMenu();
+    });
+  }
 
   const buttons = head.querySelectorAll<HTMLButtonElement>("[data-pref]");
   const saved = (head.dataset.saved || "").split(" ");

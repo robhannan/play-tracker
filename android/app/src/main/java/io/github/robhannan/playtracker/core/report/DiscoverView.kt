@@ -11,7 +11,10 @@ internal object DiscoverView {
     private val date = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK)
     private fun Taste.label() = info.name + if (prefs.rating >= 4) " · ${prefs.rating}★" else " · Favourite"
 
-    fun render(cache: JSONObject, games: List<Discovery>, tastes: List<Taste>, hidden: JSONObject, today: LocalDate, configured: Boolean) = buildString {
+    fun render(cache: JSONObject, candidates: List<Discovery>, tastes: List<Taste>, hidden: JSONObject, today: LocalDate, configured: Boolean,
+        played: Map<Long, String> = emptyMap(),
+    ) = buildString {
+        val games = candidates.filterNot { it.id in played }
         val ranked = Discover.rank(games, tastes)
         val used = linkedMapOf<Long, Discovery>()
         val chartDay = cache.optJSONObject("history")?.keys()?.asSequence()?.maxOrNull()?.let(LocalDate::parse)
@@ -96,15 +99,18 @@ internal object DiscoverView {
         shelf("From developers you love", ranked.map { it.game }.filter { it.info.developers.any(developers::contains) }) {
             it.info.developers.first(developers::contains)
         }
-        if (hidden.length() > 0) {
-            append("""<details class="dismissed"><summary>Not interested <span>${hidden.length()}</span>
+        fun decisions(label: String, entries: Map<String, String>, action: String, undo: String) {
+            if (entries.isEmpty()) return
+            append("""<details class="dismissed" data-list="$action"><summary>$label <span>${entries.size}</span>
                 <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>""")
-            for (id in hidden.keys()) {
-                val name = esc(hidden.optString(id))
-                append("""<div><span>$name</span><button data-restore="${esc(id)}" aria-label="Restore $name">Restore</button></div>""")
+            for ((id, title) in entries) {
+                val name = esc(title)
+                append("""<div><span>$name</span><button data-$action="${esc(id)}" aria-label="$undo $name">$undo</button></div>""")
             }
             append("</details>")
         }
+        decisions("Played", played.mapKeys { it.key.toString() }, "unplay", "Unmark")
+        decisions("Not interested", hidden.keys().asSequence().associateWith { hidden.optString(it) }, "restore", "Restore")
         if (hero != null) {
             append("""<p class="small muted">Games and artwork from IGDB. Release dates may vary by region.</p>""")
         }
@@ -153,6 +159,7 @@ internal object DiscoverView {
         info.igdbUrl?.let { append("""<a href="${esc(it)}" target="_blank" rel="noopener noreferrer">View on IGDB ↗</a>""") }
         append("""</div></div><div class="pick-actions">""")
         Html.wantButton(this, game.choice)
+        append("""<button class="quiet" data-played="${game.id}">Played</button>""")
         append("""<button class="quiet" data-dismiss="${game.id}">Not interested</button></div></template>""")
     }
 
@@ -224,7 +231,8 @@ internal object DiscoverView {
 #pick-dialog .edit{margin:0;flex:2 1 auto}
 #pick-dialog .edit button{background:var(--btn);color:var(--btnfg);width:100%;border:0;border-radius:24px;min-height:44px}
 #pick-dialog .msg:empty{display:none}
-#pick-dialog [data-dismiss]{color:var(--muted);border:0;flex:1 1 auto;padding:8px;min-height:44px}
+#pick-dialog .pick-actions>button{color:var(--muted);border:0;flex:1 1 auto;padding:8px;min-height:44px}
+@media(max-width:480px){#pick-dialog .edit{flex-basis:100%}}
 @media(max-width:380px){.pick-actions{padding:10px;gap:2px}.pick-actions button{font-size:.81rem}.pick-heading{gap:12px;padding-inline:16px}}
 @media(max-width:540px){
  .spotlight>div{padding-top:106px}

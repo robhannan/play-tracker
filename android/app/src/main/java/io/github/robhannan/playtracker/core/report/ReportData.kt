@@ -123,6 +123,7 @@ class GameDetail(
     val prefs: io.github.robhannan.playtracker.core.prefs.GamePrefs = io.github.robhannan.playtracker.core.prefs.GamePrefs(),
 
     val wanted: WantToPlay? = null,
+    val historicalKey: KeyRef? = null,
 ) {
     val plannedOnly: Boolean get() = wanted != null && game.keys.isEmpty()
 
@@ -169,6 +170,7 @@ class ReportData(
     val savedPosters: Map<KeyRef, ArtRef> = emptyMap(),
     /** First release by IGDB id for Start Playing picks with stored details; see [WantToPlay.upcoming]. */
     val wantReleases: Map<Long, Long?> = emptyMap(),
+    val playedGames: List<PlayedChoice> = emptyList(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */

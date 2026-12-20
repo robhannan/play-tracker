@@ -53,6 +53,67 @@ class DiscoverTest {
         for (card in cards) assertEquals(card.choice, WantToPlay.parseBody(card.choice.payload().toString()))
     }
 
+    @Test fun historicalPlaySurvivesRestoreAndCanBeUndoneWithoutTrackedTime() {
+        val mark = PlayedChoice(7, "Test <script>", true, "co7")
+        val row = mark.observation(now)
+        assertNull(row.platform)
+        assertNull(row.sourceGameId)
+        assertFalse(row.kind in io.github.robhannan.playtracker.core.derive.Derive.KINDS)
+        assertThrows(InvalidObservation::class.java) { row.copy(source = "mac").validateForReceiver() }
+        val restored = Observation.parseRestore(Observation.toJsonArray(listOf(row)).toString())
+        val played = PlayedChoice.entries(restored)
+        assertEquals(mapOf(7L to mark), played)
+        val undo = mark.copy(played = false).observation(now.plusSeconds(1))
+        assertTrue(PlayedChoice.entries(listOf(undo) + restored).isEmpty())
+    }
+
+    @Test fun historicalGamesAreSearchableWithUnknownTimeAndYieldToPlatformRecords() {
+        val entry = PlayedChoice(7, "Past <Game>", true, "co7")
+        fun render(games: List<ReportGame>, art: Map<Int, GameArt> = emptyMap()) = Html.render(
+            ReportData(now, games, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+                art = art, playedGames = listOf(entry)), "test")
+        val report = render(emptyList())
+        val games = report.substringAfter("""<section id="games">""").substringBefore("</section>")
+        assertTrue(games.contains("""Games <span class="sub">1</span>"""))
+        assertTrue(games.contains("""data-n="past &lt;game&gt;" data-u="1""""))
+        assertTrue(games.contains("co7.jpg"))
+        val href = GameKey.href(entry.pageKey)
+        assertEquals(entry.pageKey, GameKey.parsePath(href))
+        assertTrue(games.contains("""<a class="gl" href="$href">Past &lt;Game&gt;</a>"""))
+        val detail = GamePage.render(entry.detail(now, IgdbDetail(null, liked.info)), "test")
+        assertTrue(detail.contains("Played · Time unknown"))
+        assertTrue(detail.contains("co7.jpg"))
+        assertTrue(detail.contains("""id="about""""))
+        assertFalse(detail.contains("""data-act="want""""))
+        assertFalse(detail.contains("""id="platforms""""))
+        assertTrue(GamePage.render(entry.detail(now, null), "test").contains("Search IGDB"))
+        assertTrue(games.contains("Time unknown"))
+        assertTrue(report.contains("""aria-label="Search games""""))
+        val platform = ReportGame(1, " Past  <Game> ", emptyList())
+        assertFalse(render(listOf(platform)).contains("Marked in Discover"))
+        assertFalse(render(listOf(platform.copy(name = "Another title")), mapOf(1 to GameArt(igdbId = 7))).contains("Marked in Discover"))
+        assertTrue(render(listOf(platform), mapOf(1 to GameArt(igdbId = 8))).contains("Marked in Discover"))
+    }
+
+    @Test fun playedPicksLeaveEveryShelfAndRemainSeparateFromDismissalsAfterRefresh() {
+        val cache = cache()
+        val cards = Discover.games(cache, setOf(6))
+        val played = mapOf(7L to "Test <script>")
+        val hidden = JSONObject().put("8", "Next")
+        for (games in listOf(cards.filterNot { it.id == 8L }, emptyList())) {
+            val html = DiscoverView.render(cache, games, listOf(liked), hidden, day, true, played)
+            assertTrue(html.contains("Played <span>1</span>"))
+            assertTrue(html.contains("""data-unplay="7" aria-label="Unmark Test &lt;script&gt;""""))
+            assertTrue(html.contains("""data-restore="8""""))
+            assertFalse(html.contains("""data-open="7""""))
+            assertFalse(html.contains("""id="pick-7""""))
+            assertFalse(html.contains("<script>"))
+        }
+        val restored = DiscoverView.render(cache, cards, listOf(liked), JSONObject(), day, true)
+        assertTrue(restored.contains("""data-played="7">Played</button>"""))
+        assertTrue(restored.contains("""data-played="9">Played</button>"""))
+    }
+
     @Test fun dismissedTitlesHaveAccessibleRestoreActionsAndAnAccurateCount() {
         val hidden = JSONObject().put("7", "Test <script>").put("8", "Next")
         val html = DiscoverView.render(JSONObject(), emptyList(), emptyList(), hidden, day, true)

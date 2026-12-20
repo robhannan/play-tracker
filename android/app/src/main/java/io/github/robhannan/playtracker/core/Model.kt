@@ -28,7 +28,10 @@ enum class Kind {
     WANT,
 
     /** A drop or restore in Continue Playing. */
-    DROP;
+    DROP,
+
+    /** Historical play marked in Discover. */
+    PLAYED;
 
     /** The lowercase name used in the database and on the wire. */
     val wire: String get() = name.lowercase()
@@ -71,7 +74,7 @@ data class Observation(
      * (a lifetime figure) or `daily` (a dated day of an import, kept out of tracked play, see derive/ImportDays.kt); and a dedupe key.
      */
     fun validateForReceiver() {
-        if (kind == Kind.WANT || kind == Kind.DROP) throw InvalidObservation("use the report to edit game lists")
+        if (kind == Kind.WANT || kind == Kind.DROP || kind == Kind.PLAYED) throw InvalidObservation("use the report to edit game lists")
         if (isImportSource(source)) {
             if (kind != Kind.TOTAL && kind != Kind.DAILY) throw InvalidObservation("an import source accepts only kind total or daily")
         } else if (source !in RECEIVER_SOURCES) throw InvalidObservation("source must be mac, tv, android or import:<name>")
