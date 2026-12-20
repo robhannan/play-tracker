@@ -23,8 +23,8 @@ internal object Overview {
 
     private fun finished(data: ReportData, id: Int) = data.story[id]?.state == StoryState.FINISHED
 
-    fun completion(sb: StringBuilder, data: ReportData) {
-        val completed = data.games.count { finished(data, it.id) }
+    fun completion(sb: StringBuilder, data: ReportData, historicalCompleted: Int) {
+        val completed = data.games.count { finished(data, it.id) } + historicalCompleted
         val perfect = data.games.count { it.manualPerfect || AchView.perfect(data.ach[it.id]) }
         sb.append("""<div class="stat completed"><a href="#games" data-filter="w=f"><span class="muted">${FINISHED}Completed</span>
             <strong>$completed</strong></a><a href="#games" data-filter="c=done" class="perfect">${PERFECT}$perfect at 100%</a></div>""")

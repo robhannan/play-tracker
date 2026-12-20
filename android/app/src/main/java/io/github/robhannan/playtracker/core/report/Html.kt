@@ -99,7 +99,8 @@ object Html {
         stat(sb, "This week", Fmt.minutes(thisTotal), comparison, true, GameHeader.calendar, "#this-week", thisTotal - lastTotal)
         totalTile(sb, data.totals)
         PlatformCharts.gamesTile(sb, data)
-        Overview.completion(sb, data)
+        val historical = historicalGames(data)
+        Overview.completion(sb, data, historical.count { it.pageKey in data.playedCompletions })
         sb.append("</div>")
         if (attention > 0) {
             sb.append("<p class=\"banner bad\" role=\"alert\">").append(if (attention == 1) "1 source needs attention" else "$attention sources need attention")
@@ -130,7 +131,6 @@ object Html {
         sb.append("""<section id="discover"><h2>Discover</h2><div id="discover-content">${Overview.LOADER}</div>
             <p id="discover-status" class="msg" role="status"></p>
             <dialog id="pick-dialog" aria-labelledby="pick-name"><form method="dialog"><button aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 15 15M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form><div></div></dialog></section>""")
-        val historical = historicalGames(data)
         gamesSection(sb, data, today, both, zone, rows, historical)
         sb.append("""<section id="settings"><h2>Settings</h2><h3>Sources</h3>""")
         sourceStatus(sb, data, zone, attention)
@@ -474,7 +474,7 @@ object Html {
         }
         val genres = data.igdb.values.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
         val links = rows.associate { it.game.id to GameFilter.missing(data.art[it.game.id]) }
-        GameFilter.controls(sb, data.totals.map { it.platform }.toSet(), genres, data.igdb.values.any { it.released != null }, data.story.isNotEmpty(), links.values.flatten().toSet())
+        GameFilter.controls(sb, data.totals.map { it.platform }.toSet(), genres, data.igdb.values.any { it.released != null }, data.story.isNotEmpty() || historical.isNotEmpty(), links.values.flatten().toSet())
         sb.append("<div class=\"glist\" id=\"totals\"")
         GameFilter.listAttrs(sb, today)
         sb.append('>')
@@ -542,12 +542,21 @@ object Html {
             sb.append("</div></article>")
         }
         for (entry in historical) {
-            sb.append("""<article class="gc" data-n="${esc(entry.title.lowercase())}" data-u="1">""")
+            val story = data.playedCompletions[entry.pageKey]
+            sb.append("""<article class="gc" data-n="${esc(entry.title.lowercase())}" data-u="1"""")
+            GameFilter.attrs(sb, emptyList(), null, null, story = story, zone = zone)
+            sb.append('>')
             tile(sb, entry.title, "", art = entry.coverId?.let(IgdbCover::ref))
             sb.append("""<div class="gb"><div class="gh"><span class="gname">""")
             nameLink(sb, null, entry.title, entry.pageKey)
             sb.append("""</span>
-                <span class="gt unk">Time unknown</span></div><span class="muted small">Played · Marked in Discover</span></div></article>""")
+                <span class="gt unk">Time unknown</span></div>""")
+            if (story != null) {
+                sb.append("""<div class="gbadge">""")
+                StoryView.chip(sb, story, zone)
+                sb.append("</div>")
+            }
+            sb.append("""<span class="muted small">Played · Marked in Discover</span></div></article>""")
         }
         sb.append("</div>").append(GameFilter.EMPTY)
         if (count > 4) sb.append("<button type=\"button\" id=\"all\" hidden data-act=\"showall\" aria-expanded=\"false\" data-l=\"Show all ").append(count).append("\">Show all ").append(count).append("</button>")

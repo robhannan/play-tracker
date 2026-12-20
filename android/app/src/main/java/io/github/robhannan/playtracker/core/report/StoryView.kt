@@ -242,6 +242,25 @@ object StoryView {
         sb.append("</section>")
     }
 
+    fun playedControls(sb: StringBuilder, key: KeyRef, story: StoryDetail?, zone: ZoneId) {
+        val date = day(story?.result?.finishedAt, zone)
+        val done = story != null
+        val title = if (done) "Story completed" else "Story completion"
+        val action = if (done) "Save changes" else "Mark as completed"
+        sb.append("""<section id="story" class="finish-card"><div class="edit stctl" data-game="${esc(Html.keyStr(key))}">
+            <div class="finish-head"><h2>""")
+        if (done) sb.append(Overview.FINISHED)
+        sb.append(title).append("""</h2><button type="button" id="finish-toggle" aria-expanded="false" aria-controls="finish-date">
+            <span>${if (done) "Edit" else GameHeader.calendar + "Add date"}</span><span>Cancel</span></button></div>""")
+        if (date != null) sb.append("""<time datetime="$date">${esc(Fmt.dateLabel(date))}</time>""")
+        sb.append("""<div id="finish-date" hidden><label for="stdate">Finished on <span>(optional)</span></label>
+            <input type="date" id="stdate" value="${date ?: ""}"><button type="button" class="quiet" id="finish-clear">Clear</button></div>
+            <div class="finish-actions"${if (done) " hidden" else ""}>
+            <button type="button" data-act="storyfin">$action</button>""")
+        if (done) sb.append("""<button type="button" class="quiet" data-act="storyreset">Undo completion</button>""")
+        sb.append("""</div><span class="msg" role="status"></span></div></section>""")
+    }
+
     /** The Advanced controls: pick the ending achievement(s), or say no story / finished / not finished by hand, or go back to the automatic answer. */
     fun controls(sb: StringBuilder, g: ReportGame, s: StoryDetail?, addons: List<String> = emptyList()) {
         val key = g.keys.firstOrNull() ?: return
@@ -334,6 +353,36 @@ object StoryView {
 .stctl{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.stctl select{width:100%;max-width:520px}
 #stcampaigns{max-width:520px;width:100%}#stcampaigns label{display:block;margin:6px 0}#stcampaigns input[type=text]{width:100%}
 .stneed{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.88rem}.stneed label{display:inline-flex;gap:6px;align-items:center}
+.finish-card{padding:12px 16px 16px}
+.finish-card .stctl{margin:0;align-items:stretch;gap:0}
+.finish-head,.finish-head h2,#finish-toggle span,.finish-actions,.finish-actions button{display:flex;align-items:center;gap:8px}
+.finish-head{justify-content:space-between}
+.finish-head h2{margin:0;font-size:1.05rem;line-height:1.25;flex-wrap:nowrap}
+.finish-head svg{width:20px;height:20px;flex:none;color:var(--ok)}
+.finish-card button{min-height:44px}
+#finish-toggle,#finish-clear{background:none;color:var(--accent);border:0;font-weight:600;padding:0 4px}
+#finish-toggle{flex:none}
+#finish-toggle svg{width:17px;height:17px;stroke:currentColor;stroke-width:2;stroke-linecap:round;fill:none;color:inherit}
+#finish-toggle[aria-expanded=false] span:last-child,#finish-toggle[aria-expanded=true] span:first-child,.finish-card .msg:empty{display:none}
+.finish-card time{color:var(--muted);font-size:.88rem;margin:-5px 0 0 28px}
+#finish-date{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 0;align-items:center;margin:6px 0}
+#finish-date label{grid-column:1/-1;font-weight:500}
+#finish-date label span{color:var(--muted);font-weight:400}
+#finish-date input{min-width:0;width:100%;height:44px;padding:0 12px;font:inherit;font-size:1rem;color:var(--text);border:1px solid var(--border);border-radius:10px;background:var(--raised)}
+#finish-clear{margin-left:10px}
+#finish-clear:disabled{display:none}
+.finish-actions{flex-wrap:wrap;margin-top:8px}
+.finish-actions button{flex:1 1 auto;justify-content:center;border-radius:24px}
+.finish-actions [data-act=storyfin]:only-child:before{content:"";width:6px;height:11px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+@media(min-width:680px){
+ .finish-card{padding:16px 20px}
+ .finish-card .stctl{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:24px}
+ .finish-head,.finish-card time{grid-column:1}
+ .finish-actions{grid-column:2;grid-row:1/4;margin:0;align-self:end}
+ .finish-actions button{padding-inline:22px}
+ #finish-date{max-width:340px;grid-column:1;margin-bottom:0}
+ .finish-card .msg{grid-column:1/-1}
+}
 .stbtns{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
 """ + AchIcon.CSS
 }

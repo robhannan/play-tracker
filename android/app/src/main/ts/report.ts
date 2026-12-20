@@ -9,6 +9,29 @@ let gamesRefresh: (() => void) | undefined;
   type AchRef = { source: string; source_game_id: string; ach_id: string };
 
   const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
+  const finishToggle = byId<HTMLButtonElement>("finish-toggle");
+  if (finishToggle) {
+    const dateRow = byId("finish-date")!;
+    const date = byId<HTMLInputElement>("stdate")!;
+    const clear = byId<HTMLButtonElement>("finish-clear")!;
+    const card = finishToggle.closest<HTMLElement>(".finish-card")!;
+    const actions = card.querySelector<HTMLElement>(".finish-actions")!;
+    const completed = actions.hidden;
+    const savedDate = card.querySelector("time");
+    const updateClear = () => { clear.disabled = !date.value; };
+    date.oninput = updateClear;
+    clear.onclick = () => { date.value = ""; updateClear(); date.focus(); };
+    finishToggle.onclick = () => {
+      const editing = dateRow.hidden;
+      finishToggle.setAttribute("aria-expanded", String(editing));
+      dateRow.hidden = !editing;
+      if (savedDate) savedDate.hidden = editing;
+      if (completed) actions.hidden = !editing;
+      if (!editing) date.value = date.defaultValue;
+      updateClear();
+    };
+  }
+
   const extra = byId<HTMLInputElement>("stextra");
   const picker = byId<HTMLSelectElement>("stach");
   const campaigns = byId("stcampaigns");
@@ -71,6 +94,9 @@ let gamesRefresh: (() => void) | undefined;
     }
     post(body, url).then((r) => {
       if (r.ok) {
+        if (url === "/v1/story" && document.querySelector('.gamehead[data-key^="played|"]')) {
+          try { sessionStorage.setItem("playedCompletionChanged", "1"); } catch { /* storage blocked */ }
+        }
         if (url === "/v1/want" && body.add === false && document.querySelector('.gamehead[data-key=""]')) location.replace("/#want");
         else if ((body.action === "split" || body.action === "hide") && location.pathname.indexOf("/game/") === 0) location.assign("/");
         else location.reload();

@@ -17,6 +17,7 @@ import io.github.robhannan.playtracker.core.ach.StoryState
 import io.github.robhannan.playtracker.core.ach.StoryStats
 import io.github.robhannan.playtracker.core.ach.StoryStore
 import io.github.robhannan.playtracker.core.report.KeyRef
+import io.github.robhannan.playtracker.core.report.PlayedChoice
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -85,13 +86,30 @@ class DbStoryStore(private val db: SQLiteDatabase) : StoryStore {
         return out
     }
 
-    override fun overrides(): List<StoredStoryOverride> = readDecisions(false)
+    override fun overrides(): List<StoredStoryOverride> {
+        val rows = readDecisions("")
+        val finishes = PlayedChoice.finishes(rows)
+        if (finishes.isEmpty()) return rows
+        val active = Db.playedGames(db).filterValues { it.pageKey in finishes }
+        if (active.isEmpty()) return rows
+        // Preserve the original timestamp so a newer decision on a platform key wins.
+        val matched = mutableListOf<StoredStoryOverride>()
+        db.rawQuery("SELECT source, source_game_id, igdb_id FROM igdb_game WHERE status='ok' AND igdb_id IN (${active.keys.joinToString(",")})", null).use { c ->
+            while (c.moveToNext()) {
+                val row = finishes.getValue(active.getValue(c.getLong(2)).pageKey)
+                val key = KeyRef(c.getString(0), c.getString(1))
+                matched.add(StoredStoryOverride(row.id, row.observedAt, row.override.copy(game = key)))
+            }
+        }
+        return rows + matched
+    }
+
+    fun playedCompletions() = PlayedChoice.completions(readDecisions(" AND payload LIKE '%played%'"))
 
     /** Avoid decoding the whole story history on each report request. The parser checks the actual action. */
-    fun trophies(): List<StoredStoryOverride> = readDecisions(true).filter { it.override.action.isTrophy }
+    fun trophies(): List<StoredStoryOverride> = readDecisions(" AND payload LIKE '%perfect%'").filter { it.override.action.isTrophy }
 
-    private fun readDecisions(trophiesOnly: Boolean): List<StoredStoryOverride> {
-        val filter = if (trophiesOnly) " AND payload LIKE '%perfect%'" else ""
+    private fun readDecisions(filter: String): List<StoredStoryOverride> {
         val out = ArrayList<StoredStoryOverride>()
         db.rawQuery("SELECT id, observed_at, payload FROM observations WHERE kind = 'story'$filter ORDER BY id", null).use { c ->
             while (c.moveToNext()) {

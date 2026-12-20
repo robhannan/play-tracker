@@ -54,6 +54,7 @@ object GamePage {
         }
         GameHeader.render(sb, d, mainPlatform, orderedPlatforms, total, lastPlayed)
         if (d.plannedOnly || d.historicalKey != null) {
+            d.historicalKey?.let { StoryView.playedControls(sb, it, d.story, zone) }
             if (d.igdb?.info?.hasContent == true) {
                 IgdbView.about(sb, d.igdb)
             } else {
