@@ -242,6 +242,18 @@ object StoryView {
         sb.append("</section>")
     }
 
+    fun playedControls(sb: StringBuilder, key: KeyRef, story: StoryDetail?, zone: ZoneId) {
+        val date = day(story?.result?.finishedAt, zone)
+        val label = if (story == null) "Mark as completed" else "Update date"
+        sb.append("""<section id="story"><h2>Story""")
+        if (story != null) sb.append(""" <span class="sub">Completed${date?.let { " on " + esc(Fmt.dateLabel(it)) }.orEmpty()}</span>""")
+        sb.append("""</h2><div class="edit stctl" data-game="${esc(Html.keyStr(key))}"><div class="stbtns">
+            <label class="small" for="stdate">Finished on (optional)</label><input type="date" id="stdate" value="${date ?: ""}">
+            <button type="button" data-act="storyfin">$label</button>""")
+        if (story != null) sb.append("""<button type="button" class="quiet" data-act="storyreset">Undo completion</button>""")
+        sb.append("""</div><span class="msg" role="status"></span></div></section>""")
+    }
+
     /** The Advanced controls: pick the ending achievement(s), or say no story / finished / not finished by hand, or go back to the automatic answer. */
     fun controls(sb: StringBuilder, g: ReportGame, s: StoryDetail?, addons: List<String> = emptyList()) {
         val key = g.keys.firstOrNull() ?: return

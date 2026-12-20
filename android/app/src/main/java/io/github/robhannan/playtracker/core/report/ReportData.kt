@@ -171,6 +171,7 @@ class ReportData(
     /** First release by IGDB id for Start Playing picks with stored details; see [WantToPlay.upcoming]. */
     val wantReleases: Map<Long, Long?> = emptyMap(),
     val playedGames: List<PlayedChoice> = emptyList(),
+    val playedCompletions: Map<KeyRef, StoryBrief> = emptyMap(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */

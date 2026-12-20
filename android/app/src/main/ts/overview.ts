@@ -148,6 +148,12 @@
   window.addEventListener("hashchange", follow);
   // A rating edited on a game page can change recommendations when Back restores this document.
   window.addEventListener("pageshow", (event) => {
+    // Back can restore a report rendered before a completion changed.
+    try {
+      const changed = sessionStorage.getItem("playedCompletionChanged");
+      sessionStorage.removeItem("playedCompletionChanged");
+      if (changed && event.persisted) { location.reload(); return; }
+    } catch { /* storage blocked */ }
     if (!event.persisted) return;
     loaded = false;
     if (report.dataset.view === "discover") void loadDiscover();

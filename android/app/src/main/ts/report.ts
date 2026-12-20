@@ -71,6 +71,9 @@ let gamesRefresh: (() => void) | undefined;
     }
     post(body, url).then((r) => {
       if (r.ok) {
+        if (url === "/v1/story" && document.querySelector('.gamehead[data-key^="played|"]')) {
+          try { sessionStorage.setItem("playedCompletionChanged", "1"); } catch { /* storage blocked */ }
+        }
         if (url === "/v1/want" && body.add === false && document.querySelector('.gamehead[data-key=""]')) location.replace("/#want");
         else if ((body.action === "split" || body.action === "hide") && location.pathname.indexOf("/game/") === 0) location.assign("/");
         else location.reload();

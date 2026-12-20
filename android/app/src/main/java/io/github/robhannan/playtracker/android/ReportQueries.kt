@@ -76,11 +76,15 @@ object ReportQueries {
         }.toMap()
         val picks = imageChoices(db)
         val wanted = Db.wantedGames(db)
+        val played = Db.playedGames(db).values.toList()
         return ReportData(
             now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db, picks = picks), withGoals(loadAch(db), loadGoals(db)),
             heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
             loadSeenAt(db, since), wantedGames = wanted, savedPosters = savedPosters(db, picks), droppedKeys = Db.droppedKeys(db), gamePrefs = gamePrefs,
-            wantReleases = wantReleases(db, wanted), playedGames = Db.playedGames(db).values.toList(),
+            wantReleases = wantReleases(db, wanted), playedGames = played,
+            playedCompletions = if (played.isEmpty()) emptyMap() else DbStoryStore(db).playedCompletions().mapValues { (_, r) ->
+                StoryBrief(r.state, r.finishedAt, manual = true)
+            },
         )
     }
 
@@ -593,7 +597,8 @@ object ReportWeb {
                     }
                 } else if (key.source == PlayedChoice.PAGE_SOURCE) {
                     Db.playedGames(db).values.singleOrNull { it.pageKey == key }?.let { entry ->
-                        entry.detail(Instant.now(), IgdbPhase.savedDetail(app, entry.igdbId), ReportQueries.loadPrefs(db, listOf(key)))
+                        entry.detail(Instant.now(), IgdbPhase.savedDetail(app, entry.igdbId), ReportQueries.loadPrefs(db, listOf(key)),
+                            DbStoryStore(db).playedCompletions()[key])
                     }
                 } else ReportQueries.loadGame(db, Instant.now(), key)
                 detail?.let { GamePage.render(it, csrf) }
@@ -623,9 +628,13 @@ object ReportWeb {
             storyChoice = { o ->
                 synchronized(resolveLock) {
                     val db = Db.get(app)
-                    val gameId = db.storeStoryOverride(o)
+                    if (o.game.source == PlayedChoice.PAGE_SOURCE) {
+                        db.storePlayedCompletion(o)
+                    } else {
+                        val gameId = db.storeStoryOverride(o)
+                        if (!o.action.isTrophy) StoryRunner.forGame(app, gameId)
+                    }
                     Journal.log("story: ${o.action.wire} set by the user for a game")
-                    if (!o.action.isTrophy) StoryRunner.forGame(app, gameId)
                 }
             },
         )

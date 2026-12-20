@@ -2,6 +2,8 @@ package io.github.robhannan.playtracker.android
 
 import io.github.robhannan.playtracker.core.report.ContinueChoice
 import io.github.robhannan.playtracker.core.report.PlayedChoice
+import io.github.robhannan.playtracker.core.ach.StoryAction
+import io.github.robhannan.playtracker.core.ach.StoryOverrides
 import io.github.robhannan.playtracker.core.report.WantToPlay
 import android.content.ContentValues
 import android.content.Context
@@ -184,6 +186,12 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             db.endTransaction()
         }
         return gameId
+    }
+
+    fun storePlayedCompletion(o: io.github.robhannan.playtracker.core.ach.StoryOverride) = storeListDecision(Kind.STORY) { db, at ->
+        if (o.action != StoryAction.FINISHED && o.action != StoryAction.RESET) throw InvalidObservation("Invalid completion action")
+        if (playedGames(db).values.none { it.pageKey == o.game }) throw InvalidObservation("unknown game key")
+        listOf(StoryOverrides.toObservation(o, at))
     }
 
     fun storePlayed(choice: PlayedChoice) = storeListDecision(Kind.PLAYED) { _, at -> listOf(choice.observation(at)) }

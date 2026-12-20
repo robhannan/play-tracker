@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.ach.*
 import io.github.robhannan.playtracker.core.igdb.*
 import io.github.robhannan.playtracker.core.prefs.GamePrefs
 import io.github.robhannan.playtracker.core.report.*
@@ -65,6 +66,56 @@ class DiscoverTest {
         assertEquals(mapOf(7L to mark), played)
         val undo = mark.copy(played = false).observation(now.plusSeconds(1))
         assertTrue(PlayedChoice.entries(listOf(undo) + restored).isEmpty())
+    }
+
+    @Test fun historicalCompletionSurvivesRestoreWithOptionalDateAndCanBeUndone() {
+        val entry = PlayedChoice(7, "A game", true)
+        fun decision(id: Long, action: StoryAction, date: String? = null): StoredStoryOverride {
+            val choice = StoryOverride(entry.pageKey, action, date = date)
+            val row = StoryOverrides.toObservation(StoryOverrides.parseBody(choice.payload().toString()), now.plusSeconds(id))
+            val restored = Observation.parseRestore(Observation.toJsonArray(listOf(row)).toString()).single()
+            return StoredStoryOverride(id, restored.observedAt, requireNotNull(StoryOverrides.parse(restored.payload)))
+        }
+        val initial = GamePage.render(entry.detail(now, null), "test")
+        assertTrue(initial.contains("""data-game="played|7""""))
+        assertTrue(initial.contains("""data-act="storyfin">Mark as completed"""))
+        assertFalse(initial.contains("""data-act="storyreset""""))
+        val first = decision(1, StoryAction.FINISHED)
+        val undated = PlayedChoice.completions(listOf(first)).getValue(entry.pageKey)
+        assertEquals(StoryState.FINISHED, undated.state)
+        assertNull(undated.finishedAt)
+        val updated = decision(2, StoryAction.FINISHED, "2017-03-12")
+        val result = PlayedChoice.completions(listOf(updated, first)).getValue(entry.pageKey)
+        assertEquals("2017-03-12", result.finishedAt)
+        val detail = GamePage.render(entry.detail(now, null, completion = result), "test")
+        assertTrue(detail.contains("""class="seal" href="#story""""))
+        assertTrue(detail.contains("""id="stdate" value="2017-03-12""""))
+        assertTrue(detail.contains("""data-act="storyreset">Undo completion"""))
+        assertFalse(detail.contains("""data-act="perfect""""))
+        assertTrue(PlayedChoice.completions(listOf(decision(3, StoryAction.RESET), first, updated)).isEmpty())
+    }
+
+    @Test fun historicalCompletionCountsOnceInHomeAndGamesWithoutAddingTimeOrTrophies() {
+        val entry = PlayedChoice(7, "A game", true)
+        val finished = StoryBrief(StoryState.FINISHED, "2017-03-12", manual = true)
+        fun report(tracked: Boolean): String {
+            val games = if (tracked) listOf(ReportGame(1, "New name", emptyList())) else emptyList()
+            return Html.render(ReportData(now, games, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+                art = if (tracked) mapOf(1 to GameArt(igdbId = 7)) else emptyMap(),
+                story = if (tracked) mapOf(1 to finished) else emptyMap(),
+                playedGames = listOf(entry), playedCompletions = mapOf(entry.pageKey to finished)), "test")
+        }
+        for (tracked in listOf(false, true)) {
+            val html = report(tracked)
+            assertTrue(html.substringAfter("""class="stat completed"""").substringBefore("</a>").contains("<strong>1</strong>"))
+            assertTrue(html.contains("0 at 100%"))
+            val list = html.substringAfter("""<section id="games">""").substringBefore("</section>")
+            assertTrue(list.contains("""id="gw""""))
+            assertTrue(list.contains("""data-w="f" data-e="2017-03-12""""))
+            assertTrue(list.contains("Finished the story on"))
+            assertEquals(!tracked, list.contains("""data-u="1""""))
+            assertFalse(list.contains("data-perfect="))
+        }
     }
 
     @Test fun historicalGamesAreSearchableWithUnknownTimeAndYieldToPlatformRecords() {
