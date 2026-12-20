@@ -1,6 +1,6 @@
 # Played platform logos
 
-The report serves these bundled logos locally. The numbers match IGDB platform IDs. Brand names and logos belong to their respective owners. The links give the source files and their attribution and licence information. SVG whitespace and line endings are normalised. The Nintendo 64 SVG places the original wordmark beside the N and uses one tone for the lettering. Xbox Series X|S (169) uses the user-supplied transparent PNG, stored unchanged at 2000 × 740 pixels.
+The report serves these bundled logos locally. The numbers match IGDB platform IDs. Brand names and logos belong to their respective owners. The links give the source files and their attribution and licence information. SVG whitespace and line endings are normalised. The Nintendo 64 SVG places the original wordmark beside the N and uses one tone for the lettering. PlayStation (7) pairs the shared PS symbol with the lettering from the supplied 512 × 512 PNG. CSS positions the lettering beside the symbol. Xbox Series X|S (169) uses the user-supplied transparent PNG, stored unchanged at 2000 × 740 pixels.
 
 The existing Android, Apple, Windows, Xbox, Nintendo Switch and Nintendo Switch 2 marks come from the platform sprite documented in PlatformIcons.kt. Tux is the Linux mascot by Larry Ewing (lewing@isc.tamu.edu), created with The GIMP. The SVG credits Larry Ewing, Simon Budig and Garrett LeSage. The DOS option uses Microsoft’s MS-DOS icon.
 
@@ -9,7 +9,6 @@ The existing Android, Apple, Windows, Xbox, Nintendo Switch and Nintendo Switch 
 | 3 | [Tux.svg](https://commons.wikimedia.org/wiki/File:Tux.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/3/35/Tux.svg) |
 | 4 | [Nintendo 64 (logo).svg](https://en.wikipedia.org/wiki/File:Nintendo_64_%28logo%29.svg) | [SVG](https://upload.wikimedia.org/wikipedia/en/2/2d/Nintendo_64_%28logo%29.svg) |
 | 5 | [Wii.svg](https://commons.wikimedia.org/wiki/File:Wii.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/b/bc/Wii.svg) |
-| 7 | [Playstation logo colour.svg](https://commons.wikimedia.org/wiki/File:Playstation_logo_colour.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/4/4e/Playstation_logo_colour.svg) |
 | 8 | [PlayStation 2 logo.svg](https://commons.wikimedia.org/wiki/File:PlayStation_2_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/7/76/PlayStation_2_logo.svg) |
 | 9 | [PlayStation 3 logo (2009).svg](https://commons.wikimedia.org/wiki/File:PlayStation_3_logo_%282009%29.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/0/05/PlayStation_3_logo_%282009%29.svg) |
 | 11 | [Xbox Logo 2001.svg](https://commons.wikimedia.org/wiki/File:Xbox_Logo_2001.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/1/18/Xbox_Logo_2001.svg) |

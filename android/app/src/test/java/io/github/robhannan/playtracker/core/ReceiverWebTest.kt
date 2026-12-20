@@ -389,7 +389,7 @@ class ReceiverWebTest {
         for (path in io.github.robhannan.playtracker.core.report.PlayedPlatforms.logoPaths) {
             val response = handle(req("GET", path), tok = null)
             assertEquals(path, 200, response.status)
-            if (path == "/platforms/169.png") {
+            if (path.endsWith(".png")) {
                 assertEquals("image/png", response.contentType)
                 assertEquals("PNG", String(response.bytes!!, 1, 3))
             } else {

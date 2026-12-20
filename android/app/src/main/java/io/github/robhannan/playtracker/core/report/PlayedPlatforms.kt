@@ -11,7 +11,7 @@ internal object PlayedPlatforms {
     private const val XBOX_PC = -3
     private const val LEGACY_XBOX = -4
     private val local = mapOf(STEAM to "steam", DECK to "deck", XBOX_PC to "pc", LEGACY_XBOX to "xbox")
-    private val names = IgdbPlatforms.NAMES + mapOf(11 to "Original Xbox", 22 to "Game Boy Color", 24 to "Game Boy Advance",
+    private val names = IgdbPlatforms.NAMES + mapOf(7 to "PlayStation", 11 to "Original Xbox", 22 to "Game Boy Color", 24 to "Game Boy Advance",
         STEAM to "Steam", DECK to "Steam Deck", XBOX_PC to "Xbox PC", LEGACY_XBOX to "Xbox")
     val storedIds = names.keys
     val ids = storedIds - LEGACY_XBOX
@@ -50,21 +50,26 @@ internal object PlayedPlatforms {
 
     // The compact Switch marks and OS logos already live in the report sprite.
     private val sprite = local + mapOf(XBOX_PC to "xbox", 6 to "pc", 14 to "mac", 34 to "android", 130 to "switch", 508 to "switch2")
-    private val compact = setOf(3, 7, 13, 23, 35)
+    private val compact = setOf(3, 13, 23, 35)
     private val shaded = setOf(4, 13, 18, 24, 29)
-    private fun logoPath(id: Int) = if (id == 169) "/platforms/169.png" else "/platforms/$id.svg"
+    private fun logoPath(id: Int) = if (id == 7 || id == 169) "/platforms/$id.png" else "/platforms/$id.svg"
     val logoPaths = (names.keys - sprite.keys).mapTo(mutableSetOf(), ::logoPath)
 
     fun icon(id: Int): String {
         sprite[id]?.let { return PlatformIcons.use(it) }
-        val shape = if (id in compact) "mark" else "wordmark"
+        val shape = when (id) {
+            7 -> "wordmark ps-wordmark"
+            in compact -> "mark"
+            else -> "wordmark"
+        }
         val tone = when (id) {
             in shaded -> " shaded"
             3, 11, 12 -> " silver"
             else -> " mono"
         }
         val version = if (id == 4) "?v=2" else ""
-        return """<img class="system-logo $shape$tone" alt="" src="${logoPath(id)}$version"${Html.imgAttrs(Html.ON_ERROR_DROP)}>"""
+        val symbol = if (id == 7) PlatformIcons.use("ps4") else ""
+        return """$symbol<img class="system-logo $shape$tone" alt="" src="${logoPath(id)}$version"${Html.imgAttrs(Html.ON_ERROR_DROP)}>"""
     }
 
     fun labels(sb: StringBuilder, ids: Set<Int>) {
@@ -126,6 +131,9 @@ internal object PlayedPlatforms {
 .system-logo.wordmark{width:72px;height:20px}
 .played-options .system-logo.wordmark{width:min(96px,100%);height:28px}
 .played-options button[value="4"] .system-logo{width:min(112px,100%)}
+/* The original PlayStation lettering occupies rows 340–440 of the 512px square. */
+.system-logo.wordmark.ps-wordmark{object-fit:cover;object-position:center 82.8%;width:68px;height:auto;aspect-ratio:4.94;flex-shrink:1;min-width:0}
+.played-options .system-logo.ps-wordmark{width:80px}
 .played-options .system-logo.mark{height:26px;width:26px}
 .wordmark+.platform-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .system-logo.mono{filter:brightness(0)}
