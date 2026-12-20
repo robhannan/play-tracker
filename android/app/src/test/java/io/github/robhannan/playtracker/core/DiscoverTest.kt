@@ -84,7 +84,16 @@ class DiscoverTest {
         assertEquals(listOf(18, 33, 19, 4, 22, 24, 21, 20, 5, 37, 41, 137, 130, 508), groups["Nintendo"])
         assertEquals(listOf(7, 8, 38, 9, 46, 48, 167), groups["PlayStation"])
         assertEquals(listOf(29, 35, 23), groups["Sega"])
-        assertEquals(listOf(-4, 11, 12, 49, 169), groups["Xbox"])
+        assertEquals(listOf(11, 12, 49, 169), groups["Xbox"])
+    }
+
+    @Test fun genericXboxIsReadOnlyForExistingEntries() {
+        val entry = PlayedChoice(7, "Adventure", true, platforms = setOf(-4))
+        val row = entry.observation(now)
+        assertEquals(entry, PlayedChoice.entries(listOf(row))[7L])
+        assertEquals(setOf("xbox"), PlayedPlatforms.filters(entry.platforms))
+        assertTrue(buildString { PlayedPlatforms.labels(this, entry.platforms) }.contains(">Xbox</span>"))
+        assertThrows(InvalidObservation::class.java) { PlayedChoice.platforms(row.payload) }
     }
 
     @Test fun everyTrackedPlatformHasAPersistableChoice() {
@@ -92,10 +101,10 @@ class DiscoverTest {
         val entry = PlayedChoice(7, "Adventure", true, platforms = local)
         val rows = Observation.parseRestore(Observation.toJsonArray(listOf(entry.observation(now))).toString())
         assertEquals(entry, PlayedChoice.entries(rows)[7L])
-        assertEquals(setOf("steam", "deck", "pc", "xbox"), PlayedPlatforms.filters(local))
+        assertEquals(setOf("steam", "deck", "pc"), PlayedPlatforms.filters(local))
         assertTrue(PlayedPlatforms.filters(PlayedPlatforms.ids).containsAll(io.github.robhannan.playtracker.core.report.PlatformIcons.IDS))
         assertEquals("6 -1 -3 -2", PlayedPlatforms.suggestions(listOf(6)))
-        assertEquals("12 -4", PlayedPlatforms.suggestions(listOf(12)))
+        assertEquals("12", PlayedPlatforms.suggestions(listOf(12)))
         assertEquals("41", PlayedPlatforms.suggestions(listOf(41)))
     }
 

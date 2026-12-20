@@ -34,12 +34,14 @@ data class PlayedChoice(val igdbId: Long, val title: String, val played: Boolean
     companion object {
         const val PAGE_SOURCE = "played"
 
-        fun platforms(request: JSONObject): Set<Int> {
+        fun platforms(request: JSONObject): Set<Int> = platforms(request, PlayedPlatforms.ids)
+
+        private fun platforms(request: JSONObject, allowed: Set<Int>): Set<Int> {
             val ids = request.optJSONArray("platforms") ?: throw InvalidObservation("Expected a list of platforms")
-            if (ids.length() > PlayedPlatforms.ids.size) throw InvalidObservation("Too many platforms")
+            if (ids.length() > allowed.size) throw InvalidObservation("Too many platforms")
             return (0 until ids.length()).mapTo(linkedSetOf()) { index ->
                 val id = ids.opt(index) as? Int
-                if (id == null || id !in PlayedPlatforms.ids) throw InvalidObservation("Unknown platform")
+                if (id == null || id !in allowed) throw InvalidObservation("Unknown platform")
                 id
             }
         }
@@ -66,7 +68,7 @@ data class PlayedChoice(val igdbId: Long, val title: String, val played: Boolean
                 when (row.payload.opt("played") as? Boolean) {
                     true -> {
                         val selected = if (!row.payload.has("platforms")) emptySet() else try {
-                            platforms(row.payload)
+                            platforms(row.payload, PlayedPlatforms.storedIds)
                         } catch (_: InvalidObservation) { continue }
                         val cover = (row.payload.opt("coverId") as? String)?.takeIf(IgdbMeta.imageId::matches)
                         result[id] = PlayedChoice(id, title, true, cover, selected)

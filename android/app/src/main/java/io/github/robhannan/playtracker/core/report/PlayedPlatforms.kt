@@ -9,11 +9,12 @@ internal object PlayedPlatforms {
     private const val STEAM = -1
     private const val DECK = -2
     private const val XBOX_PC = -3
-    private const val XBOX = -4
-    private val local = mapOf(STEAM to "steam", DECK to "deck", XBOX_PC to "pc", XBOX to "xbox")
+    private const val LEGACY_XBOX = -4
+    private val local = mapOf(STEAM to "steam", DECK to "deck", XBOX_PC to "pc", LEGACY_XBOX to "xbox")
     private val names = IgdbPlatforms.NAMES + mapOf(11 to "Original Xbox", 22 to "Game Boy Color", 24 to "Game Boy Advance",
-        STEAM to "Steam", DECK to "Steam Deck", XBOX_PC to "Xbox PC", XBOX to "Xbox")
-    val ids = names.keys
+        STEAM to "Steam", DECK to "Steam Deck", XBOX_PC to "Xbox PC", LEGACY_XBOX to "Xbox")
+    val storedIds = names.keys
+    val ids = storedIds - LEGACY_XBOX
     private val shared = local + mapOf(14 to "mac", 34 to "android", 48 to "ps4", 130 to "switch", 167 to "ps5", 508 to "switch2")
     // First worldwide launch, including handhelds. IGDB's PC entry means Windows.
     private val xbox = setOf(11, 12, 49, 169)
@@ -21,18 +22,17 @@ internal object PlayedPlatforms {
         "Nintendo" to listOf(18, 33, 19, 4, 22, 24, 21, 20, 5, 37, 41, 137, 130, 508),
         "PlayStation" to listOf(7, 8, 38, 9, 46, 48, 167),
         "Sega" to listOf(29, 35, 23),
-        "Xbox" to listOf(XBOX) + xbox,
+        "Xbox" to xbox,
         "Computers" to listOf(13, 14, 6, 3, STEAM, XBOX_PC, DECK),
         "Mobile" to listOf(39, 34),
     )
-    private val orderedIds = groups.values.flatten()
+    private val orderedIds = groups.values.flatten() + LEGACY_XBOX
 
     // Suggest related tracking choices without adding them to IGDB release metadata.
     fun suggestions(releases: List<Int>): String = buildSet {
         addAll(releases)
         if (6 in releases) addAll(listOf(STEAM, XBOX_PC, DECK))
         if (3 in releases || 14 in releases) add(STEAM)
-        if (releases.any { it in xbox }) add(XBOX)
     }.joinToString(" ")
 
     fun filters(ids: Set<Int>): Set<String> = buildSet {
