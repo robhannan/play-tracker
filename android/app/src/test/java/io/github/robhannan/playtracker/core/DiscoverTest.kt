@@ -99,6 +99,10 @@ class DiscoverTest {
         assertTrue(series.contains("/platforms/169.png") && series.contains("system-logo wordmark"))
     }
 
+    @Test fun onlyLinuxAndXboxPcNeedSeparateTextLabels() {
+        assertEquals(setOf(3, -3), PlayedPlatforms.ids.filterNot { "system-logo wordmark" in PlayedPlatforms.icon(it) }.toSet())
+    }
+
     @Test fun genericXboxIsReadOnlyForExistingEntries() {
         val entry = PlayedChoice(7, "Adventure", true, platforms = setOf(-4))
         val row = entry.observation(now)
@@ -128,7 +132,7 @@ class DiscoverTest {
         assertTrue(games.contains("""data-u="1" data-p="igdb-41 switch igdb-4 igdb-12 xbox""""))
         assertTrue(games.contains("""<option value="igdb-41">Wii U</option>"""))
         assertTrue(games.contains("""<option value="igdb-12">Xbox 360</option>"""))
-        assertTrue(games.contains("""href="#pi-switch""""))
+        assertTrue(games.contains("""src="/platforms/130.svg""""))
         assertTrue(games.contains("""src="/platforms/41.svg""""))
         assertFalse(games.contains("data-t="))
         val detail = GamePage.render(entry.detail(now, null), "test")

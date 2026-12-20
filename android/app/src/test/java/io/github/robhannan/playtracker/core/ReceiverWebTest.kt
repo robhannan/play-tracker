@@ -386,6 +386,10 @@ class ReceiverWebTest {
     }
 
     @Test fun platformLogosAreBundledAndOnlyServedOnExactGetPaths() {
+        val xml = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+        }.newDocumentBuilder()
         for (path in io.github.robhannan.playtracker.core.report.PlayedPlatforms.logoPaths) {
             val response = handle(req("GET", path), tok = null)
             assertEquals(path, 200, response.status)
@@ -394,7 +398,8 @@ class ReceiverWebTest {
                 assertEquals("PNG", String(response.bytes!!, 1, 3))
             } else {
                 assertEquals("image/svg+xml", response.contentType)
-                assertTrue(response.body.contains("<svg"))
+                val root = xml.parse(response.body.byteInputStream()).documentElement
+                assertEquals(path, "svg", root.localName)
                 assertFalse(response.body.contains("<script"))
             }
             assertTrue(header(response, "Content-Security-Policy")!!.contains("default-src 'none'"))

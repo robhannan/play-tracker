@@ -48,18 +48,21 @@ internal object PlayedPlatforms {
         return Fmt.platform(key, both)
     }
 
-    // The compact Switch marks and OS logos already live in the report sprite.
-    private val sprite = local + mapOf(XBOX_PC to "xbox", 6 to "pc", 14 to "mac", 34 to "android", 130 to "switch", 508 to "switch2")
-    private val compact = setOf(3, 13, 23, 35)
+    private val sprite = mapOf(XBOX_PC to "xbox", LEGACY_XBOX to "xbox")
     private val shaded = setOf(4, 13, 18, 24, 29)
-    private fun logoPath(id: Int) = if (id == 7 || id == 169) "/platforms/$id.png" else "/platforms/$id.svg"
+    private fun logoPath(id: Int) = when (id) {
+        STEAM -> "/platforms/steam.svg"
+        DECK -> "/platforms/deck.svg"
+        7, 169 -> "/platforms/$id.png"
+        else -> "/platforms/$id.svg"
+    }
     val logoPaths = (names.keys - sprite.keys).mapTo(mutableSetOf(), ::logoPath)
 
     fun icon(id: Int): String {
         sprite[id]?.let { return PlatformIcons.use(it) }
         val shape = when (id) {
             7 -> "wordmark ps-wordmark"
-            in compact -> "mark"
+            3 -> "mark"
             else -> "wordmark"
         }
         val tone = when (id) {
@@ -67,7 +70,10 @@ internal object PlayedPlatforms {
             3, 11, 12 -> " silver"
             else -> " mono"
         }
-        val version = if (id == 4) "?v=2" else ""
+        val version = when (id) {
+            4, 13, 23, 35 -> "?v=2"
+            else -> ""
+        }
         val symbol = if (id == 7) PlatformIcons.use("ps4") else ""
         return """$symbol<img class="system-logo $shape$tone" alt="" src="${logoPath(id)}$version"${Html.imgAttrs(Html.ON_ERROR_DROP)}>"""
     }
@@ -130,10 +136,11 @@ internal object PlayedPlatforms {
 .system-logo{display:block;object-fit:contain;width:22px;height:22px;flex:none}
 .system-logo.wordmark{width:72px;height:20px}
 .played-options .system-logo.wordmark{width:min(96px,100%);height:28px}
-.played-options button[value="4"] .system-logo{width:min(112px,100%)}
+.played-options button:is([value="4"],[value="508"],[value="130"],[value="23"],[value="34"]) .system-logo{width:min(112px,100%)}
 /* The original PlayStation lettering occupies rows 340–440 of the 512px square. */
 .system-logo.wordmark.ps-wordmark{object-fit:cover;object-position:center 82.8%;width:68px;height:auto;aspect-ratio:4.94;flex-shrink:1;min-width:0}
 .played-options .system-logo.ps-wordmark{width:80px}
+.played-options button[value="14"] .system-logo{height:23px}
 .played-options .system-logo.mark{height:26px;width:26px}
 .wordmark+.platform-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .system-logo.mono{filter:brightness(0)}
