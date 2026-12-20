@@ -84,12 +84,12 @@ class DiscoverTest {
         assertTrue(games.contains("""<option value="igdb-41">Wii U</option>"""))
         assertTrue(games.contains("""<option value="igdb-12">Xbox 360</option>"""))
         assertTrue(games.contains("""href="#pi-switch""""))
-        assertTrue(games.contains("""class="hardware""""))
+        assertTrue(games.contains("""src="/platforms/41.svg""""))
         assertFalse(games.contains("data-t="))
         val detail = GamePage.render(entry.detail(now, null), "test")
         assertTrue(detail.contains("""data-selected="41 130 4 12""""))
         for (id in IgdbPlatforms.NAMES.keys) {
-            assertTrue(detail.contains("""type="checkbox" value="$id""""))
+            assertTrue(detail.contains("""type="button" value="$id" aria-pressed="false""""))
             assertTrue(PlayedPlatforms.icon(id).isNotEmpty())
         }
         System.getenv("REPORT_SAMPLE_OUT")?.let { path ->

@@ -2288,6 +2288,8 @@ Verified with `./gradlew --console=plain -q :app:testDebugUnitTest` in `android`
 
 ### WP9 · Discover
 
+The platform picker uses multi-select pills with a highlighted pressed state and [locally served logos](PLATFORM-LOGOS.md). Touch and keyboard checks covered both themes at 320, 390 and 412 px. The sample-enabled Java 17 build passed 688 tests with 9 skipped. Verified all 29 new SVGs byte for byte on the SHIELD and checked all 34 buttons in Discover and on a saved Played game.
+
 Played platform selection uses all 34 named IGDB platforms supported by the report. The picker prioritises known releases and saved choices, including consoles outside the tracked library. The detail page edits the active Played entry even after the catalogue changes. Games shows icons and filters for the selected platforms. Xbox generations also match the Xbox family filter. Manual PC stays distinct from Steam and Xbox PC. These labels never create tracked totals, dates or platform activity.
 
 Verified with `:app:testDebugUnitTest :app:assembleDebug` and sample generation on Java 17 (687 passed, 9 skipped). Simulated touch tests covered selection, cancellation, editing, clearing and filtering on sample reports at 320, 390, 412 and 820 px. Verified the installed APK, health, release suggestions on a saved game, Discover controls and rejection of an invalid platform on the SHIELD.

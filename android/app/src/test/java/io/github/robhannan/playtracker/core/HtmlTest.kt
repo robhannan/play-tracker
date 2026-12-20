@@ -177,7 +177,9 @@ class HtmlTest {
         assertFalse(html.contains("url("))
         assertFalse(html.contains("@import"))
         assertFalse("only the page's own icon is a link", html.replace(Favicon.LINK, "").contains("<link"))
-        assertFalse(html.contains("<img"))
+        for (img in Regex("<img [^>]+>").findAll(html)) {
+            assertTrue(img.value.contains("""src="/platforms/"""))
+        }
         assertTrue(html.contains("prefers-color-scheme:dark"))
         assertTrue(html.contains("max-width:640px"))
     }

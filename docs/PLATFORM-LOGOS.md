@@ -1,0 +1,37 @@
+# Played platform logos
+
+The report serves these bundled SVGs locally. The numbers match IGDB platform IDs. Brand names and logos belong to their respective owners. The links give the source files and their attribution and licence information. SVG whitespace and line endings are normalised.
+
+The existing Android, Apple, Windows, Nintendo Switch and Nintendo Switch 2 marks come from the platform sprite documented in PlatformIcons.kt. Tux is the Linux mascot by Larry Ewing (lewing@isc.tamu.edu), created with The GIMP. The SVG credits Larry Ewing, Simon Budig and Garrett LeSage. The DOS option uses Microsoft’s MS-DOS icon.
+
+| ID | File | Source |
+|---|---|---|
+| 3 | [Tux.svg](https://commons.wikimedia.org/wiki/File:Tux.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/3/35/Tux.svg) |
+| 4 | [Nintendo 64 (logo).svg](https://en.wikipedia.org/wiki/File:Nintendo_64_%28logo%29.svg) | [SVG](https://upload.wikimedia.org/wikipedia/en/2/2d/Nintendo_64_%28logo%29.svg) |
+| 5 | [Wii.svg](https://commons.wikimedia.org/wiki/File:Wii.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/b/bc/Wii.svg) |
+| 7 | [Playstation logo colour.svg](https://commons.wikimedia.org/wiki/File:Playstation_logo_colour.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/4/4e/Playstation_logo_colour.svg) |
+| 8 | [PlayStation 2 logo.svg](https://commons.wikimedia.org/wiki/File:PlayStation_2_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/7/76/PlayStation_2_logo.svg) |
+| 9 | [PlayStation 3 logo (2009).svg](https://commons.wikimedia.org/wiki/File:PlayStation_3_logo_%282009%29.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/0/05/PlayStation_3_logo_%282009%29.svg) |
+| 11 | [Xbox Logo 2001.svg](https://commons.wikimedia.org/wiki/File:Xbox_Logo_2001.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/1/18/Xbox_Logo_2001.svg) |
+| 12 | [Xbox 360 full logo.svg](https://en.wikipedia.org/wiki/File:Xbox_360_full_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/en/0/0c/Xbox_360_full_logo.svg) |
+| 13 | [Msdos-icon.svg](https://commons.wikimedia.org/wiki/File:Msdos-icon.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/e/ea/Msdos-icon.svg) |
+| 18 | [NES logo.svg](https://commons.wikimedia.org/wiki/File:NES_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/0/0d/NES_logo.svg) |
+| 19 | [Super Nintendo Entertainment System logo.svg](https://commons.wikimedia.org/wiki/File:Super_Nintendo_Entertainment_System_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/3/33/Super_Nintendo_Entertainment_System_logo.svg) |
+| 20 | [Nintendo DS Logo.svg](https://commons.wikimedia.org/wiki/File:Nintendo_DS_Logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/a/af/Nintendo_DS_Logo.svg) |
+| 21 | [Nintendo Gamecube Logo.svg](https://en.wikipedia.org/wiki/File:Nintendo_Gamecube_Logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/en/e/e6/Nintendo_Gamecube_Logo.svg) |
+| 22 | [Game Boy Color logo.svg](https://commons.wikimedia.org/wiki/File:Game_Boy_Color_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/c/c5/Game_Boy_Color_logo.svg) |
+| 23 | [Dreamcast logo PAL.svg](https://commons.wikimedia.org/wiki/File:Dreamcast_logo_PAL.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/b/b9/Dreamcast_logo_PAL.svg) |
+| 24 | [Game Boy Advance logo.svg](https://commons.wikimedia.org/wiki/File:Game_Boy_Advance_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/5/50/Game_Boy_Advance_logo.svg) |
+| 29 | [Megadrive logo.svg](https://en.wikipedia.org/wiki/File:Megadrive_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/en/c/c6/Megadrive_logo.svg) |
+| 33 | [Nintendo Game Boy Logo.svg](https://commons.wikimedia.org/wiki/File:Nintendo_Game_Boy_Logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/f/f2/Nintendo_Game_Boy_Logo.svg) |
+| 35 | [Game gear us-jp logo.svg](https://commons.wikimedia.org/wiki/File:Game_gear_us-jp_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/4/41/Game_gear_us-jp_logo.svg) |
+| 37 | [Nintendo 3DS logo.svg](https://commons.wikimedia.org/wiki/File:Nintendo_3DS_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/8/89/Nintendo_3DS_logo.svg) |
+| 38 | [PSP Logo.svg](https://commons.wikimedia.org/wiki/File:PSP_Logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/0/0e/PSP_Logo.svg) |
+| 39 | [IOS wordmark (2017).svg](https://commons.wikimedia.org/wiki/File:IOS_wordmark_%282017%29.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/6/63/IOS_wordmark_%282017%29.svg) |
+| 41 | [WiiU.svg](https://commons.wikimedia.org/wiki/File:WiiU.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/7/7e/WiiU.svg) |
+| 46 | [PlayStation Vita logo.svg](https://commons.wikimedia.org/wiki/File:PlayStation_Vita_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/3/3d/PlayStation_Vita_logo.svg) |
+| 48 | [PlayStation 4 logo and wordmark.svg](https://commons.wikimedia.org/wiki/File:PlayStation_4_logo_and_wordmark.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/8/87/PlayStation_4_logo_and_wordmark.svg) |
+| 49 | [Xbox One.svg](https://commons.wikimedia.org/wiki/File:Xbox_One.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/9/98/Xbox_One.svg) |
+| 137 | [New Nintendo 3DS logo.svg](https://commons.wikimedia.org/wiki/File:New_Nintendo_3DS_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/b/be/New_Nintendo_3DS_logo.svg) |
+| 167 | [PlayStation 5 logo and wordmark.svg](https://commons.wikimedia.org/wiki/File:PlayStation_5_logo_and_wordmark.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/c/cb/PlayStation_5_logo_and_wordmark.svg) |
+| 169 | [Xbox Series X S color.svg](https://commons.wikimedia.org/wiki/File:Xbox_Series_X_S_color.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/9/90/Xbox_Series_X_S_color.svg) |

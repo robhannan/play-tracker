@@ -10,6 +10,7 @@ import io.github.robhannan.playtracker.core.art.ImageChoice
 import io.github.robhannan.playtracker.core.art.SgdbId
 import io.github.robhannan.playtracker.core.report.Favicon
 import io.github.robhannan.playtracker.core.report.WebApp
+import io.github.robhannan.playtracker.core.report.PlayedPlatforms
 import io.github.robhannan.playtracker.core.report.GameKey
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.KeyRef
@@ -216,12 +217,9 @@ object ReceiverLogic {
         "X-Content-Type-Options" to "nosniff", "Referrer-Policy" to "no-referrer", "X-Frame-Options" to "DENY",
     )
 
-    /**
-     * `GET /favicon.svg`: the page icon, with no login (browsers fetch it without the page's cookie in some cases, and it is one constant string with no
-     * data in it). Its own tight policy: it may style itself and nothing else.
-     */
-    private fun favicon(): Response = Response(
-        200, Favicon.SVG, "image/svg+xml",
+    /** The favicon and bundled platform logos are public, cacheable assets with no user data. */
+    private fun svg(content: String): Response = Response(
+        200, content, "image/svg+xml",
         listOf("Content-Security-Policy" to "default-src 'none'; style-src 'unsafe-inline'", "X-Content-Type-Options" to "nosniff", "Referrer-Policy" to "no-referrer"),
         cacheControl = Favicon.CACHE_CONTROL,
     )
@@ -521,7 +519,11 @@ object ReceiverLogic {
 
         if (head.method == "GET" && head.path == "/v1/health") return Response(200, """{"ok":true}""")
         if (web != null && head.path.startsWith(ICON_PATH)) return icon(head, input, web, token, phoneToken)
-        if (web != null && head.method == "GET" && head.path == Favicon.PATH) return favicon()
+        if (web != null && head.method == "GET" && head.path == Favicon.PATH) return svg(Favicon.SVG)
+        if (web != null && head.method == "GET") PlayedPlatforms.logoPaths[head.path]?.let { id ->
+            val logo = WebApp::class.java.getResourceAsStream("platforms/$id.svg")?.bufferedReader()?.use { it.readText() }
+            if (logo != null) return svg(logo)
+        }
         if (web != null && head.method == "GET" && (head.path == WebApp.PATH || head.path in WebApp.ICONS)) return webAppFile(head.path)
         if (web != null && head.method == "GET" && head.path == "/") return page(head, token(), web)
         if (web != null && head.method == "GET" && head.path.startsWith(GameKey.PREFIX)) return gamePage(head, token(), web)

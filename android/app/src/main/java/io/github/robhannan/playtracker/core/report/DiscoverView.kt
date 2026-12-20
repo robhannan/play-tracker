@@ -141,7 +141,7 @@ internal object DiscoverView {
         }
         for (id in game.platforms) {
             val name = IgdbPlatforms.NAMES[id] ?: continue
-            append("""<span class="pick-platform">${PlayedPlatforms.icon(id)}${esc(name)}</span>""")
+            append("""<span class="pick-platform">${PlayedPlatforms.icon(id)}<span class="platform-name">${esc(name)}</span></span>""")
         }
         append("</div>")
         if (similar.isNotEmpty()) {

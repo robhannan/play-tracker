@@ -385,6 +385,21 @@ class ReceiverWebTest {
         assertTrue(header(handle(req("GET", "/")), "Content-Security-Policy")!!.contains("manifest-src 'self'"))
     }
 
+    @Test fun platformLogosAreBundledAndOnlyServedOnExactGetPaths() {
+        for (path in io.github.robhannan.playtracker.core.report.PlayedPlatforms.logoPaths.keys) {
+            val response = handle(req("GET", path), tok = null)
+            assertEquals(path, 200, response.status)
+            assertEquals("image/svg+xml", response.contentType)
+            assertTrue(response.body.contains("<svg"))
+            assertFalse(response.body.contains("<script"))
+            assertTrue(header(response, "Content-Security-Policy")!!.contains("default-src 'none'"))
+            assertEquals("nosniff", header(response, "X-Content-Type-Options"))
+        }
+        assertEquals(404, handle(req("GET", "/platforms/404.svg")).status)
+        assertEquals(404, handle(req("GET", "/platforms/41.svg"), w = null).status)
+        assertEquals(404, handle(req("POST", "/platforms/41.svg", body = "{}")).status)
+    }
+
     @Test fun theManifestIconsArePngsOfTheSizesItStates() {
         for ((path, size) in listOf("/app-icon-192.png" to 192, "/app-icon-512.png" to 512, "/app-icon-maskable-192.png" to 192, "/app-icon-maskable-512.png" to 512)) {
             val r = handle(req("GET", path), tok = null)
