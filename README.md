@@ -20,6 +20,10 @@ The design, contracts and a log of what was built and verified are in [docs/PLAN
   several platforms is merged (name matches are tagged "merged by name" and can be split).
 - **Report page** on port 8473, opened from a phone or the Mac: this week, a heatmap of play days, hero banner,
   per-platform charts, and a Games list with filter and sort (platform, genre, achievements, story, release date and so on).
+- **Discover** (the compass between Home and Games) shows new releases, upcoming games, popular games and hidden gems
+  for your platforms. Rate games or mark favourites for personalised picks. Open a game to add it to Start Playing
+  or choose **Not interested**. Restore dismissed titles at the bottom of Discover. The SHIELD refreshes the catalogue
+  daily using IGDB. Weekly and monthly chart changes appear once enough daily visit rankings have been collected.
 - **Start Playing** lets you use **+ Add** to search IGDB by title and choose a game by cover and release year, even before
   you’ve played it. Search sends the title
   through the SHIELD to IGDB only when you submit it.
@@ -141,7 +145,7 @@ time it starts or runs (opening the app does it at once). Push only what you wan
 |---|---|---|
 | `steam.apikey` | Steam | steamcommunity.com/dev/apikey (any domain name) |
 | `steamgriddb.apikey` | Primary artwork source | steamgriddb.com, Profile, Preferences, API |
-| `igdb.clientid`, `igdb.secret` | The "About" section, genre filter and fallback Android covers | A Twitch application at dev.twitch.tv/console (client credentials); push the client id and the secret as two keys |
+| `igdb.clientid`, `igdb.secret` | Discover, the "About" section, genre filter and fallback Android covers | A Twitch application at dev.twitch.tv/console (client credentials); push the client id and the secret as two keys |
 | `psn.npsso` | PlayStation | Sign in at playstation.com, then open `https://ca.account.sony.com/api/v1/ssocookie` and copy the `npsso` value |
 | `xbox.openxbl` | Xbox | Sign in at xbl.io with your Xbox account and create an API key |
 | `nintendo.session` | Nintendo | Not pushed by hand: run `node tools/auth-nintendo.ts start`, sign in at the printed address, then pipe the "Select this account" link into `node tools/auth-nintendo.ts finish` (it keeps the session token in the Keychain and pushes it for you) |
