@@ -70,21 +70,33 @@ class DiscoverTest {
         assertEquals(edited, PlayedChoice.entries(rows)[7L])
         assertNull(save.platform)
         assertEquals(original, PlayedChoice.entries(rows + original.observation(now.plusSeconds(2)))[7L])
-        for (bad in listOf("null", "true", "[999999]", "[6.5]", "[\"41\"]")) {
+        for (bad in listOf("null", "true", "[999999]", "[-999]", "[6.5]", "[\"41\"]")) {
             assertThrows(InvalidObservation::class.java) { PlayedChoice.platforms(JSONObject("{\"platforms\":$bad}")) }
         }
     }
 
     @Test fun pickerGroupsEveryPlatformOnceInLaunchOrder() {
         val groups = PlayedPlatforms.dialog().split("<legend>").drop(1).associate { section ->
-            section.substringBefore("</legend>") to Regex("""value="(\d+)"""").findAll(section).map { it.groupValues[1].toInt() }.toList()
+            section.substringBefore("</legend>") to Regex("""value="(-?\d+)"""").findAll(section).map { it.groupValues[1].toInt() }.toList()
         }
-        assertEquals(IgdbPlatforms.NAMES.keys.sorted(), groups.values.flatten().sorted())
+        assertEquals(PlayedPlatforms.ids.sorted(), groups.values.flatten().sorted())
         assertEquals(listOf("Nintendo", "PlayStation", "Sega", "Xbox", "Computers", "Mobile"), groups.keys.toList())
         assertEquals(listOf(18, 33, 19, 4, 22, 24, 21, 20, 5, 37, 41, 137, 130, 508), groups["Nintendo"])
         assertEquals(listOf(7, 8, 38, 9, 46, 48, 167), groups["PlayStation"])
         assertEquals(listOf(29, 35, 23), groups["Sega"])
-        assertEquals(listOf(11, 12, 49, 169), groups["Xbox"])
+        assertEquals(listOf(-4, 11, 12, 49, 169), groups["Xbox"])
+    }
+
+    @Test fun everyTrackedPlatformHasAPersistableChoice() {
+        val local = PlayedPlatforms.ids - IgdbPlatforms.NAMES.keys
+        val entry = PlayedChoice(7, "Adventure", true, platforms = local)
+        val rows = Observation.parseRestore(Observation.toJsonArray(listOf(entry.observation(now))).toString())
+        assertEquals(entry, PlayedChoice.entries(rows)[7L])
+        assertEquals(setOf("steam", "deck", "pc", "xbox"), PlayedPlatforms.filters(local))
+        assertTrue(PlayedPlatforms.filters(PlayedPlatforms.ids).containsAll(io.github.robhannan.playtracker.core.report.PlatformIcons.IDS))
+        assertEquals("6 -1 -3 -2", PlayedPlatforms.suggestions(listOf(6)))
+        assertEquals("12 -4", PlayedPlatforms.suggestions(listOf(12)))
+        assertEquals("41", PlayedPlatforms.suggestions(listOf(41)))
     }
 
     @Test fun platformIconsAndFiltersUseExactConsolesWithoutAddingPlaytime() {

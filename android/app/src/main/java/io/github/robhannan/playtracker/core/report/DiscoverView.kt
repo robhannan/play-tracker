@@ -156,7 +156,7 @@ internal object DiscoverView {
         info.igdbUrl?.let { append("""<a href="${esc(it)}" target="_blank" rel="noopener noreferrer">View on IGDB ↗</a>""") }
         append("""</div></div><div class="pick-actions">""")
         Html.wantButton(this, game.choice)
-        append("""<button class="quiet" aria-haspopup="dialog" data-releases="${game.releases.joinToString(" ")}" data-played="${game.id}">Played</button>""")
+        append("""<button class="quiet" aria-haspopup="dialog" data-releases="${PlayedPlatforms.suggestions(game.releases)}" data-played="${game.id}">Played</button>""")
         append("""<button class="quiet" data-dismiss="${game.id}">Not interested</button></div></template>""")
     }
 

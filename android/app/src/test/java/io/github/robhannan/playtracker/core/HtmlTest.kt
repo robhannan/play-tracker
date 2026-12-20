@@ -207,7 +207,7 @@ class HtmlTest {
         assertTrue(html.contains("aria-label=\"PC (Xbox): "))
         val rows = html.replace(Regex("<template class=\"ptt\">.*?</template>"), "")   // the Games tracked tooltips label platforms library-wide
         assertFalse(rows.contains("<span class=\"chip pc\">" + PlatformIcons.use("pc") + "PC (Xbox)</span>"))  // no pc day for the game that has both
-        assertFalse(html.contains(">Steam</span>")); assertFalse(html.contains("</i>Steam "))
+        assertFalse(html.substringBefore("</main>").contains(">Steam</span>")); assertFalse(html.contains("</i>Steam "))
         assertTrue(html.contains(".steam{--pf:#af92ff") && html.contains(".xbox{--pf:#b2dc75"))
     }
 

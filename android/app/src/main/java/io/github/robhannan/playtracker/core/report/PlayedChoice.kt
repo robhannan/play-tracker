@@ -9,7 +9,6 @@ import io.github.robhannan.playtracker.core.ach.StoryOverrides
 import io.github.robhannan.playtracker.core.ach.StoryResult
 import io.github.robhannan.playtracker.core.ach.StoryResults
 import io.github.robhannan.playtracker.core.igdb.IgdbMeta
-import io.github.robhannan.playtracker.core.igdb.IgdbPlatforms
 import io.github.robhannan.playtracker.core.iso
 import io.github.robhannan.playtracker.core.prefs.GamePrefs
 import java.time.Instant
@@ -17,7 +16,7 @@ import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A historical play with optional IGDB platform ids, independent of measured play time. */
+/** A historical play with optional platform choices, independent of measured play time. */
 data class PlayedChoice(val igdbId: Long, val title: String, val played: Boolean, val coverId: String? = null, val platforms: Set<Int> = emptySet()) {
     val pageKey: KeyRef get() = KeyRef(PAGE_SOURCE, igdbId.toString())
 
@@ -37,10 +36,10 @@ data class PlayedChoice(val igdbId: Long, val title: String, val played: Boolean
 
         fun platforms(request: JSONObject): Set<Int> {
             val ids = request.optJSONArray("platforms") ?: throw InvalidObservation("Expected a list of platforms")
-            if (ids.length() > IgdbPlatforms.NAMES.size) throw InvalidObservation("Too many platforms")
+            if (ids.length() > PlayedPlatforms.ids.size) throw InvalidObservation("Too many platforms")
             return (0 until ids.length()).mapTo(linkedSetOf()) { index ->
                 val id = ids.opt(index) as? Int
-                if (id == null || id !in IgdbPlatforms.NAMES) throw InvalidObservation("Unknown platform")
+                if (id == null || id !in PlayedPlatforms.ids) throw InvalidObservation("Unknown platform")
                 id
             }
         }

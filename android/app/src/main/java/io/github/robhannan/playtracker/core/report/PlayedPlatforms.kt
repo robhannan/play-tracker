@@ -3,21 +3,37 @@ package io.github.robhannan.playtracker.core.report
 import io.github.robhannan.playtracker.core.igdb.IgdbPlatforms
 import io.github.robhannan.playtracker.core.report.Html.esc
 
-/** IGDB release platforms are choices, not measured sources. Keep exact console generations on the saved entry. */
+/** Manual choices never contribute measured playtime. Keep exact console generations on the saved entry. */
 internal object PlayedPlatforms {
-    private val names = IgdbPlatforms.NAMES + mapOf(11 to "Original Xbox", 22 to "Game Boy Color", 24 to "Game Boy Advance")
-    private val shared = mapOf(14 to "mac", 34 to "android", 48 to "ps4", 130 to "switch", 167 to "ps5", 508 to "switch2")
+    // Persisted local IDs stay separate from positive IGDB platform IDs.
+    private const val STEAM = -1
+    private const val DECK = -2
+    private const val XBOX_PC = -3
+    private const val XBOX = -4
+    private val local = mapOf(STEAM to "steam", DECK to "deck", XBOX_PC to "pc", XBOX to "xbox")
+    private val names = IgdbPlatforms.NAMES + mapOf(11 to "Original Xbox", 22 to "Game Boy Color", 24 to "Game Boy Advance",
+        STEAM to "Steam", DECK to "Steam Deck", XBOX_PC to "Xbox PC", XBOX to "Xbox")
+    val ids = names.keys
+    private val shared = local + mapOf(14 to "mac", 34 to "android", 48 to "ps4", 130 to "switch", 167 to "ps5", 508 to "switch2")
     // First worldwide launch, including handhelds. IGDB's PC entry means Windows.
     private val xbox = setOf(11, 12, 49, 169)
     private val groups = mapOf(
         "Nintendo" to listOf(18, 33, 19, 4, 22, 24, 21, 20, 5, 37, 41, 137, 130, 508),
         "PlayStation" to listOf(7, 8, 38, 9, 46, 48, 167),
         "Sega" to listOf(29, 35, 23),
-        "Xbox" to xbox,
-        "Computers" to listOf(13, 14, 6, 3),
+        "Xbox" to listOf(XBOX) + xbox,
+        "Computers" to listOf(13, 14, 6, 3, STEAM, XBOX_PC, DECK),
         "Mobile" to listOf(39, 34),
     )
     private val orderedIds = groups.values.flatten()
+
+    // Suggest related tracking choices without adding them to IGDB release metadata.
+    fun suggestions(releases: List<Int>): String = buildSet {
+        addAll(releases)
+        if (6 in releases) addAll(listOf(STEAM, XBOX_PC, DECK))
+        if (3 in releases || 14 in releases) add(STEAM)
+        if (releases.any { it in xbox }) add(XBOX)
+    }.joinToString(" ")
 
     fun filters(ids: Set<Int>): Set<String> = buildSet {
         for (id in ids) {
@@ -33,19 +49,17 @@ internal object PlayedPlatforms {
     }
 
     // The compact Switch marks and OS logos already live in the report sprite.
-    private val sprite = mapOf(6 to "pc", 14 to "mac", 34 to "android", 130 to "switch", 508 to "switch2")
+    private val sprite = local + mapOf(XBOX_PC to "xbox", 6 to "pc", 14 to "mac", 34 to "android", 130 to "switch", 508 to "switch2")
     private val compact = setOf(3, 4, 7, 13, 23, 35, 169)
-    private val colour = setOf(3, 4, 7, 13, 169)
-    private val shaded = setOf(18, 24, 29)
+    private val shaded = setOf(4, 13, 18, 24, 29)
     val logoPaths = (names.keys - sprite.keys).associateBy { "/platforms/$it.svg" }
 
     fun icon(id: Int): String {
         sprite[id]?.let { return PlatformIcons.use(it) }
         val shape = if (id in compact) "mark" else "wordmark"
         val tone = when (id) {
-            in colour -> ""
             in shaded -> " shaded"
-            11, 12 -> " silver"
+            3, 11, 12, 169 -> " silver"
             else -> " mono"
         }
         return """<img class="system-logo $shape$tone" alt="" src="/platforms/$id.svg"${Html.imgAttrs(Html.ON_ERROR_DROP)}>"""
@@ -59,7 +73,7 @@ internal object PlayedPlatforms {
 
     fun editButton(sb: StringBuilder, entry: PlayedChoice, releases: List<Int>) {
         sb.append("""<div class="edit played-edit"><button type="button" id="edit-played" data-id="${entry.igdbId}"
-            data-releases="${releases.joinToString(" ")}" data-selected="${entry.platforms.joinToString(" ")}" aria-haspopup="dialog" aria-label="Edit played platforms${if (entry.platforms.isEmpty()) "" else ": " + esc(entry.platforms.joinToString { names.getValue(it) })}">""")
+            data-releases="${suggestions(releases)}" data-selected="${entry.platforms.joinToString(" ")}" aria-haspopup="dialog" aria-label="Edit played platforms${if (entry.platforms.isEmpty()) "" else ": " + esc(entry.platforms.joinToString { names.getValue(it) })}">""")
         if (entry.platforms.isEmpty()) sb.append("Set platform") else labels(sb, entry.platforms)
         sb.append("""<svg class="pencil" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 17 3l4 4-13 13-5 1zM14 6l4 4"/></svg></button>
             <span class="msg" role="status"></span></div>""")
@@ -111,6 +125,9 @@ internal object PlayedPlatforms {
 .played-options .system-logo.wordmark{width:min(96px,100%);height:28px}
 .played-options .system-logo.mark{height:26px;width:26px}
 .wordmark+.platform-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.system-logo.mono{filter:brightness(0)}
+.system-logo.shaded{filter:grayscale(1) contrast(1.25)}
+.system-logo.silver{filter:grayscale(1) invert(1) contrast(1.6)}
 #edit-played .system-logo.mono,.played-options button[aria-pressed=true] .mono{filter:brightness(0) invert(1)}
 #edit-played .system-logo.silver,.played-options button[aria-pressed=true] .silver{filter:grayscale(1) brightness(1.35)}
 #edit-played .system-logo.shaded,.played-options button[aria-pressed=true] .shaded{filter:grayscale(1) invert(1) contrast(1.6)}
