@@ -15,7 +15,7 @@ class DiscoverTest {
     private val now = day.atStartOfDay(ZoneOffset.UTC).toInstant()
     private val liked = Taste(IgdbMeta.parse("""{"n":"Portal <2>","g":["Puzzle"],"sim":[[7,"Test"]],"dev":["A studio"]}""")!!, GamePrefs(rating = 5))
     private val games = """[
-        {"id":7,"name":"Test <script>","platforms":[6],"genres":[{"name":"Puzzle"}],"cover":{"image_id":"co7"},"screenshots":[{"image_id":"sc7"}],"summary":"Test & play"},
+        {"id":7,"name":"Test <script>","platforms":[6,41],"genres":[{"name":"Puzzle"}],"cover":{"image_id":"co7"},"screenshots":[{"image_id":"sc7"}],"summary":"Test & play"},
         {"id":8,"name":"Next","platforms":[6],"first_release_date":${now.epochSecond + 86400},"cover":{"image_id":"../bad"}},
         {"id":9,"name":"Released","platforms":[6],"first_release_date":${now.epochSecond},"rating":85,"rating_count":35,"involved_companies":[{"developer":true,"company":{"name":"A studio"}}]},
         {"id":10,"name":"Console only","platforms":[167]}]"""
@@ -52,6 +52,100 @@ class DiscoverTest {
         assertNull(cards.single { it.id == 8L }.cover)
         assertEquals(10L, Discover.games(cache(), setOf(167)).single().id)
         for (card in cards) assertEquals(card.choice, WantToPlay.parseBody(card.choice.payload().toString()))
+    }
+
+    @Test fun platformChoicesIncludeOlderReleasesAndSurviveRestoreAndClearing() {
+        val card = Discover.games(cache(), setOf(6)).single { it.id == 7L }
+        assertEquals(listOf(6), card.platforms)
+        assertEquals(listOf(6, 41), card.releases)
+        val original = PlayedChoice(7, "Adventure", true, "co7")
+        val old = original.observation(now)
+        old.payload.remove("platforms")
+        assertEquals(original, PlayedChoice.entries(listOf(old))[7L])
+        val ids = PlayedChoice.platforms(JSONObject("""{"platforms":[41,130,41]}"""))
+        assertEquals(setOf(41, 130), ids)
+        val edited = original.copy(platforms = ids)
+        val save = edited.observation(now.plusSeconds(1))
+        val rows = Observation.parseRestore(Observation.toJsonArray(listOf(save, old)).toString())
+        assertEquals(edited, PlayedChoice.entries(rows)[7L])
+        assertNull(save.platform)
+        assertEquals(original, PlayedChoice.entries(rows + original.observation(now.plusSeconds(2)))[7L])
+        for (bad in listOf("null", "true", "[999999]", "[-999]", "[6.5]", "[\"41\"]")) {
+            assertThrows(InvalidObservation::class.java) { PlayedChoice.platforms(JSONObject("{\"platforms\":$bad}")) }
+        }
+    }
+
+    @Test fun pickerGroupsEveryPlatformOnceInLaunchOrder() {
+        val groups = PlayedPlatforms.dialog().split("<legend>").drop(1).associate { section ->
+            section.substringBefore("</legend>") to Regex("""value="(-?\d+)"""").findAll(section).map { it.groupValues[1].toInt() }.toList()
+        }
+        assertEquals(PlayedPlatforms.ids.sorted(), groups.values.flatten().sorted())
+        assertEquals(listOf("Nintendo", "PlayStation", "Sega", "Xbox", "Computers", "Mobile"), groups.keys.toList())
+        assertEquals(listOf(18, 33, 19, 4, 22, 24, 21, 20, 5, 37, 41, 137, 130, 508), groups["Nintendo"])
+        assertEquals(listOf(7, 8, 38, 9, 46, 48, 167), groups["PlayStation"])
+        assertEquals(listOf(29, 35, 23), groups["Sega"])
+        assertEquals(listOf(11, 12, 49, 169), groups["Xbox"])
+    }
+
+    @Test fun pickerUsesTheNintendoWordmarkAndAnAccessibleSeriesLabel() {
+        val dialog = PlayedPlatforms.dialog()
+        val n64 = dialog.substringAfter("""value="4" """).substringBefore("</button>")
+        assertTrue(n64.contains("""aria-label="N64"""") && n64.contains("system-logo wordmark"))
+        val ps = dialog.substringAfter("""value="7" """).substringBefore("</button>")
+        assertTrue(ps.contains("""aria-label="PlayStation"""") && ps.contains("/platforms/7.png"))
+        assertFalse(ps.contains("PS1"))
+        val series = dialog.substringAfter("""value="169" """).substringBefore("</button>")
+        assertTrue(series.contains("""aria-label="Xbox Series X|S""""))
+        assertTrue(series.contains("/platforms/169.png") && series.contains("system-logo wordmark"))
+    }
+
+    @Test fun onlyLinuxAndXboxPcNeedSeparateTextLabels() {
+        assertEquals(setOf(3, -3), PlayedPlatforms.ids.filterNot { "system-logo wordmark" in PlayedPlatforms.icon(it) }.toSet())
+    }
+
+    @Test fun genericXboxIsReadOnlyForExistingEntries() {
+        val entry = PlayedChoice(7, "Adventure", true, platforms = setOf(-4))
+        val row = entry.observation(now)
+        assertEquals(entry, PlayedChoice.entries(listOf(row))[7L])
+        assertEquals(setOf("xbox"), PlayedPlatforms.filters(entry.platforms))
+        assertTrue(buildString { PlayedPlatforms.labels(this, entry.platforms) }.contains(">Xbox</span>"))
+        assertThrows(InvalidObservation::class.java) { PlayedChoice.platforms(row.payload) }
+    }
+
+    @Test fun everyTrackedPlatformHasAPersistableChoice() {
+        val local = PlayedPlatforms.ids - IgdbPlatforms.NAMES.keys
+        val entry = PlayedChoice(7, "Adventure", true, platforms = local)
+        val rows = Observation.parseRestore(Observation.toJsonArray(listOf(entry.observation(now))).toString())
+        assertEquals(entry, PlayedChoice.entries(rows)[7L])
+        assertEquals(setOf("steam", "deck", "pc"), PlayedPlatforms.filters(local))
+        assertTrue(PlayedPlatforms.filters(PlayedPlatforms.ids).containsAll(io.github.robhannan.playtracker.core.report.PlatformIcons.IDS))
+        assertEquals("6 -1 -3 -2", PlayedPlatforms.suggestions(listOf(6)))
+        assertEquals("12", PlayedPlatforms.suggestions(listOf(12)))
+        assertEquals("41", PlayedPlatforms.suggestions(listOf(41)))
+    }
+
+    @Test fun platformIconsAndFiltersUseExactConsolesWithoutAddingPlaytime() {
+        val entry = PlayedChoice(7, "Adventure", true, platforms = setOf(41, 130, 4, 12))
+        val report = Html.render(ReportData(now, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+            playedGames = listOf(entry, PlayedChoice(8, "Other", true))), "test")
+        val games = report.substringAfter("""<section id="games">""").substringBefore("</section>")
+        assertTrue(games.contains("""data-u="1" data-p="igdb-41 switch igdb-4 igdb-12 xbox""""))
+        assertTrue(games.contains("""<option value="igdb-41">Wii U</option>"""))
+        assertTrue(games.contains("""<option value="igdb-12">Xbox 360</option>"""))
+        assertTrue(games.contains("""src="/platforms/130.svg""""))
+        assertTrue(games.contains("""src="/platforms/41.svg""""))
+        assertFalse(games.contains("data-t="))
+        val detail = GamePage.render(entry.detail(now, null), "test")
+        assertTrue(detail.contains("""data-selected="41 130 4 12""""))
+        for (id in IgdbPlatforms.NAMES.keys) {
+            assertTrue(detail.contains("""type="button" value="$id" aria-pressed="false""""))
+            assertTrue(PlayedPlatforms.icon(id).isNotEmpty())
+        }
+        System.getenv("REPORT_SAMPLE_OUT")?.let { path ->
+            val dir = java.io.File(path).parentFile
+            dir.resolve("consoles.html").writeText(detail)
+            dir.resolve("console-games.html").writeText(report)
+        }
     }
 
     @Test fun historicalPlaySurvivesRestoreAndCanBeUndoneWithoutTrackedTime() {

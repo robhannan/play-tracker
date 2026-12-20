@@ -137,7 +137,7 @@ object Html {
         sb.append("</section>")
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
-        sb.append("</main>").append(Overview.toolbar(rows.isNotEmpty() || historical.isNotEmpty())).append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(Motion.JS).append("</script></body></html>")
+        sb.append("</main>").append(PlayedPlatforms.dialog()).append(Overview.toolbar(rows.isNotEmpty() || historical.isNotEmpty())).append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(Motion.JS).append("</script></body></html>")
         return sb.toString()
     }
 
@@ -474,7 +474,8 @@ object Html {
         }
         val genres = data.igdb.values.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
         val links = rows.associate { it.game.id to GameFilter.missing(data.art[it.game.id]) }
-        GameFilter.controls(sb, data.totals.map { it.platform }.toSet(), genres, data.igdb.values.any { it.released != null }, data.story.isNotEmpty() || historical.isNotEmpty(), links.values.flatten().toSet())
+        val platforms = data.totals.map { it.platform }.toSet() + historical.flatMap { PlayedPlatforms.filters(it.platforms) }
+        GameFilter.controls(sb, platforms, genres, data.igdb.values.any { it.released != null }, data.story.isNotEmpty() || historical.isNotEmpty(), links.values.flatten().toSet())
         sb.append("<div class=\"glist\" id=\"totals\"")
         GameFilter.listAttrs(sb, today)
         sb.append('>')
@@ -544,6 +545,7 @@ object Html {
         for (entry in historical) {
             val story = data.playedCompletions[entry.pageKey]
             sb.append("""<article class="gc" data-n="${esc(entry.title.lowercase())}" data-u="1"""")
+            if (entry.platforms.isNotEmpty()) sb.append(""" data-p="${PlayedPlatforms.filters(entry.platforms).joinToString(" ")}"""")
             GameFilter.attrs(sb, emptyList(), null, null, story = story, zone = zone)
             sb.append('>')
             tile(sb, entry.title, "", art = entry.coverId?.let(IgdbCover::ref))
@@ -556,7 +558,9 @@ object Html {
                 StoryView.chip(sb, story, zone)
                 sb.append("</div>")
             }
-            sb.append("""<span class="muted small">Played · Marked in Discover</span></div></article>""")
+            if (entry.platforms.isEmpty()) sb.append("""<span class="muted small">Played · Marked in Discover</span>""")
+            else PlayedPlatforms.labels(sb, entry.platforms)
+            sb.append("</div></article>")
         }
         sb.append("</div>").append(GameFilter.EMPTY)
         if (count > 4) sb.append("<button type=\"button\" id=\"all\" hidden data-act=\"showall\" aria-expanded=\"false\" data-l=\"Show all ").append(count).append("\">Show all ").append(count).append("</button>")
@@ -679,7 +683,7 @@ object Html {
     // mac #86868B is Apple's neutral grey; ps5 #0070D1 and ps4 #003791 are PlayStation's UI and logo blues; switch2 #E60012 is
     // Nintendo red and switch #FF3C28 is the Switch's neon red Joy-Con; xbox #107C10 is Xbox green and pc #52B043 the lighter
     // Xbox-brand green (the Xbox PC app); android leans towards mint to distinguish it from both Xbox greens; px is neutral for unknown ids. a platform is always also named in text, so colour is never the only cue.
-    internal const val CSS = """
+    internal const val CSS = PlayedPlatforms.CSS + """
 :root{--bg:${BuildConfig.LIGHT_BG};--surface:#fcfbfe;--raised:#f6f4f9;--text:${BuildConfig.LIGHT_TEXT};--muted:#5c5961;--border:#dddbe2;--accent:${BuildConfig.LIGHT_ACCENT};--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:${BuildConfig.LIGHT_BTNFG};--ok:#0d6f4a;--ok-bg:#e3faed;--gold:#8a6100;--gold-bg:#fdf3d4;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
 @media (prefers-color-scheme:dark){:root{--bg:${BuildConfig.DARK_BG};--surface:#0f0e11;--raised:#1b1a1f;--text:${BuildConfig.DARK_TEXT};--muted:#a3a1a9;--border:#2f2d33;--accent:${BuildConfig.DARK_ACCENT};--accent-bg:#241a4a;--btn:#a08efe;--btnfg:${BuildConfig.DARK_BTNFG};--ok:#64c094;--ok-bg:#0f2a1e;--gold:#f2c14e;--gold-bg:#2e2410;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -822,5 +826,5 @@ code{font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:v
 """
 
     /** The report's shared script, in this order: `src/main/ts/` api.ts, sgdb-id.ts, igdb-id.ts, report.ts, game-filter.ts (compiled by `tsc` at build time). */
-    internal val JS: String get() = WebScripts.API + WebScripts.SGDB_ID + WebScripts.IGDB_ID + WebScripts.REPORT + WebScripts.GAME_FILTER
+    internal val JS: String get() = WebScripts.API + WebScripts.SGDB_ID + WebScripts.IGDB_ID + WebScripts.PLAYED_PLATFORMS + WebScripts.REPORT + WebScripts.GAME_FILTER
 }

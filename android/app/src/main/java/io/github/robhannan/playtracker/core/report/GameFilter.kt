@@ -73,13 +73,16 @@ internal object GameFilter {
         sb.append(" data-y=\"").append(today.year).append("-01-01\" data-m=\"").append(today.minusDays(30)).append('"')
     }
 
+    private fun ordered(platforms: Set<String>) = ORDER.filter { it in platforms } +
+        platforms.filter { it !in ORDER }.sortedBy { PlayedPlatforms.filterName(it, false).lowercase() }
+
     /** One toggle per platform id present (a single "PC" unless both the Steam and Xbox PC platforms exist). */
     private fun chips(sb: StringBuilder, present: Set<String>) {
         val both = Fmt.pcBoth(present)
         sb.append("<div class=\"pfs\" role=\"group\" aria-label=\"Platforms\">")
-        for (p in ORDER.filter { it in present } + present.filter { it !in ORDER }.sorted())
+        for (p in ordered(present))
             sb.append("<button type=\"button\" class=\"pf\" aria-pressed=\"false\" data-p=\"").append(esc(p)).append("\"><i class=\"d ").append(Html.pcls(p)).append("\"></i>")
-                .append(esc(Fmt.platform(p, both))).append("</button>")
+                .append(esc(PlayedPlatforms.filterName(p, both))).append("</button>")
         sb.append("</div>")
     }
 
@@ -94,9 +97,9 @@ internal object GameFilter {
         sb.append("""<div class="fx" id="gfx" hidden><div class="quick">
             <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg>
             <input id="q" type="search" placeholder="Search games" aria-label="Search games" autocomplete="off"></label>""")
-        val choices = ORDER.filter { it in platforms } + platforms.filter { it !in ORDER }.sorted()
+        val choices = ordered(platforms)
         val both = Fmt.pcBoth(platforms)
-        select(sb, "device", "Platform", listOf("" to "All platforms") + choices.map { esc(it) to esc(Fmt.platform(it, both)) })
+        select(sb, "device", "Platform", listOf("" to "All platforms") + choices.map { esc(it) to esc(PlayedPlatforms.filterName(it, both)) })
         if (story) select(sb, "gw", "Story", listOf("" to "All games", "f" to "Completed", "n" to "Not completed", "x" to "No story", "u" to "Not known"))
         select(sb, "gs", "Sort", listOf("last" to "Last played", "total" to "Total playtime", "tracked" to "Tracked playtime", "name" to "Name A–Z",
             "ach" to "Achievement progress", "first" to "First played", "days" to "Days played") + (if (release) listOf("release" to "Release date") else emptyList()) + (if (story) listOf("story" to "Completed (story)") else emptyList()))

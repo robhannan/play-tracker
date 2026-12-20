@@ -177,7 +177,9 @@ class HtmlTest {
         assertFalse(html.contains("url("))
         assertFalse(html.contains("@import"))
         assertFalse("only the page's own icon is a link", html.replace(Favicon.LINK, "").contains("<link"))
-        assertFalse(html.contains("<img"))
+        for (img in Regex("<img [^>]+>").findAll(html)) {
+            assertTrue(img.value.contains("""src="/platforms/"""))
+        }
         assertTrue(html.contains("prefers-color-scheme:dark"))
         assertTrue(html.contains("max-width:640px"))
     }
@@ -205,7 +207,7 @@ class HtmlTest {
         assertTrue(html.contains("aria-label=\"PC (Xbox): "))
         val rows = html.replace(Regex("<template class=\"ptt\">.*?</template>"), "")   // the Games tracked tooltips label platforms library-wide
         assertFalse(rows.contains("<span class=\"chip pc\">" + PlatformIcons.use("pc") + "PC (Xbox)</span>"))  // no pc day for the game that has both
-        assertFalse(html.contains(">Steam</span>")); assertFalse(html.contains("</i>Steam "))
+        assertFalse(html.substringBefore("</main>").contains(">Steam</span>")); assertFalse(html.contains("</i>Steam "))
         assertTrue(html.contains(".steam{--pf:#af92ff") && html.contains(".xbox{--pf:#b2dc75"))
     }
 

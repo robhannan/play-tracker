@@ -74,6 +74,13 @@ internal object DiscoverStore {
     @Synchronized
     fun report(db: Db, body: String, configured: Boolean): String {
         val request = runCatching { JSONObject(body) }.getOrNull() ?: throw InvalidObservation("Invalid Discover request")
+        if (request.has("editPlayed")) {
+            val id = request.opt("editPlayed").toString().toLongOrNull() ?: throw InvalidObservation("Invalid game id")
+            val entry = Db.playedGames(db.readableDatabase)[id] ?: throw InvalidObservation("Game is no longer marked as played")
+            val selected = PlayedChoice.platforms(request)
+            if (entry.platforms != selected) db.storePlayed(entry.copy(platforms = selected))
+            return ""
+        }
         val hidden = db.getState(HIDDEN) ?: JSONObject()
         val cache = db.getState(CACHE) ?: JSONObject()
         val sql = db.readableDatabase
@@ -85,7 +92,8 @@ internal object DiscoverStore {
                 ?: throw InvalidObservation("Invalid game id")
             if (mark && id !in played) {
                 val game = games.find { it.id == id } ?: throw InvalidObservation("Game no longer available")
-                val choice = PlayedChoice(id, game.info.name, true, game.cover)
+                val selected = if (request.has("platforms")) PlayedChoice.platforms(request) else emptySet()
+                val choice = PlayedChoice(id, game.info.name, true, game.cover, selected)
                 db.storePlayed(choice)
                 played[id] = choice
             } else if (!mark) {

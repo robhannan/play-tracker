@@ -122,9 +122,6 @@ internal object DiscoverView {
 
     private fun Discovery.banner() = backdrop?.let { "https://images.igdb.com/igdb/image/upload/t_screenshot_big/$it.jpg" }
 
-    private val platformIcons = mapOf(6 to "pc", 14 to "mac", 34 to "android", 48 to "ps4", 167 to "ps5",
-        12 to "xbox", 49 to "xbox", 169 to "xbox", 130 to "switch", 508 to "switch2")
-
     private fun StringBuilder.detail(game: Discovery, similar: List<Taste>) {
         val info = game.info
         val banner = game.banner()
@@ -144,7 +141,7 @@ internal object DiscoverView {
         }
         for (id in game.platforms) {
             val name = IgdbPlatforms.NAMES[id] ?: continue
-            append("""<span class="pick-platform">${platformIcons[id]?.let(PlatformIcons::use).orEmpty()}${esc(name)}</span>""")
+            append("""<span class="pick-platform">${PlayedPlatforms.icon(id)}<span class="platform-name">${esc(name)}</span></span>""")
         }
         append("</div>")
         if (similar.isNotEmpty()) {
@@ -159,7 +156,7 @@ internal object DiscoverView {
         info.igdbUrl?.let { append("""<a href="${esc(it)}" target="_blank" rel="noopener noreferrer">View on IGDB ↗</a>""") }
         append("""</div></div><div class="pick-actions">""")
         Html.wantButton(this, game.choice)
-        append("""<button class="quiet" data-played="${game.id}">Played</button>""")
+        append("""<button class="quiet" aria-haspopup="dialog" data-releases="${PlayedPlatforms.suggestions(game.releases)}" data-played="${game.id}">Played</button>""")
         append("""<button class="quiet" data-dismiss="${game.id}">Not interested</button></div></template>""")
     }
 

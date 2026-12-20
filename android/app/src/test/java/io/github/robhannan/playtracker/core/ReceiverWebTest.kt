@@ -385,6 +385,31 @@ class ReceiverWebTest {
         assertTrue(header(handle(req("GET", "/")), "Content-Security-Policy")!!.contains("manifest-src 'self'"))
     }
 
+    @Test fun platformLogosAreBundledAndOnlyServedOnExactGetPaths() {
+        val xml = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+        }.newDocumentBuilder()
+        for (path in io.github.robhannan.playtracker.core.report.PlayedPlatforms.logoPaths) {
+            val response = handle(req("GET", path), tok = null)
+            assertEquals(path, 200, response.status)
+            if (path.endsWith(".png")) {
+                assertEquals("image/png", response.contentType)
+                assertEquals("PNG", String(response.bytes!!, 1, 3))
+            } else {
+                assertEquals("image/svg+xml", response.contentType)
+                val root = xml.parse(response.body.byteInputStream()).documentElement
+                assertEquals(path, "svg", root.localName)
+                assertFalse(response.body.contains("<script"))
+            }
+            assertTrue(header(response, "Content-Security-Policy")!!.contains("default-src 'none'"))
+            assertEquals("nosniff", header(response, "X-Content-Type-Options"))
+        }
+        assertEquals(404, handle(req("GET", "/platforms/404.svg")).status)
+        assertEquals(404, handle(req("GET", "/platforms/41.svg"), w = null).status)
+        assertEquals(404, handle(req("POST", "/platforms/41.svg", body = "{}")).status)
+    }
+
     @Test fun theManifestIconsArePngsOfTheSizesItStates() {
         for ((path, size) in listOf("/app-icon-192.png" to 192, "/app-icon-512.png" to 512, "/app-icon-maskable-192.png" to 192, "/app-icon-maskable-512.png" to 512)) {
             val r = handle(req("GET", path), tok = null)
