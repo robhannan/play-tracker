@@ -78,6 +78,8 @@ class DiscoverTest {
         }
         val initial = GamePage.render(entry.detail(now, null), "test")
         assertTrue(initial.contains("""data-game="played|7""""))
+        assertTrue(initial.contains("""id="finish-date" hidden"""))
+        assertTrue(initial.contains("""class="finish-actions">"""))
         assertTrue(initial.contains("""data-act="storyfin">Mark as completed"""))
         assertFalse(initial.contains("""data-act="storyreset""""))
         val first = decision(1, StoryAction.FINISHED)
@@ -89,6 +91,13 @@ class DiscoverTest {
         assertEquals("2017-03-12", result.finishedAt)
         val detail = GamePage.render(entry.detail(now, null, completion = result), "test")
         assertTrue(detail.contains("""class="seal" href="#story""""))
+        assertTrue(detail.contains("""class="finish-actions" hidden"""))
+        assertTrue(detail.contains("""<time datetime="2017-03-12">"""))
+        System.getenv("REPORT_SAMPLE_OUT")?.let { path ->
+            val dir = java.io.File(path).parentFile
+            dir.resolve("played.html").writeText(initial)
+            dir.resolve("completed.html").writeText(detail)
+        }
         assertTrue(detail.contains("""id="stdate" value="2017-03-12""""))
         assertTrue(detail.contains("""data-act="storyreset">Undo completion"""))
         assertFalse(detail.contains("""data-act="perfect""""))
