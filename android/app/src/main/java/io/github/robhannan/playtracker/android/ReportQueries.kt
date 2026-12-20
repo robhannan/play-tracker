@@ -79,7 +79,7 @@ object ReportQueries {
             now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db, picks = picks), withGoals(loadAch(db), loadGoals(db)),
             heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
             loadSeenAt(db, since), wantedGames = wanted, savedPosters = savedPosters(db, picks), droppedKeys = Db.droppedKeys(db), gamePrefs = gamePrefs,
-            wantReleases = wantReleases(db, wanted),
+            wantReleases = wantReleases(db, wanted), playedGames = Db.playedGames(db).values.toList(),
         )
     }
 

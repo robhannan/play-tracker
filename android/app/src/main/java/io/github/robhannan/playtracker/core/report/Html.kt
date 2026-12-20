@@ -130,13 +130,14 @@ object Html {
         sb.append("""<section id="discover"><h2>Discover</h2><div id="discover-content">${Overview.LOADER}</div>
             <p id="discover-status" class="msg" role="status"></p>
             <dialog id="pick-dialog" aria-labelledby="pick-name"><form method="dialog"><button aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 15 15M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form><div></div></dialog></section>""")
-        gamesSection(sb, data, gamesById, today, both, zone, rows)
+        val historical = historicalGames(data)
+        gamesSection(sb, data, today, both, zone, rows, historical)
         sb.append("""<section id="settings"><h2>Settings</h2><h3>Sources</h3>""")
         sourceStatus(sb, data, zone, attention)
         sb.append("</section>")
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
-        sb.append("</main>").append(Overview.toolbar(rows.isNotEmpty())).append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(Motion.JS).append("</script></body></html>")
+        sb.append("</main>").append(Overview.toolbar(rows.isNotEmpty() || historical.isNotEmpty())).append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(Motion.JS).append("</script></body></html>")
         return sb.toString()
     }
 
@@ -449,9 +450,23 @@ object Html {
         sb.append("</section>")
     }
 
-    private fun gamesSection(sb: StringBuilder, data: ReportData, byId: Map<Int, ReportGame>, today: LocalDate, both: Set<Int>, zone: ZoneId, rows: List<Row>) {
-        sb.append("<section id=\"games\"><h2>Games <span class=\"sub\">").append(rows.size).append("</span></h2>")
-        if (rows.isEmpty()) {
+    /** Prefer platform records. Match by name only when there is no IGDB id and the edition is unambiguous. */
+    private fun historicalGames(data: ReportData): List<PlayedChoice> {
+        if (data.playedGames.isEmpty()) return emptyList()
+        val ids = data.art.values.mapNotNull { it.igdbId }.toSet()
+        val unmatched = data.games.filter { data.art[it.id]?.igdbId == null }.map { WantToPlay.key(it.name) }.toSet()
+        val hidden = data.hiddenGames.map { WantToPlay.key(it.name) }.toSet()
+        val editions = data.playedGames.groupingBy { WantToPlay.key(it.title) }.eachCount()
+        return data.playedGames.filterNot {
+            val name = WantToPlay.key(it.title)
+            it.igdbId in ids || name in hidden || (name in unmatched && editions[name] == 1)
+        }.sortedBy { it.title.lowercase() }
+    }
+
+    private fun gamesSection(sb: StringBuilder, data: ReportData, today: LocalDate, both: Set<Int>, zone: ZoneId, rows: List<Row>, historical: List<PlayedChoice>) {
+        val count = rows.size + historical.size
+        sb.append("<section id=\"games\"><h2>Games <span class=\"sub\">").append(count).append("</span></h2>")
+        if (count == 0) {
             if (data.hiddenGames.isEmpty()) sb.append("""<p class="muted">No games yet. They appear after the first collection run.</p>""")
             else hiddenGames(sb, data)
             sb.append("</section>")
@@ -526,8 +541,14 @@ object Html {
             }
             sb.append("</div></article>")
         }
+        for (entry in historical) {
+            sb.append("""<article class="gc" data-n="${esc(entry.title.lowercase())}" data-u="1">""")
+            tile(sb, entry.title, "", art = entry.coverId?.let(IgdbCover::ref))
+            sb.append("""<div class="gb"><div class="gh"><span class="gname">${esc(entry.title)}</span>
+                <span class="gt unk">Time unknown</span></div><span class="muted small">Played · Marked in Discover</span></div></article>""")
+        }
         sb.append("</div>").append(GameFilter.EMPTY)
-        if (rows.size > 4) sb.append("<button type=\"button\" id=\"all\" hidden data-act=\"showall\" aria-expanded=\"false\" data-l=\"Show all ").append(rows.size).append("\">Show all ").append(rows.size).append("</button>")
+        if (count > 4) sb.append("<button type=\"button\" id=\"all\" hidden data-act=\"showall\" aria-expanded=\"false\" data-l=\"Show all ").append(count).append("\">Show all ").append(count).append("</button>")
         sb.append("<details class=\"guide\"><summary>How playtime is counted</summary><p class=\"muted small\">Total is time before tracking began plus time tracked since. \"Last played\" is the latest day tracked here or reported by a platform. A \"+\" means at least that much (the Switch's Play Activity only gives \"N hours or more\"). \"Time unknown\" means the platform does not report it (many Xbox 360 era titles), which is not zero; for those, \"Played 2010–2012\" and the sort by first or last played use the dates of earned achievements, which are only a rough guide.</p></details>")
 
         // Merge two games by hand.

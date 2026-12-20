@@ -169,6 +169,7 @@ class ReportData(
     val savedPosters: Map<KeyRef, ArtRef> = emptyMap(),
     /** First release by IGDB id for Start Playing picks with stored details; see [WantToPlay.upcoming]. */
     val wantReleases: Map<Long, Long?> = emptyMap(),
+    val playedGames: List<PlayedChoice> = emptyList(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */

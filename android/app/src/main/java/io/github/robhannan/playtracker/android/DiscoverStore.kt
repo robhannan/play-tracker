@@ -6,6 +6,7 @@ import io.github.robhannan.playtracker.core.igdb.*
 import io.github.robhannan.playtracker.core.prefs.Prefs
 import io.github.robhannan.playtracker.core.report.DiscoverView
 import io.github.robhannan.playtracker.core.report.KeyRef
+import io.github.robhannan.playtracker.core.report.PlayedChoice
 import io.github.robhannan.playtracker.core.report.WantToPlay
 import org.json.JSONObject
 import java.time.LocalDate
@@ -65,7 +66,20 @@ internal object DiscoverStore {
         val cache = db.getState(CACHE) ?: JSONObject()
         val sql = db.readableDatabase
         val games = Discover.games(cache, platforms(sql))
-        if (request.has("dismiss")) {
+        val played = Db.playedGames(sql).toMutableMap()
+        if (request.has("played") || request.has("unplay")) {
+            val mark = request.has("played")
+            val id = request.opt(if (mark) "played" else "unplay").toString().toLongOrNull()
+                ?: throw InvalidObservation("Invalid game id")
+            if (mark && id !in played) {
+                val game = games.find { it.id == id } ?: throw InvalidObservation("Game no longer available")
+                val choice = PlayedChoice(id, game.info.name, true, game.cover)
+                db.storePlayed(choice)
+                played[id] = choice
+            } else if (!mark) {
+                played.remove(id)?.let { db.storePlayed(it.copy(played = false)) }
+            }
+        } else if (request.has("dismiss")) {
             val id = request.opt("dismiss").toString().toLongOrNull()
             val game = games.find { it.id == id } ?: throw InvalidObservation("Game no longer available")
             hidden.put(game.id.toString(), game.info.name)
@@ -85,6 +99,6 @@ internal object DiscoverStore {
         ReportQueries.hiddenGames(sql).forEach { names.add(WantToPlay.key(it.name)) }
         Db.wantedGames(sql).forEach { it.igdbId?.let(ids::add); names.add(WantToPlay.key(it.title)) }
         val available = games.filterNot { it.id in ids || WantToPlay.key(it.info.name) in names || hidden.has(it.id.toString()) }
-        return DiscoverView.render(cache, available, tastes(sql), hidden, LocalDate.now(ZoneOffset.UTC), configured)
+        return DiscoverView.render(cache, available, tastes(sql), hidden, LocalDate.now(ZoneOffset.UTC), configured, played.mapValues { it.value.title })
     }
 }

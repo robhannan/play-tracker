@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.android
 
 import io.github.robhannan.playtracker.core.report.ContinueChoice
+import io.github.robhannan.playtracker.core.report.PlayedChoice
 import io.github.robhannan.playtracker.core.report.WantToPlay
 import android.content.ContentValues
 import android.content.Context
@@ -184,6 +185,8 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
         return gameId
     }
+
+    fun storePlayed(choice: PlayedChoice) = storeListDecision(Kind.PLAYED) { _, at -> listOf(choice.observation(at)) }
 
     fun storeWant(choice: WantToPlay) = storeListDecision(Kind.WANT) { _, at -> listOf(choice.observation(at)) }
 
@@ -947,6 +950,8 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
 
         fun droppedKeys(db: SQLiteDatabase) = ContinueChoice.dropped(readKinds(db, "'drop'"))
+
+        fun playedGames(db: SQLiteDatabase): Map<Long, PlayedChoice> = PlayedChoice.entries(readKinds(db, "'played'"))
 
         fun wantedGames(db: SQLiteDatabase): List<WantToPlay> = WantToPlay.entries(readKinds(db, "'want'"))
 
