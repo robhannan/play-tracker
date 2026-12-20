@@ -1,8 +1,8 @@
 # Played platform logos
 
-The report serves these bundled SVGs locally. The numbers match IGDB platform IDs. Brand names and logos belong to their respective owners. The links give the source files and their attribution and licence information. SVG whitespace and line endings are normalised.
+The report serves these bundled SVGs locally. The numbers match IGDB platform IDs. Brand names and logos belong to their respective owners. The links give the source files and their attribution and licence information. SVG whitespace and line endings are normalised. The Nintendo 64 SVG places the original wordmark beside the N and uses one tone for the lettering. Series X|S uses the Xbox sphere with a text label.
 
-The existing Android, Apple, Windows, Nintendo Switch and Nintendo Switch 2 marks come from the platform sprite documented in PlatformIcons.kt. Tux is the Linux mascot by Larry Ewing (lewing@isc.tamu.edu), created with The GIMP. The SVG credits Larry Ewing, Simon Budig and Garrett LeSage. The DOS option uses Microsoft’s MS-DOS icon.
+The existing Android, Apple, Windows, Xbox, Nintendo Switch and Nintendo Switch 2 marks come from the platform sprite documented in PlatformIcons.kt. Tux is the Linux mascot by Larry Ewing (lewing@isc.tamu.edu), created with The GIMP. The SVG credits Larry Ewing, Simon Budig and Garrett LeSage. The DOS option uses Microsoft’s MS-DOS icon.
 
 | ID | File | Source |
 |---|---|---|
@@ -34,4 +34,3 @@ The existing Android, Apple, Windows, Nintendo Switch and Nintendo Switch 2 mark
 | 49 | [Xbox One.svg](https://commons.wikimedia.org/wiki/File:Xbox_One.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/9/98/Xbox_One.svg) |
 | 137 | [New Nintendo 3DS logo.svg](https://commons.wikimedia.org/wiki/File:New_Nintendo_3DS_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/b/be/New_Nintendo_3DS_logo.svg) |
 | 167 | [PlayStation 5 logo and wordmark.svg](https://commons.wikimedia.org/wiki/File:PlayStation_5_logo_and_wordmark.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/c/cb/PlayStation_5_logo_and_wordmark.svg) |
-| 169 | [Xbox Series X S color.svg](https://commons.wikimedia.org/wiki/File:Xbox_Series_X_S_color.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/9/90/Xbox_Series_X_S_color.svg) |

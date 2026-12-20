@@ -49,8 +49,8 @@ internal object PlayedPlatforms {
     }
 
     // The compact Switch marks and OS logos already live in the report sprite.
-    private val sprite = local + mapOf(XBOX_PC to "xbox", 6 to "pc", 14 to "mac", 34 to "android", 130 to "switch", 508 to "switch2")
-    private val compact = setOf(3, 4, 7, 13, 23, 35, 169)
+    private val sprite = local + mapOf(XBOX_PC to "xbox", 169 to "xbox", 6 to "pc", 14 to "mac", 34 to "android", 130 to "switch", 508 to "switch2")
+    private val compact = setOf(3, 7, 13, 23, 35)
     private val shaded = setOf(4, 13, 18, 24, 29)
     val logoPaths = (names.keys - sprite.keys).associateBy { "/platforms/$it.svg" }
 
@@ -59,10 +59,11 @@ internal object PlayedPlatforms {
         val shape = if (id in compact) "mark" else "wordmark"
         val tone = when (id) {
             in shaded -> " shaded"
-            3, 11, 12, 169 -> " silver"
+            3, 11, 12 -> " silver"
             else -> " mono"
         }
-        return """<img class="system-logo $shape$tone" alt="" src="/platforms/$id.svg"${Html.imgAttrs(Html.ON_ERROR_DROP)}>"""
+        val version = if (id == 4) "?v=2" else ""
+        return """<img class="system-logo $shape$tone" alt="" src="/platforms/$id.svg$version"${Html.imgAttrs(Html.ON_ERROR_DROP)}>"""
     }
 
     fun labels(sb: StringBuilder, ids: Set<Int>) {
@@ -87,7 +88,8 @@ internal object PlayedPlatforms {
             append("""<fieldset class="played-brand"><legend>$brand</legend><div class="played-options">""")
             for (id in ids) {
                 val name = esc(names.getValue(id))
-                append("""<button type="button" value="$id" aria-pressed="false" aria-label="$name" title="$name">${icon(id)}<span class="platform-name">$name</span></button>""")
+                val label = if (id == 169) "Series X|S" else name
+                append("""<button type="button" value="$id" aria-pressed="false" aria-label="$name" title="$name">${icon(id)}<span class="platform-name">$label</span></button>""")
             }
             append("</div></fieldset>")
         }
@@ -123,6 +125,7 @@ internal object PlayedPlatforms {
 .system-logo{display:block;object-fit:contain;width:22px;height:22px;flex:none}
 .system-logo.wordmark{width:72px;height:20px}
 .played-options .system-logo.wordmark{width:min(96px,100%);height:28px}
+.played-options button[value="4"] .system-logo{width:min(112px,100%)}
 .played-options .system-logo.mark{height:26px;width:26px}
 .wordmark+.platform-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .system-logo.mono{filter:brightness(0)}

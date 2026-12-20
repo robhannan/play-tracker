@@ -87,6 +87,15 @@ class DiscoverTest {
         assertEquals(listOf(11, 12, 49, 169), groups["Xbox"])
     }
 
+    @Test fun pickerUsesTheNintendoWordmarkAndAnAccessibleSeriesLabel() {
+        val dialog = PlayedPlatforms.dialog()
+        val n64 = dialog.substringAfter("""value="4" """).substringBefore("</button>")
+        assertTrue(n64.contains("""aria-label="N64"""") && n64.contains("system-logo wordmark"))
+        val series = dialog.substringAfter("""value="169" """).substringBefore("</button>")
+        assertTrue(series.contains("""aria-label="Xbox Series X|S""""))
+        assertTrue(series.contains("#pi-xbox") && series.contains(">Series X|S</span>"))
+    }
+
     @Test fun genericXboxIsReadOnlyForExistingEntries() {
         val entry = PlayedChoice(7, "Adventure", true, platforms = setOf(-4))
         val row = entry.observation(now)
