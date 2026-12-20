@@ -75,6 +75,18 @@ class DiscoverTest {
         }
     }
 
+    @Test fun pickerGroupsEveryPlatformOnceInLaunchOrder() {
+        val groups = PlayedPlatforms.dialog().split("<legend>").drop(1).associate { section ->
+            section.substringBefore("</legend>") to Regex("""value="(\d+)"""").findAll(section).map { it.groupValues[1].toInt() }.toList()
+        }
+        assertEquals(IgdbPlatforms.NAMES.keys.sorted(), groups.values.flatten().sorted())
+        assertEquals(listOf("Nintendo", "PlayStation", "Sega", "Xbox", "Computers", "Mobile"), groups.keys.toList())
+        assertEquals(listOf(18, 33, 19, 4, 22, 24, 21, 20, 5, 37, 41, 137, 130, 508), groups["Nintendo"])
+        assertEquals(listOf(7, 8, 38, 9, 46, 48, 167), groups["PlayStation"])
+        assertEquals(listOf(29, 35, 23), groups["Sega"])
+        assertEquals(listOf(11, 12, 49, 169), groups["Xbox"])
+    }
+
     @Test fun platformIconsAndFiltersUseExactConsolesWithoutAddingPlaytime() {
         val entry = PlayedChoice(7, "Adventure", true, platforms = setOf(41, 130, 4, 12))
         val report = Html.render(ReportData(now, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),

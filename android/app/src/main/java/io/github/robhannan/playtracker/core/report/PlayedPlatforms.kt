@@ -7,7 +7,17 @@ import io.github.robhannan.playtracker.core.report.Html.esc
 internal object PlayedPlatforms {
     private val names = IgdbPlatforms.NAMES + mapOf(11 to "Original Xbox", 22 to "Game Boy Color", 24 to "Game Boy Advance")
     private val shared = mapOf(14 to "mac", 34 to "android", 48 to "ps4", 130 to "switch", 167 to "ps5", 508 to "switch2")
+    // First worldwide launch, including handhelds. IGDB's PC entry means Windows.
     private val xbox = setOf(11, 12, 49, 169)
+    private val groups = mapOf(
+        "Nintendo" to listOf(18, 33, 19, 4, 22, 24, 21, 20, 5, 37, 41, 137, 130, 508),
+        "PlayStation" to listOf(7, 8, 38, 9, 46, 48, 167),
+        "Sega" to listOf(29, 35, 23),
+        "Xbox" to xbox,
+        "Computers" to listOf(13, 14, 6, 3),
+        "Mobile" to listOf(39, 34),
+    )
+    private val orderedIds = groups.values.flatten()
 
     fun filters(ids: Set<Int>): Set<String> = buildSet {
         for (id in ids) {
@@ -43,7 +53,7 @@ internal object PlayedPlatforms {
 
     fun labels(sb: StringBuilder, ids: Set<Int>) {
         sb.append("""<span class="played-labels">""")
-        for (id in ids) sb.append("""<span>${icon(id)}<span class="platform-name">${esc(names.getValue(id))}</span></span>""")
+        for (id in orderedIds) if (id in ids) sb.append("""<span>${icon(id)}<span class="platform-name">${esc(names.getValue(id))}</span></span>""")
         sb.append("</span>")
     }
 
@@ -58,12 +68,17 @@ internal object PlayedPlatforms {
     fun dialog() = buildString {
         append("""<dialog id="played-picker" aria-labelledby="played-title"><form>
             <div class="played-head"><h2 id="played-title">Played on</h2><p></p></div>
-            <div class="played-scroll"><div class="played-options"></div><details><summary>Other platforms</summary>
-            <div class="played-options">""")
-        for ((id, name) in names.entries.sortedBy { it.value.lowercase() }) {
-            append("""<button type="button" value="$id" aria-pressed="false" aria-label="${esc(name)}" title="${esc(name)}">${icon(id)}<span class="platform-name">${esc(name)}</span></button>""")
+            <div class="played-scroll"><button type="button" class="show-platforms quiet" aria-controls="platform-groups">Show all platforms</button>
+            <div id="platform-groups">""")
+        for ((brand, ids) in groups) {
+            append("""<fieldset class="played-brand"><legend>$brand</legend><div class="played-options">""")
+            for (id in ids) {
+                val name = esc(names.getValue(id))
+                append("""<button type="button" value="$id" aria-pressed="false" aria-label="$name" title="$name">${icon(id)}<span class="platform-name">$name</span></button>""")
+            }
+            append("</div></fieldset>")
         }
-        append("""</div></details></div>
+        append("""</div></div>
             <div class="played-footer"><button type="button" class="quiet">Cancel</button><button type="submit">Save</button></div>
             </form></dialog>""")
     }
@@ -108,7 +123,11 @@ internal object PlayedPlatforms {
  .played-options button[aria-pressed=true] .shaded{filter:grayscale(1) contrast(1.6)}
 }
 
-.played-scroll summary{padding:14px 4px 8px;font-weight:600}
+.played-brand{border:0;min-width:0;padding:0;margin:0 0 16px}
+.played-brand:last-child{margin-bottom:4px}
+.played-brand legend{font-size:.9rem;font-weight:600;color:var(--muted);padding:0 4px 7px}
+.played-options button[hidden],.played-scroll [hidden]{display:none}
+.played-scroll .show-platforms{min-height:44px;width:100%;margin-bottom:12px;color:var(--accent)}
 .played-footer{display:flex;gap:10px;border-top:1px solid var(--border);padding:14px 16px}
 .played-footer button{flex:1;border-radius:24px;min-height:44px}
 .played-footer button[type=submit]{flex:2}
