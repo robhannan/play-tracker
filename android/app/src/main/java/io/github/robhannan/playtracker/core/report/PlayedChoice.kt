@@ -10,10 +10,20 @@ import java.util.UUID
 
 /** A historical play without a platform, play date or duration. */
 data class PlayedChoice(val igdbId: Long, val title: String, val played: Boolean, val coverId: String? = null) {
+    val pageKey: KeyRef get() = KeyRef(PAGE_SOURCE, igdbId.toString())
+
+    fun detail(now: Instant, metadata: IgdbDetail?): GameDetail {
+        val cover = coverId?.takeIf(IgdbMeta.imageId::matches)?.let(IgdbCover::ref)
+        return GameDetail(now, ReportGame(0, title, emptyList()), emptyList(), emptyList(), emptyList(), 0, emptyList(),
+            art = GameArt(poster = cover, backdrop = cover, igdbId = igdbId), igdb = metadata, historical = true)
+    }
+
     fun observation(at: Instant) = Observation("manual", Kind.PLAYED, at.iso(), null, null, null,
         JSONObject().put("igdbId", igdbId).put("title", title).put("played", played).put("coverId", coverId), "played:${UUID.randomUUID()}")
 
     companion object {
+        const val PAGE_SOURCE = "played"
+
         fun entries(rows: List<Observation>): Map<Long, PlayedChoice> {
             val result = mutableMapOf<Long, PlayedChoice>()
             for (row in rows.sortedBy { it.observedAt }) {

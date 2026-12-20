@@ -544,7 +544,9 @@ object Html {
         for (entry in historical) {
             sb.append("""<article class="gc" data-n="${esc(entry.title.lowercase())}" data-u="1">""")
             tile(sb, entry.title, "", art = entry.coverId?.let(IgdbCover::ref))
-            sb.append("""<div class="gb"><div class="gh"><span class="gname">${esc(entry.title)}</span>
+            sb.append("""<div class="gb"><div class="gh"><span class="gname">""")
+            nameLink(sb, null, entry.title, entry.pageKey)
+            sb.append("""</span>
                 <span class="gt unk">Time unknown</span></div><span class="muted small">Played · Marked in Discover</span></div></article>""")
         }
         sb.append("</div>").append(GameFilter.EMPTY)

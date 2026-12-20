@@ -63,6 +63,12 @@ internal object GameHeader {
             val meta = listOfNotNull(info.releaseDate?.year?.toString()) + info.genres.take(2)
             if (meta.isNotEmpty()) sb.append("<p>").append(esc(meta.joinToString(" · "))).append("</p>")
         }
+        if (d.historical) {
+            sb.append("<p>Played · Time unknown</p></div>")
+            IgdbView.summary(sb, info)
+            sb.append("</section></div>")
+            return
+        }
         if (d.plannedOnly) {
             if (info?.releaseDate == null) d.wanted?.year?.let { sb.append("<p>$it</p>") }
             sb.append("""<div class="tools saved-tools" role="group" aria-label="Start Playing">""")

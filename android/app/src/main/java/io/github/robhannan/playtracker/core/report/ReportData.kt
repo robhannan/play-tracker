@@ -123,6 +123,7 @@ class GameDetail(
     val prefs: io.github.robhannan.playtracker.core.prefs.GamePrefs = io.github.robhannan.playtracker.core.prefs.GamePrefs(),
 
     val wanted: WantToPlay? = null,
+    val historical: Boolean = false,
 ) {
     val plannedOnly: Boolean get() = wanted != null && game.keys.isEmpty()
 

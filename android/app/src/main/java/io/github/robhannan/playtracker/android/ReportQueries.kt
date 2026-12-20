@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.android
 
 import io.github.robhannan.playtracker.core.report.WantToPlay
+import io.github.robhannan.playtracker.core.report.PlayedChoice
 import io.github.robhannan.playtracker.core.igdb.IgdbMeta
 import android.content.Context
 import io.github.robhannan.playtracker.core.derive.Derive
@@ -589,6 +590,10 @@ object ReportWeb {
                         val metadata = entry.igdbId?.let { IgdbPhase.savedDetail(app, it) }
                         val art = SgdbPhase.savedArt(app, entry, metadata?.info?.steamUrl)
                         entry.detail(Instant.now(), metadata, ReportQueries.imageChoices(db).applyTo(art))
+                    }
+                } else if (key.source == PlayedChoice.PAGE_SOURCE) {
+                    Db.playedGames(db).values.singleOrNull { it.pageKey == key }?.let { entry ->
+                        entry.detail(Instant.now(), IgdbPhase.savedDetail(app, entry.igdbId))
                     }
                 } else ReportQueries.loadGame(db, Instant.now(), key)
                 detail?.let { GamePage.render(it, csrf) }
