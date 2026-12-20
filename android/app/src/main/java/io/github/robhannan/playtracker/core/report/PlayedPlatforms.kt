@@ -68,8 +68,7 @@ internal object PlayedPlatforms {
     fun dialog() = buildString {
         append("""<dialog id="played-picker" aria-labelledby="played-title"><form>
             <div class="played-head"><h2 id="played-title">Played on</h2><p></p></div>
-            <div class="played-scroll"><button type="button" class="show-platforms quiet" aria-controls="platform-groups">Show all platforms</button>
-            <div id="platform-groups">""")
+            <div class="played-scroll"><div id="platform-groups">""")
         for ((brand, ids) in groups) {
             append("""<fieldset class="played-brand"><legend>$brand</legend><div class="played-options">""")
             for (id in ids) {
@@ -78,7 +77,8 @@ internal object PlayedPlatforms {
             }
             append("</div></fieldset>")
         }
-        append("""</div></div>
+        append("""</div>
+            <button type="button" class="show-platforms quiet" aria-controls="platform-groups">Show all platforms</button></div>
             <div class="played-footer"><button type="button" class="quiet">Cancel</button><button type="submit">Save</button></div>
             </form></dialog>""")
     }
@@ -102,7 +102,7 @@ internal object PlayedPlatforms {
 .played-head h2{margin:0;font-size:1.35rem}
 .played-head p{color:var(--muted);margin:4px 0 0;font-size:.92rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .played-scroll{overflow:auto;overscroll-behavior:contain;padding:0 16px 12px}
-.played-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.played-options,#platform-groups.compact{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .played-options button{display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 12px;min-height:48px;font-size:.86rem;border-radius:999px;background:var(--raised);border:1px solid var(--border);color:var(--text)}
 .played-options button[aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--btnfg)}
 .played-options button:focus-visible{outline-offset:1px}
@@ -127,7 +127,9 @@ internal object PlayedPlatforms {
 .played-brand:last-child{margin-bottom:4px}
 .played-brand legend{font-size:.9rem;font-weight:600;color:var(--muted);padding:0 4px 7px}
 .played-options button[hidden],.played-scroll [hidden]{display:none}
-.played-scroll .show-platforms{min-height:44px;width:100%;margin-bottom:12px;color:var(--accent)}
+.compact .played-brand,.compact .played-options{display:contents}
+.compact legend{display:none}
+.played-scroll .show-platforms{min-height:44px;width:100%;margin-top:12px;color:var(--accent)}
 .played-footer{display:flex;gap:10px;border-top:1px solid var(--border);padding:14px 16px}
 .played-footer button{flex:1;border-radius:24px;min-height:44px}
 .played-footer button[type=submit]{flex:2}

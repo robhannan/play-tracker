@@ -3,7 +3,7 @@ function choosePlayedPlatforms(button: HTMLButtonElement, name: string, save: (i
   const dialog = document.getElementById("played-picker") as HTMLDialogElement;
   const form = dialog.querySelector("form")!;
   const showAll = form.querySelector<HTMLButtonElement>(".show-platforms")!;
-  const groups = form.querySelectorAll<HTMLFieldSetElement>(".played-brand");
+  const groups = form.querySelector<HTMLElement>("#platform-groups")!;
   const submit = dialog.querySelector<HTMLButtonElement>("[type=submit]")!;
   const releases = (button.dataset.releases || "").split(" ");
   const selected = (button.dataset.selected || "").split(" ");
@@ -13,7 +13,7 @@ function choosePlayedPlatforms(button: HTMLButtonElement, name: string, save: (i
   const suggested = options.filter(pill => selected.includes(pill.value) || releases.includes(pill.value));
   function showPlatforms(all: boolean): void {
     for (const pill of options) pill.hidden = !all && !suggested.includes(pill);
-    for (const group of groups) group.hidden = !group.querySelector("button:not([hidden])");
+    groups.classList.toggle("compact", !all);
     showAll.hidden = all;
   }
   showPlatforms(!suggested.length || suggested.length === options.length);
