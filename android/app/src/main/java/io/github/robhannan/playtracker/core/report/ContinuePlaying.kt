@@ -45,7 +45,14 @@ object ContinuePlaying {
     data class Entry(val game: ReportGame, val last: LocalDate?, val moment: Instant?)
 
     /** Known play dates first. Only use collection times to break ties when no exact session is available. */
-    fun ranked(data: ReportData, zone: ZoneId): List<Entry> {
+    fun ranked(data: ReportData, zone: ZoneId): List<Entry> = active(data, recent(data, zone))
+
+    internal fun active(data: ReportData, recent: List<Entry>) = recent.filter { (game) ->
+        game.keys.none { it.ref in data.droppedKeys } && !game.manualPerfect &&
+            data.story[game.id]?.state != StoryState.FINISHED && !AchView.perfect(data.ach[game.id])
+    }
+
+    internal fun recent(data: ReportData, zone: ZoneId): List<Entry> {
         val dates = data.reportedLast.toMutableMap()
         val played = mutableSetOf<Int>()
         val sessions = mutableMapOf<Int, Instant>()
@@ -67,8 +74,6 @@ object ContinuePlaying {
         return data.games.mapNotNull { game ->
             val id = game.id
             val achievements = data.ach[id]
-            if (game.keys.any { it.ref in data.droppedKeys }) return@mapNotNull null
-            if (game.manualPerfect || data.story[id]?.state == StoryState.FINISHED || AchView.perfect(achievements)) return@mapNotNull null
             val last = dates[id]
             if (last == null && id !in played && achievements.orEmpty().none { it.earned > 0 }) return@mapNotNull null
             val moment = sessions[id]?.takeIf { it.atZone(zone).toLocalDate() == last }

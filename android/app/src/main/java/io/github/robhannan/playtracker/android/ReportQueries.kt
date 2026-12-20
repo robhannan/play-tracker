@@ -82,6 +82,8 @@ object ReportQueries {
             heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
             loadSeenAt(db, since), wantedGames = wanted, savedPosters = savedPosters(db, picks), droppedKeys = Db.droppedKeys(db), gamePrefs = gamePrefs,
             wantReleases = wantReleases(db, wanted), playedGames = played,
+            recentManualFinishes = DbStoryStore(db).recentManualFinishes(today.minusDays(1).atStartOfDay(Totals.LONDON).toInstant()),
+            playedPrefs = played.associate { it.pageKey to io.github.robhannan.playtracker.core.prefs.Prefs.current(prefsByKey[it.pageKey].orEmpty()) },
             playedCompletions = if (played.isEmpty()) emptyMap() else DbStoryStore(db).playedCompletions().mapValues { (_, r) ->
                 StoryBrief(r.state, r.finishedAt, manual = true)
             },

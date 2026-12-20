@@ -40,6 +40,17 @@
   document.querySelectorAll<HTMLElement>("#continue [data-plays]").forEach(function (group) {
     group.querySelector(".widget-loader")?.remove();
     const items = JSON.parse(group.dataset.plays!) as [number, string, (string[] | null)?, boolean?, number?][];
+    // Update mounted badges and the data for cards that have not yet scrolled into view.
+    window.addEventListener("playd-preference", event => {
+      const { game, pref, value } = (event as CustomEvent).detail;
+      const index = items.findIndex(item => cards[item[0]].querySelector(".gname a")?.getAttribute("href") === game);
+      if (index < 0) return;
+      const item = items[index];
+      if (pref === "rating") item[4] = value;
+      else item[3] = !!value;
+      const badge = group.children[index]?.querySelector<HTMLElement>(".play-prefs");
+      if (badge) showPreferences(badge, item[3], item[4]);
+    });
     let offset = 0;
     function append() {
       const end = Math.min(offset + 10, items.length);

@@ -2286,6 +2286,14 @@ The floating toolbar opens Home, Games and Settings and focuses Search when the 
 
 Verified with `./gradlew --console=plain -q :app:testDebugUnitTest` in `android` (673 tests) and `git diff --check`. Device layout and keyboard behaviour remain unverified.
 
+### WP9 · Rating prompts above the toolbar (2026-12-20)
+
+The report shows one centred prompt per load. A story completed today or yesterday takes priority and shows the current rating. For an undated manual finish, the time of the decision qualifies the prompt without changing the story date. Next comes the most recently played unrated game with at least 100 hours that is not already a favourite, then the most recently played unrated game over 10 hours. Both use combined platform totals and Continue Playing’s date and session ordering, including games outside that shelf. Games with no known play date cannot establish recency.
+
+The browser remembers each dismissed or answered milestone by stable game link. Ratings and favourites use the existing SHIELD preference endpoint. Failed saves leave the prompt open for retry. Successful saves update Continue Playing and invalidate Discover recommendations.
+
+Verified with `./gradlew --console=plain :app:testDebugUnitTest :app:assembleDebug` in `android` (695 passed, 11 skipped) and `git diff --check`. A temporary jsdom check on a rendered fixture exercised dismissal, priority, retry, both preference writes and shelf badges with a simulated receiver. Device layout remains unverified.
+
 ### WP9 · Discover
 
 The picker groups consoles by brand in first-release order, with separate Computers and Mobile groups. Suggested releases and saved choices share one grid without headings. Show all platforms sits below the pills and reveals the brand headings with the full list. Saved badges follow the same order. Verified grouping and selection at 320, 390 and 412 px and checked both pickers on the SHIELD (689 tests passed, 9 skipped).

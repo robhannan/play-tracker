@@ -72,7 +72,7 @@ object Html {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(StoryView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append(Overview.CSS).append(DiscoverView.CSS).append(PlayShelves.CSS).append(Motion.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append(Overview.marks).append(Overview.reload).append("<main class=\"report\" id=\"overview\">")
+        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(StoryView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append(Overview.CSS).append(RatingPrompt.CSS).append(DiscoverView.CSS).append(PlayShelves.CSS).append(Motion.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append(Overview.marks).append(Overview.reload).append("<main class=\"report\" id=\"overview\">")
 
         // "Updated" is the data's age: the latest successful run of any source (not the render time, which is always now); with no successful run yet
         // there is nothing to date.
@@ -114,7 +114,8 @@ object Html {
         val totalsByGame = data.totals.groupBy { it.gameId }
         val rows = data.games.map { Row(it, (totalsByGame[it.id] ?: emptyList()).sortedBy { t -> t.platform }, AchView.span(data.ach[it.id], zone), data.reportedLast[it.id]) }
             .sortedWith(compareByDescending<Row> { it.sortLast ?: "" }.thenByDescending { it.lifetime + it.tracked }.thenBy { it.game.name.lowercase() })
-        continueSection(sb, data, rows, today, zone)
+        val recent = ContinuePlaying.recent(data, zone)
+        continueSection(sb, data, rows, today, ContinuePlaying.active(data, recent))
         sb.append("""<details class="breakdown"><summary class="play-week">${GameHeader.calendarCheck}""")
         PlayShelves.weekSummary(sb, thisMonday, today, daysByDate)
         PlayShelves.weekSummary(sb, lastMonday, today, daysByDate)
@@ -137,7 +138,10 @@ object Html {
         sb.append("</section>")
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
-        sb.append("</main>").append(PlayedPlatforms.dialog()).append(Overview.toolbar(rows.isNotEmpty() || historical.isNotEmpty())).append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(Motion.JS).append("</script></body></html>")
+        sb.append("</main>").append(PlayedPlatforms.dialog()).append(Overview.toolbar(rows.isNotEmpty() || historical.isNotEmpty()))
+        val prompts = RatingPrompt.candidates(data, recent, historical, zone, totalsByGame)
+        prompts.forEach { RatingPrompt.render(sb, it) }
+        sb.append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(if (prompts.isEmpty()) "" else WebScripts.RATING_PROMPT).append(Motion.JS).append("</script></body></html>")
         return sb.toString()
     }
 
@@ -421,8 +425,7 @@ object Html {
         val sortLast: String? get() = last ?: span?.last?.toString()
     }
 
-    private fun continueSection(sb: StringBuilder, data: ReportData, rows: List<Row>, today: LocalDate, zone: ZoneId) {
-        val active = ContinuePlaying.ranked(data, zone)
+    private fun continueSection(sb: StringBuilder, data: ReportData, rows: List<Row>, today: LocalDate, active: List<ContinuePlaying.Entry>) {
         sb.append("""<section id="continue"><h2>Continue Playing <span class="sub">${active.size}</span></h2>""")
         if (active.isEmpty()) {
             sb.append("""<p class="muted">No unfinished games to continue.</p>""")
