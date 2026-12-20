@@ -80,11 +80,11 @@ data class WantToPlay(
         /**
          * "Coming 2027", "Coming Mar" or "Date TBA" while a saved pick is unreleased; null once out or when unknown. [releases] maps each IGDB id with stored
          * details to its first release (UTC epoch seconds, null when IGDB has no date). IGDB stores a year- or quarter-only date as that period's last day, so a
-         * later year shows only the year and this year only the month. Before details arrive, the search pick's year decides.
+         * later year shows only the year and this year only the month. Before details arrive, the search pick's year decides: a pick IGDB gave no year had no date.
          */
         fun upcoming(entry: WantToPlay, releases: Map<Long, Long?>, today: LocalDate): String? {
             val id = entry.igdbId ?: return null
-            if (id !in releases) return entry.year?.takeIf { it > today.year }?.let { "Coming $it" }
+            if (id !in releases) return when (val year = entry.year) { null -> "Date TBA"; in (today.year + 1)..9999 -> "Coming $year"; else -> null }
             val date = Instant.ofEpochSecond(releases[id] ?: return "Date TBA").atZone(ZoneOffset.UTC).toLocalDate()
             return when {
                 !date.isAfter(today) -> null

@@ -2232,7 +2232,7 @@ The shelf is locked by default: a Reorder switch beside + Add (shown for two or 
 
 ### WP9 · Unreleased Start Playing games (2026-12-20)
 
-An IGDB pick that isn't out yet gets a purple pill on its poster and a slightly desaturated image. The pill reads "Coming 2027" for a later year, "Coming Mar" for later this year, or "Date TBA" when IGDB has details but no date. It uses the stored `first_release_date`, never an exact day, because IGDB stores a year- or quarter-only date as that period's last day. Before details arrive, the search pick's year decides. Plain titles get no pill. The IGDB job refreshes details for unreleased picks weekly instead of every 180 days, so delays show up. No schema change and no new IGDB fields.
+An IGDB pick that isn't out yet gets a purple pill on its poster and a slightly desaturated image. The pill reads "Coming 2027" for a later year, "Coming Mar" for later this year, or "Date TBA" when IGDB has details but no date. It uses the stored `first_release_date`, never an exact day, because IGDB stores a year- or quarter-only date as that period's last day. Before details arrive, the search pick's year decides, and a pick with no year counts as "Date TBA". Plain titles get no pill. The IGDB job refreshes details for unreleased picks weekly instead of every 180 days, so delays show up. No schema change and no new IGDB fields.
 
 ### WP9 · Continue Playing and Start Playing
 

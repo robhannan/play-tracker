@@ -84,6 +84,7 @@ class WantToPlayTest {
         val pick = WantToPlay("Hollow Knight: Silksong", igdbId = 40, year = 2027)
         assertEquals("Coming 2027", WantToPlay.upcoming(pick, emptyMap(), today))
         assertNull(WantToPlay.upcoming(pick.copy(year = 2026), emptyMap(), today))
+        assertEquals("Date TBA", WantToPlay.upcoming(pick.copy(year = null), emptyMap(), today))
         assertNull(WantToPlay.upcoming(WantToPlay("Hades"), mapOf(40L to null), today))
         assertEquals("Date TBA", WantToPlay.upcoming(pick, mapOf(40L to null), today))
         assertEquals("Coming 2028", WantToPlay.upcoming(pick, mapOf(40L to epoch("2028-12-31")), today))
