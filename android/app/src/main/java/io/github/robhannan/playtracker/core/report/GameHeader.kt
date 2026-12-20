@@ -32,7 +32,7 @@ internal object GameHeader {
         val lists = all.filter { it.source != io.github.robhannan.playtracker.core.goals.Goals.SOURCE }
         val goals = d.goals
         val info = d.igdb?.info
-        val key = (d.historicalKey ?: GameKey.linkKey(g))?.let { Html.keyStr(it) }.orEmpty()
+        val key = (d.historical?.pageKey ?: GameKey.linkKey(g))?.let { Html.keyStr(it) }.orEmpty()
         val prefs = d.prefs
         sb.append("""<div class="gamehead" data-key="${esc(key)}" data-saved="${prefs.set.joinToString(" ") { it.wire }}">""")
         if (bd != null) {
@@ -63,8 +63,10 @@ internal object GameHeader {
             val meta = listOfNotNull(info.releaseDate?.year?.toString()) + info.genres.take(2)
             if (meta.isNotEmpty()) sb.append("<p>").append(esc(meta.joinToString(" · "))).append("</p>")
         }
-        if (d.historicalKey != null) {
-            sb.append("<p>Played · Time unknown</p></div>")
+        if (d.historical != null) {
+            sb.append("<p>Played · Time unknown</p>")
+            PlayedPlatforms.editButton(sb, d.historical, info?.releases.orEmpty().map { it.first })
+            sb.append("</div>")
             ratingAndSummary(sb, d)
             return
         }

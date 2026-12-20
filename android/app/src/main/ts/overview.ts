@@ -28,7 +28,7 @@
   const status = document.getElementById("discover-status")!;
   const dialog = document.getElementById("pick-dialog") as HTMLDialogElement;
   let loaded = false, loading = false, gamesChanged = false;
-  async function loadDiscover(action: { dismiss?: string; restore?: string; played?: string; unplay?: string } = {}): Promise<void> {
+  async function loadDiscover(action: { dismiss?: string; restore?: string; played?: string; platforms?: number[]; unplay?: string } = {}): Promise<void> {
     if (loading) return;
     loading = true;
     status.textContent = "";
@@ -92,10 +92,17 @@
     }
   });
   dialog.addEventListener("click", (event) => {
-    const { dismiss, played } = (event.target as Element).closest("button")?.dataset ?? {};
-    if (!loading && (dismiss || played)) {
+    const button = (event.target as Element).closest("button");
+    if (!button || loading) return;
+    const { dismiss, played } = button.dataset;
+    if (played) {
+      choosePlayedPlatforms(button, dialog.querySelector("#pick-name")!.textContent!, platforms => {
+        dialog.close();
+        void loadDiscover({ played, platforms });
+      });
+    } else if (dismiss) {
       dialog.close();
-      void loadDiscover(played ? { played } : { dismiss });
+      void loadDiscover({ dismiss });
     }
   });
   function showView(id: string): void {
@@ -107,7 +114,10 @@
     const settings = id === "settings" || id === "sources";
     report.dataset.view = games ? "games" : settings ? "settings" : id === "discover" ? "discover" : "home";
     if (id === "discover" && !loaded) void loadDiscover();
-    if (id !== "discover" && dialog.open) dialog.close();
+    if (id !== "discover" && dialog.open) {
+      (document.getElementById("played-picker") as HTMLDialogElement).close();
+      dialog.close();
+    }
     const current = report.dataset.view === "home" ? "overview" : report.dataset.view;
     dock.querySelectorAll("a").forEach((link) => {
       if (link.hash === "#" + current) link.setAttribute("aria-current", "location");
@@ -150,8 +160,8 @@
   window.addEventListener("pageshow", (event) => {
     // Back can restore a report rendered before a completion changed.
     try {
-      const changed = sessionStorage.getItem("playedCompletionChanged");
-      sessionStorage.removeItem("playedCompletionChanged");
+      const changed = sessionStorage.getItem("playedGameChanged");
+      sessionStorage.removeItem("playedGameChanged");
       if (changed && event.persisted) { location.reload(); return; }
     } catch { /* storage blocked */ }
     if (!event.persisted) return;

@@ -1,35 +1,49 @@
 package io.github.robhannan.playtracker.core.report
 
+import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.Kind
 import io.github.robhannan.playtracker.core.Observation
-import io.github.robhannan.playtracker.core.iso
 import io.github.robhannan.playtracker.core.ach.StoredStoryOverride
 import io.github.robhannan.playtracker.core.ach.StoryAction
 import io.github.robhannan.playtracker.core.ach.StoryOverrides
 import io.github.robhannan.playtracker.core.ach.StoryResult
 import io.github.robhannan.playtracker.core.ach.StoryResults
 import io.github.robhannan.playtracker.core.igdb.IgdbMeta
-import org.json.JSONObject
+import io.github.robhannan.playtracker.core.igdb.IgdbPlatforms
+import io.github.robhannan.playtracker.core.iso
 import io.github.robhannan.playtracker.core.prefs.GamePrefs
 import java.time.Instant
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 
-/** A historical play without a platform, play date or duration. */
-data class PlayedChoice(val igdbId: Long, val title: String, val played: Boolean, val coverId: String? = null) {
+/** A historical play with optional IGDB platform ids, independent of measured play time. */
+data class PlayedChoice(val igdbId: Long, val title: String, val played: Boolean, val coverId: String? = null, val platforms: Set<Int> = emptySet()) {
     val pageKey: KeyRef get() = KeyRef(PAGE_SOURCE, igdbId.toString())
 
     fun detail(now: Instant, metadata: IgdbDetail?, prefs: GamePrefs = GamePrefs(), completion: StoryResult? = null): GameDetail {
         val cover = coverId?.takeIf(IgdbMeta.imageId::matches)?.let(IgdbCover::ref)
         return GameDetail(now, ReportGame(0, title, emptyList()), emptyList(), emptyList(), emptyList(), 0, emptyList(),
-            art = GameArt(poster = cover, backdrop = cover, igdbId = igdbId), igdb = metadata, historicalKey = pageKey, prefs = prefs,
+            art = GameArt(poster = cover, backdrop = cover, igdbId = igdbId), igdb = metadata, historical = this, prefs = prefs,
             story = completion?.let { StoryDetail(it, emptyList()) })
     }
 
     fun observation(at: Instant) = Observation("manual", Kind.PLAYED, at.iso(), null, null, null,
-        JSONObject().put("igdbId", igdbId).put("title", title).put("played", played).put("coverId", coverId), "played:${UUID.randomUUID()}")
+        JSONObject().put("igdbId", igdbId).put("title", title).put("played", played).put("coverId", coverId)
+            .put("platforms", JSONArray(platforms.toList())), "played:${UUID.randomUUID()}")
 
     companion object {
         const val PAGE_SOURCE = "played"
+
+        fun platforms(request: JSONObject): Set<Int> {
+            val ids = request.optJSONArray("platforms") ?: throw InvalidObservation("Expected a list of platforms")
+            if (ids.length() > IgdbPlatforms.NAMES.size) throw InvalidObservation("Too many platforms")
+            return (0 until ids.length()).mapTo(linkedSetOf()) { index ->
+                val id = ids.opt(index) as? Int
+                if (id == null || id !in IgdbPlatforms.NAMES) throw InvalidObservation("Unknown platform")
+                id
+            }
+        }
 
         /** Only current finishes carry over to a platform match. Undo must not reset a platform's own choice. */
         fun finishes(rows: List<StoredStoryOverride>): Map<KeyRef, StoredStoryOverride> =
@@ -51,8 +65,13 @@ data class PlayedChoice(val igdbId: Long, val title: String, val played: Boolean
                 val title = row.payload.opt("title") as? String ?: continue
                 if (title.isBlank()) continue
                 when (row.payload.opt("played") as? Boolean) {
-                    true -> result[id] = PlayedChoice(id, title, true,
-                        (row.payload.opt("coverId") as? String)?.takeIf(IgdbMeta.imageId::matches))
+                    true -> {
+                        val selected = if (!row.payload.has("platforms")) emptySet() else try {
+                            platforms(row.payload)
+                        } catch (_: InvalidObservation) { continue }
+                        val cover = (row.payload.opt("coverId") as? String)?.takeIf(IgdbMeta.imageId::matches)
+                        result[id] = PlayedChoice(id, title, true, cover, selected)
+                    }
                     false -> result.remove(id)
                     null -> continue
                 }

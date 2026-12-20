@@ -26,7 +26,7 @@ data class Taste(val info: IgdbInfo, val prefs: GamePrefs) {
     }
 }
 
-data class Discovery(val id: Long, val info: IgdbInfo, val cover: String?, val backdrop: String?, val platforms: List<Int>) {
+data class Discovery(val id: Long, val info: IgdbInfo, val cover: String?, val backdrop: String?, val platforms: List<Int>, val releases: List<Int> = platforms) {
     val choice get() = WantToPlay(info.name, true, id, cover, info.releaseDate?.year)
     val score get() = info.criticScore ?: info.userScore
 }
@@ -98,12 +98,13 @@ object Discover {
             val info = IgdbMeta.parse(row.toString()) ?: return@mapNotNull null
             if (info.name.isBlank() || info.name.length > WantToPlay.MAX_TITLE || info.name.any { it.isISOControl() }) return@mapNotNull null
             val ids = row.optJSONArray("platforms") ?: JSONArray()
-            val available = List(ids.length()) { ids.optInt(it) }.filter { platforms.isEmpty() || it in platforms }
+            val releases = List(ids.length()) { ids.optInt(it) }.distinct()
+            val available = releases.filter { platforms.isEmpty() || it in platforms }
             if (platforms.isNotEmpty() && available.isEmpty()) return@mapNotNull null
             val release = info.releases.firstOrNull { it.first in available }?.second ?: info.released
             if (release != null && release !in -2208988800L..32503680000L) return@mapNotNull null
             Discovery(id, info.copy(released = release), row.optString("cover").takeIf(IgdbMeta.imageId::matches),
-                row.optString("shot").takeIf(IgdbMeta.imageId::matches), available)
+                row.optString("shot").takeIf(IgdbMeta.imageId::matches), available, releases)
         }.distinctBy { it.id }.toList()
     }
 

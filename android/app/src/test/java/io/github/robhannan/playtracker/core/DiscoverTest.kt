@@ -15,7 +15,7 @@ class DiscoverTest {
     private val now = day.atStartOfDay(ZoneOffset.UTC).toInstant()
     private val liked = Taste(IgdbMeta.parse("""{"n":"Portal <2>","g":["Puzzle"],"sim":[[7,"Test"]],"dev":["A studio"]}""")!!, GamePrefs(rating = 5))
     private val games = """[
-        {"id":7,"name":"Test <script>","platforms":[6],"genres":[{"name":"Puzzle"}],"cover":{"image_id":"co7"},"screenshots":[{"image_id":"sc7"}],"summary":"Test & play"},
+        {"id":7,"name":"Test <script>","platforms":[6,41],"genres":[{"name":"Puzzle"}],"cover":{"image_id":"co7"},"screenshots":[{"image_id":"sc7"}],"summary":"Test & play"},
         {"id":8,"name":"Next","platforms":[6],"first_release_date":${now.epochSecond + 86400},"cover":{"image_id":"../bad"}},
         {"id":9,"name":"Released","platforms":[6],"first_release_date":${now.epochSecond},"rating":85,"rating_count":35,"involved_companies":[{"developer":true,"company":{"name":"A studio"}}]},
         {"id":10,"name":"Console only","platforms":[167]}]"""
@@ -52,6 +52,51 @@ class DiscoverTest {
         assertNull(cards.single { it.id == 8L }.cover)
         assertEquals(10L, Discover.games(cache(), setOf(167)).single().id)
         for (card in cards) assertEquals(card.choice, WantToPlay.parseBody(card.choice.payload().toString()))
+    }
+
+    @Test fun platformChoicesIncludeOlderReleasesAndSurviveRestoreAndClearing() {
+        val card = Discover.games(cache(), setOf(6)).single { it.id == 7L }
+        assertEquals(listOf(6), card.platforms)
+        assertEquals(listOf(6, 41), card.releases)
+        val original = PlayedChoice(7, "Adventure", true, "co7")
+        val old = original.observation(now)
+        old.payload.remove("platforms")
+        assertEquals(original, PlayedChoice.entries(listOf(old))[7L])
+        val ids = PlayedChoice.platforms(JSONObject("""{"platforms":[41,130,41]}"""))
+        assertEquals(setOf(41, 130), ids)
+        val edited = original.copy(platforms = ids)
+        val save = edited.observation(now.plusSeconds(1))
+        val rows = Observation.parseRestore(Observation.toJsonArray(listOf(save, old)).toString())
+        assertEquals(edited, PlayedChoice.entries(rows)[7L])
+        assertNull(save.platform)
+        assertEquals(original, PlayedChoice.entries(rows + original.observation(now.plusSeconds(2)))[7L])
+        for (bad in listOf("null", "true", "[999999]", "[6.5]", "[\"41\"]")) {
+            assertThrows(InvalidObservation::class.java) { PlayedChoice.platforms(JSONObject("{\"platforms\":$bad}")) }
+        }
+    }
+
+    @Test fun platformIconsAndFiltersUseExactConsolesWithoutAddingPlaytime() {
+        val entry = PlayedChoice(7, "Adventure", true, platforms = setOf(41, 130, 4, 12))
+        val report = Html.render(ReportData(now, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+            playedGames = listOf(entry, PlayedChoice(8, "Other", true))), "test")
+        val games = report.substringAfter("""<section id="games">""").substringBefore("</section>")
+        assertTrue(games.contains("""data-u="1" data-p="igdb-41 switch igdb-4 igdb-12 xbox""""))
+        assertTrue(games.contains("""<option value="igdb-41">Wii U</option>"""))
+        assertTrue(games.contains("""<option value="igdb-12">Xbox 360</option>"""))
+        assertTrue(games.contains("""href="#pi-switch""""))
+        assertTrue(games.contains("""class="hardware""""))
+        assertFalse(games.contains("data-t="))
+        val detail = GamePage.render(entry.detail(now, null), "test")
+        assertTrue(detail.contains("""data-selected="41 130 4 12""""))
+        for (id in IgdbPlatforms.NAMES.keys) {
+            assertTrue(detail.contains("""type="checkbox" value="$id""""))
+            assertTrue(PlayedPlatforms.icon(id).isNotEmpty())
+        }
+        System.getenv("REPORT_SAMPLE_OUT")?.let { path ->
+            val dir = java.io.File(path).parentFile
+            dir.resolve("consoles.html").writeText(detail)
+            dir.resolve("console-games.html").writeText(report)
+        }
     }
 
     @Test fun historicalPlaySurvivesRestoreAndCanBeUndoneWithoutTrackedTime() {
