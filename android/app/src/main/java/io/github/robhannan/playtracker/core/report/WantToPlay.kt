@@ -15,6 +15,10 @@ import io.github.robhannan.playtracker.core.iso
 import org.json.JSONException
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.TextStyle
+import java.util.Locale
 import java.util.UUID
 
 /** A title can be saved before any platform has supplied an id. Never create a play record for it. */
@@ -72,6 +76,22 @@ data class WantToPlay(
         private val spaces = Regex("\\s+")
         private fun plainId(title: String) = UUID.nameUUIDFromBytes(key(title).toByteArray()).toString()
         fun key(title: String) = title.trim().replace(spaces, " ").lowercase()
+
+        /**
+         * "Coming 2027", "Coming Mar" or "Date TBA" while a saved pick is unreleased; null once out or when unknown. [releases] maps each IGDB id with stored
+         * details to its first release (UTC epoch seconds, null when IGDB has no date). IGDB stores a year- or quarter-only date as that period's last day, so a
+         * later year shows only the year and this year only the month. Before details arrive, the search pick's year decides: a pick IGDB gave no year had no date.
+         */
+        fun upcoming(entry: WantToPlay, releases: Map<Long, Long?>, today: LocalDate): String? {
+            val id = entry.igdbId ?: return null
+            if (id !in releases) return when (val year = entry.year) { null -> "Date TBA"; in (today.year + 1)..9999 -> "Coming $year"; else -> null }
+            val date = Instant.ofEpochSecond(releases[id] ?: return "Date TBA").atZone(ZoneOffset.UTC).toLocalDate()
+            return when {
+                !date.isAfter(today) -> null
+                date.year > today.year -> "Coming ${date.year}"
+                else -> "Coming " + date.month.getDisplayName(TextStyle.SHORT, Locale.UK)
+            }
+        }
 
         private fun bodyObject(body: String) = try { JSONObject(body) } catch (_: JSONException) { throw InvalidObservation("expected a JSON object") }
 

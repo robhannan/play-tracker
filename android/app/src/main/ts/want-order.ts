@@ -3,6 +3,14 @@
   const shelf = document.querySelector<HTMLElement>("#want .posters");
   if (!shelf || shelf.children.length < 2) return;
   const status = document.getElementById("want-status")!;
+  // Locked by default so posters scroll and open normally; the switch reveals the grips.
+  const lock = document.getElementById("want-reorder")!;
+  lock.hidden = false;
+  lock.onclick = () => {
+    const on = lock.getAttribute("aria-checked") !== "true";
+    lock.setAttribute("aria-checked", String(on));
+    shelf!.classList.toggle("reordering", on);
+  };
   const grip = (card: Element) => card.querySelector<HTMLButtonElement>(".want-grip")!;
   let saving = false;
 
@@ -43,7 +51,7 @@
   shelf.addEventListener("pointerdown", (e) => {
     const target = e.target as Element;
     const card = target.closest<HTMLElement>(".gc");
-    if (!card || saving || dragging || !e.isPrimary || e.button !== 0 || target.closest("details")) return;
+    if (!card || !shelf.classList.contains("reordering") || saving || dragging || !e.isPrimary || e.button !== 0 || target.closest("details")) return;
     if (e.pointerType !== "mouse" && !target.closest(".want-grip")) return;
     const next = card.nextElementSibling;
     let current = Array.from(shelf.children).indexOf(card);

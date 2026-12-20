@@ -167,6 +167,8 @@ class ReportData(
     val gamePrefs: Map<Int, io.github.robhannan.playtracker.core.prefs.GamePrefs> = emptyMap(),
     val wantedGames: List<WantToPlay> = emptyList(),
     val savedPosters: Map<KeyRef, ArtRef> = emptyMap(),
+    /** First release by IGDB id for Start Playing picks with stored details; see [WantToPlay.upcoming]. */
+    val wantReleases: Map<Long, Long?> = emptyMap(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */

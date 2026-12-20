@@ -88,6 +88,8 @@ class IgdbTest {
         val p = IgdbPlanner.plan(emptyList(), now, mapOf(10L to null, 11L to now.toString(), 12L to "2024-01-01T00:00:00Z"))
         assertEquals(listOf(10L, 12L), p.details)
         assertTrue(p.search.isEmpty() && p.pinned.isEmpty())
+        val weekOld = now.minus(java.time.Duration.ofDays(8)).toString()
+        assertEquals(listOf(21L), IgdbPlanner.plan(emptyList(), now, mapOf(20L to weekOld, 21L to weekOld), setOf(21L)).details)
     }
 
     @Test fun openingASavedGameFetchesOnlyItsMetadataAndTimeToBeat() {

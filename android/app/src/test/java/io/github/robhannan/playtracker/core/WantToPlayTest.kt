@@ -47,6 +47,7 @@ class WantToPlayTest {
         assertEquals(listOf(new), WantToPlay.entries(rows + old.copy(add = false).observation(now.plusSeconds(10))))
         val html = Html.render(ReportData(now, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), wantedGames = entries), "csrf")
         assertTrue(html.contains("""class="want-grip" data-id="14""""))
+        assertTrue(html.contains("""id="want-reorder" role="switch" aria-checked="false""""))
         assertTrue(html.contains("https://images.igdb.com/igdb/image/upload/t_cover_big/co_new.jpg"))
         assertTrue(html.contains(">2006</span>"))
         for (entry in listOf(old, new)) {
@@ -75,6 +76,24 @@ class WantToPlayTest {
         assertEquals(Derive.run(emptyList()), Derive.run(restored))
         assertThrows(InvalidObservation::class.java) { WantToPlay.Move("12", "99").observation(entries, now) }
         assertThrows(InvalidObservation::class.java) { WantToPlay.Move("99", null).observation(entries, now) }
+    }
+
+    @Test fun marksUnreleasedPicks() {
+        val today = java.time.LocalDate.parse("2026-12-18")
+        fun epoch(d: String) = java.time.LocalDate.parse(d).atStartOfDay(java.time.ZoneOffset.UTC).toEpochSecond()
+        val pick = WantToPlay("Hollow Knight: Silksong", igdbId = 40, year = 2027)
+        assertEquals("Coming 2027", WantToPlay.upcoming(pick, emptyMap(), today))
+        assertNull(WantToPlay.upcoming(pick.copy(year = 2026), emptyMap(), today))
+        assertEquals("Date TBA", WantToPlay.upcoming(pick.copy(year = null), emptyMap(), today))
+        assertNull(WantToPlay.upcoming(WantToPlay("Hades"), mapOf(40L to null), today))
+        assertEquals("Date TBA", WantToPlay.upcoming(pick, mapOf(40L to null), today))
+        assertEquals("Coming 2028", WantToPlay.upcoming(pick, mapOf(40L to epoch("2028-12-31")), today))
+        assertEquals("Coming Dec", WantToPlay.upcoming(pick, mapOf(40L to epoch("2026-12-31")), today))
+        assertNull(WantToPlay.upcoming(pick, mapOf(40L to epoch("2026-12-18")), today))
+        val html = Html.render(ReportData(now, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+            wantedGames = listOf(pick, WantToPlay("Hades")), wantReleases = mapOf(40L to null)), "csrf")
+        assertEquals(1, Regex("want-soon").findAll(html.substringAfter("<section id=\"want\"")).count())
+        assertTrue(html.contains("""<div class="gc upcoming">""") && html.contains(">Date TBA</span>"))
     }
 
     @Test fun rejectsInvalidInput() {

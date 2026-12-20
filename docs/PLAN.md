@@ -2226,9 +2226,13 @@ Explicit searches share the hourly job’s IGDB token handling and cooldown. The
 
 ### WP9 · Manual Start Playing order (2026-12-19)
 
-Drag a poster with a mouse or drag its handle on a touchscreen. The handle also accepts left and right arrows. Moves use saved page IDs so different editions can move independently. The SHIELD checks membership in the write transaction. Replaying the existing `want` history preserves the order through restore. New games still appear first.
+The shelf is locked by default: a Reorder switch beside + Add (shown for two or more games, off on every load) reveals the handles and enables dragging. Drag a poster with a mouse or drag its handle on a touchscreen. The handle also accepts left and right arrows. Moves use saved page IDs so different editions can move independently. The SHIELD checks membership in the write transaction. Replaying the existing `want` history preserves the order through restore. New games still appear first.
 
 `npm run check` passed. `./gradlew --console=plain -q :app:testDebugUnitTest` ran 681 tests with 11 skipped and no failures. Checked the generated report with simulated responses in Chrome at 390 and 1100 px, including touch and mouse drags, keyboard moves, edge scrolling, Escape and rollback after a failed save.
+
+### WP9 · Unreleased Start Playing games (2026-12-20)
+
+An IGDB pick that isn't out yet gets a purple pill on its poster and a slightly desaturated image. The pill reads "Coming 2027" for a later year, "Coming Mar" for later this year, or "Date TBA" when IGDB has details but no date. It uses the stored `first_release_date`, never an exact day, because IGDB stores a year- or quarter-only date as that period's last day. Before details arrive, the search pick's year decides, and a pick with no year counts as "Date TBA". Plain titles get no pill. The IGDB job refreshes details for unreleased picks weekly instead of every 180 days, so delays show up. No schema change and no new IGDB fields.
 
 ### WP9 · Continue Playing and Start Playing
 
