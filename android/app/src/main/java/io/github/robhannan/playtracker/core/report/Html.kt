@@ -121,7 +121,7 @@ object Html {
         week(sb, "This week", thisMonday, today, true, daysByDate, gamesById, sessionsByDay, both, data)
         week(sb, "Last week", lastMonday, today, false, daysByDate, gamesById, sessionsByDay, both, data)
         sb.append("</details>")
-        wantSection(sb, data)
+        wantSection(sb, data, today)
 
         sb.append("<section id=\"activity\"><h2>Activity</h2>")
         Heatmap.render(sb, data, today, both)
@@ -349,8 +349,9 @@ object Html {
         sb.append("</section>")
     }
 
-    private fun wantSection(sb: StringBuilder, data: ReportData) {
+    private fun wantSection(sb: StringBuilder, data: ReportData, today: LocalDate) {
         sb.append("""<section id="want"><h2>Start Playing <span class="sub">${data.wantedGames.size}</span>
+            ${if (data.wantedGames.size > 1) """<button type="button" id="want-reorder" role="switch" aria-checked="false" hidden><span class="knob" aria-hidden="true"></span>Reorder</button>""" else ""}
             <button type="button" id="want-toggle" aria-expanded="${data.wantedGames.isEmpty()}" aria-controls="want-search">${if (data.wantedGames.isEmpty()) "Close" else "+ Add"}</button></h2>
             <div id="want-search"${if (data.wantedGames.isEmpty()) "" else " hidden"}>
             <form class="edit" id="want-form"><input type="text" aria-label="Game title" placeholder="Game title" required maxlength="${WantToPlay.MAX_TITLE}">
@@ -371,7 +372,7 @@ object Html {
                     ?.takeIf { entry.igdbId == null || (data.art[it.id]?.igdbId == null && editions[WantToPlay.key(entry.title)] == 1) }
                 val art = game?.let { data.art[it.id] }
                 val selected = art?.poster?.takeIf { ArtRole.POSTER in art.customRoles } ?: data.savedPosters[entry.pageKey]
-                wantRow(sb, entry.copy(add = false), game, selected ?: entry.cover ?: art?.tile)
+                wantRow(sb, entry.copy(add = false), game, selected ?: entry.cover ?: art?.tile, WantToPlay.upcoming(entry, data.wantReleases, today))
             }
             sb.append("""</div><div id="want-status" role="status"></div>""")
         }
@@ -382,9 +383,10 @@ object Html {
         for (hit in hits) wantRow(this, WantToPlay.fromHit(hit))
     }
 
-    private fun wantRow(sb: StringBuilder, choice: WantToPlay, game: ReportGame? = null, art: ArtRef? = choice.cover) {
-        sb.append("""<div class="gc">""")
+    private fun wantRow(sb: StringBuilder, choice: WantToPlay, game: ReportGame? = null, art: ArtRef? = choice.cover, upcoming: String? = null) {
+        sb.append("""<div class="gc${if (upcoming != null) " upcoming" else ""}">""")
         tile(sb, choice.title, "", art = art)
+        upcoming?.let { sb.append("""<span class="play-time want-soon">${esc(it)}</span>""") }
         sb.append("""<div class="gb"><span class="gname">""")
         nameLink(sb, game, choice.title, if (choice.add) null else choice.pageKey)
         sb.append("</span>")

@@ -43,19 +43,21 @@ class IgdbPlan(
 object IgdbPlanner {
     val NONE_RETRY: Duration = Duration.ofDays(30)
     val META_REFRESH: Duration = Duration.ofDays(180)
+    /** Start Playing picks not yet out (or with no date) are asked about weekly, so a delay or a new date shows up on the shelf. */
+    val UPCOMING_REFRESH: Duration = Duration.ofDays(7)
     const val EXT_BATCH = 40
 
     private fun parse(t: String?): Instant? = t?.let { try { Instant.parse(it) } catch (e: DateTimeParseException) { null } }
     private fun waitOver(next: String?, now: Instant): Boolean = parse(next)?.let { !it.isAfter(now) } ?: true
 
     /** Whether the stored details of a matched game are missing or older than [META_REFRESH]. */
-    fun metaDue(fetchedAt: String?, now: Instant): Boolean = parse(fetchedAt)?.let { !it.plus(META_REFRESH).isAfter(now) } ?: true
+    fun metaDue(fetchedAt: String?, now: Instant, every: Duration = META_REFRESH): Boolean = parse(fetchedAt)?.let { !it.plus(every).isAfter(now) } ?: true
 
     /**
      * Pinned games first, then the most recently played (a game never played, an import with no days, comes last); ties by key. A game needs resolving when it has
      * no match, or a "none"/"failed" one whose wait is over; one the user pinned is never matched again (a slug pin is looked up once, a failed pin waits for the user).
      */
-    fun plan(games: List<IgdbGameIn>, now: Instant, savedFetchedAt: Map<Long, String?> = emptyMap()): IgdbPlan {
+    fun plan(games: List<IgdbGameIn>, now: Instant, savedFetchedAt: Map<Long, String?> = emptyMap(), savedUpcoming: Set<Long> = emptySet()): IgdbPlan {
         val ordered = games.sortedWith(
             compareBy<IgdbGameIn> { if (it.match?.byUser == true && it.match.status == ArtStatus.OK) 0 else 1 }
                 .thenByDescending { it.lastPlayed ?: "" }.thenBy { it.key.source }.thenBy { it.key.sourceGameId },
@@ -65,7 +67,7 @@ object IgdbPlanner {
         val pinnedIds = LinkedHashMap<Long, MutableList<IgdbGameIn>>()
         val details = LinkedHashSet<Long>()
         // Start Playing already has exact IGDB ids. Fetch only metadata, sharing the normal cache and limits.
-        for ((id, fetchedAt) in savedFetchedAt) if (metaDue(fetchedAt, now)) details.add(id)
+        for ((id, fetchedAt) in savedFetchedAt) if (metaDue(fetchedAt, now, if (id in savedUpcoming) UPCOMING_REFRESH else META_REFRESH)) details.add(id)
         for (g in ordered) {
             val m = g.match
             if (m != null && m.status == ArtStatus.OK && m.igdbId != null) {

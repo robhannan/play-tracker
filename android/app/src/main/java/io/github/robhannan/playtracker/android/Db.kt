@@ -633,7 +633,11 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             IgdbGameIn(key, g.name, steam, concept, xbox, g.platforms, g.last, m, m?.igdbId?.let { fetched[it] })
         }
         val saved = wantedGames(db).mapNotNull { it.igdbId }.associateWith { fetched[it] }
-        return IgdbPlanner.plan(tracked, now, saved)
+        val upcoming = HashSet<Long>()
+        db.rawQuery("SELECT id FROM igdb_meta WHERE json <> '{}' AND (released IS NULL OR released > ?)", arrayOf(now.atZone(java.time.ZoneOffset.UTC).toLocalDate().toString())).use { c ->
+            while (c.moveToNext()) upcoming.add(c.getLong(0))
+        }
+        return IgdbPlanner.plan(tracked, now, saved, upcoming)
     }
 
     /** Stores a run's results in one transaction. An automatic match never replaces the user's pin; details replace the id's earlier row. */

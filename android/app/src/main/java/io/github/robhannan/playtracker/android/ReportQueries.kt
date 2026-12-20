@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.android
 
 import io.github.robhannan.playtracker.core.report.WantToPlay
+import io.github.robhannan.playtracker.core.igdb.IgdbMeta
 import android.content.Context
 import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.report.HiddenGame
@@ -73,10 +74,12 @@ object ReportQueries {
             if (decisions.isEmpty()) null else game.id to io.github.robhannan.playtracker.core.prefs.Prefs.current(decisions)
         }.toMap()
         val picks = imageChoices(db)
+        val wanted = Db.wantedGames(db)
         return ReportData(
             now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db, picks = picks), withGoals(loadAch(db), loadGoals(db)),
             heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
-            loadSeenAt(db, since), wantedGames = Db.wantedGames(db), savedPosters = savedPosters(db, picks), droppedKeys = Db.droppedKeys(db), gamePrefs = gamePrefs,
+            loadSeenAt(db, since), wantedGames = wanted, savedPosters = savedPosters(db, picks), droppedKeys = Db.droppedKeys(db), gamePrefs = gamePrefs,
+            wantReleases = wantReleases(db, wanted),
         )
     }
 
@@ -320,6 +323,19 @@ object ReportQueries {
             }
         }
         return picks
+    }
+
+    /** Details IGDB had no game for (`{}`) or that do not parse are left out, so the pick's search year decides. */
+    private fun wantReleases(db: SQLiteDatabase, wanted: List<WantToPlay>): Map<Long, Long?> {
+        val ids = wanted.mapNotNull { it.igdbId }.distinct()
+        if (ids.isEmpty()) return emptyMap()
+        val out = HashMap<Long, Long?>()
+        for (chunk in ids.chunked(500)) {
+            db.rawQuery("SELECT id, json FROM igdb_meta WHERE id IN (${chunk.joinToString(",") { "?" }})", chunk.map { it.toString() }.toTypedArray()).use { c ->
+                while (c.moveToNext()) IgdbMeta.parse(c.getString(1))?.let { out[c.getLong(0)] = it.released }
+            }
+        }
+        return out
     }
 
     private fun savedPosters(db: SQLiteDatabase, picks: ImageChoices): Map<KeyRef, ArtRef> = buildMap {
