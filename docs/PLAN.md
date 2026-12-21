@@ -2294,6 +2294,8 @@ The browser remembers each dismissed or answered milestone by stable game link. 
 
 Verified with `./gradlew --console=plain :app:testDebugUnitTest :app:assembleDebug` in `android` (695 passed, 11 skipped) and `git diff --check`. A temporary jsdom check on a rendered fixture exercised dismissal, priority, retry, both preference writes and shelf badges with a simulated receiver. Device layout remains unverified.
 
+The toolbar prompt and game detail page share the star and heart animations in `preference-controls.ts`. Selection changes immediately, respects reduced motion and rolls back on failure. The heart’s sparkles centre on the icon beside the label. Verified with `:app:testDebugUnitTest :app:assembleDebug` and eight temporary jsdom checks with mocked animation calls, covering rating changes in both directions, unchanged ratings, favourites, reduced motion and save failures.
+
 ### WP9 · Discover
 
 The picker groups consoles by brand in first-release order, with separate Computers and Mobile groups. Suggested releases and saved choices share one grid without headings. Show all platforms sits below the pills and reveals the brand headings with the full list. Saved badges follow the same order. Verified grouping and selection at 320, 390 and 412 px and checked both pickers on the SHIELD (689 tests passed, 9 skipped).
