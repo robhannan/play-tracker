@@ -149,11 +149,11 @@ internal object Overview {
  .report .gm[open]{grid-column:1/-1;grid-row:3}
 }
 .report .gname{font-size:.96rem}
-.report .gm summary{display:flex;align-items:center;flex-wrap:wrap;list-style:none;color:var(--muted);font-size:.8rem}
+.report .manual-platforms,.report .gm summary{display:flex;align-items:center;flex-wrap:wrap;list-style:none;color:var(--muted);font-size:.8rem}
 .report .gm summary::-webkit-details-marker{display:none}
 .report .gm summary:after{content:"›";transform:rotate(90deg);margin-left:7px}
 .report .gm[open] summary:after{transform:rotate(-90deg)}
-.report .gm .ci{width:15px;height:15px;vertical-align:-3px;fill:var(--pf,var(--accent));margin-right:5px}
+.report .gm .ci{width:15px;height:15px;vertical-align:-3px;fill:currentColor}
 .report .gm .pw{width:25px}
 /* Games and Discover share the page heading, disclosure rows and cover proportions. */
 :is(#discover,#games){--poster-ratio:calc(264 / 374);--poster-radius:10px;--poster-gap:14px;--thumb-width:48px;--thumb-radius:6px;--row-gap:12px;--row-pad:10px}
@@ -169,7 +169,8 @@ internal object Overview {
 #totals .tile,#totals .gl:before{width:var(--thumb-width);height:auto;aspect-ratio:var(--poster-ratio);border-radius:var(--thumb-radius)}
 #totals .gname,#discover :is(.discover-strip,.discover-chart) b{font-size:.88rem;font-weight:900}
 #totals .gt:not(.unk){letter-spacing:-.02em}
-#totals .gm summary{min-height:26px}
+#totals .manual-platforms,#totals .gm summary{min-height:26px}
+.report .gm [role=img]{display:inline-flex;align-items:center;color:var(--pf);font-size:12px;font-weight:800;letter-spacing:-.3px;margin-right:7px;line-height:15px}
 #totals .gm[open] summary{margin-bottom:6px;color:var(--accent)}
 #totals .gbadge :is(.sty,.ach){padding:3px 8px;gap:4px;white-space:normal}
 #totals .gbadge svg{flex:none}

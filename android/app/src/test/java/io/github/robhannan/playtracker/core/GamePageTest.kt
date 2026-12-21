@@ -7,6 +7,7 @@ import io.github.robhannan.playtracker.core.report.GameDetail
 import io.github.robhannan.playtracker.core.report.PlatformIcons
 import io.github.robhannan.playtracker.core.report.GameKey
 import io.github.robhannan.playtracker.core.report.GamePage
+import io.github.robhannan.playtracker.core.report.PlayedPlatforms
 import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.ReportDay
 import io.github.robhannan.playtracker.core.report.ReportFact
@@ -57,7 +58,8 @@ class GamePageTest {
         val rows = listOf(ReportTotal(1, "mac", 30, 0, null, null, null), ReportTotal(1, "steam", 90, 0, null, null, null))
         val html = page(detail(totals = rows))
         assertTrue(html.indexOf("75.0%") in 0 until html.indexOf("25.0%"))
-        assertTrue(html.contains("2 platforms</a>"))
+        val logos = html.substringAfter("""class="devices" href="#platforms">""").substringBefore("</a>")
+        assertTrue(logos.indexOf("/platforms/steam.svg") in 0 until logos.indexOf("/platforms/14.svg"))
         assertFalse(page(detail(totals = rows + rows[0].copy(platform = "pc", lifetimeMinutes = null))).contains("75.0%"))
         assertFalse(page(detail(totals = listOf(rows[0].copy(lifetimeAtLeast = true), rows[1]))).contains("75.0%"))
     }
@@ -311,7 +313,7 @@ class GamePageTest {
         val html = page(d)
         assertFalse(Regex("(src|action)=\"(https?:)?//", RegexOption.IGNORE_CASE).containsMatchIn(html))
         assertTrue("the only outside links are plain steamgriddb.com and igdb.com links that open in a new tab", Regex("href=\"((?:https?:)?//[^\"]*)\"").findAll(html).all { it.groupValues[1].startsWith("https://www.steamgriddb.com/") || it.groupValues[1].startsWith("https://www.igdb.com") })
-        assertFalse(html.contains("url(") || html.contains("@import") || html.replace(Favicon.LINK, "").contains("<link") || html.contains("<img"))
+        assertFalse(html.contains("url(") || html.contains("@import") || html.replace(Favicon.LINK, "").contains("<link") || html.replace(buildString { PlayedPlatforms.trackedLogos(this, listOf("steam")) }, "").contains("<img"))
         assertTrue(html.contains("prefers-color-scheme:dark") && html.contains("max-width:640px"))
         assertTrue(html.contains("data-act=\"split\"") && html.contains("choose keys") && html.contains("psn|A"))
         assertFalse("the anchor key is not offered for splitting", html.contains("data-k=\"steam|1\""))

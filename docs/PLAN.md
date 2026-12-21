@@ -2301,6 +2301,8 @@ The toolbar prompt and game detail page share the star and heart animations in `
 
 ### WP9 · Discover
 
+Games uses compact coloured platform marks in both layouts. The 27 generation-specific library marks are traced from the local picker artwork. The report includes only the extra symbols needed for saved games. The four Xbox generations have distinct marks, with 4 px between the icon and any generation label. Undated cards omit the date and retain the tracked breakdown. Manual and tracked detail headers share the local monochrome logos. The manual button opens the picker and the tracked link opens the platform breakdown. Verified with `:app:testDebugUnitTest :app:assembleDebug` on Java 17 (707 passed, 11 skipped).
+
 The picker groups consoles by brand in first-release order, with separate Computers and Mobile groups. Suggested releases and saved choices share one grid without headings. Show all platforms sits below the pills and reveals the brand headings with the full list. Saved badges follow the same order. Verified grouping and selection at 320, 390 and 412 px and checked both pickers on the SHIELD (689 tests passed, 9 skipped).
 
 The platform picker uses multi-select pills with a highlighted pressed state and [locally served logos](PLATFORM-LOGOS.md). Touch and keyboard checks covered both themes at 320, 390 and 412 px. The sample-enabled Java 17 build passed 688 tests with 9 skipped. Verified all 29 new SVGs byte for byte on the SHIELD and checked all 34 buttons in Discover and on a saved Played game.

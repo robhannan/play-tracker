@@ -78,9 +78,55 @@ internal object PlayedPlatforms {
         return """$symbol<img class="system-logo $shape$tone" alt="" src="${logoPath(id)}$version"${Html.imgAttrs(Html.ON_ERROR_DROP)}>"""
     }
 
+    private val trackedIds = shared.entries.associate { (id, key) -> key to id }
+
+    private fun mark(sb: StringBuilder, colour: String, name: String, content: String) {
+        val label = esc(name)
+        sb.append("""<span class="$colour" aria-label="$label" role="img" title="$label">$content</span>""")
+    }
+
+    fun cardMark(sb: StringBuilder, platform: String, name: String) {
+        mark(sb, Html.pcls(platform), name, PlatformIcons.use(platform).ifEmpty { esc(name) })
+    }
+
+    fun cardMarks(sb: StringBuilder, ids: Set<Int>) {
+        sb.append("""<div class="gm manual-platforms">""")
+        for (id in orderedIds) if (id in ids) {
+            val name = names.getValue(id)
+            val platform = shared[id]
+            when {
+                platform != null -> cardMark(sb, platform, name)
+                id == 6 -> cardMark(sb, "pc", name)
+                else -> {
+                    val colour = when (id) {
+                        in xbox -> "xbox"
+                        37, 137 -> "switch2"
+                        in groups.getValue("Nintendo") -> "switch"
+                        in groups.getValue("PlayStation") -> "ps4"
+                        in groups.getValue("Sega") -> "mac"
+                        else -> "px"
+                    }
+                    mark(sb, colour, name, LibraryIcons.use(id))
+                }
+            }
+        }
+        sb.append("</div>")
+    }
+
+    private fun logo(sb: StringBuilder, id: Int?, fallback: String) {
+        val name = esc(names[id] ?: fallback)
+        sb.append("""<span title="$name">${id?.let(::icon).orEmpty()}<span class="platform-name">$name</span></span>""")
+    }
+
+    fun trackedLogos(sb: StringBuilder, platforms: List<String>) {
+        sb.append("""<a class="devices" href="#platforms"><span class="played-labels">""")
+        for (platform in platforms) logo(sb, trackedIds[platform], Fmt.platform(platform))
+        sb.append("</span></a>")
+    }
+
     fun labels(sb: StringBuilder, ids: Set<Int>) {
         sb.append("""<span class="played-labels">""")
-        for (id in orderedIds) if (id in ids) sb.append("""<span>${icon(id)}<span class="platform-name">${esc(names.getValue(id))}</span></span>""")
+        for (id in orderedIds) if (id in ids) logo(sb, id, names.getValue(id))
         sb.append("</span>")
     }
 
@@ -111,15 +157,14 @@ internal object PlayedPlatforms {
     }
 
     const val CSS = """
-.played-labels,.played-labels>span{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
-.played-labels{margin-top:5px;gap:6px;font-size:.8rem;color:var(--muted)}
-.played-labels>span{background:var(--raised);padding:4px 8px;border-radius:8px}
+.played-labels,.played-labels>span{display:flex;align-items:center;justify-content:center;gap:6px}
+.played-labels{flex-wrap:wrap;gap:12px 18px;color:white;font-weight:600}
 .played-labels svg,.played-options svg{width:18px;height:18px;fill:currentColor;flex:none}
-.played-labels .pw,.played-options .pw{width:26px}
+.played-labels svg,.played-labels .system-logo.mark{width:28px;height:28px}
+.played-labels .system-logo.wordmark{width:auto;max-width:136px;height:30px}
+.played-labels .system-logo.wordmark.ps-wordmark{width:100px;height:auto}
 .pencil{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #edit-played{color:var(--accent);min-height:44px;font-size:.88rem;max-width:100%}
-#edit-played .played-labels{color:white;margin:0}
-#edit-played .played-labels>span{background:#ffffff18;padding:6px 10px}
 .pencil{width:16px;height:16px;flex:none}
 .played-edit .msg:empty{display:none}
 #played-picker{padding:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:22px;width:min(94%,480px);max-height:90vh;max-height:90dvh;overflow:hidden;box-shadow:0 20px 64px #0006}
@@ -146,9 +191,9 @@ internal object PlayedPlatforms {
 .system-logo.mono{filter:brightness(0)}
 .system-logo.shaded{filter:grayscale(1) contrast(1.25)}
 .system-logo.silver{filter:grayscale(1) invert(1) contrast(1.6)}
-#edit-played .system-logo.mono,.played-options button[aria-pressed=true] .mono{filter:brightness(0) invert(1)}
-#edit-played .system-logo.silver,.played-options button[aria-pressed=true] .silver{filter:grayscale(1) brightness(1.35)}
-#edit-played .system-logo.shaded,.played-options button[aria-pressed=true] .shaded{filter:grayscale(1) invert(1) contrast(1.6)}
+.played-labels .system-logo.mono,.played-options button[aria-pressed=true] .mono{filter:brightness(0) invert(1)}
+.played-labels .system-logo.silver,.played-options button[aria-pressed=true] .silver{filter:grayscale(1) brightness(1.35)}
+.played-labels .system-logo.shaded,.played-options button[aria-pressed=true] .shaded{filter:grayscale(1) invert(1) contrast(1.6)}
 @media(prefers-color-scheme:dark){
  .system-logo.mono{filter:brightness(0) invert(1)}
  .system-logo.silver{filter:grayscale(1) brightness(1.35)}
@@ -169,7 +214,6 @@ internal object PlayedPlatforms {
 .played-footer button{flex:1;border-radius:24px;min-height:44px}
 .played-footer button[type=submit]{flex:2}
 @media(max-width:370px){.played-options button{padding:6px;gap:4px;font-size:.8rem}}
-@media(max-width:660px){.gb>.played-labels{grid-column:1/-1}}
-@media(max-width:640px){.played-edit,.played-edit .played-labels{justify-content:center}}
+@media(max-width:700px){.played-edit{justify-content:center}}
 """
 }

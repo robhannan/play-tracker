@@ -14,6 +14,7 @@ import io.github.robhannan.playtracker.core.report.ArtRow
 import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.GameDetail
 import io.github.robhannan.playtracker.core.report.GamePage
+import io.github.robhannan.playtracker.core.report.PlayedPlatforms
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.IgdbMatchInfo
 import io.github.robhannan.playtracker.core.report.KeyRef
@@ -359,10 +360,10 @@ class ArtTest {
         assertFalse(full.contains("<h1>Hades II</h1>"))
         assertTrue("the page title stays", full.contains("<title>Hades II - Playd</title>"))
         assertTrue(full.contains("<meta name=\"referrer\" content=\"no-referrer\">"))
-        // No art at all: text title and monogram, no image.
+        // No art at all: text title and monogram, only the local platform logo.
         val none = GamePage.render(detail(null), "c")
         assertTrue(none.contains("<h1>Hades II</h1>") && none.contains("class=\"tile big steam\" aria-hidden=\"true\">H"))
-        assertFalse(none.contains("<img")); assertFalse(none.contains("class=\"band steam hasbd\""))
+        assertFalse(none.replace(buildString { PlayedPlatforms.trackedLogos(this, listOf("steam")) }, "").contains("<img")); assertFalse(none.contains("class=\"band steam hasbd\""))
         // A logo without a backdrop still gets the dark band; the poster falls back to the monogram.
         val logoOnly = GamePage.render(detail(GameArt(logo = ArtRef("https://cdn2.steamgriddb.com/logo_thumb/l.png", 500, 150))), "c")
         assertTrue(logoOnly.contains("class=\"band steam hasbd\"") && !logoOnly.contains("bdimg\" src") && logoOnly.contains("aria-hidden=\"true\">H"))

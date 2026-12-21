@@ -151,6 +151,37 @@ class DiscoverTest {
         assertEquals("41", PlayedPlatforms.suggestions(listOf(41)))
     }
 
+    @Test fun sharedPlatformsUseTheSameCardMarksAndDetailLogos() {
+        for ((id, key) in mapOf(130 to "switch", 508 to "switch2", 167 to "ps5", 48 to "ps4", 34 to "android", 14 to "mac")) {
+            val manual = buildString { PlayedPlatforms.cardMarks(this, setOf(id)) }
+            val tracked = buildString { PlayedPlatforms.cardMark(this, key, IgdbPlatforms.NAMES.getValue(id)) }
+            assertTrue(key, manual.contains(tracked))
+            val labels = buildString { PlayedPlatforms.labels(this, setOf(id)) }
+            val link = buildString { PlayedPlatforms.trackedLogos(this, listOf(key)) }
+            assertEquals("""<a class="devices" href="#platforms">$labels</a>""", link)
+            assertTrue(link.contains("/platforms/$id.svg"))
+        }
+        val handhelds = buildString { PlayedPlatforms.cardMarks(this, setOf(33, 37)) }
+        assertTrue(handhelds.contains("""title="Game Boy"><svg""") && handhelds.contains("""title="3DS"><svg"""))
+        val unknown = buildString { PlayedPlatforms.trackedLogos(this, listOf("<other>")) }
+        assertTrue(unknown.contains("&lt;other&gt;") && !unknown.contains("<other>"))
+    }
+
+    @Test fun libraryIconsCoverEveryChoiceAndDistinguishXboxGenerations() {
+        val ids = PlayedPlatforms.storedIds
+        val sprite = PlatformIcons.sprite() + LibraryIcons.sprite(ids)
+        val marks = ids.associateWith { id ->
+            val card = buildString { PlayedPlatforms.cardMarks(this, setOf(id)) }
+            assertTrue(card, card.contains("aria-label=") && card.contains("<svg"))
+            val symbol = card.substringAfter("""<use href="#""").substringBefore('"')
+            assertTrue(card, sprite.contains("""<symbol id="$symbol""""))
+            symbol
+        }
+        assertEquals(4, listOf(11, 12, 49, 169).map { marks.getValue(it) }.distinct().size)
+        assertNotEquals(marks.getValue(11), marks.getValue(-4))
+        assertTrue(LibraryIcons.sprite(setOf(130, 508)).isEmpty())
+    }
+
     @Test fun platformIconsAndFiltersUseExactConsolesWithoutAddingPlaytime() {
         val entry = PlayedChoice(7, "Adventure", true, platforms = setOf(41, 130, 4, 12))
         val report = Html.render(ReportData(now, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
@@ -159,11 +190,15 @@ class DiscoverTest {
         assertTrue(games.contains("""data-u="1" data-p="igdb-41 switch igdb-4 igdb-12 xbox""""))
         assertTrue(games.contains("""<option value="igdb-41">Wii U</option>"""))
         assertTrue(games.contains("""<option value="igdb-12">Xbox 360</option>"""))
-        assertTrue(games.contains("""src="/platforms/130.svg""""))
-        assertTrue(games.contains("""src="/platforms/41.svg""""))
+        assertTrue(games.contains("""href="#pi-switch""""))
+        assertTrue(games.contains("""href="#lib-41""""))
+        assertTrue(report.contains("""<symbol id="lib-41""""))
+        assertFalse(games.contains("system-logo"))
         assertFalse(games.contains("data-t="))
         val detail = GamePage.render(entry.detail(now, null), "test")
         assertTrue(detail.contains("""data-selected="41 130 4 12""""))
+        val header = detail.substringAfter("""id="edit-played"""").substringBefore("</button>")
+        assertTrue(header.contains("/platforms/130.svg") && header.contains("/platforms/41.svg"))
         for (id in IgdbPlatforms.NAMES.keys) {
             assertTrue(detail.contains("""type="button" value="$id" aria-pressed="false""""))
             assertTrue(PlayedPlatforms.icon(id).isNotEmpty())
@@ -271,9 +306,9 @@ class DiscoverTest {
         assertTrue(games.contains("Time unknown"))
         assertTrue(report.contains("""aria-label="Search games""""))
         val platform = ReportGame(1, " Past  <Game> ", emptyList())
-        assertFalse(render(listOf(platform)).contains("Marked in Discover"))
-        assertFalse(render(listOf(platform.copy(name = "Another title")), mapOf(1 to GameArt(igdbId = 7))).contains("Marked in Discover"))
-        assertTrue(render(listOf(platform), mapOf(1 to GameArt(igdbId = 8))).contains("Marked in Discover"))
+        assertFalse(render(listOf(platform)).contains("""href="$href""""))
+        assertFalse(render(listOf(platform.copy(name = "Another title")), mapOf(1 to GameArt(igdbId = 7))).contains("""href="$href""""))
+        assertTrue(render(listOf(platform), mapOf(1 to GameArt(igdbId = 8))).contains("""href="$href""""))
     }
 
     @Test fun playedPicksLeaveEveryShelfAndRemainSeparateFromDismissalsAfterRefresh() {
