@@ -140,7 +140,7 @@ object Html {
         sb.append("</section>")
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
-        sb.append("</main>").append(PlayedPlatforms.dialog()).append(Overview.toolbar())
+        sb.append("</main>").append(Overview.toolbar())
         sb.append("""<dialog id="pick-dialog" aria-labelledby="pick-name"><form method="dialog"><button aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 15 15M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form><div></div></dialog>""")
         val prompts = RatingPrompt.candidates(data, recent, historical, zone, totalsByGame)
         prompts.forEach { RatingPrompt.render(sb, it) }

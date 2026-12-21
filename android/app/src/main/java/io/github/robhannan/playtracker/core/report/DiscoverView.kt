@@ -172,7 +172,9 @@ internal object DiscoverView {
         info.igdbUrl?.let { append("""<a href="${esc(it)}" target="_blank" rel="noopener noreferrer">View on IGDB ↗</a>""") }
         append("""</div></div><div class="pick-actions">""")
         Html.wantButton(this, game.choice)
-        append("""<button class="quiet" aria-haspopup="dialog" data-releases="${PlayedPlatforms.suggestions(game.releases)}" data-played="${game.id}">Played</button>""")
+        val page = GameKey.href(KeyRef(PlayedChoice.PAGE_SOURCE, game.id.toString()))
+        append("""<div class="edit"><button type="button" data-act="played" data-page="$page" data-played="${game.id}">Played</button>
+            <span class="msg" role="status"></span></div>""")
         append("""<button class="quiet" data-dismiss="${game.id}">Not interested</button></div></template>""")
     }
 
@@ -234,13 +236,12 @@ internal object DiscoverView {
 .pick-reason{padding:12px 15px;margin-top:16px;border-radius:13px;background:var(--accent-bg);font-weight:600;font-size:.91rem}
 .pick-reason strong{display:block;color:var(--accent);font-size:.72rem;letter-spacing:1.1px;text-transform:uppercase;margin-bottom:3px}
 .pick-reason b{white-space:nowrap;color:var(--gold);margin-left:4px}
-.pick-actions{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--border);padding:14px 18px}
-#pick-dialog .edit{margin:0;flex:2 1 auto}
-#pick-dialog .edit button{background:var(--btn);color:var(--btnfg);width:100%;border:0;border-radius:24px;min-height:44px}
+.pick-actions{flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border-top:1px solid var(--border);padding:14px 18px}
+#pick-dialog .edit{margin:0;display:grid}
+#pick-dialog .edit button{background:var(--btn);color:var(--btnfg);width:100%;border:0;border-radius:24px;min-height:44px;padding:6px 8px}
 #pick-dialog .msg:empty{display:none}
-#pick-dialog .pick-actions>button{color:var(--muted);border:0;flex:1 1 auto;padding:8px;min-height:44px}
-@media(max-width:480px){#pick-dialog .edit{flex-basis:100%}}
-@media(max-width:380px){.pick-actions{padding:10px;gap:2px}.pick-actions button{font-size:.81rem}.pick-heading{gap:12px;padding-inline:16px}}
+#pick-dialog [data-dismiss]{grid-column:1/-1;color:var(--muted);border:0;padding:8px;min-height:44px}
+@media(max-width:380px){.pick-actions{padding:10px}.pick-actions button{font-size:.81rem}.pick-heading{gap:12px;padding-inline:16px}}
 @media(max-width:540px){
  .spotlight>div{padding-top:106px}
  .spotlight:before{background:linear-gradient(0deg,#0c0918 5%,#0c0918cf 58%,transparent)}

@@ -78,7 +78,7 @@
   }
   window.addEventListener("pageshow", (event) => { if (event.persisted) resetSave(); });
 
-  function send(btn: HTMLButtonElement, body: Body, url?: string): void {
+  function send(btn: HTMLButtonElement, body: Body, url?: string, destination?: string): void {
     if (saving) return;
     saving = btn;
     btn.disabled = true;
@@ -91,10 +91,11 @@
     }
     post(body, url).then((r) => {
       if (r.ok) {
-        if (url === "/v1/story" || (url === "/v1/discover" && document.querySelector('.gamehead[data-key^="played|"]'))) {
+        if (url === "/v1/story" || url === "/v1/discover") {
           try { sessionStorage.setItem("playedGameChanged", "1"); } catch { /* storage blocked */ }
         }
-        if (url === "/v1/want" && body.add === false && document.querySelector('.gamehead[data-key=""]')) location.replace("/#want");
+        if (destination) location.assign(destination);
+        else if (url === "/v1/want" && body.add === false && document.querySelector('.gamehead[data-key=""]')) location.replace("/#want");
         else if ((body.action === "split" || body.action === "hide") && location.pathname.indexOf("/game/") === 0) location.assign("/");
         else location.reload();
       } else {
@@ -240,6 +241,8 @@
     const a = b.dataset.act || "";
     if (a === "continue") {
       send(b, { drop: true, game: b.dataset.game }, "/v1/continue");
+    } else if (a === "played") {
+      send(b, { played: b.dataset.played, open: true }, "/v1/discover", b.dataset.page);
     } else if (a === "want") {
       send(b, JSON.parse(b.dataset.choice!), "/v1/want");
     } else if (a === "split" || a === "reset" || a === "hide" || a === "restore") {

@@ -80,9 +80,9 @@
   const status = document.getElementById("discover-status")!;
   const dialog = document.getElementById("pick-dialog") as HTMLDialogElement;
   let loaded = false, loading = false, gamesChanged = false;
-  async function loadDiscover(action: { dismiss?: string; restore?: string; played?: string; platforms?: number[]; unplay?: string } = {}): Promise<void> {
+  async function loadDiscover(action: { dismiss?: string; restore?: string; unplay?: string } = {}): Promise<void> {
     if (loading) return;
-    const searchRequest = dialog.dataset.origin === "search" && (action.played || action.dismiss) ? request : undefined;
+    const searchRequest = dialog.dataset.origin === "search" && action.dismiss ? request : undefined;
     loading = true;
     status.textContent = "";
     try {
@@ -115,10 +115,10 @@
       if (searchRequest === request && !search.hidden) {
         clearSearch();
         panel.hidden = false;
-        message.textContent = action.played ? "Marked as played." : "Marked as not interested.";
+        message.textContent = "Marked as not interested.";
       }
       // The Games filter indexes server-rendered cards once. Refresh on the next visit, including a tab switch during the write.
-      if (action.played || action.unplay) {
+      if (action.unplay) {
         gamesChanged = true;
         if (report.dataset.view === "games") location.reload();
       }
@@ -155,13 +155,8 @@
   dialog.addEventListener("click", (event) => {
     const button = (event.target as Element).closest("button");
     if (!button || loading) return;
-    const { dismiss, played } = button.dataset;
-    if (played) {
-      choosePlayedPlatforms(button, dialog.querySelector("#pick-name")!.textContent!, platforms => {
-        dialog.close();
-        void loadDiscover({ played, platforms });
-      });
-    } else if (dismiss) {
+    const { dismiss } = button.dataset;
+    if (dismiss) {
       dialog.close();
       void loadDiscover({ dismiss });
     }
@@ -175,10 +170,7 @@
     const settings = id === "settings" || id === "sources";
     report.dataset.view = games ? "games" : settings ? "settings" : id === "discover" ? "discover" : "home";
     if (id === "discover" && !loaded) void loadDiscover();
-    if (id !== "discover" && dialog.open) {
-      (document.getElementById("played-picker") as HTMLDialogElement).close();
-      dialog.close();
-    }
+    if (id !== "discover" && dialog.open) dialog.close();
     const current = report.dataset.view === "home" ? "overview" : report.dataset.view;
     dock.querySelectorAll("a").forEach((link) => {
       if (link.hash === "#" + current) link.setAttribute("aria-current", "location");

@@ -7,7 +7,6 @@ function choosePlayedPlatforms(button: HTMLButtonElement, name: string, save: (i
   const submit = dialog.querySelector<HTMLButtonElement>("[type=submit]")!;
   const releases = (button.dataset.releases || "").split(" ");
   const selected = (button.dataset.selected || "").split(" ");
-  const editing = button.id === "edit-played";
   dialog.querySelector("p")!.textContent = name;
   const options = Array.from(form.querySelectorAll<HTMLButtonElement>(".played-options button"));
   const suggested = options.filter(pill => selected.includes(pill.value) || releases.includes(pill.value));
@@ -32,7 +31,7 @@ function choosePlayedPlatforms(button: HTMLButtonElement, name: string, save: (i
   const choices = () => options.filter(pill => pill.getAttribute("aria-pressed") === "true").map(pill => Number(pill.value));
   function update(): void {
     const count = choices().length;
-    submit.textContent = count ? (editing ? "Save changes" : "Mark as played") : "Save as unknown";
+    submit.textContent = count ? "Save changes" : "Save as unknown";
   }
   update();
   form.querySelector<HTMLButtonElement>(".played-footer [type=button]")!.onclick = () => dialog.close();

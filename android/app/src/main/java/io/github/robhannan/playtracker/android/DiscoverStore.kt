@@ -131,6 +131,8 @@ internal object DiscoverStore {
             } else if (!mark) {
                 played.remove(id)?.let { db.storePlayed(it.copy(played = false)) }
             }
+            // A preview opening the new game page does not need refreshed shelves.
+            if (mark && request.optBoolean("open")) return ""
         } else if (request.has("dismiss")) {
             val id = request.opt("dismiss").toString().toLongOrNull()
             val game = games.find { it.id == id } ?: recent[id] ?: throw InvalidObservation("Game no longer available")

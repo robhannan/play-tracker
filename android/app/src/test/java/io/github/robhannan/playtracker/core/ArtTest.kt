@@ -316,7 +316,10 @@ class ArtTest {
         assertTrue("alt is the escaped name", with.contains("alt=\"Hades &lt;II&gt;\""))
         assertTrue("the monogram sits under the image and shows when it fails", with.contains("<b aria-hidden=\"true\">HI</b></span>") && with.contains("classList.add('na')"))
         assertEquals("a day row and a game card", 2, Regex("<span class=\"tile art").findAll(with).count())
-        assertEquals("day, library card, blurred banner and platform logos use lazy loading and no referrer", 3 + io.github.robhannan.playtracker.core.report.PlayedPlatforms.logoPaths.size, Regex("<img [^>]*referrerpolicy=\"no-referrer\"[^>]*loading=\"lazy\"|<img [^>]*loading=\"lazy\"[^>]*referrerpolicy=\"no-referrer\"").findAll(with).count())
+        val lazyImages = Regex("<img [^>]*referrerpolicy=\"no-referrer\"[^>]*loading=\"lazy\"|<img [^>]*loading=\"lazy\"[^>]*referrerpolicy=\"no-referrer\"")
+        assertEquals("day, library card and blurred banner use lazy loading and no referrer", 3, lazyImages.findAll(with).count())
+        val platforms = io.github.robhannan.playtracker.core.report.PlayedPlatforms
+        assertEquals("platform logos use lazy loading and no referrer", platforms.logoPaths.size, lazyImages.findAll(platforms.dialog()).count())
         assertEquals(Regex("<img ").findAll(with).count(), Regex("<img [^>]*onerror=").findAll(with).count())
         val without = Html.render(reportData(emptyMap()), "c")
         assertFalse(without.contains("<img src=")); assertTrue(without.contains("class=\"tile steam\" aria-hidden=\"true\">H"))

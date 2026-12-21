@@ -35,7 +35,7 @@ class DiscoverTest {
         assertTrue(html.contains("Test &lt;script&gt;"))
         assertTrue(html.contains("Test &amp; play"))
         assertTrue(html.contains("sc7.jpg"))
-        assertTrue(html.contains("""data-played="7""""))
+        assertTrue(html.contains("""data-act="played" data-page="/game/played%7C7" data-played="7""""))
         assertFalse(html.contains("../bad"))
         val unmatched = mapOf("next" to listOf(tracked))
         assertTrue(DiscoverView.search(hits, emptyMap(), unmatched).contains("/game/steam%7C12"))
@@ -291,7 +291,7 @@ class DiscoverTest {
             assertFalse(html.contains("<script>"))
         }
         val restored = DiscoverView.render(cache, cards, listOf(liked), JSONObject(), day, true)
-        assertTrue(restored.contains("""data-played="7">Played</button>"""))
+        assertTrue(restored.contains("""data-page="/game/played%7C7" data-played="7">Played</button>"""))
         assertTrue(restored.contains("""data-played="9">Played</button>"""))
     }
 
@@ -329,6 +329,7 @@ class DiscoverTest {
         val dock = report.substringAfter("""<nav class="dock" """).substringBefore("</nav>")
         assertTrue(dock.indexOf("#overview") < dock.indexOf("#discover") && dock.indexOf("#discover") < dock.indexOf("#games"))
         assertTrue(report.contains("/v1/discover"))
+        assertFalse(report.contains("""id="played-picker""""))
         System.getenv("REPORT_SAMPLE_OUT")?.let { path ->
             val dir = java.io.File(path).parentFile
             dir.resolve("discover-report.html").writeText(report)
