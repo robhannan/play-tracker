@@ -46,8 +46,7 @@ object Hero {
     /**
      * The whole `<header>`, banner or plain. [title] is the heading block and [nav] the section links, as the plain header has them.
      */
-    fun header(sb: StringBuilder, data: ReportData, zone: ZoneId, today: LocalDate, both: Set<Int>, title: String, nav: String) {
-        val pick = lastPlayed(data, zone)
+    fun header(sb: StringBuilder, data: ReportData, pick: Pick?, today: LocalDate, both: Set<Int>, title: String, nav: String) {
         val img = pick?.let { image(data.art[it.game.id]) }
         if (pick == null || img == null) {
             sb.append("<header>").append(title).append(nav).append("</header>")
@@ -63,21 +62,56 @@ object Hero {
         val ago = Html.relative(today.toEpochDay() - pick.date.toEpochDay()) ?: "today"
         sb.append(if (href != null) "<a class=\"hbcap\" href=\"" + Html.esc(href) + "\">" else "<span class=\"hbcap\">")
         sb.append("<span class=\"hbl\">Last played</span>")
-        val logo = data.art[pick.game.id]?.logo
-        if (logo != null) {
-            // The logo is wide and transparent: 28 px high, its own shape; the name is the alt text and replaces it if the image fails.
-            val h = 128
-            val w = maxOf(1, Math.round(h.toDouble() * logo.width / maxOf(logo.height, 1)).toInt())
-            sb.append("<span class=\"hbn\"><img class=\"hblogo\" src=\"").append(Html.esc(logo.src)).append("\" width=\"").append(w).append("\" height=\"").append(h).append("\"")
-                .append(Html.imgAttrs(Html.ON_ERROR_LOGO)).append(" alt=\"").append(Html.esc(pick.game.name)).append("\"></span>")
-        } else {
-            sb.append("<span class=\"hbn\">").append(Html.esc(pick.game.name)).append("</span>")
-        }
+        gameLogo(sb, pick.game.name, data.art[pick.game.id])
         sb.append("<span class=\"hbt\">").append(PlatformIcons.svg(pick.platform, label))
             .append(Html.esc(label)).append(" · ").append(Html.esc(ago)).append("</span>")
         if (href != null) sb.append("<span class=\"game-link\">Game details <span aria-hidden=\"true\">›</span></span></a>")
         else sb.append("</span>")
         sb.append("</header>")
+    }
+
+    private fun gameLogo(sb: StringBuilder, name: String, art: GameArt?) {
+        val logo = art?.logo
+        if (logo != null) {
+            // Preserve the aspect ratio. The name replaces the logo if the image fails.
+            val h = 128
+            val w = maxOf(1, Math.round(h.toDouble() * logo.width / maxOf(logo.height, 1)).toInt())
+            sb.append("<span class=\"hbn\"><img class=\"hblogo\" src=\"").append(Html.esc(logo.src)).append("\" width=\"").append(w).append("\" height=\"").append(h).append("\"")
+                .append(Html.imgAttrs(Html.ON_ERROR_LOGO)).append(" alt=\"").append(Html.esc(name)).append("\"></span>")
+        } else {
+            sb.append("<span class=\"hbn\">").append(Html.esc(name)).append("</span>")
+        }
+    }
+
+    internal fun library(sb: StringBuilder, slides: List<LibrarySpotlight.Pick>, data: ReportData) {
+        if (slides.size == 1) return slide(sb, slides.first(), data, false)
+        sb.append("""<div id="spotlights" role="group" aria-label="Library spotlights"><div aria-live="polite" aria-atomic="true">""")
+        slides.forEachIndexed { i, pick -> slide(sb, pick, data, i != 0) }
+        sb.append("""</div><div class="spotlight-dots" hidden>""")
+        slides.forEachIndexed { i, pick ->
+            val label = "${i + 1} of ${slides.size} · ${pick.title}"
+            sb.append("""<button type="button" aria-label="$label" title="$label" aria-pressed="${i == 0}"></button>""")
+        }
+        sb.append("</div></div>")
+    }
+
+    private fun slide(sb: StringBuilder, pick: LibrarySpotlight.Pick, data: ReportData, hidden: Boolean) {
+        val art = pick.art
+        val wide = art?.backdrop?.src ?: art?.wideImages?.firstOrNull()
+        val href = pick.href
+        sb.append("""<div class="library-spotlight"${if (hidden) " hidden" else ""}>""")
+        (wide ?: art?.poster?.src)?.let { src ->
+            val cls = if (wide == null) "blurred" else "wide"
+            sb.append("""<img class="$cls" src="${Html.esc(src)}" alt=""${Html.imgAttrs(Html.ON_ERROR_DROP)}>""")
+        }
+        if (href != null) sb.append("""<a href="${Html.esc(href)}">""")
+        sb.append("""<div class="spotlight-copy"><strong>✦ ${Html.esc(pick.title)}</strong>""")
+        gameLogo(sb, pick.name, art)
+        sb.append("""<div class="spotlight-meta">${Html.esc(pick.caption)}""")
+        pick.game?.let { AchView.mark(sb, data.ach[it.id], it.manualPerfect) }
+        sb.append("</div></div>")
+        if (href != null) sb.append("</a>")
+        sb.append("</div>")
     }
 
     const val CSS = """

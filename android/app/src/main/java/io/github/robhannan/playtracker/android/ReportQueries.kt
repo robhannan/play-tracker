@@ -81,7 +81,7 @@ object ReportQueries {
             now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db, picks = picks), withGoals(loadAch(db), loadGoals(db)),
             heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
             loadSeenAt(db, since), wantedGames = wanted, savedPosters = savedPosters(db, picks), droppedKeys = Db.droppedKeys(db), gamePrefs = gamePrefs,
-            wantReleases = wantReleases(db, wanted), playedGames = played,
+            wantReleases = wantReleases(db, wanted), playedGames = played, olderPlayDates = heat.olderPlayDates,
             recentManualFinishes = DbStoryStore(db).recentManualFinishes(today.minusDays(1).atStartOfDay(Totals.LONDON).toInstant()),
             playedPrefs = played.associate { it.pageKey to io.github.robhannan.playtracker.core.prefs.Prefs.current(prefsByKey[it.pageKey].orEmpty()) },
             playedCompletions = if (played.isEmpty()) emptyMap() else DbStoryStore(db).playedCompletions().mapValues { (_, r) ->
@@ -130,7 +130,8 @@ object ReportQueries {
         return out
     }
 
-    private class Heat(val daily: Map<java.time.LocalDate, Int>, val imported: Map<java.time.LocalDate, Int>, val games: Map<java.time.LocalDate, List<HeatPlay>>)
+    private class Heat(val daily: Map<java.time.LocalDate, Int>, val imported: Map<java.time.LocalDate, Int>, val games: Map<java.time.LocalDate, List<HeatPlay>>,
+        val olderPlayDates: Map<Int, java.time.LocalDate>)
 
     /**
      * The year heatmap's play data in one grouped query over the last [Heatmap.WINDOW_DAYS] days: minutes per game, platform and day, tracked and imported (basis `import`,
@@ -138,22 +139,29 @@ object ReportQueries {
      * there is no tracked play), and the games of each day for its text.
      */
     private fun loadHeat(db: SQLiteDatabase, today: java.time.LocalDate): Heat {
-        val since = today.minusDays((Heatmap.WINDOW_DAYS - 1).toLong()).toString()
+        val since = today.minusDays((Heatmap.WINDOW_DAYS - 1).toLong())
+        val older = HashMap<Int, java.time.LocalDate>()
         val daily = HashMap<java.time.LocalDate, Int>()
         val imported = HashMap<java.time.LocalDate, Int>()
         val games = HashMap<java.time.LocalDate, MutableList<HeatPlay>>()
         db.rawQuery(
-            "SELECT date, game_id, basis = 'import', SUM(minutes), MAX(minutes_known), platform FROM play_days WHERE date >= ? GROUP BY date, game_id, platform, basis = 'import'", arrayOf(since),
+            "SELECT date, game_id, basis = 'import', SUM(minutes), MAX(minutes_known), platform FROM play_days WHERE date >= ? OR substr(date, 6) = ? GROUP BY date, game_id, platform, basis = 'import'",
+            arrayOf(since.toString(), today.toString().substring(5)),
         ).use { c ->
             while (c.moveToNext()) {
                 val date = Fmt.parseDate(c.getString(0)) ?: continue
+                // Only the spotlight uses matching calendar dates outside the heatmap.
+                if (date < since) {
+                    older.merge(c.getInt(1), date, ::maxOf)
+                    continue
+                }
                 val imp = c.getInt(2) == 1
                 val m = c.getInt(3)
                 (if (imp) imported else daily).merge(date, m, Int::plus)
                 games.getOrPut(date) { ArrayList() }.add(HeatPlay(c.getInt(1), m, c.getInt(4) == 1, imp, c.getString(5) ?: ""))
             }
         }
-        return Heat(daily, imported, games)
+        return Heat(daily, imported, games, older)
     }
 
     /**

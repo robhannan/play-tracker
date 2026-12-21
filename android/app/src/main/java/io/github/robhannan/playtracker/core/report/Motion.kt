@@ -24,7 +24,10 @@ $FADE{transition:opacity .45s ease,transform .35s cubic-bezier(.2,.8,.2,1)}
 .imgfade :is($FADE):not(.in){opacity:0}
 .hbimg{transition:opacity .9s ease,transform 1.4s cubic-bezier(.2,.8,.2,1)}
 .imgfade .hbimg:not(.in){transform:scale(1.04)}
-@media(hover:hover){.play-strip .gc:hover>.tile img:not(.play-blur){transform:scale(1.045)}}
+@media(hover:hover){
+ .play-strip .gc:hover>.tile img:not(.play-blur),#totals .gc:has(.gl:hover)>.tile img{transform:scale(1.045)}
+}
+#totals .gc:has(.gl:focus-visible)>.tile img{transform:scale(1.045)}
 @keyframes playd-reveal-x{from{clip-path:inset(0 100% 0 0)}}
 @keyframes playd-rise{from{transform:scaleY(0)}}
 .stat.plat .bar{animation:playd-reveal-x .7s cubic-bezier(.2,.8,.2,1) .15s both}

@@ -1,8 +1,5 @@
 // The report's controls (Html.JS, on the report and on game pages): merge, split, reset, hide and restore, assign, artwork, IGDB and
-// SteamGridDB pins, story and DLC completion, goals, "Show all", and the "updated N minutes ago" line. Uses api.ts, sgdb-id.ts and igdb-id.ts.
-
-/** Set by game-filter.ts when the games filter is on the page: reapplies it (after "Show all"). */
-let gamesRefresh: (() => void) | undefined;
+// SteamGridDB pins, story and DLC completion, goals, and the "updated N minutes ago" line. Uses api.ts, sgdb-id.ts and igdb-id.ts.
 
 (function () {
   type Body = Record<string, unknown>;
@@ -317,12 +314,6 @@ let gamesRefresh: (() => void) | undefined;
       if (a === "goallist") gl.text = byId<HTMLTextAreaElement>("gltext")!.value;
       else if (!confirm("Remove the goals and their progress?")) return;
       send(b, gl, "/v1/goals");
-    } else if (a === "showall") {
-      const on = b.getAttribute("aria-expanded") !== "true";
-      b.setAttribute("aria-expanded", on ? "true" : "false");
-      b.textContent = on ? "Show fewer" : b.getAttribute("data-l");
-      if (gamesRefresh) gamesRefresh();
-      else byId("totals")!.classList.toggle("all", on);
     }
   });
 

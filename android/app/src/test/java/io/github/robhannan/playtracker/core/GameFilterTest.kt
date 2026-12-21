@@ -1,6 +1,10 @@
 package io.github.robhannan.playtracker.core
 
 import io.github.robhannan.playtracker.core.ach.AchRow
+import io.github.robhannan.playtracker.core.ach.StoryState
+import io.github.robhannan.playtracker.core.prefs.GamePrefs
+import io.github.robhannan.playtracker.core.report.PlayedChoice
+import io.github.robhannan.playtracker.core.report.StoryBrief
 import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.ReportData
@@ -41,6 +45,47 @@ class GameFilterTest {
         val empty = dock(render(emptyList(), emptyList()))
         assertTrue(empty.contains("""href="#games" """))
         assertFalse(empty.contains("""href="#q" """))
+    }
+
+    @Test fun layoutsShareOneLibraryAndSortDirectionIsAlwaysAvailable() {
+        val games = (1..5).map { g(it, "Game $it") }
+        val html = render(games, games.map { t(it.id, "ps5", 600, 120, "2026-12-14") })
+        val quick = html.substringAfter("id=\"gfx\"").substringBefore("id=\"gfd\"")
+        assertTrue(quick.contains("id=\"gs\"") && quick.contains("id=\"gd\""))
+        assertTrue(html.contains("""data-layout="list" """) && html.contains("""data-layout="grid" """))
+        assertEquals(games.size, Regex("""<article class="gc" """).findAll(html).count())
+        assertTrue(scriptHas(html, """layout(o.view !== "list")""") && scriptHas(html, """a.push("view=list")"""))
+        assertFalse(html.contains("showall"))
+        assertTrue(html.contains("<span>5 games</span><span>60 hours</span>"))
+    }
+
+    @Test fun librarySummaryUsesAllGamesAndSpotlightsThePlaytimeLeader() {
+        val data = ReportData(now, listOf(g(1, "Earlier"), g(2, "Recent & new")), emptyList(), emptyList(),
+            listOf(t(1, "steam", 60, 30, "2026-12-12"), t(2, "ps5", null, 0, "2026-12-15")), emptyList(), emptyList(),
+            story = mapOf(1 to StoryBrief(StoryState.FINISHED, null)), ach = mapOf(2 to listOf(AchRow("psn", "2", 3, 4))))
+        val library = Html.render(data, "c").substringAfter("<section id=\"games\">").substringBefore("id=\"gfx\"")
+        assertTrue(library.contains("<span>2 games</span><span>1+ hour</span>"))
+        assertTrue(library.contains("50% completed") && library.contains("Earlier"))
+        assertTrue(library.contains("Most played") && library.contains("1 h 30 m played in total") && !library.contains("Recent &amp; new"))
+        val undated = render(listOf(g(1, "No date")), listOf(t(1, "steam", null, 0, null)))
+        assertFalse(undated.contains("class=\"library-spotlight\""))
+        assertTrue(undated.contains("<span>Time unknown</span>"))
+    }
+
+    @Test fun quickFiltersUseExplicitFavouritesIncludingHistoricalGames() {
+        val historical = PlayedChoice(123, "Historical", true)
+        val games = listOf(g(1, "Favourite"), g(2, "Rated"), g(3, "Perfect").copy(manualPerfect = true))
+        val data = ReportData(now, games, emptyList(), emptyList(), games.map { t(it.id, "ps5", 60, 0, null) },
+            emptyList(), emptyList(), gamePrefs = mapOf(1 to GamePrefs(favourite = true), 2 to GamePrefs(rating = 5)),
+            story = mapOf(1 to StoryBrief(StoryState.FINISHED, null)), playedGames = listOf(historical),
+            playedPrefs = mapOf(historical.pageKey to GamePrefs(favourite = true)),
+            ach = mapOf(1 to listOf(AchRow("psn", "1", 5, 10)), 2 to listOf(AchRow("psn", "2", 10, 10)),
+                3 to listOf(AchRow("psn", "3", 2, 10))))
+        val html = Html.render(data, "c")
+        for (name in listOf("favourite", "historical")) assertTrue(card(html, name).contains(" data-fav"))
+        assertFalse(card(html, "rated").contains(" data-fav"))
+        for (key in listOf("fav", "finished", "prog", "done")) assertTrue(html.contains("""data-shortcut="$key" """))
+        assertTrue(scriptHas(html, """a.push("fav=1")""") && scriptHas(html, """o.fav === "1""""))
     }
 
     @Test fun cardsCarryShortDataAttributes() {

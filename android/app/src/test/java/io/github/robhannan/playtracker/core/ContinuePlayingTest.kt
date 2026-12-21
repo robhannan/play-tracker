@@ -80,7 +80,7 @@ class ContinuePlayingTest {
         assertFalse(ContinuePlaying.ranked(report(setOf(key)), ZoneOffset.UTC).any { it.game.id == 1 })
         assertTrue(html.contains("""Start Playing <span class="sub">2"""))
         assertTrue(html.contains("Drop from Start Playing"))
-        assertTrue(html.contains("""Games <span class="sub">10"""))
+        assertTrue(html.contains("""<span>10 games</span>"""))
         assertTrue(Html.render(report(), "csrf").contains("Continue Playing <span class=\"sub\">6"))
     }
 }

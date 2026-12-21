@@ -228,7 +228,7 @@ class DiscoverTest {
                 art = art, playedGames = listOf(entry)), "test")
         val report = render(emptyList())
         val games = report.substringAfter("""<section id="games">""").substringBefore("</section>")
-        assertTrue(games.contains("""Games <span class="sub">1</span>"""))
+        assertTrue(games.contains("""<span>1 game</span>"""))
         assertTrue(games.contains("""data-n="past &lt;game&gt;" data-u="1""""))
         assertTrue(games.contains("co7.jpg"))
         val href = GameKey.href(entry.pageKey)

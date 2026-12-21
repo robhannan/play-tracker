@@ -87,7 +87,8 @@ object Html {
         }
         val nav = """<nav aria-label="Sections"><a href="#overview">Overview</a><a href="#continue">Continue Playing</a><a href="#want">Start Playing</a><a href="#activity">Activity</a><a href="${ReplayPage.PATH}" class="replay">${BuildConfig.PLAYD_REPLAY}${Replay.defaultYear(data.now, zone)} Replay</a>
             <a href="#sources" class="sync $status" aria-label="Sources" title="Sources"><span>$updatedHtml</span></a></nav>"""
-        Hero.header(sb, data, zone, today, both, title, nav)
+        val lastPlayed = Hero.lastPlayed(data, zone)
+        Hero.header(sb, data, lastPlayed, today, both, title, nav)
 
         // Hero strip.
         sb.append("<div class=\"hero\">")
@@ -100,7 +101,8 @@ object Html {
         totalTile(sb, data.totals)
         PlatformCharts.gamesTile(sb, data)
         val historical = historicalGames(data)
-        Overview.completion(sb, data, historical.count { it.pageKey in data.playedCompletions })
+        val completed = Overview.completedCount(data, historical.count { it.pageKey in data.playedCompletions })
+        Overview.completion(sb, data, completed)
         sb.append("</div>")
         if (attention > 0) {
             sb.append("<p class=\"banner bad\" role=\"alert\">").append(if (attention == 1) "1 source needs attention" else "$attention sources need attention")
@@ -132,7 +134,8 @@ object Html {
         sb.append("""<section id="discover"><h2>Discover</h2><div id="discover-content">${Overview.LOADER}</div>
             <p id="discover-status" class="msg" role="status"></p>
             <dialog id="pick-dialog" aria-labelledby="pick-name"><form method="dialog"><button aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 15 15M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form><div></div></dialog></section>""")
-        gamesSection(sb, data, today, both, zone, rows, historical)
+        val spotlight = LibrarySpotlight.slides(data, today, lastPlayed?.game?.id, historical, totalsByGame)
+        gamesSection(sb, data, today, both, zone, rows, historical, completed, spotlight)
         sb.append("""<section id="settings"><h2>Settings</h2><h3>Sources</h3>""")
         sourceStatus(sb, data, zone, attention)
         sb.append("</section>")
@@ -466,15 +469,26 @@ object Html {
         }.sortedBy { it.title.lowercase() }
     }
 
-    private fun gamesSection(sb: StringBuilder, data: ReportData, today: LocalDate, both: Set<Int>, zone: ZoneId, rows: List<Row>, historical: List<PlayedChoice>) {
+    private fun gamesSection(sb: StringBuilder, data: ReportData, today: LocalDate, both: Set<Int>, zone: ZoneId, rows: List<Row>, historical: List<PlayedChoice>, completed: Int, spotlight: List<LibrarySpotlight.Pick>) {
         val count = rows.size + historical.size
-        sb.append("<section id=\"games\"><h2>Games <span class=\"sub\">").append(count).append("</span></h2>")
+        sb.append("""<section id="games"><h2>Games</h2>""")
         if (count == 0) {
             if (data.hiddenGames.isEmpty()) sb.append("""<p class="muted">No games yet. They appear after the first collection run.</p>""")
             else hiddenGames(sb, data)
             sb.append("</section>")
             return
         }
+        val minutes = data.totals.sumOf { (it.lifetimeMinutes ?: 0) + it.trackedMinutes }
+        val partial = historical.isNotEmpty() || rows.any { it.totals.isEmpty() } || data.totals.any { it.unknown || it.lifetimeAtLeast }
+        val time = when {
+            minutes == 0 && (data.totals.isEmpty() || partial) -> "Time unknown"
+            minutes < 60 -> Fmt.minutes(minutes, partial)
+            else -> String.format(java.util.Locale.UK, "%,d", minutes / 60) + (if (partial) "+" else "") + (if (minutes / 60 == 1) " hour" else " hours")
+        }
+        val percent = (completed * 100L / count).toInt()
+        sb.append("""<p class="library-stats muted"><span>$count ${if (count == 1) "game" else "games"}</span><span>$time</span>""")
+        sb.append("""<span title="$completed of $count games marked complete">$percent% completed</span></p>""")
+        if (spotlight.isNotEmpty()) Hero.library(sb, spotlight, data)
         val genres = data.igdb.values.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
         val links = rows.associate { it.game.id to GameFilter.missing(data.art[it.game.id]) }
         val platforms = data.totals.map { it.platform }.toSet() + historical.flatMap { PlayedPlatforms.filters(it.platforms) }
@@ -487,6 +501,7 @@ object Html {
             val perPlat = r.totals.map { it to ((it.lifetimeMinutes ?: 0) + it.trackedMinutes) }
             val grand = perPlat.sumOf { it.second }
             sb.append("<article class=\"gc\" data-n=\"").append(esc(g.name.lowercase())).append('"')
+            if (data.gamePrefs[g.id]?.favourite == true) sb.append(" data-fav")
             if (g.manualPerfect) sb.append(""" data-perfect="1"""")
             GameFilter.attrs(sb, r.totals, r.last, data.ach[g.id], data.igdb[g.id], data.story[g.id], zone)
             links[g.id]?.takeIf { it.isNotEmpty() }?.let { sb.append(" data-o=\"").append(it.joinToString(" ")).append('"') }
@@ -501,7 +516,7 @@ object Html {
                 if (someUnk) sb.append("<span class=\"unkm\" title=\"Play time on ").append(esc(r.totals.filter { it.unknown }.joinToString(" and ") { Fmt.platform(it.platform, g.id in both) })).append(" is unknown, so this is at least that much\"> + ?</span>")
                 sb.append("</span></div>")
             }
-            // The achievement badge on its own line under the title (never after it, where it wrapped differently card to card).
+            // Shared badges sit over grid artwork and beside the title in list view.
             val badge = StringBuilder().also { AchView.mark(it, data.ach[g.id], g.manualPerfect); StoryView.chip(it, data.story[g.id], zone) }
             if (badge.isNotEmpty()) sb.append("<div class=\"gbadge\">").append(badge).append("</div>")
             sb.append("<details class=\"gm muted\"><summary>")
@@ -548,6 +563,7 @@ object Html {
         for (entry in historical) {
             val story = data.playedCompletions[entry.pageKey]
             sb.append("""<article class="gc" data-n="${esc(entry.title.lowercase())}" data-u="1"""")
+            if (data.playedPrefs[entry.pageKey]?.favourite == true) sb.append(" data-fav")
             if (entry.platforms.isNotEmpty()) sb.append(""" data-p="${PlayedPlatforms.filters(entry.platforms).joinToString(" ")}"""")
             GameFilter.attrs(sb, emptyList(), null, null, story = story, zone = zone)
             sb.append('>')
@@ -566,7 +582,6 @@ object Html {
             sb.append("</div></article>")
         }
         sb.append("</div>").append(GameFilter.EMPTY)
-        if (count > 4) sb.append("<button type=\"button\" id=\"all\" hidden data-act=\"showall\" aria-expanded=\"false\" data-l=\"Show all ").append(count).append("\">Show all ").append(count).append("</button>")
         sb.append("<details class=\"guide\"><summary>How playtime is counted</summary><p class=\"muted small\">Total is time before tracking began plus time tracked since. \"Last played\" is the latest day tracked here or reported by a platform. A \"+\" means at least that much (the Switch's Play Activity only gives \"N hours or more\"). \"Time unknown\" means the platform does not report it (many Xbox 360 era titles), which is not zero; for those, \"Played 2010–2012\" and the sort by first or last played use the dates of earned achievements, which are only a rough guide.</p></details>")
 
         // Merge two games by hand.
@@ -804,7 +819,6 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 summary{cursor:pointer;color:var(--accent);font-size:.85rem}
 details.merge{margin-top:14px}
 .msg{font-size:.85rem;margin:.2em 0;min-height:0}.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}
-#totals.compact:not(.all) .gc:nth-child(n+5){display:none}
 [hidden]{display:none!important}
 .cards{display:grid;gap:8px}
 .card{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px}.card.bad{border-color:var(--bad)}

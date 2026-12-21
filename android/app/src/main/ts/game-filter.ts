@@ -6,6 +6,9 @@
   const q = byId<HTMLInputElement>("q"), t = byId("totals"), fx = byId("gfx");
   if (!q || !t || !fx) return;
   const gfd = byId<HTMLDetailsElement>("gfd")!, gfn = byId("gfn")!, gd = byId("gd")!;
+  const shortcuts = fx.querySelectorAll<HTMLButtonElement>("[data-shortcut]");
+  let favourites = false;
+  const layouts = fx.querySelectorAll<HTMLButtonElement>("[data-layout]");
   const gs = byId<HTMLSelectElement>("gs")!, gc = byId<HTMLSelectElement>("gc")!, gt = byId<HTMLSelectElement>("gt")!, gp = byId<HTMLSelectElement>("gp")!;
   // only when there is data for them
   const gg = byId<HTMLSelectElement>("gg"), gw = byId<HTMLSelectElement>("gw"), gl = byId<HTMLSelectElement>("gl");
@@ -24,7 +27,7 @@
   const defaultDir = (s: string) => DD[s] || "desc";
   const FLD: Record<SortKey, Field> = { last: "l", total: "t", tracked: "k", name: "n", ach: "a", first: "f", days: "d", release: "r", story: "e" };
   const pf = Array.from(fx.querySelectorAll<HTMLButtonElement>("button.pf"));
-  const cnt = byId("gcount")!, rs = byId("grs")!, em = byId("gempty")!, all = byId("all");
+  const cnt = byId("gcount")!, rs = byId("grs")!, em = byId("gempty")!;
   let cur = "last:desc", sd: "asc" | "desc" = "desc";
 
   const cards: Card[] = Array.from(t.children as HTMLCollectionOf<HTMLElement>, (el) => {
@@ -64,12 +67,43 @@
   }
   function picked(): string[] { return pf.filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.dataset.p || ""); }
 
+  function layout(grid: boolean): void {
+    t!.classList.toggle("covers", grid);
+    layouts.forEach(b => b.setAttribute("aria-pressed", String((b.dataset.layout === "grid") === grid)));
+  }
+
+  // Move the covers from their previous positions. Only measure the first screenful of results.
+  function switchLayout(grid: boolean): void {
+    if (grid === t!.classList.contains("covers")) return;
+    const motion = !!t!.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const tiles = motion ? Array.from(t!.querySelectorAll<HTMLElement>(".gc:not([hidden]) > .tile")).slice(0, 24) : [];
+    const before = tiles.map(tile => tile.getBoundingClientRect());
+    // A rapid reversal starts at the current visual position, then measures the new layout without the old transform.
+    tiles.forEach(tile => tile.getAnimations().forEach(animation => animation.cancel()));
+    layout(grid);
+    apply(true);
+    const after = tiles.map(tile => tile.getBoundingClientRect());
+    tiles.forEach((tile, i) => {
+      const from = before[i], to = after[i];
+      if (!to.width || !from.width || to.top >= innerHeight || to.bottom <= 0) return;
+      const visible = from.top < innerHeight && from.bottom > 0;
+      const start = visible
+        ? `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width})`
+        : "translateY(8px)";
+      tile.animate({ transformOrigin: ["top left", "top left"], transform: [start, "none"], opacity: [visible ? 1 : 0, 1] },
+        { duration: 310, easing: "cubic-bezier(.2,.8,.2,1)" });
+      tile.nextElementSibling?.animate({ opacity: [0, 1] }, { delay: 80, duration: 190, fill: "backwards" });
+    });
+  }
+
   function fromHash(): void {
     const h = location.hash;
     const o: Record<string, string> = {};
     if (h.indexOf("#games?") === 0) {
       h.slice(7).split("&").forEach((kv) => { const i = kv.indexOf("="); if (i > 0) o[kv.slice(0, i)] = kv.slice(i + 1); });
     }
+    layout(o.view !== "list");
+    favourites = o.fav === "1";
     let qq = "";
     try { qq = decodeURIComponent(o.q || ""); } catch (e) { /* a broken escape leaves the search empty */ }
     q!.value = qq;
@@ -81,11 +115,13 @@
     if (gl) setSel(gl, o.o || "");
     const ps = (o.p || "").split(",");
     pf.forEach((b) => b.setAttribute("aria-pressed", ps.indexOf(b.dataset.p || "") >= 0 ? "true" : "false"));
-    if (ps.length > 1 || o.dir || o.c || o.t || o.s || o.g || o.o) gfd.open = true;
+    if (ps.length > 1 || (o.c && o.c !== "done" && o.c !== "prog") || o.t || o.s || o.g || o.o) gfd.open = true;
   }
 
   function toHash(): string {
     const a: string[] = [], ps = picked();
+    if (!t!.classList.contains("covers")) a.push("view=list");
+    if (favourites) a.push("fav=1");
     if (q!.value.trim()) a.push("q=" + encodeURIComponent(q!.value.trim()));
     if (gs.value !== "last" || sd !== "desc") {
       a.push("sort=" + gs.value);
@@ -102,9 +138,10 @@
   }
 
   function keep(c: Card, ps: string[], lo: number, hi: number): boolean {
+    if (favourites && !c.el.hasAttribute("data-fav")) return false;
     if (ps.length && !ps.some((p) => c.p.indexOf(" " + p + " ") >= 0)) return false;
     const v = gc.value;
-    if (v === "perfect" && c.z !== "1" || v === "done" && !c.manual && c.c !== "1" || v === "prog" && c.c !== "0" || v === "has" && c.c === "" || v === "none" && c.c !== "") return false;
+    if (v === "perfect" && c.z !== "1" || v === "done" && !c.manual && c.c !== "1" || v === "prog" && (c.manual || c.c !== "0") || v === "has" && c.c === "" || v === "none" && c.c !== "") return false;
     if (gt.value === "unk") { if (!c.u) return false; } else if (gt.value && (c.u || c.t < lo || c.t >= hi)) return false;
     if (gg && gg.value && c.g.indexOf(" " + gg.value + " ") < 0) return false;
     if (gw && gw.value && (c.w || "u") !== gw.value) return false;
@@ -125,7 +162,7 @@
     const s = q!.value.trim().toLowerCase(), ps = picked(), r = gt.value.split("-");
     const lo = r[0] && gt.value !== "unk" ? Number(r[0]) * 60 : 0, hi = gt.value && r[1] ? Number(r[1]) * 60 : Infinity;
     const gv = gg ? gg.value : "", wv = gw ? gw.value : "", lv = gl ? gl.value : "";
-    const active = !!(s || ps.length || gc.value || gt.value || gp.value || gv || wv || lv), want = gs.value + ":" + sd;
+    const active = !!(favourites || s || ps.length || gc.value || gt.value || gp.value || gv || wv || lv), want = gs.value + ":" + sd;
     let n = 0;
     if (ps.length > 1) { device.appendChild(multi); multi.selected = true; } else { multi.remove(); device.value = ps[0] || ""; }
     if (want !== cur) {
@@ -133,39 +170,42 @@
       sortCards(gs.value, sd).forEach((c) => fr.appendChild(c.el));
       t!.appendChild(fr); cur = want;
     }
-    const back: HTMLElement[] = [], wasAll = t!.classList.contains("all");
+    const back: HTMLElement[] = [];
     cards.forEach((c) => {
       const ok = (!s || c.n.indexOf(s) >= 0) && keep(c, ps, lo, hi);
       if (ok) n++;
       if (c.el.hidden === ok) { c.el.hidden = !ok; if (ok) back.push(c.el); }
     });
-    t!.classList.toggle("all", active || !!(all && all.getAttribute("aria-expanded") === "true"));
-    // Lifting the compact list's limit of four ("Show all", or any filter) brings back the cards after the fourth as well.
-    if (t!.classList.contains("compact") && !wasAll && t!.classList.contains("all")) {
-      for (let i = 4; i < t!.children.length; i++) {
-        const el = t!.children[i] as HTMLElement;
-        if (!el.hidden && back.indexOf(el) < 0) back.push(el);
-      }
-    }
     if (ready) fadeIn(back);
     ready = true;
-    const k = (ps.length > 1 ? 1 : 0) + (gc.value ? 1 : 0) + (gt.value ? 1 : 0) + (gp.value ? 1 : 0) + (gv ? 1 : 0) + (lv ? 1 : 0) + (sd !== defaultDir(gs.value) ? 1 : 0);
+    shortcuts.forEach(b => {
+      const key = b.dataset.shortcut;
+      const pressed = key === "fav" ? favourites : key === "finished" ? wv === "f" : gc.value === key;
+      b.setAttribute("aria-pressed", String(pressed));
+    });
+    const k = (ps.length > 1 ? 1 : 0) + (gc.value && gc.value !== "done" && gc.value !== "prog" ? 1 : 0) + (gt.value ? 1 : 0) + (gp.value ? 1 : 0) + (gv ? 1 : 0) + (lv ? 1 : 0);
     gfn.textContent = k ? " · " + k + " on" : "";
-    cnt.textContent = active ? n + " of " + cards.length + " games" : cards.length + " games";
+    cnt.textContent = active ? n + " of " + cards.length : "";
     em.hidden = n > 0; rs.hidden = !active && want === "last:desc";
-    if (all) all.hidden = active;
     if (write) {
       const h = toHash();
       try { history.replaceState(null, "", h); } catch (e) { location.hash = h; }
     }
   }
 
-  gamesRefresh = () => apply(false);
-  if (all) t.classList.add("compact");
   fx.hidden = false; fromHash(); apply(false);
   q.addEventListener("input", () => apply(true));
   gs.addEventListener("change", () => { setDir(defaultDir(gs.value)); apply(true); });
   [gc, gt, gp, gg, gw, gl].forEach((s) => { if (s) s.addEventListener("change", () => apply(true)); });
+  shortcuts.forEach(b => b.addEventListener("click", () => {
+    const key = b.dataset.shortcut!;
+    if (key === "fav") favourites = !favourites;
+    else if (key === "finished") {
+      if (gw) gw.value = gw.value === "f" ? "" : "f";
+    } else gc.value = gc.value === key ? "" : key;
+    apply(true);
+  }));
+  layouts.forEach(b => b.addEventListener("click", () => switchLayout(b.dataset.layout === "grid")));
   gd.addEventListener("click", () => { setDir(sd === "asc" ? "desc" : "asc"); apply(true); });
   fx.addEventListener("click", (e) => {
     const b = (e.target as Element).closest("button.pf");
@@ -175,6 +215,7 @@
   });
   byId("games")!.addEventListener("click", (e) => {
     if (!(e.target as Element).closest("#grs,[data-gr]")) return;
+    favourites = false;
     q!.value = ""; setSel(gs, "last"); setDir("desc"); setSel(gc, ""); setSel(gt, ""); setSel(gp, "");
     if (gg) setSel(gg, "");
     if (gw) setSel(gw, "");

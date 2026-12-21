@@ -163,17 +163,11 @@ internal object DiscoverView {
     private fun poster(game: Discovery) = game.choice.cover?.let { """<img loading="lazy" src="${esc(it.src)}" alt="">""" } ?: "<span></span>"
 
     const val CSS = """
-.dismissed{margin:24px 0 16px;border-block:1px solid var(--border)}
-.dismissed summary,.dismissed>div{display:flex;align-items:center;gap:10px}
-.dismissed summary{list-style:none;color:var(--text);font-size:1rem;font-weight:600;min-height:56px}
-.dismissed summary::-webkit-details-marker{display:none}
-.dismissed summary span{background:var(--raised);color:var(--muted);font-size:.8rem;padding:2px 8px;border-radius:20px}
 .dismissed summary svg{margin-left:auto;color:var(--muted)}
 .dismissed[open] summary svg{transform:rotate(180deg)}
-.dismissed>div{justify-content:space-between;border-top:1px solid var(--border);font-size:.9rem;padding:4px 0}
+.dismissed>div{display:flex;align-items:center;gap:10px;justify-content:space-between;border-top:1px solid var(--border);font-size:.9rem;padding:4px 0}
 .dismissed button{background:none;border:0;color:var(--accent);padding:0 4px 0 10px;min-height:44px;font-size:.84rem}
 .dismissed button:hover{text-decoration:underline}
-#discover>h2{font-size:1.8rem}
 #chart-period{flex:0 1 auto;font-size:.85rem;font-weight:500}
 #discover button[data-open]:hover b{color:var(--accent)}
 #discover .discover-strip button{min-width:0;overflow-wrap:anywhere}
@@ -187,15 +181,15 @@ internal object DiscoverView {
 .spotlight .synopsis{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .spotlight button{border-radius:24px;padding:9px 14px;background:#bbaaff;color:#150e27;border-color:transparent}
 .spotlight button[data-open]{background:#151326a8;color:white;border-color:#ffffff66}
-.discover-strip{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px}
+.discover-strip{display:flex;gap:var(--poster-gap);overflow-x:auto;scroll-snap-type:x proximity;padding:4px}
 #discover button[data-open]:not(.spotlight button){color:inherit;background:none;border:0;text-align:left;padding:0}
 .discover-strip button{flex:0 0 clamp(116px,30vw,158px);scroll-snap-align:start;display:flex;flex-direction:column;gap:4px}
-.discover-strip img,.discover-strip span,.discover-chart img{width:100%;aspect-ratio:264/374;object-fit:cover;border-radius:10px;background:var(--raised);margin-bottom:4px}
+.discover-strip img,.discover-strip span,.discover-chart img{width:100%;aspect-ratio:var(--poster-ratio);object-fit:cover;border-radius:var(--poster-radius);background:var(--raised);margin-bottom:4px}
 .discover-strip small{color:var(--muted);font-weight:400;font-size:.8rem}
 .discover-chart:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 24px;margin-top:8px}
-#discover .discover-chart button[data-open]{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--border)}
+#discover .discover-chart button[data-open]{display:flex;align-items:center;gap:var(--row-gap);padding:var(--row-pad) 0;border-top:1px solid var(--border)}
 .discover-chart em{color:var(--accent);font-size:1.1rem;min-width:40px}
-.discover-chart img{width:48px;margin:0;border-radius:6px}
+.discover-chart img{width:var(--thumb-width);margin:0;border-radius:var(--thumb-radius)}
 .discover-chart small{margin-left:auto;color:var(--ok);white-space:nowrap}
 #pick-dialog{color:var(--text);background:var(--surface);border:0;border-radius:22px;width:min(94%,540px);padding:0;overflow:hidden;box-shadow:0 24px 90px #0007}
 #pick-dialog::backdrop{background:#090616b8;backdrop-filter:blur(6px)}

@@ -23,8 +23,10 @@ internal object Overview {
 
     private fun finished(data: ReportData, id: Int) = data.story[id]?.state == StoryState.FINISHED
 
-    fun completion(sb: StringBuilder, data: ReportData, historicalCompleted: Int) {
-        val completed = data.games.count { finished(data, it.id) } + historicalCompleted
+    fun completedCount(data: ReportData, historicalCompleted: Int) =
+        data.games.count { finished(data, it.id) } + historicalCompleted
+
+    fun completion(sb: StringBuilder, data: ReportData, completed: Int) {
         val perfect = data.games.count { it.manualPerfect || AchView.perfect(data.ach[it.id]) }
         sb.append("""<div class="stat completed"><a href="#games" data-filter="w=f"><span class="muted">${FINISHED}Completed</span>
             <strong>$completed</strong></a><a href="#games" data-filter="c=done" class="perfect">${PERFECT}$perfect at 100%</a></div>""")
@@ -59,7 +61,6 @@ internal object Overview {
  .report[data-view=discover]>:not(#discover):not(footer),
  .report[data-view=games]>:not(#games):not(footer),
  .report[data-view=settings]>:not(#settings):not(footer){display:none}
- .report[data-view=games]>#games{border-top:0!important}
  .dock{position:fixed;z-index:20;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(92%,420px);gap:8px;flex-wrap:nowrap}
  .dock>div,.dock>a{background:var(--raised);border:1px solid var(--border);border-radius:999px;box-shadow:0 5px 20px #0003}
  .dock>div{display:flex;flex:1;padding:3px}
@@ -95,7 +96,7 @@ internal object Overview {
 .report .hero .completed .muted{font-size:.83rem}
 .metric-icon svg,.play-week svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .report .stat.plat .bar{height:5px;margin-top:4px}
-.report>#activity,.report>#games{border-top:1px solid var(--border)!important;padding:24px 0!important;margin-top:0;margin-bottom:0}
+.report>#activity{border-top:1px solid var(--border)!important;padding:24px 0!important;margin-top:0;margin-bottom:0}
 .report h2{font-size:clamp(1.2rem,2.5vw,1.52rem);letter-spacing:-.5px;font-weight:700}
 .week-toggle{display:inline-flex;gap:3px;border-radius:32px;background:var(--raised);padding:4px}
 .week-toggle button{border:0;border-radius:24px;background:none;color:var(--muted);font-size:.77rem;padding:8px 14px}
@@ -118,7 +119,6 @@ internal object Overview {
 .report .gbadge,.report .gm{grid-column:1;margin:0}
 .report .gb>.bar{grid-column:1/-1;height:5px;margin:2px 0}
 .report .gm:not([open])+.bar{display:none}
-.report .guide{margin-top:14px}
 .report .gc .gbadge{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
 .report .gc .gbadge .sty{margin:0}
 @media(min-width:661px){
@@ -134,12 +134,71 @@ internal object Overview {
 .report .gm[open] summary:after{transform:rotate(-90deg)}
 .report .gm .ci{width:15px;height:15px;vertical-align:-3px;fill:var(--pf,var(--accent));margin-right:5px}
 .report .gm .pw{width:25px}
-.report #all{display:block;margin:16px auto;background:none;border:0;color:var(--accent)}
-.report .fstat{margin:0}.report .fx{display:grid;grid-template-columns:1fr auto;align-items:baseline}
-.quick,.fx:has(#gfd[open]) #gfd{grid-column:1/-1}
-.fstat{justify-self:end}
-.report .gc .sty,.report .gc .ach.done{gap:4px;border:0;color:#18171e;background:white;text-transform:uppercase;font-weight:750;font-size:.65rem}
-.report .gc .ach.done{background:#ffce72}.report .gc .ach.partial{font-weight:500}
+/* Games and Discover share the page heading, disclosure rows and cover proportions. */
+:is(#discover,#games){--poster-ratio:calc(264 / 374);--poster-radius:10px;--poster-gap:14px;--thumb-width:48px;--thumb-radius:6px;--row-gap:12px;--row-pad:10px}
+:is(#discover,#games)>h2{font-size:1.8rem}
+.dismissed summary span{background:var(--raised);color:var(--muted);font-size:.8rem;font-weight:600;padding:2px 8px;border-radius:20px;letter-spacing:0;font-variant-numeric:tabular-nums}
+.dismissed,#games>:is(.guide,.merge){margin:24px 0 16px;border-block:1px solid var(--border)}
+.dismissed summary,#games>:is(.guide,.merge)>summary{display:flex;align-items:center;gap:10px;list-style:none;color:var(--text);font-size:1rem;font-weight:600;min-height:56px}
+.dismissed summary::-webkit-details-marker,#games>:is(.guide,.merge)>summary::-webkit-details-marker{display:none}
+#games>:is(.guide,.merge)>summary:after{content:"";width:7px;height:7px;margin:0 5px 4px auto;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
+#games>:is(.guide,.merge)[open]>summary:after{transform:rotate(225deg);margin-bottom:-4px}
+#totals .gc{position:relative;gap:var(--row-gap);padding:var(--row-pad) 0;align-items:flex-start}
+#totals:not(.covers) .gb{min-height:calc(var(--thumb-width) / var(--poster-ratio));align-content:center}
+#totals .tile,#totals .gl:before{width:var(--thumb-width);height:auto;aspect-ratio:var(--poster-ratio);border-radius:var(--thumb-radius)}
+#totals .gname,#discover :is(.discover-strip,.discover-chart) b{font-size:.88rem;font-weight:900}
+#totals .gt:not(.unk){letter-spacing:-.02em}
+#totals .gm summary{min-height:26px}
+#totals .gm[open] summary{margin-bottom:6px;color:var(--accent)}
+#totals .gbadge :is(.sty,.ach){padding:3px 8px;gap:4px;white-space:normal}
+#totals .gbadge svg{flex:none}
+#totals .gbadge :is(.ach.done,.sty:not(.pending)){border-color:transparent;font-weight:650}
+#totals .gl:before{content:"";position:absolute;top:var(--row-pad);left:0}
+#totals .gl:focus-visible:before{outline:2px solid var(--accent);outline-offset:2px}
+@media(hover:hover){#totals .gc:has(.gl:hover) .tile{box-shadow:0 0 0 2px var(--accent)}}
+#games:has(.library-stats)>h2{margin-bottom:3px}
+.library-stats{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;font-size:.85rem;margin:0 0 16px;font-variant-numeric:tabular-nums}
+.library-stats span+span:before{content:"·";margin-right:10px}
+#spotlights{position:relative;overflow:hidden;border-radius:18px;margin-bottom:20px}
+#spotlights .library-spotlight{margin:0;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+#spotlights .spotlight-copy strong{padding-right:104px}
+.spotlight-dots{display:flex;position:absolute;right:8px;top:10px;border-radius:24px;background:#0c091880}
+.spotlight-dots button{display:grid;place-items:center;background:none;border:0;padding:0;width:26px;height:34px;border-radius:22px}
+.spotlight-dots button:before{content:"";width:7px;height:7px;border-radius:8px;background:#ffffff9e}
+.spotlight-dots [aria-pressed=true]:before{width:17px;background:white}
+.spotlight-dots button:focus-visible{outline-color:white;outline-offset:-2px}
+.library-spotlight{position:relative;isolation:isolate;overflow:hidden;border-radius:18px;background:linear-gradient(120deg,#17132b,#594588);color:white;margin:0 0 20px}
+.library-spotlight>img,.library-spotlight:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:42% center;z-index:-2}
+.library-spotlight>.blurred{filter:blur(16px);transform:scale(1.15)}
+.library-spotlight:before{content:"";background:linear-gradient(90deg,#0c0918ed,#0c091855 48%,#0c091811),linear-gradient(0deg,#090715ae,transparent 55%);z-index:-1}
+.library-spotlight a{display:block;color:inherit;text-decoration:none}
+.library-spotlight a:focus-visible{outline-offset:-4px}
+.spotlight-copy{display:flex;flex-direction:column;align-items:start;justify-content:space-between;gap:14px;padding:clamp(18px,3.5vw,36px);min-height:clamp(190px,30vw,290px)}
+.spotlight-copy strong{text-transform:uppercase;letter-spacing:1.6px;font-size:.75rem;color:#d4caff}
+.spotlight-copy>span{font-size:clamp(1.65rem,4vw,3rem);font-weight:750;letter-spacing:-.04em;line-height:1.08;max-width:75%}
+.spotlight-copy .hblogo{display:block;width:auto;height:auto;max-width:min(50vw,340px);max-height:clamp(80px,13vw,140px);filter:drop-shadow(0 2px 6px #0007)}
+.spotlight-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.84rem;font-weight:600;text-shadow:0 1px 4px #000}
+.spotlight-meta svg{width:18px;height:16px;fill:currentColor}
+.spotlight-meta .ach,#totals.covers .ach{color:white;background:#161321eb;border:0;padding:3px 8px;text-shadow:none}
+.spotlight-meta .ach.done,#totals.covers .ach.done{color:#ffdb83}
+.spotlight-meta .ach i,#totals.covers .ach i{--accent:#bbaaff;--border:#585567}
+@media screen{
+ #totals.covers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(145px,100%),1fr));gap:24px var(--poster-gap);align-items:start}
+ #totals.covers .gc{display:block;border:0;padding:0}
+ #totals.covers .tile,#totals.covers .gl:before{width:100%;top:0;border-radius:var(--poster-radius)}
+ #totals.covers .gbadge{position:absolute;inset:0 0 auto;aspect-ratio:var(--poster-ratio);padding:8px;pointer-events:none;flex-flow:column nowrap;align-items:flex-start;justify-content:flex-end}
+ #totals.covers .ach{margin-bottom:auto}
+ #totals.covers .sty{background:#161321eb;color:#80edbd;border:0}
+ #totals.covers .sty.pending{color:white}
+ #totals.covers .tile{box-shadow:0 3px 9px #0002;font-size:1.8rem;background-image:linear-gradient(145deg,#ffffff12,#0003)}
+ #totals.covers .gb{display:flex;align-items:flex-start;gap:4px;margin-top:8px}
+ #totals.covers .gt{font-size:.8rem;font-weight:400;color:var(--muted);max-width:none;min-width:0;text-align:left}
+ #totals.covers .gm{width:100%;order:1}
+ #totals.covers .bar{width:100%;order:2}
+}
+@media(max-width:360px){
+ #totals.covers{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+}
 @media(max-width:660px){
  .report>.hero{grid-template-columns:1fr 1fr;row-gap:18px;padding-top:0}
  .report>.hero .stat:nth-child(3){padding-left:0;border:0}
@@ -147,6 +206,10 @@ internal object Overview {
  .report>.hero .stat>span:first-child{font-size:.79rem}
  .week-toggle button{padding:8px 10px;font-size:.72rem}
  .hm-y i{border-radius:1px}
+ #totals:not(.covers) .gbadge{grid-column:1/-1;grid-row:2}
+ #totals:not(.covers) .gm{grid-column:1/-1}
+ #totals:not(.covers) .gbadge+.gm{grid-row:3}
+ #totals:not(.covers) .gt{grid-row:1;align-self:start}
  .report .gt{white-space:normal;max-width:100px;font-size:.86rem}
  .report .gm[open]{grid-column:1/-1;grid-row:3}
 }

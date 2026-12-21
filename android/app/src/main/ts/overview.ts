@@ -18,6 +18,58 @@
   toggle.hidden = false;
   select(location.hash === "#last-week" ? "last-week" : "this-week");
 
+  const spotlights = document.getElementById("spotlights");
+  if (spotlights) {
+    const slides = Array.from(spotlights.querySelectorAll<HTMLElement>(".library-spotlight"));
+    const dots = spotlights.querySelector<HTMLElement>(".spotlight-dots")!;
+    const buttons = dots.querySelectorAll("button");
+    let current = 0;
+    function move(step: number): void {
+      const next = (current + step + slides.length) % slides.length;
+      if (next === current) return;
+      const restoreFocus = slides[current].contains(document.activeElement);
+      slides[current].hidden = true;
+      buttons[current].setAttribute("aria-pressed", "false");
+      current = next;
+      const slide = slides[next];
+      slide.hidden = false;
+      buttons[next].setAttribute("aria-pressed", "true");
+      if (restoreFocus) (slide.querySelector("a") || buttons[next]).focus({ preventScroll: true });
+      if (slide.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        slide.animate({ transform: [step > 0 ? "translateX(12%)" : "translateX(-12%)", "none"], opacity: [0.45, 1] },
+          { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+      }
+    }
+    dots.hidden = false;
+    buttons.forEach((button, i) => button.addEventListener("click", () => move(i - current)));
+    spotlights.addEventListener("keydown", e => {
+      if (e.altKey || e.metaKey || e.ctrlKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      e.preventDefault();
+      move(e.key === "ArrowRight" ? 1 : -1);
+      if (dots.contains(e.target as Node)) buttons[current].focus({ preventScroll: true });
+    });
+    let start: PointerEvent | undefined;
+    let dragged = false;
+    spotlights.addEventListener("dragstart", e => e.preventDefault());
+    spotlights.addEventListener("pointerdown", e => {
+      dragged = false;
+      start = e.isPrimary && e.button === 0 && !dots.contains(e.target as Node) ? e : undefined;
+    });
+    spotlights.addEventListener("pointercancel", () => { start = undefined; });
+    spotlights.addEventListener("pointerup", e => {
+      if (!start || e.pointerId !== start.pointerId) return;
+      const dx = e.clientX - start.clientX, dy = e.clientY - start.clientY;
+      start = undefined;
+      dragged = Math.hypot(dx, dy) > 10;
+      if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.3) move(dx < 0 ? 1 : -1);
+    });
+    // A drag can finish on the game link. Keep real taps and keyboard activation intact.
+    spotlights.addEventListener("click", e => {
+      if (dragged && e.detail > 0) { e.preventDefault(); e.stopPropagation(); }
+      dragged = false;
+    }, true);
+  }
+
   function openSources(): void {
     const sources = document.getElementById("sources");
     if (sources instanceof HTMLDetailsElement) sources.open = true;
