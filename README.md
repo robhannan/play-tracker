@@ -15,8 +15,8 @@ The design, contracts and a log of what was built and verified are in [docs/PLAN
 
 ## What it does
 
-- **Collects hourly** from Steam (Web API), PlayStation (played games and trophies), Xbox (via OpenXBL), Nintendo
-  (Parental Controls daily play) and the Mac agent (exact sessions). Totals become dated play days; the same game on
+- **Collects hourly** from Steam (Web API), PlayStation (played games and trophies), Xbox (via OpenXBL), the EA app
+  (lifetime PC playtime), Nintendo (Parental Controls daily play) and the Mac agent (exact sessions). Totals become dated play days; the same game on
   several platforms is merged (name matches are tagged "merged by name" and can be split).
 - **Report page** on port 8473, opened from a phone or the Mac: this week, a heatmap of play days, hero banner,
   per-platform charts, and a Games list with filter and sort (platform, genre, achievements, story, release date and so on).
@@ -148,6 +148,7 @@ time it starts or runs (opening the app does it at once). Push only what you wan
 | `igdb.clientid`, `igdb.secret` | Discover, the "About" section, genre filter and fallback Android covers | A Twitch application at dev.twitch.tv/console (client credentials); push the client id and the secret as two keys |
 | `psn.npsso` | PlayStation | Sign in at playstation.com, then open `https://ca.account.sony.com/api/v1/ssocookie` and copy the `npsso` value |
 | `xbox.openxbl` | Xbox | Sign in at xbl.io with your Xbox account and create an API key |
+| `ea.session` | EA app | Not pushed by hand: in the Playd phone app open the report's Settings and choose **Sign in to EA** under Accounts (the phone sends the sign-in to the SHIELD). On the Mac, `swift tools/auth-ea.swift` does the same and also keeps a copy in the Keychain. The EA source runs only once this is on the SHIELD |
 | `nintendo.session` | Nintendo | Not pushed by hand: run `node tools/auth-nintendo.ts start`, sign in at the printed address, then pipe the "Select this account" link into `node tools/auth-nintendo.ts finish` (it keeps the session token in the Keychain and pushes it for you) |
 | `tailscale.host` | The "Show Tailscale link" button | Your SHIELD's full Tailscale name, for example `shield.example.ts.net` (four labels, ending `.ts.net`) |
 

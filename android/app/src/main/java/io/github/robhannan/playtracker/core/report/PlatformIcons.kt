@@ -36,7 +36,7 @@ object PlatformIcons {
 
     private val ICONS: Map<String, Icon> = linkedMapOf(
         "ps5" to PLAYSTATION, "ps4" to PLAYSTATION, "switch2" to SWITCH2, "switch" to SWITCH, "xbox" to XBOX,
-        "steam" to STEAM, "pc" to WINDOWS, "deck" to STEAMDECK, "mac" to APPLE, "android" to ANDROID,
+        "steam" to STEAM, "ea" to WINDOWS, "pc" to WINDOWS, "deck" to STEAMDECK, "mac" to APPLE, "android" to ANDROID,
     )
 
     /** Every platform id that has an icon (the ids [Fmt.platform] names). */

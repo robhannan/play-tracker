@@ -24,6 +24,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.github.robhannan.playtracker.phone.core.EaSignIn
 import io.github.robhannan.playtracker.phone.core.ReportSession
 
 /**
@@ -101,6 +102,13 @@ class ReportActivity : Activity() {
         super.onResume()
         // Back after a while: sign in again (the phone may have moved between home and away) and show today's numbers.
         if (pausedAt != 0L && SystemClock.elapsedRealtime() - pausedAt > RELOAD_AFTER_MS) { retried401 = false; signIn(keepPage = true) }
+    }
+
+    @Deprecated("Activity results are enough here: one screen, one answer.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        // A new EA sign-in shows in Settings at once (the SHIELD records it as a good EA run).
+        if (requestCode == EA_SIGN_IN && resultCode == RESULT_OK && panel.visibility != View.VISIBLE) web.reload()
     }
 
     // Android 10 to 12 only: from 13 the OnBackInvokedCallback registered in onCreate handles back, gestures included.
@@ -196,6 +204,8 @@ class ReportActivity : Activity() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val o = origin ?: return true
             val url = request.url.toString()
+            // Settings, Accounts, "Sign in to EA": the native sign-in screen (EaSignInActivity), not the receiver's help page for browsers.
+            if (EaSignIn.isSignInLink(o, url)) { runCatching { @Suppress("DEPRECATION") startActivityForResult(Intent(this@ReportActivity, EaSignInActivity::class.java), EA_SIGN_IN) }; return true }
             if (ReportSession.sameOrigin(o, url)) return false
             if (request.url.scheme == "http" || request.url.scheme == "https") runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             return true
@@ -223,5 +233,6 @@ class ReportActivity : Activity() {
     companion object {
         private const val RELOAD_AFTER_MS = 10 * 60 * 1000L
         private const val ORIGIN = "report-origin"
+        private const val EA_SIGN_IN = 1
     }
 }

@@ -126,8 +126,8 @@ class DiscoverTest {
         assertTrue(series.contains("/platforms/169.png") && series.contains("system-logo wordmark"))
     }
 
-    @Test fun onlyLinuxAndXboxPcNeedSeparateTextLabels() {
-        assertEquals(setOf(3, -3), PlayedPlatforms.ids.filterNot { "system-logo wordmark" in PlayedPlatforms.icon(it) }.toSet())
+    @Test fun onlyLinuxXboxPcAndEaNeedSeparateTextLabels() {
+        assertEquals(setOf(3, -3, -5), PlayedPlatforms.ids.filterNot { "system-logo wordmark" in PlayedPlatforms.icon(it) }.toSet())
     }
 
     @Test fun genericXboxIsReadOnlyForExistingEntries() {
@@ -144,7 +144,7 @@ class DiscoverTest {
         val entry = PlayedChoice(7, "Adventure", true, platforms = local)
         val rows = Observation.parseRestore(Observation.toJsonArray(listOf(entry.observation(now))).toString())
         assertEquals(entry, PlayedChoice.entries(rows)[7L])
-        assertEquals(setOf("steam", "deck", "pc"), PlayedPlatforms.filters(local))
+        assertEquals(setOf("steam", "deck", "pc", "ea"), PlayedPlatforms.filters(local))
         assertTrue(PlayedPlatforms.filters(PlayedPlatforms.ids).containsAll(io.github.robhannan.playtracker.core.report.PlatformIcons.IDS))
         assertEquals("6 -1 -3 -2", PlayedPlatforms.suggestions(listOf(6)))
         assertEquals("12", PlayedPlatforms.suggestions(listOf(12)))

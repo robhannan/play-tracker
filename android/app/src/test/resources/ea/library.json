@@ -1,0 +1,15 @@
+{"data":{"me":{
+  "ea":{"items":[
+    {"product":{"gameSlug":"star-wars-jedi-fallen-order","name":"STAR WARS Jedi: Fallen Order™","baseItem":{"gameType":"BASE_GAME","title":"STAR WARS Jedi: Fallen Order™"}}},
+    {"product":{"gameSlug":"star-wars-jedi-fallen-order","name":"STAR WARS Jedi: Fallen Order™ Deluxe Edition","baseItem":{"gameType":"BASE_GAME","title":"STAR WARS Jedi: Fallen Order™"}}},
+    {"product":{"gameSlug":"unravel-two","name":"Unravel Two","baseItem":{"gameType":"BASE_GAME","title":"Unravel Two"}}},
+    {"product":{"gameSlug":"mass-effect-legendary-edition","name":"Mass Effect™ Legendary Edition","baseItem":{"gameType":"BASE_GAME","title":null}}},
+    {"product":{"gameSlug":"the-sims-4","name":"The Sims™ 4 Seasons","baseItem":{"gameType":"EXPANSION","title":"The Sims™ 4 Seasons"}}},
+    {"product":{"gameSlug":"battlefield-4","name":"Battlefield 4™","baseItem":{"gameType":"BASE_GAME","title":"Battlefield 4™"}}},
+    {"product":null},
+    {"product":{"gameSlug":"","name":"No slug","baseItem":{"gameType":"BASE_GAME","title":"No slug"}}}
+  ]},
+  "steam":{"items":[
+    {"product":{"gameSlug":"battlefield-4"}}
+  ]}
+}}}

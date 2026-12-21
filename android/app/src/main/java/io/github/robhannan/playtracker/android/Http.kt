@@ -41,7 +41,8 @@ class UrlHttp(
             val h = HashMap<String, String>()
             conn.headerFields.forEach { (k, v) -> if (k != null && v.isNotEmpty()) h[k.lowercase()] = v.last() }
             when {
-                status in 200..299 -> HttpResult.Ok(status, body, h)
+                status in 200..299 -> HttpResult.Ok(status, body, h,
+                    conn.headerFields.entries.filter { it.key.equals("Set-Cookie", true) }.flatMap { it.value })
                 status == 429 -> HttpResult.RateLimited(parseRetryAfter(conn.getHeaderField("Retry-After")))
                 else -> HttpResult.Failure(status, body, h)
             }

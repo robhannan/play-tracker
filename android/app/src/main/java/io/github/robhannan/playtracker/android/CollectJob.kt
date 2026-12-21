@@ -138,6 +138,9 @@ class CollectJob : JobService() {
             Journal.log("$why, catch-up run in ${CATCHUP_MS / 60_000} min${if (r == JobScheduler.RESULT_SUCCESS) "" else " (FAILED to book)"}")
         }
 
+        /** Books one catch-up run [CATCHUP_MS] from now (unless one is booked already), e.g. after a new sign-in. */
+        fun bookSoon(c: Context, why: String) = catchUp(c, 0, -1, why)
+
         /** When the last early run ([REFRESH_IDS]) started, for [Refresh.COOLDOWN]. In memory: the receiver and the job share this process. */
         private val lastRefreshStart = java.util.concurrent.atomic.AtomicReference<Instant?>(null)
 
