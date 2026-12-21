@@ -48,7 +48,7 @@ internal object Overview {
         val settings = icon("""<path d="M10 2h4l.5 2.3 1.6.7 2-1.3 2.2 2.2-1.3 2 .7 1.6L22 10v4l-2.3.5-.7 1.6 1.3 2-2.2 2.2-2-1.3-1.6.7L14 22h-4l-.5-2.3-1.6-.7-2 1.3-2.2-2.2 1.3-2-.7-1.6L2 14v-4l2.3-.5.7-1.6-1.3-2 2.2-2.2 2 1.3 1.6-.7Z"/><circle cx="12" cy="12" r="3.5"/>""")
         val search = icon("""<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>""")
         return """<nav class="dock" aria-label="Report">
-            <div>${link("overview", "Home", home)}${link("discover", "Discover", discover)}${link("games", "Games", BuildConfig.PLAYD_GAMES)}${link("settings", "Settings", settings)}</div>
+            <div>${link("overview", "Home", home)}${link("discover", "Discover", discover)}${link("games", "Library", BuildConfig.PLAYD_GAMES)}${link("settings", "Settings", settings)}</div>
             <button id="search-toggle" aria-label="Search IGDB" title="Search IGDB" aria-expanded="false" aria-controls="dock-search" hidden>$search</button>
             <form id="dock-search" role="search" hidden>
               <input type="search" aria-label="Search IGDB" placeholder="Search IGDB" autocomplete="off" enterkeyhint="search" maxlength="${WantToPlay.MAX_TITLE}" required>
