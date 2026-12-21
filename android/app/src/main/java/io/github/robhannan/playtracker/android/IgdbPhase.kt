@@ -3,7 +3,7 @@ package io.github.robhannan.playtracker.android
 import android.content.Context
 import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.igdb.Discover
-import io.github.robhannan.playtracker.core.igdb.IgdbCandidate
+import io.github.robhannan.playtracker.core.igdb.IgdbParse
 import java.util.concurrent.locks.ReentrantLock
 import android.net.TrafficStats
 import android.os.Process
@@ -45,7 +45,11 @@ object IgdbPhase {
 
     fun configured(c: Context) = credentials(KeystoreSecrets.get(c)) != null
 
-    fun search(c: Context, title: String): List<IgdbCandidate> {
+    fun search(c: Context, title: String) = search(c, title, false, IgdbParse::search)
+
+    fun toolbarSearch(c: Context, title: String) = search(c, title, true, Discover::searchResults)
+
+    private fun <T> search(c: Context, title: String, details: Boolean, parse: (String) -> List<T>?): List<T> {
         if (!lock.tryLock()) throw InvalidObservation("IGDB is busy. Try again shortly.")
         try {
             val secrets = KeystoreSecrets.get(c)
@@ -53,7 +57,7 @@ object IgdbPhase {
             val db = Db.get(c)
             val now = Instant.now()
             if (blockedUntil(db)?.isAfter(now) == true) throw InvalidObservation("IGDB requests are paused. Try again later.")
-            val result = IgdbRun.search(searchHttp, secrets, creds, title, now)
+            val result = IgdbRun.search(searchHttp, secrets, creds, title, now, details, parse)
             result.blockUntil?.let { db.putState(STATE, JSONObject().put("block_until", it)) }
             return result.games ?: throw InvalidObservation("IGDB is unavailable. Try again later.")
         } finally {

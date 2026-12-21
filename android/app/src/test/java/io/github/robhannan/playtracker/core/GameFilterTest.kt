@@ -34,17 +34,19 @@ class GameFilterTest {
         return all.first { it.contains("data-n=\"$name\"") }
     }
 
-    @Test fun gamesTabKeepsItsAddressWhenFiltersClearAndOnlyOffersSearchWithGames() {
+    @Test fun gamesKeepsItsLocalFilterAndDockSearchAlwaysTargetsIgdb() {
         val html = render(listOf(g(1, "A")), listOf(t(1, "steam", 60, 0, null)))
         fun dock(page: String) = page.substringAfter("""<nav class="dock" """).substringBefore("</nav>")
         assertFalse(dock(html).contains("""href="#activity" """))
         assertTrue(html.contains("""<section id="activity">"""))
         assertTrue(dock(html).contains("""href="#games" aria-label="Games" """))
-        assertTrue(dock(html).contains("""href="#q" aria-label="Search games" """))
+        assertTrue(html.contains("""id="q" type="search" """))
+        val search = """id="search-toggle" aria-label="Search IGDB" """
+        assertTrue(dock(html).contains(search))
         assertTrue(scriptHas(html, """a.length ? "#games?" + a.join("&") : "#games" """))
         val empty = dock(render(emptyList(), emptyList()))
         assertTrue(empty.contains("""href="#games" """))
-        assertFalse(empty.contains("""href="#q" """))
+        assertTrue(empty.contains(search))
     }
 
     @Test fun layoutsShareOneLibraryAndSortDirectionIsAlwaysAvailable() {

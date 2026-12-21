@@ -102,6 +102,7 @@ class WebHooks(
     val replayCover: ((Int) -> Response?)? = null,
     val readIcon: ((String) -> ByteArray?)? = null,
     val achievements: ((KeyRef) -> String?)? = null,
+    val gameSearch: ((String) -> String)? = null,
     val wantSearch: ((String) -> List<io.github.robhannan.playtracker.core.igdb.IgdbCandidate>)? = null,
     val continueChoice: ((ContinueChoice) -> Unit)? = null,
     val wantMove: ((WantToPlay.Move) -> Unit)? = null,
@@ -553,6 +554,9 @@ object ReceiverLogic {
         }
         if (web?.discover != null && head.method == "POST" && head.path == "/v1/discover") return reportAction(head, input, token()) {
             org.json.JSONObject().put("html", web.discover.invoke(it)).toString()
+        }
+        if (web?.gameSearch != null && head.method == "POST" && head.path == "/v1/search") return reportAction(head, input, token()) {
+            org.json.JSONObject().put("html", web.gameSearch.invoke(WantToPlay.searchTerm(it))).toString()
         }
         if (web?.wantSearch != null && head.method == "POST" && head.path == "/v1/want/search") return reportAction(head, input, token()) {
             val hits = web.wantSearch.invoke(WantToPlay.searchTerm(it))

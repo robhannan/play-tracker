@@ -1322,6 +1322,10 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         private fun cachedDetail(db: SQLiteDatabase, igdbId: Long?, gameId: Int, sel: IgdbMatchInfo?, matches: List<IgdbMatchInfo>): IgdbDetail {
             val info = igdbId?.let { cachedInfo(db, it) }
             val ids = (info?.similar.orEmpty() + info?.addons.orEmpty()).map { it.id }.distinct()
+            return IgdbDetail(sel, info, libraryKeys(db, ids, gameId), matches)
+        }
+
+        fun libraryKeys(db: SQLiteDatabase, ids: List<Long>, gameId: Int = 0): Map<Long, KeyRef> {
             val library = HashMap<Long, KeyRef>()
             if (ids.isNotEmpty()) {
                 db.rawQuery(
@@ -1330,7 +1334,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                     null,
                 ).use { c -> while (c.moveToNext()) library.putIfAbsent(c.getLong(0), KeyRef(c.getString(1), c.getString(2))) }
             }
-            return IgdbDetail(sel, info, library, matches)
+            return library
         }
 
         /** INSERT OR IGNORE on dedupe_key, inside whatever transaction the caller has open. */

@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.core
 
 import io.github.robhannan.playtracker.core.art.ArtStatus
+import io.github.robhannan.playtracker.core.igdb.Discover
 import io.github.robhannan.playtracker.core.igdb.IgdbApi
 import io.github.robhannan.playtracker.core.igdb.IgdbCandidate
 import io.github.robhannan.playtracker.core.igdb.IgdbConfidence
@@ -478,6 +479,17 @@ class IgdbTest {
     }
 
     // ---- caps ----
+
+    @Test fun toolbarSearchGetsDiscoverDetailsInOneRequest() {
+        val http = net(search = { query ->
+            assertTrue(query.contains("screenshots.image_id"))
+            assertTrue(query.contains("summary"))
+            """[{"id":1,"name":"A","summary":"Preview","platforms":[6]}]"""
+        })
+        val hits = IgdbRun.search(http, tokenSecrets(), creds, "A", now, true, Discover::searchResults).games!!
+        assertEquals("Preview", hits.single().info.summary)
+        assertEquals(1, http.reqs.size)
+    }
 
     @Test fun interactiveSearchGetsCoversWithoutFetchingDetailsAndHonoursLimits() {
         val http = net(search = { query ->
