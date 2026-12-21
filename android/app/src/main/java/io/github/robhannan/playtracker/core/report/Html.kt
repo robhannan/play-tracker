@@ -299,9 +299,14 @@ object Html {
         sb.append("<span class=\"tile ").append(if (big) "big " else "").append(pcls(platform)).append("\" aria-hidden=\"true\">").append(esc(monogram(name))).append("</span>")
     }
 
-    /** The small warning mark in a tile's corner when the game's SteamGridDB match needs the user (see [SgdbAttention]); nothing otherwise. */
+    /**
+     * The small mark in a tile's corner when the game's SteamGridDB or IGDB match needs the user (see [SgdbAttention]); nothing otherwise.
+     * Two stacked cover frames on a dark glass disc, in the sync dot's warning orange: "more than one cover fits, pick one".
+     */
     internal fun badge(a: SgdbAttention?): String =
-        if (a == null) "" else "<i class=\"warn\" role=\"img\" title=\"${esc(a.label)}\" aria-label=\"${esc(a.label)}\">\u26A0\uFE0F</i>"
+        if (a == null) "" else "<i class=\"warn\" role=\"img\" title=\"${esc(a.label)}\" aria-label=\"${esc(a.label)}\">$PICK_ICON</i>"
+
+    private const val PICK_ICON = "<svg viewBox=\"0 0 16 16\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M6 2.5h6.5a1 1 0 0 1 1 1V10\"/><rect x=\"2.5\" y=\"5\" width=\"8\" height=\"8.5\" rx=\"1.2\"/></svg>"
 
     // ---- weeks ----
 
@@ -852,8 +857,9 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .rt{font-variant-numeric:tabular-nums;font-weight:600;text-align:right;max-width:40%}
 .rt .muted{font-weight:400;font-size:.8rem}
 .tile{position:relative}
-.tile i.warn{position:absolute;right:1px;top:1px;font-style:normal;font-size:.7rem;line-height:1;pointer-events:auto}
-.tile.big i.warn{font-size:.95rem;right:3px;top:3px}
+.tile i.warn{--wb:16px;position:absolute;z-index:1;right:3px;top:3px;width:var(--wb);height:var(--wb);display:grid;place-items:center;border-radius:50%;background:#161321eb;box-shadow:0 0 0 1px #ff956859,0 1px 3px #0006;color:#ff9568;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);pointer-events:auto}
+.tile i.warn svg{width:62%;height:62%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.tile.big i.warn{--wb:26px;right:10px;top:10px}
 .tile.art{position:relative;overflow:hidden;width:var(--w,42px);height:var(--h,62px)}
 .tile.art.big{width:var(--w);height:var(--h)}
 .tile.art img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}

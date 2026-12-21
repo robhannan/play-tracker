@@ -230,7 +230,7 @@ class IgdbPageTest {
         )
         val label = "IGDB has more than one match: pick one on the game page"
         val r = Html.render(data, "c")
-        assertTrue(r.contains("title=\"$label\" aria-label=\"$label\">⚠️</i>"))
+        assertTrue(r.contains("title=\"$label\" aria-label=\"$label\"><svg viewBox="))
         assertEquals("one badge each on the day row and game card", 2, Regex("class=\"warn\"").findAll(r).count())
         assertEquals(1, Regex("class=\"warn\"").findAll(GamePage.render(detail(null, art), "c")).count())
         // the art code still reads its own matches the old way

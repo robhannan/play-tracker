@@ -2391,6 +2391,16 @@ the sign-in counts as finished, cookie picking and the receiver outcomes. The si
 
 **Not done.** EA achievements (`achievements.gameservices.ea.com`, needs the persona id) are left for later.
 
+**Year tags (2026-12-21).** The EA app names its original releases with their year ("Mass Effect 2 (2010)", "Mass Effect (2007)") to set them
+apart from remasters, which kept them from merging by name with the same games from Xbox and elsewhere. `Games.matchName` drops a trailing
+`(19xx)`/`(20xx)` from EA names before `normalise`, for EA keys only: on Steam a year tag is what separates a remake from the original
+("DOOM (1993)" against "DOOM"). The display name stays the earlier member's; an EA-only game keeps its tag. Derive re-resolves every run, so the
+merge happens on the first run after install. `GamesTest.eaYearTagsMergeWithTheSameGameElsewhere` covers it, including Legendary Edition staying apart.
+
+**Attention badge (2026-12-21).** The ⚠️ emoji in a tile's corner (SteamGridDB or IGDB needs a pick) is now an inline SVG of two stacked cover
+frames ("pick one") on a dark disc in the same `#161321eb` as the poster pills, ringed and drawn in the sync dot's warning orange. Insets grew
+from 1px to 3px on small tiles, 8px on Library covers (level with the achievement pill) and 10px on the game page poster.
+
 ### Settings: Accounts and keys (2026-12-21)
 
 **What.** Settings' "Accounts" became "Accounts and keys": besides the EA card, one card per integration (Steam, PlayStation, Xbox, Nintendo, IGDB,
@@ -2429,4 +2439,3 @@ request, 1.1 s spacing) and stores `nintendo.session`. Verifier and state stay i
 covers masks and plain values, every field's shape with errors that never quote the value, the keys that cannot be written, stale-token removal,
 the routes' cookie, CSRF and origin checks, the Nintendo PKCE start (no request), state, age and one-use checks and the code exchange, and the
 cards' prefill and pills. Not yet installed or tried in a browser.
-
