@@ -24,6 +24,11 @@ class GamesTest {
             "Tom & Jerry" to "Tom and Jerry",
             "Foo   Bar" to "Foo Bar",
             "Foo: Bar" to "Foo - Bar",
+            "Halo 2 (PC)" to "Halo 2",
+            "Halo 2 PC" to "Halo 2",
+            "Halo 2 [Windows]" to "Halo 2 (Xbox)",
+            "Foo - Xbox 360" to "Foo (Win 10)",
+            "Foo (Xbox Series X|S)" to "Foo for PC",
             "Hades II (PS5)" to "Hades II",
             "Hades II [PS4]" to "Hades II",
             "Foo PS4 & PS5" to "Foo",
@@ -76,6 +81,10 @@ class GamesTest {
             "Foo" to "Foo Demo",
             "Foo" to "Foo Trial",
             "Foo" to "Foo Switch",
+            "PC Building Simulator" to "Building Simulator",
+            "Halo 2 (PC)" to "Halo 2: Anniversary",
+            "Halo 2 (PC)" to "Halo 2 Remastered (PC)",
+            "Halo 2 (PC)" to "Halo 2 (Beta)",
             "FIFA 23" to "FIFA 24",
         )
         for ((a, b) in different) assertNotEquals("$a !~ $b", n(a), n(b))

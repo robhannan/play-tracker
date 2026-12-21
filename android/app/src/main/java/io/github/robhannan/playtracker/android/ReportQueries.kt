@@ -23,6 +23,7 @@ import io.github.robhannan.playtracker.core.report.StoryChoiceKey
 import io.github.robhannan.playtracker.core.report.StoryDetail
 import io.github.robhannan.playtracker.core.derive.SessionSql
 import io.github.robhannan.playtracker.core.derive.Totals
+import io.github.robhannan.playtracker.core.sources.XboxEdition
 import org.json.JSONObject
 import io.github.robhannan.playtracker.core.art.ImageChoices
 import io.github.robhannan.playtracker.core.report.ArtPick
@@ -442,6 +443,31 @@ object ReportQueries {
         return out
     }
 
+    // Use the Xbox alias's own match, not another edition merged into the same game.
+    private fun xboxEditions(db: SQLiteDatabase, gameId: Int? = null): Map<Int, Set<XboxEdition>> {
+        val hints = db.rawQuery("SELECT state FROM source_state WHERE source = 'xbox'", null).use {
+            if (it.moveToFirst()) runCatching { JSONObject(it.getString(0)).optJSONObject("editions") }.getOrNull() else null
+        }
+        val editions = mutableMapOf<Int, MutableSet<XboxEdition>>()
+        val where = if (gameId == null) "" else " AND a.game_id = $gameId"
+        db.rawQuery(
+            "SELECT a.game_id, a.source_game_id, o.title, m.json FROM game_aliases a " +
+                "JOIN observations o ON o.source = a.source AND o.source_game_id = a.source_game_id " +
+                "AND o.id IN (SELECT MAX(id) FROM observations WHERE source = 'xbox' AND platform = 'xbox' AND kind = 'total' GROUP BY source_game_id) " +
+                "LEFT JOIN igdb_game i ON i.source = a.source AND i.source_game_id = a.source_game_id AND i.status = 'ok' " +
+                "LEFT JOIN igdb_meta m ON m.id = i.igdb_id WHERE a.source = 'xbox'$where", null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getInt(0)
+                val edition = XboxEdition.resolve(c.getString(2), c.getString(1), hints) {
+                    IgdbMeta.parse(c.getString(3))?.releases.orEmpty().map { it.first }
+                }
+                if (edition != null) editions.getOrPut(id) { linkedSetOf() }.add(edition)
+            }
+        }
+        return editions
+    }
+
     private fun loadGames(db: SQLiteDatabase, playedSince: String?): List<ReportGame> {
         val names = LinkedHashMap<Int, String>()
         val where = if (playedSince == null) "" else " WHERE id IN (SELECT game_id FROM play_days WHERE date >= ? AND basis <> 'import')"
@@ -454,9 +480,10 @@ object ReportQueries {
             while (c.moveToNext()) keys.getOrPut(c.getInt(0)) { ArrayList() }.add(ReportKey(c.getString(1), c.getString(2), c.getString(3)))
         }
         val trophies = DbStoryStore(db).trophies()
+        val editions = xboxEditions(db)
         return names.map { (id, name) ->
             val aliases = keys[id].orEmpty()
-            ReportGame(id, name, aliases, trophies.isNotEmpty() && StoryOverrides.manualPerfect(trophies, aliases.map { it.ref }.toSet()))
+            ReportGame(id, name, aliases, trophies.isNotEmpty() && StoryOverrides.manualPerfect(trophies, aliases.map { it.ref }.toSet()), editions[id].orEmpty())
         }
     }
 
@@ -556,7 +583,8 @@ object ReportQueries {
         val perfect = StoryOverrides.manualPerfect(DbStoryStore(db).trophies(), keys.map { it.ref }.toSet())
         val items = loadItems(db, keys)
         val art = loadArt(db, gameId)[gameId]
-        return GameDetail(now, ReportGame(gameId, name, keys, perfect), loadTotals(db, gameId), days, sessions, sessionCount, facts, art, withGoals(loadAch(db, gameId), goals)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, items, gameId), goals = goals[gameId], achievementItems = items, prefs = loadPrefs(db, keys.map { it.ref }),
+        val editions = if (keys.any { it.source == "xbox" }) xboxEditions(db, gameId)[gameId].orEmpty() else emptySet()
+        return GameDetail(now, ReportGame(gameId, name, keys, perfect, editions), loadTotals(db, gameId), days, sessions, sessionCount, facts, art, withGoals(loadAch(db, gameId), goals)[gameId].orEmpty(), importedDays, Db.igdbDetail(db, gameId), loadStoryDetail(db, items, gameId), goals = goals[gameId], achievementItems = items, prefs = loadPrefs(db, keys.map { it.ref }),
             wanted = WantToPlay.match(Db.wantedGames(db), name, art?.igdbId))
     }
 

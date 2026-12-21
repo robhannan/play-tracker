@@ -91,7 +91,7 @@
     }
     post(body, url).then((r) => {
       if (r.ok) {
-        if (url === "/v1/story" || url === "/v1/discover") {
+        if (url === "/v1/story" || url === "/v1/discover" || body.pref === "platform") {
           try { sessionStorage.setItem("playedGameChanged", "1"); } catch { /* storage blocked */ }
         }
         if (destination) location.assign(destination);
@@ -104,11 +104,14 @@
     }).catch(() => failed("network error"));
   }
 
-  const editPlayed = byId<HTMLButtonElement>("edit-played");
-  if (editPlayed) editPlayed.onclick = () => {
+  const editPlatform = byId<HTMLButtonElement>("edit-played") || byId<HTMLButtonElement>("edit-tracked");
+  if (editPlatform) editPlatform.onclick = () => {
     const heading = document.querySelector(".gamehead h1")!;
-    choosePlayedPlatforms(editPlayed, heading.querySelector("img")?.alt || heading.textContent || "", platforms => {
-      send(editPlayed, { editPlayed: editPlayed.dataset.id, platforms }, "/v1/discover");
+    choosePlayedPlatforms(editPlatform, heading.querySelector("img")?.alt || heading.textContent || "", platforms => {
+      const entry = byId<HTMLSelectElement>("tracked-platform")?.selectedOptions[0];
+      if (entry) {
+        send(editPlatform, { game: key(entry.dataset.key!), pref: "platform", trackedPlatform: entry.value, value: platforms }, "/v1/prefs");
+      } else send(editPlatform, { editPlayed: editPlatform.dataset.id, platforms }, "/v1/discover");
     });
   };
 
