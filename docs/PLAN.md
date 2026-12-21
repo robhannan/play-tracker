@@ -661,6 +661,8 @@ The riskiest source: unofficial, and Switch 2 support is unverified. Do the spik
 
 ### WP7 · Derive: totals → days, one game across platforms
 
+**Platform tags (2026-12-21).** Recognised trailing tags such as `(PC)` are removed from the display title and name matching key. Raw source titles remain available for platform detection and source details. Explicit splits keep the source title. Multiple Xbox aliases can contribute distinct detected platforms to the same game. The v2 derive signature triggers one rebuild of existing libraries. Verified with `:app:testDebugUnitTest :app:assembleDebug` (715 passed, 11 skipped). A local replay of the SHIELD observations changed only the Halo 2 title and preserved the game count, aliases and total minutes.
+
 - **Needs:** WP0; fixtures from WP1 and WP2 (live sources not required). All in `core/derive/`, tested on the Mac.
 - **Do:**
   1. `Totals.kt`: for each (source, game), walk `total` observations in time order; minutes added between two
@@ -1417,6 +1419,10 @@ the time unit (minutes, per the user's decision) against the Parental Controls a
 the app. (3) How many past days the API returns once more than a day exists.
 
 ### WP3 · Xbox (2026-12-15)
+
+**Tracked Xbox editions (2026-12-21).** Library cards, filters and game details distinguish the edition from the tracking service. Xbox history refreshes edition IDs in source state even for games without new stats. An explicit (PC) suffix takes precedence over Xbox 360 compatibility. A 360 release can list newer devices through backwards compatibility. For older records without a saved hint, use the Xbox alias’s cached IGDB release list only when 360 is its sole Xbox generation. Ambiguous or conflicting editions retain the generic Xbox label. Source observations, achievements and aggregate playtime keep their original keys. Verified both screenshot cases, unchanged sync and mixed devices with `:app:testDebugUnitTest :app:assembleDebug` (710 passed, 11 skipped) and checked the Library and detail SQL with synthetic SQLite rows.
+
+**Tracked platform corrections (2026-12-21).** The pencil beside a tracked game's logos opens the shared platform picker. Each tracked entry can show multiple platforms. Automatic clears the selection for that entry. `POST /v1/prefs` stores a platform preference with `trackedPlatform` and an array of picker IDs. An empty array clears the selection. Older single IDs and zero resets still load. All selected platforms appear in filters and logos while each tracked total counts once. Backups include these decisions. Library marks, filters, detail logos and the playtime breakdown use the correction. Source records, achievement sync and aggregate charts keep their original platform. Verified with `:app:testDebugUnitTest :app:assembleDebug` (713 passed, 11 skipped), simulated multi-select picker interactions in Node and checked the preference query against a temporary SQLite database.
 
 Verified on the SHIELD (debug APK, forced `cmd jobscheduler run -f` runs; the key `xbox.openxbl` was already in the inbox and was ingested into
 `secrets/xbox.openxbl.enc` by the first job; the OpenXBL key, xuid and gamertag are never logged or in an error).

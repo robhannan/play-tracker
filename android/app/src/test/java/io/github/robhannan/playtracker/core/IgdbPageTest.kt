@@ -20,7 +20,6 @@ import io.github.robhannan.playtracker.core.report.ArtPick
 import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.GameDetail
 import io.github.robhannan.playtracker.core.report.GamePage
-import io.github.robhannan.playtracker.core.report.PlayedPlatforms
 import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.IgdbDetail
 import io.github.robhannan.playtracker.core.report.IgdbMatchInfo
@@ -145,7 +144,7 @@ class IgdbPageTest {
     @Test fun thePageLoadsNothingFromOutsideBecauseOfIgdb() {
         val html = GamePage.render(detail(ig(portal(), library = mapOf(16992L to KeyRef("steam", "1")))), "c")
         assertFalse(Regex("(src|action)=\"(https?:)?//", RegexOption.IGNORE_CASE).containsMatchIn(html))
-        assertFalse(html.replace(buildString { PlayedPlatforms.trackedLogos(this, listOf("steam")) }, "").contains("<img") || html.replace(Favicon.LINK, "").contains("<link ") || html.contains("@import") || html.contains("url("))
+        assertFalse(Regex("""<img [^>]*>""").findAll(html).any { !it.value.contains("""src="/platforms/""") } || html.replace(Favicon.LINK, "").contains("<link ") || html.contains("@import") || html.contains("url("))
         for (m in Regex("href=\"(https?://[^\"]+)\"").findAll(html)) assertTrue(m.groupValues[1], m.groupValues[1].let { it.startsWith("https://www.igdb.com") || it.startsWith("https://www.youtube.com/watch?v=") || it.startsWith("https://store.steampowered.com/") || it.startsWith("https://en.wikipedia.org/") || it.startsWith("http://www.thinkwithportals.com/") || it.startsWith("https://www.steamgriddb.com/") })
         assertTrue("both widths and both schemes still styled", html.contains("prefers-color-scheme:dark") && html.contains("max-width:640px") && IgdbView.CSS.contains("@media (max-width:640px)"))
     }

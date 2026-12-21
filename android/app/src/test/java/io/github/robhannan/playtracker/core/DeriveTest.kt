@@ -38,6 +38,20 @@ class DeriveTest {
     private fun run(vararg o: Observation, list: List<Observation> = o.toList()): DeriveResult = Derive.run(list, { logs.add(it) })
     private fun days(r: DeriveResult) = r.playDays.map { Triple(it.platform, it.date, it.minutes) }
 
+    @Test fun platformTagsAreRemovedFromTheGameButKeptOnSourceRecordsAndExplicitSplits() {
+        val pc = total("xbox", "1", "Halo 2 (PC)", "xbox", "2026-01-01T10:00:00Z", 45, null)
+        val other = total("steam", "2", "Halo 2", "steam", "2026-01-02T10:00:00Z", 30, null)
+        assertEquals("Halo 2", run(pc).games.single().name)
+        val merged = run(other, pc)
+        assertEquals("Halo 2", merged.games.single().name)
+        assertEquals(2, merged.aliases.size)
+        assertEquals(setOf("exact", "name"), merged.aliases.map { it.how }.toSet())
+        assertEquals(75, merged.lifetime.sumOf { it.minutes ?: 0 })
+        assertEquals("Halo 2 (PC)", pc.title)
+        val split = alias("2026-01-03T10:00:00Z", "split", "xbox" to "1")
+        assertEquals(listOf("Halo 2 (PC)", "Halo 2"), run(pc, other, split).games.map { it.name })
+    }
+
     // ---- totals -> days ----
 
     @Test fun firstSightingIsLifetimeNotPlay() {

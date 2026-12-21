@@ -28,7 +28,11 @@ internal object GameFilter {
     internal val ORDER = listOf("ps5", "ps4", "switch2", "switch", "xbox", "steam", "pc", "deck", "mac", "android")
 
     /** The ` data-p=".." data-t=".."` run for one game's card; [totals] are all its platform totals. */
-    fun attrs(sb: StringBuilder, totals: List<ReportTotal>, last: String?, ach: List<AchRow>?, igdb: IgdbBrief? = null, story: StoryBrief? = null, zone: java.time.ZoneId = io.github.robhannan.playtracker.core.derive.Totals.LONDON) {
+    fun attrs(
+        sb: StringBuilder, totals: List<ReportTotal>, last: String?, ach: List<AchRow>?, igdb: IgdbBrief? = null,
+        story: StoryBrief? = null, zone: java.time.ZoneId = io.github.robhannan.playtracker.core.derive.Totals.LONDON,
+        platforms: Collection<String> = totals.map { it.platform },
+    ) {
         if (story != null && story.state != StoryState.UNKNOWN) {
             sb.append(" data-w=\"").append(when (story.state) { StoryState.FINISHED -> "f"; StoryState.NOT_FINISHED -> "n"; else -> "x" }).append('"')
             if (story.state == StoryState.FINISHED) StoryView.day(story.finishedAt, zone)?.let { sb.append(" data-e=\"").append(it).append('"') }
@@ -38,7 +42,7 @@ internal object GameFilter {
             if (g.isNotEmpty()) sb.append(" data-g=\"").append(esc(g.joinToString(" "))).append('"')
             if (igdb.released != null) sb.append(" data-r=\"").append(esc(igdb.released)).append('"')
         }
-        if (totals.isNotEmpty()) sb.append(" data-p=\"").append(esc(totals.joinToString(" ") { it.platform })).append('"')
+        if (platforms.isNotEmpty()) sb.append(" data-p=\"").append(esc(platforms.joinToString(" "))).append('"')
         val tracked = totals.sumOf { it.trackedMinutes }
         val total = totals.sumOf { it.lifetimeMinutes ?: 0 } + tracked
         if (total > 0) sb.append(" data-t=\"").append(total).append('"')
