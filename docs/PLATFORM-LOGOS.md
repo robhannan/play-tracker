@@ -4,6 +4,8 @@ The report serves these bundled logos locally. Positive numbers match IGDB platf
 
 The picker uses the Windows wordmark for IGDB's PC (Windows) entry. The Switch, Switch 2, Dreamcast and Game Gear SVGs place the original symbols beside the lettering to fit a pill. The Mac wordmark uses the lettering from Apple's Mac artwork. The Android robot uses transparent eyes for monochrome display. The MS-DOS letters have increased contrast.
 
+EA (-5) uses Electronic Arts' current badge and lettering, stored unchanged apart from whitespace; the mono filter keeps the EA letters cut out of the badge.
+
 Xbox PC keeps the Xbox symbol from PlatformIcons.kt and a separate label to distinguish it from consoles and PC Game Pass. Linux keeps Tux with the Linux label. Tux is the Linux mascot by Larry Ewing (lewing@isc.tamu.edu), created with The GIMP. The SVG credits Larry Ewing, Simon Budig and Garrett LeSage.
 
 The library grid and list use compact tracings of the same assets in `LibraryIcons.kt`. The source images were rendered locally, cropped to their symbols or distinctive letters and traced with Potrace. The marks use the report palette, with a second opacity for shading. NES combines the uppercase Nintendo N and the E and S from Entertainment System inside a compact oval. SNES and MD combine letters from their own wordmarks. GB uses the source outlines with the G separated from the adjoining A. The original Xbox X uses symmetrical bevels without the background shadow. The 360 numerals use the original digit paths without the registered mark. New 3DS stacks the two pieces of lettering. Some wide logos are condensed and the fine PlayStation strokes are thickened for the 15 px row. The 360 and One combine the original emblem and lettering with a 4 px gap. Tracked Xbox titles use the edition logo when the title history identifies it. Ambiguous titles keep the generic Xbox symbol. The pencil beside the logos lets you select one or more platforms for any tracked game. Choose Automatic to return to detection.
@@ -11,6 +13,7 @@ The library grid and list use compact tracings of the same assets in `LibraryIco
 | ID | File | Source |
 |---|---|---|
 | -2 | [Steam Deck logo.svg](https://commons.wikimedia.org/wiki/File:Steam_Deck_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/3/3b/Steam_Deck_logo.svg) |
+| -5 | [Electronic Arts Logo Blue.svg](https://commons.wikimedia.org/wiki/File:Electronic_Arts_Logo_Blue.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/c/c0/Electronic_Arts_Logo_Blue.svg) |
 | -1 | [Steam](https://store.steampowered.com/) | [SVG](https://store.steampowered.com/public/shared/images/header/logo_steam.svg) |
 | 3 | [Tux.svg](https://commons.wikimedia.org/wiki/File:Tux.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/3/35/Tux.svg) |
 | 4 | [Nintendo 64 (logo).svg](https://en.wikipedia.org/wiki/File:Nintendo_64_%28logo%29.svg) | [SVG](https://upload.wikimedia.org/wikipedia/en/2/2d/Nintendo_64_%28logo%29.svg) |

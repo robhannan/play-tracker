@@ -49,11 +49,12 @@ internal object PlayedPlatforms {
         return Fmt.platform(key, both)
     }
 
-    private val sprite = mapOf(XBOX_PC to "xbox", LEGACY_XBOX to "xbox", EA to "ea")
+    private val sprite = mapOf(XBOX_PC to "xbox", LEGACY_XBOX to "xbox")
     private val shaded = setOf(4, 13, 18, 24, 29)
     private fun logoPath(id: Int) = when (id) {
         STEAM -> "/platforms/steam.svg"
         DECK -> "/platforms/deck.svg"
+        EA -> "/platforms/ea.svg"
         7, 169 -> "/platforms/$id.png"
         else -> "/platforms/$id.svg"
     }
@@ -239,7 +240,7 @@ internal object PlayedPlatforms {
 .system-logo{display:block;object-fit:contain;width:22px;height:22px;flex:none}
 .system-logo.wordmark{width:72px;height:20px}
 .played-options .system-logo.wordmark{width:min(96px,100%);height:28px}
-.played-options button:is([value="4"],[value="508"],[value="130"],[value="23"],[value="34"]) .system-logo{width:min(112px,100%)}
+.played-options button:is([value="4"],[value="508"],[value="130"],[value="23"],[value="34"],[value="-5"]) .system-logo{width:min(112px,100%)}
 /* The original PlayStation lettering occupies rows 340–440 of the 512px square. */
 .system-logo.wordmark.ps-wordmark{object-fit:cover;object-position:center 82.8%;width:68px;height:auto;aspect-ratio:4.94;flex-shrink:1;min-width:0}
 .played-options .system-logo.ps-wordmark{width:80px}
