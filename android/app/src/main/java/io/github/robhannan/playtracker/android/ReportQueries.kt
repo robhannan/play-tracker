@@ -635,8 +635,10 @@ object ReportWeb {
                     }
                 } else if (key.source == PlayedChoice.PAGE_SOURCE) {
                     Db.playedGames(db).values.singleOrNull { it.pageKey == key }?.let { entry ->
-                        entry.detail(Instant.now(), IgdbPhase.savedDetail(app, entry.igdbId), ReportQueries.loadPrefs(db, listOf(key)),
-                            DbStoryStore(db).playedCompletions()[key])
+                        val metadata = IgdbPhase.savedDetail(app, entry.igdbId)
+                        val art = Db.get(app).savedArt(entry.artworkEntry, metadata?.info?.steamUrl).second
+                        entry.detail(Instant.now(), metadata, ReportQueries.loadPrefs(db, listOf(key)),
+                            DbStoryStore(db).playedCompletions()[key], ReportQueries.imageChoices(db).applyTo(art))
                     }
                 } else ReportQueries.loadGame(db, Instant.now(), key)
                 detail?.let { GamePage.render(it, csrf) }

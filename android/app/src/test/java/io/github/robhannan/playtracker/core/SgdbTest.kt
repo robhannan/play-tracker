@@ -19,6 +19,9 @@ import io.github.robhannan.playtracker.core.art.SgdbRun
 import io.github.robhannan.playtracker.core.art.SgdbTask
 import io.github.robhannan.playtracker.core.art.SgdbWrite
 import io.github.robhannan.playtracker.core.art.ArtOrigin
+import io.github.robhannan.playtracker.core.report.PlayedChoice
+import io.github.robhannan.playtracker.core.report.GameArt
+import io.github.robhannan.playtracker.core.report.ArtRef
 import io.github.robhannan.playtracker.core.report.ArtPick
 import io.github.robhannan.playtracker.core.report.ArtRow
 import io.github.robhannan.playtracker.core.report.WantToPlay
@@ -196,11 +199,46 @@ class SgdbTest {
                 "logo:a", "logo:b", "backdrop:a", "backdrop:b",                   // then their logos and backdrops,
                 "resolve:quiet", "poster:quiet", "resolve:ancient", "poster:ancient", "resolve:never", "poster:never",   // then the older games' posters, most recently played first,
                 "logo:quiet", "backdrop:quiet",                                   // and the logos and backdrops of games played within a year;
-                "icon:a", "icon:b", "icon:quiet",                                 // icons come after all of that (the same year limit), so back-filling them never delays a new game.
+                "icon:a", "icon:b", "icon:quiet",                                 // active games first
                 "landscape:a", "landscape:b", "landscape:quiet", "landscape:ancient", "landscape:never",
+                "logo:ancient", "logo:never", "backdrop:ancient", "backdrop:never", "icon:ancient", "icon:never",
             ),
             desc(SgdbPlanner.plan(games, now)),
         )
+    }
+
+    @Test fun undatedMatchedGameBackfillsLogoFirstAndResumesAfterBudgetCutoff() {
+        val done = SgdbRoleRow(ArtStatus.OK)
+        val input = game("legacy", null, ok(17830), mapOf(ArtRole.POSTER to done, ArtRole.LANDSCAPE to done), src = "xbox")
+        val plan = SgdbPlanner.plan(listOf(input), now)
+        assertEquals(listOf("logo:legacy", "backdrop:legacy", "icon:legacy"), desc(plan))
+        val http = Fake(::answers)
+        val result = SgdbRun.run(http, "KEY", plan, now, SgdbLimits(maxRequests = 1))
+        assertEquals(listOf(SgdbApi.logos(17830)), http.urls)
+        val logo = result.writes.single() as SgdbWrite.Art
+        assertEquals(ArtStatus.OK, logo.status)
+        val cached = input.copy(roles = input.roles + (logo.role to done))
+        assertEquals(listOf("backdrop:legacy", "icon:legacy"), desc(SgdbPlanner.plan(listOf(cached), now)))
+        val waiting = cached.copy(roles = cached.roles + mapOf(
+            ArtRole.BACKDROP to SgdbRoleRow(ArtStatus.NONE, 0, "2027-01-01T00:00:00Z"),
+            ArtRole.ICON to SgdbRoleRow(ArtStatus.FAILED, 1, "2027-01-01T00:00:00Z")))
+        assertTrue(SgdbPlanner.plan(listOf(waiting), now).isEmpty())
+    }
+
+    @Test fun manualGamesReuseSavedArtAndOnlyNeedLogoAndBackdrop() {
+        val played = PlayedChoice(72, "Portal 2", true, "co123")
+        val saved = WantToPlay("Portal 2", igdbId = 72)
+        val input = played.artworkEntry.artworkInput(null, null, emptyMap()).copy(scope = SgdbGameIn.Scope.HISTORICAL)
+        assertEquals(saved.pageKey, input.key)
+        val fresh = game("fresh", "2026-12-14")
+        val plan = SgdbPlanner.plan(listOf(input, fresh), now)
+        assertEquals(listOf("resolve:72", "logo:72", "backdrop:72"), desc(plan).takeLast(3))
+        val logo = ArtRef("logo", 300, 100)
+        val backdrop = ArtRef("hero", 900, 300)
+        val art = played.detail(now, null, art = GameArt(logo = logo, backdrop = backdrop)).art!!
+        assertEquals(played.detail(now, null).art!!.poster, art.poster)
+        assertEquals(logo, art.logo)
+        assertEquals(backdrop, art.backdrop)
     }
 
     @Test fun plannerSkipsResolvedClearedWaitingAndDoneWork() {
@@ -478,11 +516,11 @@ class SgdbTest {
         val games = listOf(
             game("old-done", "2026-12-14", ok(17830), done),
             game("fresh", "2026-12-13", null),                                       // not matched yet: its own work comes first
-            game("stale", "2024-01-01", ok(5454475), mapOf(ArtRole.POSTER to SgdbRoleRow(ArtStatus.OK))),   // not played within a year: poster only, no icon
+            game("stale", "2024-01-01", ok(5454475), mapOf(ArtRole.POSTER to SgdbRoleRow(ArtStatus.OK))),
             game("has-icon", "2026-12-12", ok(5), done + (ArtRole.ICON to SgdbRoleRow(ArtStatus.OK))),
             game("icon-waits", "2026-12-12", ok(6), done + (ArtRole.ICON to SgdbRoleRow(ArtStatus.NONE, 0, "2027-01-01T00:00:00Z"))),
         )
-        assertEquals(listOf("resolve:fresh", "poster:fresh", "logo:fresh", "backdrop:fresh", "icon:old-done", "icon:fresh", "landscape:fresh", "landscape:stale"), desc(SgdbPlanner.plan(games, now)))
+        assertEquals(listOf("resolve:fresh", "poster:fresh", "logo:fresh", "backdrop:fresh", "icon:old-done", "icon:fresh", "landscape:fresh", "landscape:stale", "logo:stale", "backdrop:stale", "icon:stale"), desc(SgdbPlanner.plan(games, now)))
         val http = Fake(::answers)
         val out = SgdbRun.run(http, "KEY", SgdbPlanner.plan(listOf(game("old-done", "2026-12-14", ok(17830), done)), now), now)
         assertEquals("one request, for the icon only; nothing else is fetched again", listOf("/icons/game/17830"), http.urls.map { it.substringAfter("/api/v2").substringBefore('?') })
