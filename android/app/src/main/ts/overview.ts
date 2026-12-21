@@ -238,7 +238,7 @@
   function scheduleSearch(e: Event): void {
     clearSearch();
     if (e instanceof InputEvent && e.isComposing) return;
-    if (input.value.trim()) searchTimer = window.setTimeout(runSearch, 350);
+    if (input.value.trim()) searchTimer = window.setTimeout(runSearch, 175);
   }
   input.oninput = scheduleSearch;
   input.addEventListener("compositionend", scheduleSearch);
