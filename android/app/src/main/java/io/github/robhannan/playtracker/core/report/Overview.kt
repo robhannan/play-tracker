@@ -159,6 +159,14 @@ internal object Overview {
 #games:has(.library-stats)>h2{margin-bottom:3px}
 .library-stats{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;font-size:.85rem;margin:0 0 16px;font-variant-numeric:tabular-nums}
 .library-stats span+span:before{content:"·";margin-right:10px}
+#spotlights{position:relative;overflow:hidden;border-radius:18px;margin-bottom:20px}
+#spotlights .library-spotlight{margin:0;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+#spotlights .spotlight-copy strong{padding-right:104px}
+.spotlight-dots{display:flex;position:absolute;right:8px;top:10px;border-radius:24px;background:#0c091880}
+.spotlight-dots button{display:grid;place-items:center;background:none;border:0;padding:0;width:26px;height:34px;border-radius:22px}
+.spotlight-dots button:before{content:"";width:7px;height:7px;border-radius:8px;background:#ffffff9e}
+.spotlight-dots [aria-pressed=true]:before{width:17px;background:white}
+.spotlight-dots button:focus-visible{outline-color:white;outline-offset:-2px}
 .library-spotlight{position:relative;isolation:isolate;overflow:hidden;border-radius:18px;background:linear-gradient(120deg,#17132b,#594588);color:white;margin:0 0 20px}
 .library-spotlight>img,.library-spotlight:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:42% center;z-index:-2}
 .library-spotlight>.blurred{filter:blur(16px);transform:scale(1.15)}

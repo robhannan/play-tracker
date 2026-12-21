@@ -134,7 +134,7 @@ object Html {
         sb.append("""<section id="discover"><h2>Discover</h2><div id="discover-content">${Overview.LOADER}</div>
             <p id="discover-status" class="msg" role="status"></p>
             <dialog id="pick-dialog" aria-labelledby="pick-name"><form method="dialog"><button aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 15 15M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form><div></div></dialog></section>""")
-        val spotlight = LibrarySpotlight.pick(data, today, lastPlayed?.game?.id, historical, totalsByGame)
+        val spotlight = LibrarySpotlight.slides(data, today, lastPlayed?.game?.id, historical, totalsByGame)
         gamesSection(sb, data, today, both, zone, rows, historical, completed, spotlight)
         sb.append("""<section id="settings"><h2>Settings</h2><h3>Sources</h3>""")
         sourceStatus(sb, data, zone, attention)
@@ -469,7 +469,7 @@ object Html {
         }.sortedBy { it.title.lowercase() }
     }
 
-    private fun gamesSection(sb: StringBuilder, data: ReportData, today: LocalDate, both: Set<Int>, zone: ZoneId, rows: List<Row>, historical: List<PlayedChoice>, completed: Int, spotlight: LibrarySpotlight.Pick?) {
+    private fun gamesSection(sb: StringBuilder, data: ReportData, today: LocalDate, both: Set<Int>, zone: ZoneId, rows: List<Row>, historical: List<PlayedChoice>, completed: Int, spotlight: List<LibrarySpotlight.Pick>) {
         val count = rows.size + historical.size
         sb.append("""<section id="games"><h2>Games</h2>""")
         if (count == 0) {
@@ -488,7 +488,7 @@ object Html {
         val percent = (completed * 100L / count).toInt()
         sb.append("""<p class="library-stats muted"><span>$count ${if (count == 1) "game" else "games"}</span><span>$time</span>""")
         sb.append("""<span title="$completed of $count games marked complete">$percent% completed</span></p>""")
-        if (spotlight != null) Hero.library(sb, spotlight, data)
+        if (spotlight.isNotEmpty()) Hero.library(sb, spotlight, data)
         val genres = data.igdb.values.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
         val links = rows.associate { it.game.id to GameFilter.missing(data.art[it.game.id]) }
         val platforms = data.totals.map { it.platform }.toSet() + historical.flatMap { PlayedPlatforms.filters(it.platforms) }

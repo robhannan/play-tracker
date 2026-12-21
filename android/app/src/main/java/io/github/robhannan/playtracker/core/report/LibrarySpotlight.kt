@@ -7,10 +7,10 @@ import java.time.LocalDate
 internal object LibrarySpotlight {
     data class Pick(val title: String, val caption: String, val name: String, val href: String?, val art: GameArt?, val game: ReportGame?)
 
-    fun pick(
+    fun slides(
         data: ReportData, today: LocalDate, homeId: Int?, historical: List<PlayedChoice>,
         totals: Map<Int, List<ReportTotal>> = data.totals.groupBy { it.gameId },
-    ): Pick? {
+    ): List<Pick> {
         val leaders = mutableListOf<Pick>()
         val favourites = mutableListOf<Pick>()
         val anniversaries = mutableListOf<Pick>()
@@ -50,14 +50,18 @@ internal object LibrarySpotlight {
             favourites.add(Pick("Personal favourite", caption, game.title, GameKey.href(game.pageKey), art, null))
         }
         val groups = listOf(leaders, favourites, anniversaries, close).filter { it.isNotEmpty() }
-        if (groups.isEmpty()) return null
-        // Never call the runner-up "Most played". Skip the category if its only pick is already on Home.
-        val alternatives = groups.map { group -> group.filter { it.game == null || it.game.id != homeId } }.filter { it.isNotEmpty() }
-        val available = alternatives.ifEmpty { groups }
+        if (groups.isEmpty()) return emptyList()
+        // Prefer alternatives to Home for the daily opener, but keep every category reachable by swiping.
+        val preferred = groups.map { group -> group.filter { it.game == null || it.game.id != homeId } }
+        val eligible = preferred.indices.filter { preferred[it].isNotEmpty() }.ifEmpty { groups.indices.toList() }
         val day = today.toEpochDay()
-        val group = available[Math.floorMod(day, available.size.toLong()).toInt()]
-        val sorted = group.sortedWith(compareBy({ it.href }, { it.name }))
-        return sorted[Math.floorMod(Math.floorDiv(day, available.size.toLong()), sorted.size.toLong()).toInt()]
+        val first = eligible[Math.floorMod(day, eligible.size.toLong()).toInt()]
+        val cycle = Math.floorDiv(day, eligible.size.toLong())
+        return List(groups.size) { offset ->
+            val index = (first + offset) % groups.size
+            val sorted = preferred[index].ifEmpty { groups[index] }.sortedWith(compareBy({ it.href }, { it.name }))
+            sorted[Math.floorMod(cycle, sorted.size.toLong()).toInt()]
+        }
     }
 
     private fun favourite(prefs: GamePrefs?): String? = when {

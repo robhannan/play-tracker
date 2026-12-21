@@ -15,12 +15,12 @@ class LibrarySpotlightTest {
         titles: List<ReportGame> = games, totals: List<ReportTotal> = emptyList(), prefs: Map<Int, GamePrefs> = emptyMap(),
         ach: Map<Int, List<AchRow>> = emptyMap(), history: Map<LocalDate, List<HeatPlay>> = emptyMap(),
         older: Map<Int, LocalDate> = emptyMap(), played: Map<KeyRef, GamePrefs> = emptyMap(),
-    ) = ReportData(Instant.EPOCH, titles, emptyList(), emptyList(), totals, emptyList(), emptyList(), gamePrefs = prefs,
+    ) = ReportData(Instant.parse("2026-12-21T12:00:00Z"), titles, emptyList(), emptyList(), totals, emptyList(), emptyList(), gamePrefs = prefs,
         ach = ach, dayGames = history, olderPlayDates = older, playedPrefs = played)
 
     private fun total(id: Int, minutes: Int?, platform: String = "steam") = ReportTotal(id, platform, minutes, 0, null, null, null)
     private fun pick(data: ReportData, date: LocalDate = today, home: Int? = null) =
-        LibrarySpotlight.pick(data, date, home, emptyList())
+        LibrarySpotlight.slides(data, date, home, emptyList()).firstOrNull()
 
     @Test fun rotatesByLocalDayAcrossEligibleCategories() {
         val history = (0L..3L).associate { today.plusDays(it).minusYears(1) to listOf(HeatPlay(3, 20, true)) }
@@ -34,7 +34,14 @@ class LibrarySpotlightTest {
         assertEquals("You played on 23 Dec 2025", picks[2].caption)
         assertEquals("1 trophy left on PlayStation", picks[3].caption)
         assertEquals(picks[0], pick(data))
-        assertNotEquals(1, pick(data, home = 1)!!.game!!.id)
+        val slides = LibrarySpotlight.slides(data, today, 1, emptyList())
+        assertNotEquals(1, slides.first().game!!.id)
+        assertEquals(picks.map { it.title }.toSet(), slides.map { it.title }.toSet())
+        val html = Html.render(data, "c")
+        assertTrue(html.contains("""class="spotlight-dots" hidden"""))
+        assertEquals(1, Regex("""class="library-spotlight">""").findAll(html).count())
+        assertEquals(3, Regex("""class="library-spotlight" hidden>""").findAll(html).count())
+        assertFalse(Html.render(report(totals = listOf(total(1, 60))), "c").contains("""id="spotlights""""))
     }
 
     @Test fun stableOrderAndFallbackWhenHomeHasTheOnlyPick() {
@@ -61,7 +68,7 @@ class LibrarySpotlightTest {
         val game = PlayedChoice(123, "Past game", true)
         val data = report(played = mapOf(game.pageKey to GamePrefs(favourite = true)))
         assertNull(pick(data))
-        val result = LibrarySpotlight.pick(data, today, null, listOf(game))!!
+        val result = LibrarySpotlight.slides(data, today, null, listOf(game)).single()
         assertEquals("Personal favourite", result.title)
         assertEquals(GameKey.href(game.pageKey), result.href)
     }

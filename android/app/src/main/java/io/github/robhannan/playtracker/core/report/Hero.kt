@@ -83,11 +83,23 @@ object Hero {
         }
     }
 
-    internal fun library(sb: StringBuilder, pick: LibrarySpotlight.Pick, data: ReportData) {
+    internal fun library(sb: StringBuilder, slides: List<LibrarySpotlight.Pick>, data: ReportData) {
+        if (slides.size == 1) return slide(sb, slides.first(), data, false)
+        sb.append("""<div id="spotlights" role="group" aria-label="Library spotlights"><div aria-live="polite" aria-atomic="true">""")
+        slides.forEachIndexed { i, pick -> slide(sb, pick, data, i != 0) }
+        sb.append("""</div><div class="spotlight-dots" hidden>""")
+        slides.forEachIndexed { i, pick ->
+            val label = "${i + 1} of ${slides.size} · ${pick.title}"
+            sb.append("""<button type="button" aria-label="$label" title="$label" aria-pressed="${i == 0}"></button>""")
+        }
+        sb.append("</div></div>")
+    }
+
+    private fun slide(sb: StringBuilder, pick: LibrarySpotlight.Pick, data: ReportData, hidden: Boolean) {
         val art = pick.art
         val wide = art?.backdrop?.src ?: art?.wideImages?.firstOrNull()
         val href = pick.href
-        sb.append("""<div class="library-spotlight">""")
+        sb.append("""<div class="library-spotlight"${if (hidden) " hidden" else ""}>""")
         (wide ?: art?.poster?.src)?.let { src ->
             val cls = if (wide == null) "blurred" else "wide"
             sb.append("""<img class="$cls" src="${Html.esc(src)}" alt=""${Html.imgAttrs(Html.ON_ERROR_DROP)}>""")
