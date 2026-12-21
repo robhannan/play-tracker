@@ -174,6 +174,8 @@ class ReportData(
     val playedCompletions: Map<KeyRef, StoryBrief> = emptyMap(),
     val playedPrefs: Map<KeyRef, io.github.robhannan.playtracker.core.prefs.GamePrefs> = emptyMap(),
     val recentManualFinishes: Map<KeyRef, String> = emptyMap(),
+    /** Latest play per game on this month and day before the heatmap window. */
+    val olderPlayDates: Map<Int, LocalDate> = emptyMap(),
 )
 
 /** Weeks run Monday to Sunday on the local calendar (Europe/London). */

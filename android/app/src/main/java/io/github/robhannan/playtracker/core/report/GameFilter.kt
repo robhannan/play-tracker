@@ -94,17 +94,29 @@ internal object GameFilter {
 
     /** Controls for sorting and for the platform, completion, playtime and played filters, a count and a reset; hidden until the script runs. */
     fun controls(sb: StringBuilder, platforms: Set<String>, genres: List<Pair<String, String>> = emptyList(), release: Boolean = false, story: Boolean = false, links: Set<String> = emptySet()) {
-        sb.append("""<div class="fx" id="gfx" hidden><div class="quick">
+        sb.append("""<div class="fx" id="gfx" hidden><div class="search-row">
             <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg>
-            <input id="q" type="search" placeholder="Search games" aria-label="Search games" autocomplete="off"></label>""")
+            <input id="q" type="search" placeholder="Search games" aria-label="Search games" autocomplete="off"></label>
+            <div class="layouts" role="group" aria-label="Games layout">
+            <button type="button" data-layout="list" aria-label="List view" title="List view" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/></svg></button>
+            <button type="button" data-layout="grid" aria-label="Cover grid" title="Cover grid" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button>
+            </div></div>
+            <div class="shortcuts" role="group" aria-label="Quick filters">
+            <button type="button" data-shortcut="fav" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.7 12.7C-2 7 5.8-.5 11 5l1 1 1-1c5.2-5.5 13 2 7.3 7.7Z"/></svg>Favourites</button>
+            <button type="button" data-shortcut="finished" aria-pressed="false" title="Completed story"${if (story) "" else " disabled"}>${Overview.FINISHED}Completed</button>
+            <button type="button" data-shortcut="prog" aria-pressed="false" title="Achievements in progress"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" opacity=".3"/><path d="M12 3a9 9 0 1 1-9 9"/></svg>In progress</button>
+            <button type="button" data-shortcut="done" aria-pressed="false" title="100% on any list or by hand">${Overview.PERFECT}100%</button>
+            </div><div class="quick">""")
+        sb.append("""<div class="sort-pair">""")
+        select(sb, "gs", "Sort", listOf("last" to "Last played", "total" to "Total playtime", "tracked" to "Tracked playtime", "name" to "Name A–Z",
+            "ach" to "Achievement progress", "first" to "First played", "days" to "Days played") + (if (release) listOf("release" to "Release date") else emptyList()) + (if (story) listOf("story" to "Completed (story)") else emptyList()))
+        sb.append("""<button type="button" id="gd" class="quiet"></button></div>""")
         val choices = ordered(platforms)
         val both = Fmt.pcBoth(platforms)
         select(sb, "device", "Platform", listOf("" to "All platforms") + choices.map { esc(it) to esc(PlayedPlatforms.filterName(it, both)) })
-        if (story) select(sb, "gw", "Story", listOf("" to "All games", "f" to "Completed", "n" to "Not completed", "x" to "No story", "u" to "Not known"))
-        select(sb, "gs", "Sort", listOf("last" to "Last played", "total" to "Total playtime", "tracked" to "Tracked playtime", "name" to "Name A–Z",
-            "ach" to "Achievement progress", "first" to "First played", "days" to "Days played") + (if (release) listOf("release" to "Release date") else emptyList()) + (if (story) listOf("story" to "Completed (story)") else emptyList()))
-        sb.append("""</div><details id="gfd"><summary>More filters<span id="gfn"></span></summary><div class="frow">""")
-        sb.append("<button type=\"button\" id=\"gd\" class=\"quiet\"></button>")
+        if (story) select(sb, "gw", "Story", listOf("" to "Story status", "f" to "Completed", "n" to "Not completed", "x" to "No story", "u" to "Not known"))
+        sb.append("""</div>
+            <details id="gfd"><summary title="More filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>More filters<span id="gfn"></span></summary><div class="frow">""")
         select(sb, "gc", "Achievements", listOf("" to "All", "perfect" to "100% on all lists", "done" to "100% on any list or by hand", "prog" to "In progress", "has" to "Has achievements", "none" to "No achievement data"))
         select(sb, "gt", "Playtime", listOf("" to "Any", "0-1" to "&lt; 1 h", "1-10" to "1–10 h", "10-50" to "10–50 h", "50-100" to "50–100 h", "100-" to "100 h+", "unk" to "Unknown"))
         select(sb, "gp", "Played", listOf("" to "Any time", "year" to "This year", "30d" to "Last 30 days", "never" to "Never tracked"))
@@ -113,41 +125,78 @@ internal object GameFilter {
         sb.append("</div>")
         if (platforms.isNotEmpty()) chips(sb, platforms)
         sb.append("</details>")
-        sb.append("<p class=\"fstat small muted\"><span id=\"gcount\" role=\"status\" aria-live=\"polite\"></span> <button type=\"button\" id=\"grs\" class=\"quiet link\" hidden>Reset</button></p></div>")
+        sb.append("""<div class="fstat small muted"><span id="gcount" role="status" aria-live="polite"></span>
+            <button type="button" id="grs" class="quiet link" hidden>Reset</button></div>
+            </div>""")
     }
 
     /** Shown by the script when nothing matches (outside the list so the cards stay its only children). */
     const val EMPTY = "<p class=\"muted\" id=\"gempty\" hidden>No games match. <button type=\"button\" class=\"quiet link\" data-gr=\"1\">Reset filters</button></p>"
 
     const val CSS = """
-.fx{margin:10px 0 12px}
-.quick,.frow{display:flex;align-items:end;gap:9px;flex-wrap:wrap}
-.quick label,.frow .fl{flex:1 1 130px;min-width:0}
-.quick .search{position:relative;flex:2 1 170px}
-.search svg{position:absolute;left:13px;top:11px;width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:2;pointer-events:none}
-#q,.fl select{border:1px solid transparent;border-radius:22px;background-color:var(--raised);height:38px;font-size:.84rem;width:100%;color:var(--text)}
-#q{padding-left:36px}
+.fx{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;margin:0 0 18px}
+.search-row{grid-column:1/-1;display:flex;gap:10px;align-items:center}
+.shortcuts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+.shortcuts button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:6px 13px;border-radius:24px;font-size:.82rem;font-weight:550;color:var(--text);border-color:var(--border);background:transparent}
+.shortcuts button[aria-pressed=true]{background:var(--accent-bg);color:var(--accent);border-color:currentColor}
+.fx .shortcuts svg{width:16px;height:16px;color:var(--accent)}
+.fx .shortcuts use{stroke:none;fill:currentColor}
+.fx [data-shortcut=done] svg{color:var(--gold)}
+.fx [data-shortcut=fav] svg{color:var(--bad)}
+.fx [data-shortcut=fav][aria-pressed=true] svg{fill:currentColor}
+@media(hover:hover){.shortcuts button:enabled:hover{border-color:var(--accent)}}
+.fx .search{position:relative;min-width:0;flex:1}
+.quick{display:flex;align-items:center;gap:8px;min-width:0;overflow-x:auto;padding:4px;margin:-4px;scrollbar-width:thin}
+.quick>.fl,.sort-pair{flex:none}
+.frow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:10px}
+.fx svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.search svg{position:absolute;left:14px;top:13px;color:var(--muted);pointer-events:none}
+#q,.fl select,#gd{border:1px solid var(--border);border-radius:12px;background-color:var(--raised);height:44px;font-size:.87rem;width:100%;color:var(--text)}
+#q{padding-left:40px;background:var(--surface);font-size:1rem}
 #q::placeholder{color:var(--muted)}
-.fl{position:relative;display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:.75rem}
-.fl select{appearance:none;-webkit-appearance:none;padding:0 34px 0 14px;flex:none;text-overflow:ellipsis}
-.fl:after{content:"";position:absolute;right:16px;bottom:17px;width:6px;height:6px;border:solid currentColor;border-width:0 1.7px 1.7px 0;transform:rotate(45deg);pointer-events:none}
+.fl{min-width:0;position:relative;display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:.77rem}
+.fl select{appearance:none;-webkit-appearance:none;padding:0 30px 0 12px;flex:none;text-overflow:ellipsis}
+.fl:after{content:"";position:absolute;right:14px;bottom:20px;width:6px;height:6px;border:solid currentColor;border-width:0 1.7px 1.7px 0;transform:rotate(45deg);pointer-events:none}
 .quick .fl span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#gfd{margin-top:10px}#gfd>summary{font-weight:500;padding:4px 0}#gfd[open]>summary{margin-bottom:6px}
-#gd{height:38px;border-radius:22px}
-@media(max-width:710px){
- .quick,.frow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
- .quick label:last-child{grid-area:1/2}
- .quick label:nth-child(2):nth-last-child(2){grid-column:1/-1}
- .fl select{font-size:.77rem;padding:0 30px 0 11px}
- .fl:after{right:13px}
- #q{font-size:.79rem;padding:0 5px 0 32px}
- .search svg{left:10px}
+.quick select,#gd{height:38px;font-size:.82rem;border-radius:24px}
+.quick .fl:after{bottom:17px}
+.quick select{width:145px;field-sizing:content;min-width:110px;max-width:210px}
+@supports(field-sizing:content){.quick select{width:auto}}
+.sort-pair{display:flex}
+.sort-pair .fl{flex:1}
+.sort-pair select{border-radius:24px 0 0 24px}
+#gd{width:auto;border-radius:0 24px 24px 0;border-left:0;padding:0 11px;font-size:.8rem;color:var(--accent)}
+#gfd{grid-area:3/2;justify-self:end}
+#gfd>summary{display:flex;max-width:100%;align-items:center;gap:6px;width:fit-content;min-height:40px;list-style:none;font-weight:600}
+#gfd>summary:after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-bottom:3px}
+#gfd[open]>summary:after{transform:rotate(225deg);margin-bottom:-3px}
+#gfn:empty{display:none}
+#gfd>summary::-webkit-details-marker{display:none}
+.fx:has(#gfd[open]) .quick{grid-column:1/-1}
+#gfd[open]{grid-area:4/1/5/-1;justify-self:stretch;padding-bottom:12px;border-bottom:1px solid var(--border)}
+#gfd[open] summary{margin-bottom:6px}
+.fstat:has(#grs[hidden]){display:none}
+.fstat{grid-column:1/-1;display:flex;align-items:center;justify-self:end;flex-wrap:wrap;gap:6px;font-variant-numeric:tabular-nums}
+.layouts{display:flex;padding:3px;border-radius:12px;background:var(--raised)}
+.layouts button{display:grid;place-items:center;background:none;border:0;color:var(--muted);width:40px;height:36px;padding:0;border-radius:9px}
+.layouts [aria-pressed=true]{color:var(--btnfg);background:var(--btn)}
+#gempty{text-align:center;padding:36px 12px;background:var(--raised);border-radius:var(--r)}
+@media(max-width:540px){
+ .frow{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fl select{font-size:.8rem}
+ .fx{gap:8px}
+ .layouts button{width:36px}
+ .shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .shortcuts button{padding:5px;font-size:.8rem}
+ #gfd:not([open])>summary{font-size:0;gap:0;width:38px;min-height:38px;justify-content:center;border-radius:50%;background:var(--accent-bg)}
+ #gfd:not([open])>summary:after{display:none}
+ #gfd:not([open]) #gfn:not(:empty):before{content:"";display:block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin:-16px -6px 0 0}
 }
 @media(forced-colors:active){.fl:after{display:none}.fl select{appearance:auto}}
 .pfs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
-button.pf{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;font-weight:500;padding:3px 10px;border-radius:999px;background:transparent;color:var(--text);border:1px solid var(--border)}
+button.pf{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;font-weight:500;padding:7px 12px;border-radius:999px;background:transparent;color:var(--text);border:1px solid var(--border)}
 button.pf[aria-pressed=true]{border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
-button.link{border:0;padding:0 2px;font-weight:500;text-decoration:underline}.fstat{margin:6px 0 0}
+button.link{border:0;padding:0 2px;font-weight:500;text-decoration:underline}
 
 @media print{.fx{display:none}}
 """
