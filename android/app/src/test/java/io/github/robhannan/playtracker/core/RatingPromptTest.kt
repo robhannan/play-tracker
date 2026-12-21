@@ -48,6 +48,10 @@ class RatingPromptTest {
         assertTrue(toast.contains("Game &amp; 3") && toast.contains("Still 4 stars?"))
         assertEquals(4, Regex("""aria-pressed="true"""").findAll(toast).count())
         assertTrue(toast.contains("Rate 5 out of 5"))
+        assertEquals(5, Regex("""data-pref="rating"""").findAll(toast).count())
+        assertTrue(html.contains("""data-pref="favourite" value="1" aria-pressed="false"><span>"""))
+        assertTrue(scriptHas(html, "function preferenceControls(buttons)") && scriptHas(html, "display(pref, value, before)"))
+        assertTrue(scriptHas(html, "display(pref, before)"))
     }
 
     @Test fun undatedManualFinishNeedsRecentDecisionAndCurrentCompletion() {

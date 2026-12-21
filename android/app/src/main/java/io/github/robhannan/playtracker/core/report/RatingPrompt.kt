@@ -69,14 +69,14 @@ internal object RatingPrompt {
             <button aria-label="Dismiss"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button></div>
             <div class="prompt-actions">""")
         if (p.milestone == "100h") {
-            sb.append("""<button value="1">${GameHeader.heart}Add to favourites</button>""")
+            sb.append("""<button data-pref="favourite" value="1" aria-pressed="false"><span>${GameHeader.heart}</span>Add to favourites</button>""")
         } else for (n in 1..5) {
-            sb.append("""<button value="$n" aria-label="Rate $n out of 5" aria-pressed="${n <= p.rating}">${GameHeader.star}</button>""")
+            sb.append("""<button data-pref="rating" value="$n" aria-label="Rate $n out of 5" aria-pressed="${n <= p.rating}">${GameHeader.star}</button>""")
         }
         sb.append("</div></aside>")
     }
 
-    const val CSS = """
+    const val CSS = GameHeader.PREFERENCE_CSS + """
 .rating-prompt{position:fixed;z-index:20;bottom:calc(84px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(92%,420px);padding:12px 14px 7px;border-radius:21px;background:var(--raised);border:1px solid var(--border);box-shadow:0 5px 20px #0003;text-align:center}
 .prompt-title,.prompt-actions,.rating-prompt button{display:flex;align-items:center;justify-content:center;gap:8px}
 .prompt-title>div,.prompt-actions button{flex:1;min-width:0}
@@ -90,7 +90,14 @@ internal object RatingPrompt {
 .prompt-actions button:only-child{color:#a42159}
 @media(prefers-color-scheme:dark){.prompt-actions button:only-child{color:#ffb2cc}}
 .prompt-actions button:only-child svg{width:20px;height:20px}
-.prompt-actions [aria-pressed=true]{color:var(--gold)}
+.prompt-actions button,.prompt-actions button>span{position:relative}
+.prompt-actions button>span{display:flex;align-items:center;justify-content:center}
+.prompt-actions button:disabled{opacity:1}
+.prompt-actions [data-pref=rating][aria-pressed=true]{color:var(--gold)}
+@media(prefers-color-scheme:dark){
+ .prompt-actions [data-pref=rating][aria-pressed=true]{color:#ffce68}
+ .prompt-actions [data-pref=favourite][aria-pressed=true]{color:#fc8198}
+}
 .prompt-actions [aria-pressed=true] svg{fill:currentColor}
 @media(hover:hover){.prompt-actions button:hover{background:var(--accent-bg)}}
 @media print{.rating-prompt{display:none}}
