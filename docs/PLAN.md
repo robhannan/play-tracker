@@ -2397,8 +2397,8 @@ apart from remasters, which kept them from merging by name with the same games f
 ("DOOM (1993)" against "DOOM"). The display name stays the earlier member's; an EA-only game keeps its tag. Derive re-resolves every run, so the
 merge happens on the first run after install. `GamesTest.eaYearTagsMergeWithTheSameGameElsewhere` covers it, including Legendary Edition staying apart.
 
-**Attention badge (2026-12-21).** The ⚠️ emoji in a tile's corner (SteamGridDB or IGDB needs a pick) is now an inline SVG of two stacked cover
-frames ("pick one") on a dark disc in the same `#161321eb` as the poster pills, ringed and drawn in the sync dot's warning orange. Insets grew
+**Attention badge (2026-12-21).** The ⚠️ emoji in a tile's corner (SteamGridDB or IGDB needs a pick) is now an inline SVG question mark ("this needs your answer"; two stacked cover frames were tried first and read as "copy", so the user
+picked the question mark from three mock-ups on 2026-12-21) on a dark disc in the same `#161321eb` as the poster pills, ringed and drawn in the sync dot's warning orange. Insets grew
 from 1px to 3px on small tiles, 8px on Library covers (level with the achievement pill) and 10px on the game page poster.
 
 ### Settings: Accounts and keys (2026-12-21)

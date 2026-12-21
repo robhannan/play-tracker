@@ -301,12 +301,12 @@ object Html {
 
     /**
      * The small mark in a tile's corner when the game's SteamGridDB or IGDB match needs the user (see [SgdbAttention]); nothing otherwise.
-     * Two stacked cover frames on a dark glass disc, in the sync dot's warning orange: "more than one cover fits, pick one".
+     * A question mark on a dark glass disc, in the sync dot's warning orange: "this needs your answer". (Two stacked frames, tried first, read as "copy".)
      */
     internal fun badge(a: SgdbAttention?): String =
         if (a == null) "" else "<i class=\"warn\" role=\"img\" title=\"${esc(a.label)}\" aria-label=\"${esc(a.label)}\">$PICK_ICON</i>"
 
-    private const val PICK_ICON = "<svg viewBox=\"0 0 16 16\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M6 2.5h6.5a1 1 0 0 1 1 1V10\"/><rect x=\"2.5\" y=\"5\" width=\"8\" height=\"8.5\" rx=\"1.2\"/></svg>"
+    private const val PICK_ICON = "<svg viewBox=\"0 0 16 16\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M5.3 5.6a2.7 2.7 0 1 1 3.9 2.4c-.8.4-1.2.9-1.2 1.8v.5\"/><circle cx=\"8\" cy=\"13\" r=\"1.05\"/></svg>"
 
     // ---- weeks ----
 
@@ -859,6 +859,7 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .tile{position:relative}
 .tile i.warn{--wb:16px;position:absolute;z-index:1;right:3px;top:3px;width:var(--wb);height:var(--wb);display:grid;place-items:center;border-radius:50%;background:#161321eb;box-shadow:0 0 0 1px #ff956859,0 1px 3px #0006;color:#ff9568;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);pointer-events:auto}
 .tile i.warn svg{width:62%;height:62%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.tile i.warn svg circle{fill:currentColor;stroke:none}
 .tile.big i.warn{--wb:26px;right:10px;top:10px}
 .tile.art{position:relative;overflow:hidden;width:var(--w,42px);height:var(--h,62px)}
 .tile.art.big{width:var(--w);height:var(--h)}
