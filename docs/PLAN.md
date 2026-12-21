@@ -2372,7 +2372,7 @@ cookies after sign-in, checks them once with the same token call, and stores the
 starting point. A refused or redirected token call, a 401 or an `UNAUTHENTICATED` GraphQL error gives the run error
 `EA needs a new sign-in`, with the fix (sign in again from Settings in the phone app, or the Mac tool) shown in the report. Errors carry only a status or exception class, never a URL, header or body.
 
-**Report.** Platform `ea` is labelled "PC (EA)" with the Windows mark, maps to IGDB platform 6 and has its own filter. The manual Played picker
+**Report.** Platform `ea` is labelled "PC (EA)" with the Windows mark, maps to IGDB platform 6 and has its own filter. Its colour (added 2026-12-21, missed at first) is magenta, `#ff86d6` on dark and `#a3237f` on light (8.7:1 and 6.8:1 with the chip text), also on the Replay slides; EA's own red would have sat between the two Nintendo reds. `HeroTest` now checks every platform id has a colour in both themes and in Replay. The manual Played picker
 gained an "EA app" choice (local id -5, like Xbox PC -3) so every tracked platform stays choosable. Source name "EA app" on the status page.
 
 **Enabled only when signed in.** `Sources.enabled` adds the EA source only when `ea.session` is in the Keystore store, so nothing changes for a

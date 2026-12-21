@@ -29,9 +29,9 @@ object ReplayPage {
     private fun esc(s: String?) = Html.esc(s)
 
     /** Platform colours for the dark slides (the report's dark-mode chip colours). */
-    private fun colour(p: String): String = when (p) {
+    internal fun colour(p: String): String = when (p) {
         "steam" -> "#af92ff"; "deck" -> "#ffb879"; "mac" -> "#80baff"; "ps5" -> "#70deeb"; "ps4" -> "#919cff"; "switch2" -> "#ff8193"; "switch" -> "#ffa183"
-        "xbox" -> "#b2dc75"; "pc" -> "#71d6a0"; "android" -> "#40e6ba"; else -> "#b3afbe"
+        "xbox" -> "#b2dc75"; "pc" -> "#71d6a0"; "ea" -> "#ff86d6"; "android" -> "#40e6ba"; else -> "#b3afbe"
     }
 
     private val SHORT_MONTHS = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")

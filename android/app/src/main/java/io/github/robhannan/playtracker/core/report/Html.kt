@@ -809,7 +809,7 @@ object Html {
     // --pt text; all 4.5:1 or better): steam #2A475E (grey blue) and deck #66C0F4 (bright blue) are from Steam's palette (colorswall.com/palette/193, user's choice);
     // mac #86868B is Apple's neutral grey; ps5 #0070D1 and ps4 #003791 are PlayStation's UI and logo blues; switch2 #E60012 is
     // Nintendo red and switch #FF3C28 is the Switch's neon red Joy-Con; xbox #107C10 is Xbox green and pc #52B043 the lighter
-    // Xbox-brand green (the Xbox PC app); android leans towards mint to distinguish it from both Xbox greens; px is neutral for unknown ids. a platform is always also named in text, so colour is never the only cue.
+    // Xbox-brand green (the Xbox PC app); ea is magenta (EA's red would sit on top of the two Nintendo reds; 8.7:1 dark, 6.8:1 light); android leans towards mint to distinguish it from both Xbox greens; px is neutral for unknown ids. a platform is always also named in text, so colour is never the only cue.
     internal const val CSS = PlayedPlatforms.CSS + """
 :root{--bg:${BuildConfig.LIGHT_BG};--surface:#fcfbfe;--raised:#f6f4f9;--text:${BuildConfig.LIGHT_TEXT};--muted:#5c5961;--border:#dddbe2;--accent:${BuildConfig.LIGHT_ACCENT};--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:${BuildConfig.LIGHT_BTNFG};--ok:#0d6f4a;--ok-bg:#e3faed;--gold:#8a6100;--gold-bg:#fdf3d4;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
 @media (prefers-color-scheme:dark){:root{--bg:${BuildConfig.DARK_BG};--surface:#0f0e11;--raised:#1b1a1f;--text:${BuildConfig.DARK_TEXT};--muted:#a3a1a9;--border:#2f2d33;--accent:${BuildConfig.DARK_ACCENT};--accent-bg:#241a4a;--btn:#a08efe;--btnfg:${BuildConfig.DARK_BTNFG};--ok:#64c094;--ok-bg:#0f2a1e;--gold:#f2c14e;--gold-bg:#2e2410;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
@@ -864,10 +864,10 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
 .chip .ci{width:1.1em;height:1.1em;vertical-align:-.2em;margin:0 4px 0 -2px;fill:currentColor}.chip .ci.pw{width:2em}
 .steam{--pf:#af92ff;--pt:#0f1115}.deck{--pf:#ffb879;--pt:#0f1115}.mac{--pf:#80baff;--pt:#0f1115}.ps5{--pf:#70deeb;--pt:#0f1115}.ps4{--pf:#919cff;--pt:#0f1115}
-.switch2{--pf:#ff8193;--pt:#0f1115}.switch{--pf:#ffa183;--pt:#0f1115}.xbox{--pf:#b2dc75;--pt:#0f1115}.pc{--pf:#71d6a0;--pt:#0f1115}.android{--pf:#40e6ba;--pt:#0f1115}.px{--pf:#b3afbe;--pt:#0f1115}
+.switch2{--pf:#ff8193;--pt:#0f1115}.switch{--pf:#ffa183;--pt:#0f1115}.xbox{--pf:#b2dc75;--pt:#0f1115}.pc{--pf:#71d6a0;--pt:#0f1115}.ea{--pf:#ff86d6;--pt:#0f1115}.android{--pf:#40e6ba;--pt:#0f1115}.px{--pf:#b3afbe;--pt:#0f1115}
 @media(prefers-color-scheme:light){
 .steam{--pf:#6843bd;--pt:#fff}.deck{--pf:#a65417;--pt:#fff}.mac{--pf:#206cab;--pt:#fff}.ps5{--pf:#007180;--pt:#fff}.ps4{--pf:#434db0;--pt:#fff}
-.switch2{--pf:#bc294b;--pt:#fff}.switch{--pf:#b34120;--pt:#fff}.xbox{--pf:#51751c;--pt:#fff}.pc{--pf:#198045;--pt:#fff}.android{--pf:#00765b;--pt:#fff}.px{--pf:#586069;--pt:#fff}
+.switch2{--pf:#bc294b;--pt:#fff}.switch{--pf:#b34120;--pt:#fff}.xbox{--pf:#51751c;--pt:#fff}.pc{--pf:#198045;--pt:#fff}.ea{--pf:#a3237f;--pt:#fff}.android{--pf:#00765b;--pt:#fff}.px{--pf:#586069;--pt:#fff}
 }
 .tile,.chip,.bar i,i.d{color:var(--pt,#fff);background:var(--pf,#586069)}
 .pill{display:inline-block;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);vertical-align:middle;white-space:nowrap;font-weight:500}
