@@ -81,7 +81,11 @@ class PrefsTest {
         val r = post(cookie, body("rating", 4).replace("\"1\"", "\"unknown\""))
         assertEquals(400, r.status); assertTrue(r.body.contains("unknown game key"))
         assertEquals(404, post(cookie, body("rating", 4), WebHooks({ "" }, { 0 })).status)
-        assertEquals(2, got.size)
+        val correction = PrefDecision(key, "steam", setOf(12, 49))
+        assertEquals(200, post(cookie, correction.payload().toString()).status)
+        assertEquals(400, post(cookie, body("platform", 12)).status)
+        assertEquals(3, got.size)
+        assertEquals(correction, got.last())
     }
 
     // ---- the game header ----

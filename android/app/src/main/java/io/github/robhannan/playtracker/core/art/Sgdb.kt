@@ -264,8 +264,14 @@ data class SgdbRoleRow(val status: ArtStatus, val tries: Int = 0, val nextTry: S
  */
 data class SgdbGameIn(
     val key: KeyRef, val name: String, val steamAppId: String?, val lastPlayed: String?, val match: SgdbMatchRow?, val roles: Map<ArtRole, SgdbRoleRow> = emptyMap(),
-    val detailOnly: Boolean = false, val releaseYear: Int? = null,
-)
+    val scope: Scope = Scope.TRACKED, val releaseYear: Int? = null,
+) {
+    enum class Scope(val images: List<ArtRole>) {
+        TRACKED(ArtRole.entries),
+        SAVED(listOf(ArtRole.POSTER, ArtRole.LOGO, ArtRole.BACKDROP)),
+        HISTORICAL(listOf(ArtRole.LOGO, ArtRole.BACKDROP)),
+    }
+}
 
 sealed class SgdbTask {
     abstract val game: SgdbGameIn
@@ -276,7 +282,7 @@ sealed class SgdbTask {
 
 object SgdbPlanner {
     val RECENT: Duration = Duration.ofDays(30)
-    val ACTIVE: Duration = Duration.ofDays(365)
+    private val ACTIVE: Duration = Duration.ofDays(365)
     val NONE_RETRY: Duration = Duration.ofDays(30)
 
     /** After a failure: 2 h, 4 h, 8 h ... capped at a week. */
@@ -292,21 +298,20 @@ object SgdbPlanner {
         return !t.isAfter(now)
     }
 
-    private fun tier(role: ArtRole, age: Long?): Int? {
+    private fun tier(role: ArtRole, age: Long?): Int {
         val recent = age != null && age <= RECENT.toDays()
-        val active = age != null && age <= ACTIVE.toDays()
-        if (role != ArtRole.POSTER && role != ArtRole.LANDSCAPE && !active) return null
         return (if (recent) 0 else 4) + when (role) { ArtRole.POSTER -> 0; ArtRole.LOGO -> 1; ArtRole.BACKDROP -> 2; ArtRole.ICON -> 3; ArtRole.LANDSCAPE -> 0 }
     }
 
+    private enum class Priority { PIN, MATCHED, NEW, ICON, LANDSCAPE, LIBRARY, FULL_POSTER }
+
     /**
-     * The work for this run, in order: games played in the last 30 days first (poster, then logo, then backdrop), then the others; most recently played
-     * first within a tier. Backdrops, logos and icons only for games played in the last 365 days; icons in their own group before landscape grids, so back-filling the icons of games matched earlier never delays a new game's match or poster. A game needs a [SgdbTask.Resolve] (once, ahead of its first
-     * image) unless it has an `ok` match; one the user cleared, one with a "none" or failed match still waiting, and images that are `ok` or waiting are skipped.
-     * The runner stops at its own caps, so the list is not cut here beyond [max].
+     * Older and undated games fill missing logos, backdrops and icons with the remaining budget.
+     * Keep the existing order for new games, pins and grids. A successful or waiting row skips
+     * that role on the next run, so a partial batch resumes without a separate cursor.
      */
     fun plan(games: List<SgdbGameIn>, now: Instant, max: Int = 200): List<SgdbTask> {
-        data class Item(val group: Int, val tier: Int, val last: String, val order: Int, val task: SgdbTask)
+        data class Item(val group: Priority, val tier: Int, val last: String, val order: Int, val task: SgdbTask)
         val items = ArrayList<Item>()
         for (g in games) {
             val m = g.match
@@ -316,35 +321,37 @@ object SgdbPlanner {
             if (!resolved && m != null && (m.byUser || !waitOver(m.nextTry, now))) continue
             val pinned = resolved && m!!.byUser
             // Games with a match and missing images come before any matching work (the user's pins first), so a pin is fetched on the very next run.
-            val group = if (pinned) 0 else if (resolved) 1 else 2
-            // Fill missing grids for every age, newest plays first, using the remaining hourly budget.
-            val age = if (pinned) 0L else daysSince(g.lastPlayed, now)
-            var firstTier: Int? = null
-            for (role in ArtRole.entries) {
-                // Saved games have no play date and only need the images used on the detail page.
-                if (g.detailOnly && (role == ArtRole.ICON || role == ArtRole.LANDSCAPE)) continue
-                val t = tier(role, if (g.detailOnly) 0L else age) ?: continue
+            val group = if (pinned) Priority.PIN else if (resolved) Priority.MATCHED else Priority.NEW
+            val age = if (pinned || g.scope == SgdbGameIn.Scope.SAVED) 0L else daysSince(g.lastPlayed, now)
+            val older = age == null || age > ACTIVE.toDays()
+            var first: Item? = null
+            for (role in g.scope.images) {
+                val t = tier(role, age)
                 val r = g.roles[role]
                 if (resolved && r?.status == ArtStatus.OK && r.needsFull) {
                     // Last of all: a poster that is already shown, only missing its full-size address (one grids request, the same picture kept).
-                    items.add(Item(5, t, g.lastPlayed ?: "", 1, SgdbTask.Fetch(g, role, backfill = true)))
+                    items.add(Item(Priority.FULL_POSTER, t, g.lastPlayed ?: "", 1, SgdbTask.Fetch(g, role, backfill = true)))
                     continue
                 }
                 if (r != null && (r.status == ArtStatus.OK || (r.status != ArtStatus.CLEARED && !waitOver(r.nextTry, now)))) continue
-                val priority = when (role) {
-                    ArtRole.ICON -> 3
-                    ArtRole.LANDSCAPE -> 4
+                val priority = when {
+                    role == ArtRole.LANDSCAPE -> Priority.LANDSCAPE
+                    older && role != ArtRole.POSTER -> Priority.LIBRARY
+                    role == ArtRole.ICON -> Priority.ICON
                     else -> group
                 }
-                items.add(Item(priority, t, g.lastPlayed ?: "", 1, SgdbTask.Fetch(g, role)))
-                if (role != ArtRole.ICON) firstTier = minOf(firstTier ?: t, t)
+                val item = Item(priority, t, g.lastPlayed.orEmpty(), 1, SgdbTask.Fetch(g, role))
+                items.add(item)
+                if (!resolved && (first == null || compareValuesBy(item, first, Item::group, Item::tier) < 0)) first = item
             }
-            if (!resolved && firstTier != null) items.add(Item(group, firstTier, g.lastPlayed ?: "", 0, SgdbTask.Resolve(g)))
+            // Even when only a logo or icon is due, resolve immediately before the first eligible fetch.
+            if (first != null) items.add(first.copy(order = 0, task = SgdbTask.Resolve(g)))
         }
-        return items.sortedWith(
+        items.sortWith(
             compareBy<Item> { it.group }.thenBy { it.tier }.thenByDescending { it.last }.thenBy { it.task.game.key.source }.thenBy { it.task.game.key.sourceGameId }.thenBy { it.order }
                 .thenBy { (it.task as? SgdbTask.Fetch)?.role?.ordinal ?: -1 },
-        ).take(max).map { it.task }
+        )
+        return items.take(max).map { it.task }
     }
 }
 

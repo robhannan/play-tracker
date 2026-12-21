@@ -20,10 +20,13 @@ import org.json.JSONObject
 data class PlayedChoice(val igdbId: Long, val title: String, val played: Boolean, val coverId: String? = null, val platforms: Set<Int> = emptySet()) {
     val pageKey: KeyRef get() = KeyRef(PAGE_SOURCE, igdbId.toString())
 
-    fun detail(now: Instant, metadata: IgdbDetail?, prefs: GamePrefs = GamePrefs(), completion: StoryResult? = null): GameDetail {
+    // Share the IGDB-based artwork cache with Start Playing without adding a saved game.
+    val artworkEntry get() = WantToPlay(title, igdbId = igdbId, coverId = coverId)
+
+    fun detail(now: Instant, metadata: IgdbDetail?, prefs: GamePrefs = GamePrefs(), completion: StoryResult? = null, art: GameArt = GameArt()): GameDetail {
         val cover = coverId?.takeIf(IgdbMeta.imageId::matches)?.let(IgdbCover::ref)
         return GameDetail(now, ReportGame(0, title, emptyList()), emptyList(), emptyList(), emptyList(), 0, emptyList(),
-            art = GameArt(poster = cover, backdrop = cover, igdbId = igdbId), igdb = metadata, historical = this, prefs = prefs,
+            art = GameArt(poster = cover ?: art.poster, backdrop = art.backdrop ?: cover, logo = art.logo, igdbId = igdbId), igdb = metadata, historical = this, prefs = prefs,
             story = completion?.let { StoryDetail(it, emptyList()) })
     }
 

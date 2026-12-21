@@ -276,14 +276,22 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     }
 
     /**
-     * `POST /v1/prefs`: stores a rating, favourite or bookmark for the game of its key, stamped after every earlier one (so it is the latest). Throws
+     * `POST /v1/prefs`: stores a preference for the game of its key, stamped after every earlier one (so it is the latest). Throws
      * [InvalidObservation] for a key no game has.
      */
     fun storePref(d: io.github.robhannan.playtracker.core.prefs.PrefDecision, now: Instant = Instant.now()) {
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val known = if (d.game.source == PlayedChoice.PAGE_SOURCE) {
+            val known = if (d.trackedPlatform != null) {
+                db.rawQuery(
+                    "SELECT 1 FROM game_aliases a WHERE a.source = ? AND a.source_game_id = ? AND (" +
+                        "EXISTS (SELECT 1 FROM lifetime_totals WHERE game_id = a.game_id AND platform = ?) OR " +
+                        "EXISTS (SELECT 1 FROM play_days WHERE game_id = a.game_id AND platform = ?) OR " +
+                        "EXISTS (SELECT 1 FROM observations WHERE source = a.source AND source_game_id = a.source_game_id AND kind = 'total' AND platform = ?))",
+                    arrayOf(d.game.source, d.game.sourceGameId, d.trackedPlatform, d.trackedPlatform, d.trackedPlatform),
+                ).use { it.moveToFirst() }
+            } else if (d.game.source == PlayedChoice.PAGE_SOURCE) {
                 playedGames(db).values.any { it.pageKey == d.game }
             } else db.rawQuery("SELECT 1 FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(d.game.source, d.game.sourceGameId))
                 .use { it.moveToFirst() }
@@ -454,7 +462,16 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             val steam = if (match == null) cachedInfo(db, id)?.steamUrl else null
             entry.artworkInput(steam, match, roles[key].orEmpty())
         }
-        return tracked + saved
+        val savedKeys = saved.mapTo(hashSetOf()) { it.key }
+        val historical = playedGames(db).values.mapNotNull { played ->
+            val entry = played.artworkEntry
+            val key = entry.pageKey
+            if (key in savedKeys) return@mapNotNull null
+            val match = matches[key]?.second
+            val info = if (match == null) cachedInfo(db, played.igdbId) else null
+            entry.artworkInput(info?.steamUrl, match, roles[key].orEmpty()).copy(scope = SgdbGameIn.Scope.HISTORICAL, releaseYear = info?.releaseDate?.year)
+        }
+        return tracked + saved + historical
     }
 
     /** Start Playing has no game_aliases row. Read just the match and images for its saved key. */
@@ -919,9 +936,9 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         const val VERSION = 19
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
-        /** Count and highest id of the observations derive reads: unchanged means a rebuild would give the same tables. */
+        /** Version the grouping rules so existing libraries rebuild once even without new observations. */
         fun signature(db: SQLiteDatabase): String =
-            db.rawQuery("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM observations WHERE kind IN ($DERIVE_KINDS)", null).use { it.moveToFirst(); "${it.getLong(0)}:${it.getLong(1)}" }
+            db.rawQuery("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM observations WHERE kind IN ($DERIVE_KINDS)", null).use { it.moveToFirst(); "v2:${it.getLong(0)}:${it.getLong(1)}" }
 
         fun derivedSignature(db: SQLiteDatabase): String? =
             db.rawQuery("SELECT state FROM source_state WHERE source = 'derive'", null).use {

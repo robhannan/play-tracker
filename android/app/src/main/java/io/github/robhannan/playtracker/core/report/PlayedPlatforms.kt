@@ -86,42 +86,58 @@ internal object PlayedPlatforms {
         sb.append("""<span class="$colour" aria-label="$label" role="img" title="$label">$content</span>""")
     }
 
-    fun cardMark(sb: StringBuilder, platform: String, name: String) {
-        mark(sb, Html.pcls(platform), name, PlatformIcons.use(platform).ifEmpty { esc(name) })
+    fun name(id: Int) = if (id == 6) "Windows" else names.getValue(id)
+
+    fun colour(id: Int) = shared[id] ?: when (id) {
+        6 -> "pc"
+        in xbox -> "xbox"
+        37, 137 -> "switch2"
+        in groups.getValue("Nintendo") -> "switch"
+        in groups.getValue("PlayStation") -> "ps4"
+        in groups.getValue("Sega") -> "mac"
+        else -> "px"
+    }
+
+    fun compact(id: Int): String = when {
+        id == 6 -> PlatformIcons.use("pc")
+        id in shared -> PlatformIcons.use(shared.getValue(id))
+        else -> LibraryIcons.use(id)
+    }
+
+    fun cardMark(sb: StringBuilder, platform: String, label: String, edition: Int? = null) {
+        if (edition != null) mark(sb, colour(edition), name(edition), compact(edition))
+        else mark(sb, Html.pcls(platform), label, PlatformIcons.use(platform).ifEmpty { esc(label) })
     }
 
     fun cardMarks(sb: StringBuilder, ids: Set<Int>) {
         sb.append("""<div class="gm manual-platforms">""")
-        for (id in orderedIds) if (id in ids) {
-            val name = names.getValue(id)
-            val platform = shared[id]
-            when {
-                platform != null -> cardMark(sb, platform, name)
-                id == 6 -> cardMark(sb, "pc", name)
-                else -> {
-                    val colour = when (id) {
-                        in xbox -> "xbox"
-                        37, 137 -> "switch2"
-                        in groups.getValue("Nintendo") -> "switch"
-                        in groups.getValue("PlayStation") -> "ps4"
-                        in groups.getValue("Sega") -> "mac"
-                        else -> "px"
-                    }
-                    mark(sb, colour, name, LibraryIcons.use(id))
-                }
-            }
-        }
+        for (id in orderedIds) if (id in ids) mark(sb, colour(id), names.getValue(id), compact(id))
         sb.append("</div>")
     }
 
     private fun logo(sb: StringBuilder, id: Int?, fallback: String) {
-        val name = esc(names[id] ?: fallback)
+        val name = esc(id?.let(::name) ?: fallback)
         sb.append("""<span title="$name">${id?.let(::icon).orEmpty()}<span class="platform-name">$name</span></span>""")
     }
 
-    fun trackedLogos(sb: StringBuilder, platforms: List<String>) {
+    fun displayPlatforms(game: ReportGame?, platforms: List<String>): List<Pair<String, Int?>> {
+        val seen = mutableSetOf<Int>()
+        return buildList {
+            for (platform in platforms.distinct()) {
+                val editions = game?.editions(platform).orEmpty()
+                if (editions.isEmpty()) {
+                    val id = trackedIds[platform]
+                    if (id == null || seen.add(id)) add(platform to null)
+                } else for (id in editions) if (seen.add(id)) add(platform to id)
+            }
+        }
+    }
+
+    fun trackedLogos(sb: StringBuilder, platforms: List<String>, game: ReportGame? = null) {
         sb.append("""<a class="devices" href="#platforms"><span class="played-labels">""")
-        for (platform in platforms) logo(sb, trackedIds[platform], Fmt.platform(platform))
+        for ((platform, edition) in displayPlatforms(game, platforms)) {
+            logo(sb, edition ?: trackedIds[platform], Fmt.platform(platform))
+        }
         sb.append("</span></a>")
     }
 
@@ -135,14 +151,49 @@ internal object PlayedPlatforms {
         sb.append("""<div class="edit played-edit"><button type="button" id="edit-played" data-id="${entry.igdbId}"
             data-releases="${suggestions(releases)}" data-selected="${entry.platforms.joinToString(" ")}" aria-haspopup="dialog" aria-label="Edit played platforms${if (entry.platforms.isEmpty()) "" else ": " + esc(entry.platforms.joinToString { names.getValue(it) })}">""")
         if (entry.platforms.isEmpty()) sb.append("Set platform") else labels(sb, entry.platforms)
-        sb.append("""<svg class="pencil" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 17 3l4 4-13 13-5 1zM14 6l4 4"/></svg></button>
+        sb.append("""$PENCIL</button>
             <span class="msg" role="status"></span></div>""")
     }
 
-    fun dialog() = buildString {
+    private const val PENCIL = """<svg class="pencil" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 17 3l4 4-13 13-5 1zM14 6l4 4"/></svg>"""
+
+    fun trackedHeader(sb: StringBuilder, d: GameDetail, platforms: List<String>) {
+        val editable = platforms.filter { it in PlatformIcons.IDS }
+        if (d.game.keys.isEmpty() || editable.isEmpty()) return trackedLogos(sb, platforms, d.game)
+        val releases = suggestions(d.igdb?.info?.releases.orEmpty().map { it.first })
+        sb.append("""<div class="edit tracked-platforms">""")
+        trackedLogos(sb, platforms, d.game)
+        sb.append("""<button type="button" id="edit-tracked" data-releases="$releases" aria-haspopup="dialog" aria-label="Change platforms" title="Change platforms">$PENCIL</button>
+            <span class="msg" role="status"></span></div>""")
+    }
+
+    private fun trackedOptions(d: GameDetail, platforms: List<String>) = buildString {
+        val editable = platforms.filter { it in PlatformIcons.IDS }
+        append("""<select id="tracked-platform" aria-label="Tracked entry"${if (editable.size == 1) " hidden" else ""}>""")
+        val both = Fmt.pcBoth(editable)
+        for (platform in editable) {
+            val fact = d.facts.firstOrNull { it.platform == platform }
+            val key = fact?.let { KeyRef(it.source, it.sourceGameId) } ?: requireNotNull(GameKey.linkKey(d.game))
+            val automatic = d.game.automatic(platform).ifEmpty { setOfNotNull(trackedIds[platform]) }
+            val label = automatic.joinToString(" + ", transform = ::name).ifEmpty { Fmt.platform(platform, true) }
+            val selected = d.game.platformOverrides[platform].orEmpty().joinToString(" ")
+            val entry = Fmt.platform(platform, both)
+            val current = d.game.platformName(platform, both)
+            val description = if (entry == current) entry else "$entry → $current"
+            append("""<option value="$platform" data-key="${esc(Html.keyStr(key))}" data-selected="$selected" data-auto="${esc(label)}" data-id="${automatic.joinToString(" ")}">${esc(description)}</option>""")
+        }
+        append("""</select><button type="button" class="auto-platform" aria-pressed="false">Automatic</button>""")
+    }
+
+    fun dialog(tracked: GameDetail? = null, platforms: List<String> = emptyList()) = buildString {
         append("""<dialog id="played-picker" aria-labelledby="played-title"><form>
-            <div class="played-head"><h2 id="played-title">Played on</h2><p></p></div>
-            <div class="played-scroll"><div id="platform-groups">""")
+            <div class="played-head"><h2 id="played-title">${if (tracked == null) "Played on" else "Change platforms"}</h2><p></p></div>
+            <div class="played-scroll">""")
+        if (tracked != null) {
+            append("""<p class="muted">Select all platforms you played on. Playtime stays combined.</p>""")
+            append(trackedOptions(tracked, platforms))
+        }
+        append("""<div id="platform-groups">""")
         for ((brand, ids) in groups) {
             append("""<fieldset class="played-brand"><legend>$brand</legend><div class="played-options">""")
             for (id in ids) {
@@ -167,7 +218,13 @@ internal object PlayedPlatforms {
 .pencil{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #edit-played{color:var(--accent);min-height:44px;font-size:.88rem;max-width:100%}
 .pencil{width:16px;height:16px;flex:none}
-.played-edit .msg:empty{display:none}
+.played-edit .msg:empty,.tracked-platforms .msg:empty{display:none}
+.band .tracked-platforms{flex-wrap:nowrap;gap:0;margin-top:0}
+#edit-tracked{color:var(--accent);width:44px;min-height:44px;flex:none}
+@media(max-width:700px){.band .tracked-platforms{justify-content:center}}
+#tracked-platform,.auto-platform{width:100%;min-height:44px;margin-bottom:12px}
+.auto-platform{background:var(--raised);border:1px solid var(--border);border-radius:12px;color:var(--text)}
+.auto-platform[aria-pressed=true]{color:var(--accent);border-color:currentColor}
 #played-picker{padding:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:22px;width:min(94%,480px);max-height:90vh;max-height:90dvh;overflow:hidden;box-shadow:0 20px 64px #0006}
 #played-picker::backdrop{background:#090616a6;backdrop-filter:blur(5px)}
 #played-picker form{display:flex;flex-direction:column;max-height:88vh;max-height:88dvh}

@@ -18,6 +18,7 @@ data class XboxTitle(val id: String, val name: String?, val lastPlayed: Long, va
     val ach: io.github.robhannan.playtracker.core.ach.XboxAchievement? = null,
     /** `devices` lists Xbox360 / lists XboxOne or XboxSeries: picks the achievements endpoint of the unlock-dates fetch (see `ach/XboxDates.kt`). */
     val legacy360: Boolean = false, val modernDevices: Boolean = false,
+    val edition: XboxEdition? = null,
 )
 
 /**
@@ -35,6 +36,7 @@ data class XboxTitle(val id: String, val name: String?, val lastPlayed: Long, va
  * Stats are one request per title, so a run fetches only [plan]'s picks: titles whose lastTimePlayed moved (or that wait for a
  * re-check, see below), then titles never fetched (the backfill queue), newest first, at most `max` in all.
  *
+ * State also stores `editions` by title ID for report labels, independently of the stats queue.
  * State: `{"t": {"<titleId>": {"l": lastPlayedEpochSeconds, "m": minutes?, "r": 1?}}}`. An entry exists once stats were fetched; "m" is
  * absent when the title has no MinutesPlayed; "r" asks for one re-fetch next run (lastTimePlayed moved but minutes did not, and stats can
  * lag the history).
@@ -57,12 +59,14 @@ object XboxParse {
             if (t.optString("type", "") != "Game") continue
             val id = t.optString("titleId", "")
             if (id.isEmpty() || !id.all { it.isDigit() }) continue
-            val devices = t.optJSONArray("devices")
-            val pcOnly = devices != null && devices.length() > 0 && (0 until devices.length()).none { devices.optString(it, "").startsWith("Xbox") }
+            val devices = t.optJSONArray("devices")?.let { a -> (0 until a.length()).map { a.optString(it, "") }.toSet() }.orEmpty()
+            val pcOnly = devices.isNotEmpty() && devices.none { it.startsWith("Xbox") }
             val lp = parseInstant(t.optJSONObject("titleHistory")?.optString("lastTimePlayed", "")) ?: continue
             if (lp < MIN_VALID_LAST_PLAYED) continue
-            fun has(d: String) = devices != null && (0 until devices.length()).any { devices.optString(it, "") == d }
-            out.add(XboxTitle(id, t.optString("name", "").ifEmpty { null }, lp, if (pcOnly) "pc" else PLATFORM, artOf(t), achOf(t), has("Xbox360"), has("XboxOne") || has("XboxSeries")))
+            val name = t.optString("name", "").ifEmpty { null }
+            out.add(XboxTitle(id, name, lp, if (pcOnly) "pc" else PLATFORM, artOf(t), achOf(t),
+                "Xbox360" in devices, "XboxOne" in devices || "XboxSeries" in devices,
+                XboxEdition.fromHistory(name, devices, t.optString("mediaItemType"))))
         }
         return out
     }
@@ -181,7 +185,11 @@ object XboxParse {
                 ),
             )
         }
-        return out to JSONObject().put("t", next)
+        // Refresh even unchanged titles without emitting totals or consuming stats requests.
+        // Zero records an ambiguous device list, so a catalogue guess cannot override it.
+        val editions = state?.optJSONObject("editions")?.let { JSONObject(it.toString()) } ?: JSONObject()
+        for (t in titles) editions.put(t.id, t.edition?.platformId ?: 0)
+        return out to JSONObject().put("t", next).put("editions", editions)
     }
 
     private fun parseInstant(s: String?): Long? =

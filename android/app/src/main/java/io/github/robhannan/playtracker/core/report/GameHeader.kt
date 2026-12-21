@@ -85,7 +85,7 @@ internal object GameHeader {
             sb.append("</section></div>")
             return
         }
-        if (platforms.isNotEmpty()) PlayedPlatforms.trackedLogos(sb, platforms)
+        if (platforms.isNotEmpty()) PlayedPlatforms.trackedHeader(sb, d, platforms)
         sb.append("""<div class="metrics"><span><small>Playtime</small>$clock${esc(time)}</span>""")
         if (last != null) sb.append("""<span><small>Last played</small>$calendar${esc(Fmt.dateLabel(last))}</span>""")
         if (lists.isNotEmpty()) {
@@ -120,7 +120,7 @@ internal object GameHeader {
 
     /** A star, heart or bookmark button, pressed when the stored value reaches [value]; saved on the SHIELD through `POST /v1/prefs` (core/prefs). */
     private fun preference(sb: StringBuilder, pref: Pref, label: String, icon: String, prefs: GamePrefs, value: Int = 1) {
-        val on = prefs.value(pref) >= value
+        val on = prefs.isSelected(pref, value)
         sb.append("""<button data-pref="${pref.wire}" value="$value" aria-label="$label" title="$label" aria-pressed="$on">$icon</button>""")
     }
 

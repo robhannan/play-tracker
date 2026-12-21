@@ -35,6 +35,28 @@ object Games {
 
     // ---- name normalisation ----
 
+    // Keep the original title on the source. Strip only a recognised trailing platform tag,
+    // preserving spelling, subtitles and edition names in the display title.
+    private const val PC = """PC|Windows(?: PC)?|Win(?:dows)? ?(?:10|11)"""
+    private const val PS = """PS4\s*(?:and|&|/)\s*PS5|PS[45]|PlayStation [45]"""
+    private const val CONSOLE = """Xbox(?: 360| One| Series X[|/]S)?|$PS|PS3|PlayStation 3|Nintendo Switch(?: 2)?"""
+    private const val TAG = """(?:$PC|$CONSOLE|Switch(?: 2)?|Mac|macOS|Linux|Android|iOS)"""
+    private val platformSuffix = Regex(
+        """(?:\s*(?:\($TAG\)|\[$TAG\])|\s+(?:[-–—:]\s*|for )$TAG|\s+(?:PC|$PS|Xbox 360|Xbox One|Xbox Series X[|/]S))$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val pcSuffix = Regex("""(?:$PC)[)\]]?$""", RegexOption.IGNORE_CASE)
+
+    private fun genericTitle(title: String): String {
+        val base = platformSuffix.replace(title, "").trimEnd()
+        return base.takeIf { it.any(Char::isLetterOrDigit) } ?: title
+    }
+
+    fun pcTitle(title: String?): Boolean {
+        val suffix = title?.trimEnd()?.let(platformSuffix::find) ?: return false
+        return pcSuffix.containsMatchIn(suffix.value)
+    }
+
     /**
      * The key two names must share to merge by name; null when nothing is left to compare. Steps: drop ™ ® ©, fold accents and
      * width variants, lower-case, "&" becomes "and", apostrophes vanish, every other non-letter/digit is a space; then trailing
@@ -43,7 +65,7 @@ object Games {
      */
     fun normalise(name: String?): String? {
         if (name == null) return null
-        var s = MARKS.replace(name, "")
+        var s = MARKS.replace(genericTitle(name.trim()), "")
         s = COMBINING.replace(Normalizer.normalize(s, Normalizer.Form.NFKD), "")
         s = APOSTROPHES.replace(s.lowercase(Locale.ROOT).replace("&", " and "), "")
         val tokens = s.split(SEPARATORS).filter { it.isNotEmpty() }.toMutableList()
@@ -152,7 +174,7 @@ object Games {
         }
         val names = arrayOfNulls<String>(firstOfGroup.size + 1)
         for (i in sorted.indices) {
-            val n = sorted[i].name?.trim()
+            val n = sorted[i].name?.trim()?.let { if (i in detached) it else genericTitle(it) }
             if (names[gameIds[i]] == null && !n.isNullOrEmpty()) names[gameIds[i]] = n
         }
         val games = firstOfGroup.mapIndexed { n, first -> GameRow(n + 1, names[n + 1] ?: sorted[first].key.sourceGameId) }

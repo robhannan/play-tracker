@@ -45,7 +45,7 @@ object GamePage {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>").append(esc(g.name)).append(" - Playd</title><style>").append(Html.CSS).append(AchView.CSS).append(StoryView.CSS).append(GoalView.CSS).append(IgdbView.CSS).append(GameHeader.CSS).append(CSS).append(Motion.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append(Overview.marks).append(Overview.reload).append("<main>")
+        sb.append("<title>").append(esc(g.name)).append(" - Playd</title><style>").append(Html.CSS).append(AchView.CSS).append(StoryView.CSS).append(GoalView.CSS).append(IgdbView.CSS).append(GameHeader.CSS).append(CSS).append(Motion.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append(LibraryIcons.sprite(platforms.flatMapTo(mutableSetOf(), g::editions))).append(Overview.marks).append(Overview.reload).append("<main>")
         val total = when {
             allUnk -> Fmt.UNKNOWN
             someUnk -> Fmt.total(lifetime, tracked, anyAtLeast) + " + ?"
@@ -101,7 +101,7 @@ object GamePage {
         val knownTrackedSince = dayDates.minOrNull()?.let { Fmt.parseDate(it) }
         if (allUnk) Html.stat(sb, "Total", total, Fmt.unknownWhy(d.totals.first().platform), true)
         else if (someUnk) Html.stat(sb, "Total", total,
-            "at least; " + d.totals.filter { it.unknown }.joinToString(" and ") { Fmt.platform(it.platform, both) } + " time is unknown", true)
+            "at least; " + d.totals.filter { it.unknown }.joinToString(" and ") { d.game.platformName(it.platform, both) } + " time is unknown", true)
         else Html.stat(sb, "Total", total, if (anyMinutes) (if (anyAtLeast) "at least; imported figures are lower bounds" else "") else "time not reported", true)
         Html.stat(sb, "Before tracking", if (allUnk) Fmt.UNKNOWN else if (d.totals.any { it.lifetimeMinutes != null || it.lifetimeAtLeast }) Fmt.lifetime(d.totals) else "–",
             if (allUnk) "" else if (d.importedDays.isNotEmpty()) "${Fmt.minutes(d.importedDays.sumOf { it.minutes })} dated" else "undated", false)
@@ -126,6 +126,7 @@ object GamePage {
         }
         advanced(sb, d, platforms = d.facts.groupBy { it.source to it.sourceGameId }.mapValues { e -> e.value.map { it.platform }.toSet() })
 
+        if (g.keys.isNotEmpty() && orderedPlatforms.any { it in PlatformIcons.IDS }) sb.append(PlayedPlatforms.dialog(d, orderedPlatforms))
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("). A day's minutes come from each platform's own totals, so they are exact only where a session is listed. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
         return finish(sb)
     }
@@ -190,14 +191,14 @@ object GamePage {
         val showShare = perPlat.size > 1 && grand > 0 && perPlat.none { it.first.unknown || it.first.lifetimeAtLeast }
         if (grand > 0) {
             sb.append("<div class=\"bar\" aria-hidden=\"true\">")
-            for ((t, m) in perPlat) if (m > 0) sb.append("<i class=\"").append(Html.pcls(t.platform)).append("\" style=\"flex:").append(m).append("\"></i>")
+            for ((t, m) in perPlat) if (m > 0) sb.append("<i class=\"").append(Html.pcls(d.game.platformColour(t.platform))).append("\" style=\"flex:").append(m).append("\"></i>")
             for ((t, _) in perPlat) if (t.unknown) sb.append("<i class=\"unk\" style=\"flex:").append(maxOf(1, grand / 8)).append("\"></i>")   // hatched grey: unknown, not zero
             sb.append("</div>")
         }
         sb.append("<div class=\"cards\">")
         for ((t, m) in perPlat) {
             val ds = d.days.filter { it.platform == t.platform }
-            sb.append("<details class=\"card pl\"><summary>"); Html.chip(sb, t.platform, both)
+            sb.append("<details class=\"card pl\"><summary>"); Html.chip(sb, t.platform, both, d.game.editions(t.platform))
             if (t.unknown) {
                 sb.append("<span class=\"total unkt\">").append(Fmt.UNKNOWN).append("</span></summary><p class=\"muted\">").append(esc(Fmt.unknownWhy(t.platform))).append("</p>")
                 if (ds.isNotEmpty()) sb.append("<p class=\"muted small\">").append(ds.map { it.date }.toSet().size.let { "$it ${if (it == 1) "day" else "days"} marked as played" }).append("</p>")
@@ -264,7 +265,7 @@ object GamePage {
         val trackPlatforms = spans.map { it.s.platform }.toSet()
         if (trackPlatforms.size > 1) {
             sb.append("<div class=\"hlg\">")
-            for (p in trackPlatforms.sorted()) sb.append("<span class=\"").append(Html.pcls(p)).append("\"><i></i>").append(esc(Fmt.platform(p, both))).append("</span>")
+            for (p in trackPlatforms.sorted()) sb.append("<span class=\"").append(Html.pcls(d.game.platformColour(p))).append("\"><i></i>").append(esc(d.game.platformName(p, both))).append("</span>")
             sb.append("</div>")
         }
         val months = all.groupBy { it.date.take(7) }.toSortedMap(reverseOrder())
@@ -311,7 +312,7 @@ object GamePage {
                 for (sp in daySpans) {
                     if (sp.start.atZone(zone).toLocalDate() != date) continue
                     val item = StringBuilder("<span>")
-                    if (multi) Html.chip(item, sp.s.platform, both)
+                    if (multi) Html.chip(item, sp.s.platform, both, d.game.editions(sp.s.platform))
                     item.append(esc(Fmt.clock(sp.start, zone))).append("–")
                     if (sp.end != null) item.append(esc(Fmt.clock(sp.end, zone))) else item.append(" no end")
                     if (sp.s.basis != "exact") item.append(" <span class=\"pill gold\">").append(esc(sp.s.basis)).append("</span>")
@@ -321,7 +322,7 @@ object GamePage {
                     if (r.basis == "sessions") continue
                     val note = when (r.basis) { "import" -> "Sony data report"; "delta" -> "from total change"; else -> "" }
                     val item = StringBuilder("<span>")
-                    if (multi) Html.chip(item, r.platform, both)
+                    if (multi) Html.chip(item, r.platform, both, d.game.editions(r.platform))
                     val text = if (!r.known) "time unknown" else if (sorted.size > 1) Fmt.minutes(r.minutes) else ""
                     item.append(esc(text))
                     if (note.isNotEmpty()) item.append(" <span class=\"muted\">").append(note).append("</span>")
@@ -417,7 +418,7 @@ object GamePage {
                     source == "android" -> "<span class=\"muted\">not reported by Google Play Games</span>"
                     else -> "<span class=\"muted\">not reported</span>"
                 }
-                rows.append("<li><span class=\"k\">"); Html.chip(rows, platform, both); rows.append("</span><b>").append(time).append("</b></li>")
+                rows.append("<li><span class=\"k\">"); Html.chip(rows, platform, both, d.game.editions(platform)); rows.append("</span><b>").append(time).append("</b></li>")
             }
             val playCount = facts.mapNotNull { it.playCount }.takeIf { it.size == facts.size && it.isNotEmpty() }?.sum()
             val category = facts.mapNotNull { it.category }.distinct().singleOrNull()
@@ -561,7 +562,7 @@ object GamePage {
         val both = Fmt.pcBoth(d.totals.map { it.platform } + d.days.map { it.platform } + d.facts.map { it.platform })
         for (k in g.keys.sortedWith(compareBy({ it.source }, { it.sourceGameId }))) {
             sb.append("<li><div><strong>").append(esc(Fmt.source(k.source))).append("</strong> <code>").append(esc(k.sourceGameId)).append("</code></div><div class=\"rm\">")
-            for (p in platforms[k.source to k.sourceGameId].orEmpty().sorted()) { Html.chip(sb, p, both); sb.append(' ') }
+            for (p in platforms[k.source to k.sourceGameId].orEmpty().sorted()) { Html.chip(sb, p, both, d.game.editions(p)); sb.append(' ') }
             sb.append("<span class=\"pill").append(if (k.how == "name") " name" else "").append("\">").append(esc(k.how)).append("</span></div></li>")
         }
         sb.append("</ul>")

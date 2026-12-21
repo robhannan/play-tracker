@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.core.report
 
 import io.github.robhannan.playtracker.core.derive.Totals
+import io.github.robhannan.playtracker.core.sources.XboxEdition
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -14,7 +15,19 @@ data class ReportKey(val source: String, val sourceGameId: String, val how: Stri
 
 data class HiddenGame(val name: String, val keys: List<KeyRef>)
 
-data class ReportGame(val id: Int, val name: String, val keys: List<ReportKey>, val manualPerfect: Boolean = false)
+data class ReportGame(
+    val id: Int, val name: String, val keys: List<ReportKey>, val manualPerfect: Boolean = false,
+    val xboxEditions: Set<XboxEdition> = emptySet(),
+    val platformOverrides: Map<String, Set<Int>> = emptyMap(),
+) {
+    val xboxPlatforms = xboxEditions.mapTo(sortedSetOf()) { it.platformId }
+    fun automatic(platform: String): Set<Int> = if (platform == "xbox") xboxPlatforms else emptySet()
+    fun editions(platform: String) = platformOverrides[platform] ?: automatic(platform)
+    fun platformName(platform: String, both: Boolean) = editions(platform).takeIf { it.isNotEmpty() }?.joinToString(" + ", transform = PlayedPlatforms::name) ?: Fmt.platform(platform, both)
+    fun platformColour(platform: String) = editions(platform).firstOrNull()?.let(PlayedPlatforms::colour) ?: platform
+    fun withOverrides(prefs: io.github.robhannan.playtracker.core.prefs.GamePrefs?) =
+        if (prefs == null || prefs.platformOverrides.isEmpty()) this else copy(platformOverrides = prefs.platformOverrides)
+}
 
 /** A `play_days` row. Only the last two weeks are needed by the page. */
 data class ReportDay(val gameId: Int, val platform: String, val date: String, val minutes: Int, val known: Boolean, val basis: String = "")
@@ -100,7 +113,7 @@ data class ReportFact(
  */
 class GameDetail(
     val now: Instant,
-    val game: ReportGame,
+    game: ReportGame,
     val totals: List<ReportTotal>,
     val days: List<ReportDay>,
     val sessions: List<ReportSession>,
@@ -125,6 +138,7 @@ class GameDetail(
     val wanted: WantToPlay? = null,
     val historical: PlayedChoice? = null,
 ) {
+    val game = game.withOverrides(prefs)
     val plannedOnly: Boolean get() = wanted != null && game.keys.isEmpty()
 
     companion object { const val MAX_SESSIONS = 200 }

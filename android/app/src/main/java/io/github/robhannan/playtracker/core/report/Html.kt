@@ -74,7 +74,10 @@ object Html {
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
         sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(StoryView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append(Overview.CSS).append(RatingPrompt.CSS).append(DiscoverView.CSS).append(PlayShelves.CSS).append(Motion.CSS).append("</style></head><body>")
-        sb.append(PlatformIcons.sprite()).append(LibraryIcons.sprite(historical.flatMapTo(mutableSetOf()) { it.platforms }))
+        val iconIds = historical.flatMapTo(mutableSetOf()) { it.platforms }
+        data.games.flatMapTo(iconIds) { it.xboxPlatforms }
+        for (prefs in data.gamePrefs.values) prefs.platformOverrides.values.forEach(iconIds::addAll)
+        sb.append(PlatformIcons.sprite()).append(LibraryIcons.sprite(iconIds))
         sb.append(Overview.marks).append(Overview.reload).append("<main class=\"report\" id=\"overview\">")
 
         // "Updated" is the data's age: the latest successful run of any source (not the render time, which is always now); with no successful run yet
@@ -116,7 +119,7 @@ object Html {
         }
 
         val totalsByGame = data.totals.groupBy { it.gameId }
-        val rows = data.games.map { Row(it, (totalsByGame[it.id] ?: emptyList()).sortedBy { t -> t.platform }, AchView.span(data.ach[it.id], zone), data.reportedLast[it.id]) }
+        val rows = data.games.map { Row(it.withOverrides(data.gamePrefs[it.id]), (totalsByGame[it.id] ?: emptyList()).sortedBy { t -> t.platform }, AchView.span(data.ach[it.id], zone), data.reportedLast[it.id]) }
             .sortedWith(compareByDescending<Row> { it.sortLast ?: "" }.thenByDescending { it.lifetime + it.tracked }.thenBy { it.game.name.lowercase() })
         val recent = ContinuePlaying.recent(data, zone)
         continueSection(sb, data, rows, today, ContinuePlaying.active(data, recent))
@@ -226,8 +229,16 @@ object Html {
     /** A CSS class for a platform id: only known ids, anything else gets the neutral colour (never raw text into a class). */
     internal fun pcls(p: String): String = if (p in PLATFORMS) p else "px"
 
-    internal fun chip(sb: StringBuilder, p: String, both: Boolean) {
-        sb.append("<span class=\"chip ").append(pcls(p)).append("\">").append(PlatformIcons.use(p)).append(esc(Fmt.platform(p, both))).append("</span>")
+    internal fun chip(sb: StringBuilder, platform: String, both: Boolean, editions: Set<Int> = emptySet()) {
+        if (editions.size > 1) {
+            sb.append("""<span class="platform-chips">""")
+            for (id in editions) chip(sb, platform, both, setOf(id))
+            sb.append("</span>")
+            return
+        }
+        val edition = editions.singleOrNull()
+        val p = edition?.let(PlayedPlatforms::colour) ?: platform
+        sb.append("<span class=\"chip ").append(pcls(p)).append("\">").append(edition?.let(PlayedPlatforms::compact) ?: PlatformIcons.use(p)).append(esc(edition?.let(PlayedPlatforms::name) ?: Fmt.platform(p, both))).append("</span>")
     }
 
     /** Up to two initials, a stand-in for a poster. */
@@ -424,6 +435,14 @@ object Html {
     // ---- games ----
 
     private class Row(val game: ReportGame, val totals: List<ReportTotal>, val span: AchView.Span?, reportedLast: LocalDate?) {
+        val filters = buildSet {
+            for (t in totals) {
+                val editions = game.editions(t.platform)
+                if (editions.isEmpty()) add(t.platform)
+                if (6 in editions) add("pc")
+                addAll(PlayedPlatforms.filters(editions - 6))
+            }
+        }
         val lifetime: Int get() = totals.sumOf { it.lifetimeMinutes ?: 0 }
         val tracked: Int get() = totals.sumOf { it.trackedMinutes }
         val last: String? = (totals.mapNotNull { it.lastPlayed } + listOfNotNull(reportedLast?.toString())).maxOrNull()
@@ -494,7 +513,7 @@ object Html {
         if (spotlight.isNotEmpty()) Hero.library(sb, spotlight, data)
         val genres = data.igdb.values.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
         val links = rows.associate { it.game.id to GameFilter.missing(data.art[it.game.id]) }
-        val platforms = data.totals.map { it.platform }.toSet() + historical.flatMap { PlayedPlatforms.filters(it.platforms) }
+        val platforms = rows.flatMap { it.filters }.toSet() + historical.flatMap { PlayedPlatforms.filters(it.platforms) }
         GameFilter.controls(sb, platforms, genres, data.igdb.values.any { it.released != null }, data.story.isNotEmpty() || historical.isNotEmpty(), links.values.flatten().toSet())
         sb.append("<div class=\"glist\" id=\"totals\"")
         GameFilter.listAttrs(sb, today)
@@ -506,7 +525,7 @@ object Html {
             sb.append("<article class=\"gc\" data-n=\"").append(esc(g.name.lowercase())).append('"')
             if (data.gamePrefs[g.id]?.favourite == true) sb.append(" data-fav")
             if (g.manualPerfect) sb.append(""" data-perfect="1"""")
-            GameFilter.attrs(sb, r.totals, r.last, data.ach[g.id], data.igdb[g.id], data.story[g.id], zone)
+            GameFilter.attrs(sb, r.totals, r.last, data.ach[g.id], data.igdb[g.id], data.story[g.id], zone, r.filters)
             links[g.id]?.takeIf { it.isNotEmpty() }?.let { sb.append(" data-o=\"").append(it.joinToString(" ")).append('"') }
             sb.append('>')
             tile(sb, g.name, perPlat.maxByOrNull { it.second }?.first?.platform ?: "", art = data.art[g.id]?.tile, attention = data.art[g.id]?.attention)
@@ -516,15 +535,15 @@ object Html {
             if (allUnk) sb.append("<span class=\"gt unk\" title=\"").append(esc(Fmt.unknownWhy(r.totals.first().platform))).append("\">Time unknown</span></div>")
             else {
                 sb.append("<span class=\"gt\">").append(esc(Fmt.total(r.totals)))
-                if (someUnk) sb.append("<span class=\"unkm\" title=\"Play time on ").append(esc(r.totals.filter { it.unknown }.joinToString(" and ") { Fmt.platform(it.platform, g.id in both) })).append(" is unknown, so this is at least that much\"> + ?</span>")
+                if (someUnk) sb.append("<span class=\"unkm\" title=\"Play time on ").append(esc(r.totals.filter { it.unknown }.joinToString(" and ") { g.platformName(it.platform, g.id in both) })).append(" is unknown, so this is at least that much\"> + ?</span>")
                 sb.append("</span></div>")
             }
             // Shared badges sit over grid artwork and beside the title in list view.
             val badge = StringBuilder().also { AchView.mark(it, data.ach[g.id], g.manualPerfect); StoryView.chip(it, data.story[g.id], zone) }
             if (badge.isNotEmpty()) sb.append("<div class=\"gbadge\">").append(badge).append("</div>")
             sb.append("<details class=\"gm muted\"><summary>")
-            for (platform in perPlat.map { it.first.platform }.distinct()) {
-                PlayedPlatforms.cardMark(sb, platform, Fmt.platform(platform, g.id in both))
+            for ((platform, edition) in PlayedPlatforms.displayPlatforms(g, perPlat.map { it.first.platform })) {
+                PlayedPlatforms.cardMark(sb, platform, Fmt.platform(platform, g.id in both), edition)
             }
             val date = r.last?.let(Fmt::parseDate)
             when {
@@ -549,13 +568,13 @@ object Html {
                 sb.append("<div class=\"bar ptb\" role=\"group\" aria-label=\"Time per platform\">")
                 for ((i, seg) in segs.withIndex()) {
                     val (t, m) = seg
-                    val label = Fmt.platform(t.platform, g.id in both) + ": " + if (t.unknown) "time unknown" else Fmt.total(t, m)
-                    sb.append("<i class=\"").append(if (t.unknown) "unk" else pcls(t.platform)).append("\" style=\"flex:").append(if (t.unknown || m <= 0) maxOf(1, grand / 8) else m)
+                    val label = g.platformName(t.platform, g.id in both) + ": " + if (t.unknown) "time unknown" else Fmt.total(t, m)
+                    sb.append("<i class=\"").append(if (t.unknown) "unk" else pcls(g.platformColour(t.platform))).append("\" style=\"flex:").append(if (t.unknown || m <= 0) maxOf(1, grand / 8) else m)
                         .append("\" role=\"img\" tabindex=\"0\" data-pt=\"").append(i).append("\" aria-label=\"").append(esc(label)).append("\"></i>")
                 }
                 sb.append("</div>")
                 for ((t, m) in segs) {
-                    sb.append("<template class=\"ptt\">"); chip(sb, t.platform, g.id in both)
+                    sb.append("<template class=\"ptt\">"); chip(sb, t.platform, g.id in both, g.editions(t.platform))
                     if (t.unknown) sb.append(" <span class=\"muted\" title=\"").append(esc(Fmt.unknownWhy(t.platform))).append("\">time unknown</span>")
                     else sb.append(" <span>").append(esc(Fmt.total(t, m))).append("</span>")
                     sb.append("</template>")
@@ -789,6 +808,7 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .tile.art img[src^="/v1/android-icon/"]{object-fit:contain}
 .tile.art b{display:none;font-weight:600}.tile.art.na b{display:inline}
 .tile{flex:none;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:1rem;letter-spacing:.02em;color:#fff;background:#586069}
+.platform-chips{display:inline-flex;flex-wrap:wrap;gap:4px 8px}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
 .chip .ci{width:1.1em;height:1.1em;vertical-align:-.2em;margin:0 4px 0 -2px;fill:currentColor}.chip .ci.pw{width:2em}
 .steam{--pf:#af92ff;--pt:#0f1115}.deck{--pf:#ffb879;--pt:#0f1115}.mac{--pf:#80baff;--pt:#0f1115}.ps5{--pf:#70deeb;--pt:#0f1115}.ps4{--pf:#919cff;--pt:#0f1115}
