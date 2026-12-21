@@ -4,8 +4,6 @@
 // Choices are sent with one of the game's source keys, never the rebuilt numeric game id. Choices an older page kept in this browser's
 // localStorage are moved to the SHIELD once (only for a choice the SHIELD has never had for this game), then removed from the browser.
 
-type PrefName = "rating" | "favourite" | "bookmark";
-
 (function () {
   const head = document.querySelector<HTMLElement>(".gamehead")!;
   // Share the game name only. The report URL is private and may include sign-in parameters.
@@ -55,57 +53,7 @@ type PrefName = "rating" | "favourite" | "bookmark";
   const saved = (head.dataset.saved || "").split(" ");
   const max: Record<PrefName, number> = { rating: 5, favourite: 1, bookmark: 1 };
 
-  function sparkle(button: HTMLButtonElement, delay: number): void {
-    for (let j = 0; j < 7; j++) {
-      const spark = document.createElement("i");
-      spark.className = "spark";
-      button.append(spark);
-      const turn = "rotate(" + j * 360 / 7 + "deg) ";
-      spark.animate({
-        transform: [turn + "translateY(-8px) scale(.2)", turn + "translateY(-17px)", turn + "translateY(-24px) scale(0)"],
-        opacity: [0, 1, 0],
-      }, { duration: 410, delay, fill: "both", easing: "ease-out" }).onfinish = () => spark.remove();
-    }
-  }
-
-  function display(pref: PrefName, n: number, from?: number): void {
-    buttons.forEach((b) => {
-      if (b.dataset.pref !== pref) return;
-      const value = Number(b.value);
-      const pressed = value <= n;
-      b.setAttribute("aria-pressed", String(pressed));
-      if (pref === "bookmark") return;
-      const icon = b.querySelector("svg")!;
-      icon.getAnimations?.().forEach((a) => a.cancel());
-      b.querySelectorAll(".spark").forEach((spark) => spark.remove());
-      if (from === undefined || pressed === (value <= from) || !icon.animate ||
-          matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-      if (pref === "favourite") {
-        if (pressed) {
-          icon.animate({ transform: ["scale(.55)", "scale(1.35)", "scale(.95)", "none"] }, { duration: 340, easing: "ease-out" });
-          sparkle(b, 45);
-        }
-        return;
-      }
-      // Follow the rating in either direction, starting with the first star that changes.
-      const delay = 55 * (pressed ? value - from - 1 : from - value);
-      const frames = pressed
-        ? { transform: ["rotate(-108deg) scale(.45)", "rotate(13deg) scale(1.25)", "rotate(-5deg)", "none"] }
-        : { transform: ["rotate(144deg) scale(1)", "rotate(-13deg) scale(.75)", "rotate(5deg)", "none"],
-            fill: ["#ffce68", "transparent"], stroke: ["#ffce68", "#fff"] };
-      icon.animate(frames, { duration: 480, delay, fill: "backwards", easing: "ease-out" });
-      if (pressed && value === n) sparkle(b, delay + 150);
-    });
-  }
-
-  function current(pref: PrefName): number {
-    let n = 0;
-    buttons.forEach((b) => {
-      if (b.dataset.pref === pref && b.getAttribute("aria-pressed") === "true") n = Math.max(n, Number(b.value));
-    });
-    return n;
-  }
+  const { current, display } = preferenceControls(buttons);
 
   // Shows the new value at once (the filled stars or heart are the confirmation); on failure puts back [before] and says why.
   function store(pref: PrefName, n: number, before: number, animate = false): Promise<void> {

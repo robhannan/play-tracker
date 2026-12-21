@@ -141,7 +141,7 @@ object Html {
         sb.append("</main>").append(PlayedPlatforms.dialog()).append(Overview.toolbar(rows.isNotEmpty() || historical.isNotEmpty()))
         val prompts = RatingPrompt.candidates(data, recent, historical, zone, totalsByGame)
         prompts.forEach { RatingPrompt.render(sb, it) }
-        sb.append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(if (prompts.isEmpty()) "" else WebScripts.RATING_PROMPT).append(Motion.JS).append("</script></body></html>")
+        sb.append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(if (prompts.isEmpty()) "" else WebScripts.PREFERENCE_CONTROLS + WebScripts.RATING_PROMPT).append(Motion.JS).append("</script></body></html>")
         return sb.toString()
     }
 

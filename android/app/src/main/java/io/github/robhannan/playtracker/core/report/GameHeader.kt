@@ -129,9 +129,14 @@ internal object GameHeader {
     }
 
     /** The header's script: `src/main/ts/game-header.ts`, compiled by `tsc` at build time. */
-    val JS: String get() = WebScripts.GAME_HEADER
+    val JS: String get() = WebScripts.PREFERENCE_CONTROLS + WebScripts.GAME_HEADER
 
-    const val CSS = """
+    const val PREFERENCE_CSS = """
+.pref-spark{position:absolute;pointer-events:none;width:5px;height:9px;background:currentColor;
+ clip-path:polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%)}
+"""
+
+    const val CSS = PREFERENCE_CSS + """
 .gamehead{position:relative;isolation:isolate;background:#16151a;color:#fff;--text:#fff;--muted:#c3bfcc;--accent:#b59cff;--btnfg:#18171e;border-radius:20px;margin-bottom:20px;padding:0 5% 28px}
 .bdimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;filter:blur(24px);clip-path:inset(0 round 20px);opacity:.32;z-index:-2}
 .gamehead:before{content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;background:linear-gradient(#16151a44,#16151a)}
@@ -180,8 +185,6 @@ internal object GameHeader {
 [data-pref=favourite]{margin-left:4px}.gamehead [data-pref=favourite][aria-pressed=true]{color:#fc8198}
 .band>.sum1,.band>.sumw{grid-area:2/2/4;margin:20px 0 0;align-self:start}
 .gamehead [data-pref=rating][aria-pressed=true]{color:#ffce68}
-.rating .spark{position:absolute;pointer-events:none;width:5px;height:9px;background:currentColor;
- clip-path:polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%)}
 /* The error note: a small pill at the bottom of the screen, shown only when a choice couldn't be saved. */
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));z-index:50;width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;
  padding:10px 18px;border-radius:999px;background:#2b2934f2;border:1px solid #ff5d7880;box-shadow:0 8px 24px #0008;color:#fff;font-size:.9rem;font-weight:600;

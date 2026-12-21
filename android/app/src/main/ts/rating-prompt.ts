@@ -7,6 +7,7 @@
     const dismiss = prompt.querySelector<HTMLButtonElement>(".prompt-title button")!;
     const message = prompt.querySelector("small")!;
     const actions = prompt.querySelectorAll<HTMLButtonElement>(".prompt-actions button");
+    const { current, display } = preferenceControls(actions);
     const pref = milestone === "100h" ? "favourite" : "rating";
     function remember() {
       try { localStorage.setItem(storageKey, "1"); } catch { /* storage blocked */ }
@@ -19,18 +20,20 @@
     actions.forEach(button => {
       button.onclick = async () => {
         const value = Number(button.value);
+        const before = current(pref);
         actions.forEach(b => b.disabled = true);
+        display(pref, value, before);
         try {
           const result = await post({ game: key(prompt.dataset.key!), pref, value }, "/v1/prefs");
           if (!result.ok) throw new Error();
         } catch {
+          display(pref, before);
           message.textContent = "Couldn’t save. Try again.";
           actions.forEach(b => b.disabled = false);
           return;
         }
         remember();
         if (pref === "rating") {
-          actions.forEach(b => b.setAttribute("aria-pressed", String(Number(b.value) <= value)));
           message.textContent = "Rated " + value + " out of 5";
         } else {
           message.textContent = "Added to favourites";
