@@ -82,6 +82,6 @@ class TvStatusTest {
         assertEquals("Last send: Wed 16 Dec 11:55 (3 new)", phone.detail)
         assertEquals("needs attention", psn.pill)
         assertEquals("Failed Wed 16 Dec 11:00: PSN needs a new NPSSO", psn.error)
-        assertEquals("Sign in at playstation.com, get a new NPSSO, then run tools/push-secret psn.npsso.", psn.fix)
+        assertEquals("Sign in at playstation.com, get a new NPSSO, then save it in Settings, Accounts and keys (or run tools/push-secret psn.npsso).", psn.fix)
     }
 }

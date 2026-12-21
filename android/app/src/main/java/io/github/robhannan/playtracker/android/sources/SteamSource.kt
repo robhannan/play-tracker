@@ -24,7 +24,7 @@ class SteamSource(private val steamId: String) : RemoteSource {
     override fun collect(ctx: SourceContext, state: JSONObject?): Pair<List<Observation>, JSONObject> {
         val key = ctx.secrets.get("steam.apikey")?.trim().orEmpty()
         if (key.isEmpty()) throw SourceException("steam.apikey not set")
-        if (steamId.isEmpty()) throw SourceException("steam id not set (build property playtracker.steamId)")
+        if (steamId.isEmpty()) throw SourceException("steam id not set (Settings, Accounts and keys)")
         val now = ctx.now()
         val ownedAt = state?.optString("owned_at", "")?.ifEmpty { null }?.let { runCatching { Instant.parse(it) }.getOrNull() }
         val fullDue = ownedAt == null || Duration.between(ownedAt, now) >= FULL_EVERY

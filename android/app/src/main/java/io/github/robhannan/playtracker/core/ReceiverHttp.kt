@@ -110,6 +110,10 @@ class WebHooks(
     val storeIcon: ((String, ByteArray) -> Boolean)? = null,
     val discover: ((String) -> String)? = null,
     val artOptions: ((Long, ArtRole) -> List<ImageChoice>)? = null,
+    /** `POST /v1/setup`: Settings saves one integration value ([io.github.robhannan.playtracker.core.setup.SetupActions.save]); answers JSON for the page. */
+    val setup: ((String) -> String)? = null,
+    /** `POST /v1/setup/nintendo`: Settings' Nintendo sign-in, start and finish ([io.github.robhannan.playtracker.core.setup.SetupActions.nintendo]). */
+    val nintendoSignIn: ((String) -> String)? = null,
 )
 
 /** The receiver's request handling (4.4), on plain streams so it is tested on the Mac. */
@@ -598,6 +602,8 @@ object ReceiverLogic {
             web.wantMove.invoke(WantToPlay.Move.parseBody(it))
             """{"stored":1}"""
         }
+        if (web?.setup != null && head.method == "POST" && head.path == "/v1/setup") return reportAction(head, input, token(), web.setup)
+        if (web?.nintendoSignIn != null && head.method == "POST" && head.path == "/v1/setup/nintendo") return reportAction(head, input, token(), web.nintendoSignIn)
         if (web?.wantChoice != null && head.method == "POST" && head.path == "/v1/want") return reportAction(head, input, token()) {
             web.wantChoice.invoke(WantToPlay.parseBody(it))
             """{"stored":1}"""

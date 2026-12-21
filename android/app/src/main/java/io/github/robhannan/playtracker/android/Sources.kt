@@ -18,8 +18,13 @@ import java.io.File
 object Sources {
     const val FAKE_FLAG = "debug-fake-source"
 
+    /** The SteamID64: the one saved in Settings (`steam.id`), else the build's `playtracker.steamId` (empty when neither is set). */
+    fun steamId(c: Context): String =
+        KeystoreSecrets.get(c).get(io.github.robhannan.playtracker.core.setup.Setup.STEAM_ID)?.let { io.github.robhannan.playtracker.core.setup.Setup.field(io.github.robhannan.playtracker.core.setup.Setup.STEAM_ID)!!.normalise(it) }
+            ?: BuildConfig.STEAM_ID
+
     fun enabled(c: Context): List<RemoteSource> = buildList {
-        add(SteamSource(BuildConfig.STEAM_ID))
+        add(SteamSource(steamId(c)))
         add(PsnSource())
         add(NintendoSource())
         add(XboxSource())

@@ -46,7 +46,11 @@ object Html {
         return plats.filterValues { Fmt.pcBoth(it) }.keys
     }
 
-    fun render(data: ReportData, csrf: String, zone: ZoneId = Totals.LONDON): String {
+    /**
+     * [setup]: what Settings may show for each [io.github.robhannan.playtracker.core.setup.Setup.SHOWN_KEYS] key (plain values in full, secrets masked, null
+     * when unset); null leaves the setup cards out (the bench and most tests).
+     */
+    fun render(data: ReportData, csrf: String, zone: ZoneId = Totals.LONDON, setup: Map<String, String?>? = null): String {
         val gamesById = data.games.associateBy { it.id }
         val today = Weeks.today(data.now, zone)
         val thisMonday = Weeks.monday(today)
@@ -142,7 +146,7 @@ object Html {
         gamesSection(sb, data, today, both, zone, rows, historical, completed, spotlight)
         sb.append("""<section id="settings"><h2>Settings</h2><h3>Sources</h3>""")
         sourceStatus(sb, data, zone, attention)
-        accounts(sb, data, zone)
+        accounts(sb, data, setup)
         sb.append("</section>")
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
@@ -150,7 +154,7 @@ object Html {
         sb.append("""<dialog id="pick-dialog" aria-labelledby="pick-name"><form method="dialog"><button aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 15 15M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form><div></div></dialog>""")
         val prompts = RatingPrompt.candidates(data, recent, historical, zone, totalsByGame)
         prompts.forEach { RatingPrompt.render(sb, it) }
-        sb.append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(if (prompts.isEmpty()) "" else WebScripts.PREFERENCE_CONTROLS + WebScripts.RATING_PROMPT).append(Motion.JS).append("</script></body></html>")
+        sb.append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(if (prompts.isEmpty()) "" else WebScripts.PREFERENCE_CONTROLS + WebScripts.RATING_PROMPT).append(Motion.JS).append(if (setup == null) "" else WebScripts.SETTINGS).append("</script></body></html>")
         return sb.toString()
     }
 
@@ -703,17 +707,64 @@ object Html {
      * Settings, Accounts: sign-ins made from here. The EA button goes to [io.github.robhannan.playtracker.core.sources.EaSignIn.PAGE]: the phone app's report
      * screen catches that address and opens its EA sign-in screen; a browser gets a page saying to use the phone app (or the Mac tool).
      */
-    private fun accounts(sb: StringBuilder, data: ReportData, zone: ZoneId) {
+    private fun accounts(sb: StringBuilder, data: ReportData, setup: Map<String, String?>?) {
         val state = eaState(data)
         val (pill, cls, text, button) = when (state) {
             EaState.NONE -> listOf("not signed in", "", "Sign in to bring in your EA app playtime. Games you also own on Steam are left to Steam.", "Sign in to EA")
             EaState.EXPIRED -> listOf("needs a new sign-in", "bad", "EA no longer accepts the saved sign-in, so EA playtime is not being updated.", "Sign in again")
             EaState.OK -> listOf("signed in", "ok", "EA playtime is checked every hour.", "Sign in again")
         }
-        sb.append("<h3>Accounts</h3><div class=\"cards\"><div class=\"card").append(if (state == EaState.EXPIRED) " bad" else "").append("\" id=\"account-ea\"><h3>EA app <span class=\"pill ")
+        sb.append("<h3>Accounts and keys</h3><div class=\"cards\"><div class=\"card").append(if (state == EaState.EXPIRED) " bad" else "").append("\" id=\"account-ea\"><h3>EA app <span class=\"pill ")
             .append(cls).append("\">").append(pill).append("</span></h3><p>").append(esc(text)).append("</p>")
         sb.append("<p><a class=\"signin-btn\" href=\"").append(io.github.robhannan.playtracker.core.sources.EaSignIn.PAGE).append("\">").append(button).append("</a></p>")
-        sb.append("<p class=\"muted small\">Sign-in opens in the Playd phone app. On the Mac, <code>swift tools/auth-ea.swift</code> does the same.</p></div></div>")
+        sb.append("<p class=\"muted small\">Sign-in opens in the Playd phone app. On the Mac, <code>swift tools/auth-ea.swift</code> does the same.</p></div>")
+        if (setup != null) for (i in io.github.robhannan.playtracker.core.setup.Setup.INTEGRATIONS) setupCard(sb, data, i, setup)
+        sb.append("</div>")
+    }
+
+    /** The pill for an integration: not set (a value missing), needs attention (its source's last run failed), working, or saved (nothing has run with it yet). */
+    internal fun setupState(data: ReportData, i: io.github.robhannan.playtracker.core.setup.Setup.Integration, setup: Map<String, String?>): Triple<String, String, String?> {
+        val keys = i.fields.map { it.key }.ifEmpty { listOf(io.github.robhannan.playtracker.core.setup.NintendoSignIn.KEY) }
+        if (keys.any { setup[it] == null }) return Triple("not set", "", null)
+        val run = i.source?.let { s -> data.sources.firstOrNull { it.name == s } }
+        return when (run?.lastRunOk) {
+            false -> Triple("needs attention", "bad", run.error ?: "unknown error")
+            true -> Triple("working", "ok", null)
+            null -> Triple("saved", "ok", null)
+        }
+    }
+
+    /**
+     * One integration's setup card: a form with a field per value. A plain value is the field's value; a secret is never put in the page, only its mask as
+     * the placeholder, and a field left empty keeps what is stored. The Nintendo card has the two-step sign-in instead (`settings.ts`).
+     */
+    private fun setupCard(sb: StringBuilder, data: ReportData, i: io.github.robhannan.playtracker.core.setup.Setup.Integration, setup: Map<String, String?>) {
+        val (pill, cls, error) = setupState(data, i, setup)
+        sb.append("<div class=\"card").append(if (cls == "bad") " bad" else "").append("\" id=\"setup-").append(i.id).append("\"><h3>").append(esc(i.name))
+            .append(" <span class=\"pill ").append(cls).append("\">").append(pill).append("</span></h3>")
+        if (error != null) sb.append("<p class=\"err\">Last run: ").append(esc(error)).append("</p>")
+        if (i.note != null) sb.append("<p>").append(esc(i.note)).append("</p>")
+        if (i.fields.isEmpty()) {
+            val shown = setup[io.github.robhannan.playtracker.core.setup.NintendoSignIn.KEY]
+            sb.append("<p class=\"muted small\">Session token: ").append(if (shown == null) "not set" else "saved " + esc(shown)).append("</p>")
+            sb.append("<p><button type=\"button\" class=\"signin-btn\" data-nintendo-start>").append(if (shown == null) "Start Nintendo sign-in" else "Sign in again").append("</button></p>")
+            sb.append("<form class=\"setup\" data-nintendo-finish hidden><p><a data-nintendo-open target=\"_blank\" rel=\"noopener noreferrer\" referrerpolicy=\"no-referrer\">Open Nintendo's sign-in</a></p>")
+            sb.append("<label class=\"setup-field\"><span>Select this account link</span><input name=\"link\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\"")
+                .append(esc(io.github.robhannan.playtracker.core.setup.NintendoSignIn.REDIRECT_URI)).append("#…\"></label>")
+            sb.append("<p><button type=\"submit\" class=\"signin-btn\">Finish sign-in</button> <span class=\"setup-msg\" role=\"status\"></span></p></form>")
+            sb.append("<p class=\"setup-msg\" data-nintendo-msg role=\"status\"></p></div>")
+            return
+        }
+        sb.append("<form class=\"setup\" data-setup>")
+        for (f in i.fields) {
+            val shown = setup[f.key]
+            sb.append("<label class=\"setup-field\"><span>").append(esc(f.label)).append("</span><input name=\"").append(esc(f.key))
+                .append("\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" data-secret=\"").append(f.secret)
+            if (f.secret) sb.append("\" placeholder=\"").append(if (shown == null) "Not set" else "Saved " + esc(shown) + " (type to replace)")
+            else sb.append("\" placeholder=\"Not set\" value=\"").append(esc(shown ?: ""))
+            sb.append("\"></label><p class=\"muted small\">").append(esc(f.hint)).append("</p>")
+        }
+        sb.append("<p><button type=\"submit\" class=\"signin-btn\">Save</button> <span class=\"setup-msg\" role=\"status\"></span></p></form></div>")
     }
 
     /** `GET /ea-signin` in a browser (no data): the EA sign-in needs the phone app, which reads EA's sign-in cookies that a web page cannot. */
@@ -880,7 +931,10 @@ details.merge{margin-top:14px}
 [hidden]{display:none!important}
 .cards{display:grid;gap:8px}
 .card{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px}
-.signin-btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:24px;background:var(--btn);color:var(--btnfg);text-decoration:none;font-weight:600}.card.bad{border-color:var(--bad)}
+.signin-btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:24px;background:var(--btn);color:var(--btnfg);text-decoration:none;font-weight:600;border:0;font:inherit;font-weight:600;cursor:pointer}
+.setup-field{display:flex;flex-direction:column;gap:4px;margin:10px 0 2px;font-weight:500}
+.setup-field input{font:inherit;font-weight:400;padding:9px 10px;min-height:44px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);width:100%}
+.setup-msg{font-size:.85rem}.setup-msg.bad{color:var(--bad)}.card.bad{border-color:var(--bad)}
 .card p{margin:4px 0 0;font-size:.88rem}.err{color:var(--bad)}
 .item{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin:8px 0}
 footer{font-size:.82rem;margin-top:20px}
