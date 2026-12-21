@@ -194,7 +194,11 @@
   const message = panel.querySelector("p")!;
   const hits = document.getElementById("search-hits")!;
   let request = 0;
+  let searchTimer: number | undefined;
+  let searching = false, queued = false;
   function clearSearch(): void {
+    window.clearTimeout(searchTimer);
+    queued = false;
     request++;
     submit.disabled = false;
     hits.replaceChildren();
@@ -231,9 +235,18 @@
   search.onkeydown = e => {
     if (e.key === "Escape") { e.preventDefault(); closeSearch(); }
   };
-  input.oninput = clearSearch;
-  search.onsubmit = async e => {
+  function scheduleSearch(e: Event): void {
+    clearSearch();
+    if (e instanceof InputEvent && e.isComposing) return;
+    if (input.value.trim()) searchTimer = window.setTimeout(runSearch, 350);
+  }
+  input.oninput = scheduleSearch;
+  input.addEventListener("compositionend", scheduleSearch);
+  search.onsubmit = e => {
     e.preventDefault();
+    if (!submit.disabled) void runSearch();
+  };
+  async function runSearch(): Promise<void> {
     clearSearch();
     const title = input.value.trim();
     if (!title) { input.focus(); return; }
@@ -241,6 +254,9 @@
     submit.disabled = true;
     panel.hidden = false;
     message.textContent = "Searching IGDB…";
+    // The receiver accepts one IGDB lookup at a time. Keep only the latest pending title.
+    if (searching) { queued = true; return; }
+    searching = true;
     const unavailable = "Search unavailable. Try again later.";
     try {
       const { ok, j } = await post({ title }, "/v1/search");
@@ -252,9 +268,11 @@
     } catch {
       if (id === request) message.textContent = unavailable;
     } finally {
+      searching = false;
       if (id === request) submit.disabled = false;
+      if (queued) void runSearch();
     }
-  };
+  }
   hits.onclick = e => {
     const button = (e.target as Element).closest<HTMLButtonElement>("button[data-open]");
     if (button?.dataset.open) showPick(button.dataset.open, "search");
