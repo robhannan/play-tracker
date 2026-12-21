@@ -85,7 +85,7 @@ class XboxUnknownTest {
         assertTrue(c, c.contains(" data-u=\"1\"") && c.contains("data-l=\"2012-08-14\"") && c.contains("data-f=\"2010-03-03\"") && c.contains("data-x=\"1\""))
         assertTrue(card("Unknown One Year").contains("Played 2011") && !card("Unknown One Year").contains("2011–2011"))
         val none = card("Unknown No Dates")
-        assertTrue(none, none.contains("Time unknown") && none.contains("Last played <span class=\"muted\">–</span>") && !none.contains("data-x"))
+        assertTrue(none, none.contains("Time unknown") && !none.contains("Last played") && !none.contains("No tracked date") && !none.contains("data-x"))
     }
 
     @Test fun partlyKnownShowsTheSumWithAMarkerAndAHatchedSegment() {

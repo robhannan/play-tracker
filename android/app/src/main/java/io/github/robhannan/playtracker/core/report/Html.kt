@@ -67,12 +67,15 @@ object Html {
         val thisGames = weekGames(daysByDate, thisMonday)
         val attention = data.sources.count { it.lastRunOk == false }
 
+        val historical = historicalGames(data)
         val sb = StringBuilder(64 * 1024)
         sb.append("<!DOCTYPE html>\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\">")
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(StoryView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append(Overview.CSS).append(RatingPrompt.CSS).append(DiscoverView.CSS).append(PlayShelves.CSS).append(Motion.CSS).append("</style></head><body>").append(PlatformIcons.sprite()).append(Overview.marks).append(Overview.reload).append("<main class=\"report\" id=\"overview\">")
+        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(StoryView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append(Overview.CSS).append(RatingPrompt.CSS).append(DiscoverView.CSS).append(PlayShelves.CSS).append(Motion.CSS).append("</style></head><body>")
+        sb.append(PlatformIcons.sprite()).append(LibraryIcons.sprite(historical.flatMapTo(mutableSetOf()) { it.platforms }))
+        sb.append(Overview.marks).append(Overview.reload).append("<main class=\"report\" id=\"overview\">")
 
         // "Updated" is the data's age: the latest successful run of any source (not the render time, which is always now); with no successful run yet
         // there is nothing to date.
@@ -100,7 +103,6 @@ object Html {
         stat(sb, "This week", Fmt.minutes(thisTotal), comparison, true, GameHeader.calendar, "#this-week", thisTotal - lastTotal)
         totalTile(sb, data.totals)
         PlatformCharts.gamesTile(sb, data)
-        val historical = historicalGames(data)
         val completed = Overview.completedCount(data, historical.count { it.pageKey in data.playedCompletions })
         Overview.completion(sb, data, completed)
         sb.append("</div>")
@@ -521,22 +523,22 @@ object Html {
             if (badge.isNotEmpty()) sb.append("<div class=\"gbadge\">").append(badge).append("</div>")
             sb.append("<details class=\"gm muted\"><summary>")
             for (platform in perPlat.map { it.first.platform }.distinct()) {
-                val label = esc(Fmt.platform(platform, g.id in both))
-                sb.append("""<span class="${pcls(platform)}" aria-label="$label" role="img" title="$label">${PlatformIcons.use(platform).ifEmpty { label }}</span>""")
+                PlayedPlatforms.cardMark(sb, platform, Fmt.platform(platform, g.id in both))
             }
             val date = r.last?.let(Fmt::parseDate)
             when {
                 date != null -> sb.append(esc(relative(today.toEpochDay() - date.toEpochDay())?.replaceFirstChar { it.uppercase() } ?: Fmt.dateLabel(date)))
                 r.span != null -> sb.append("Played ").append(esc(r.span.years)).append(" (approx.)")
-                else -> sb.append("No tracked date")
             }
             sb.append("</summary>")
-            if (r.last == null && r.span != null) sb.append("Estimated from the dates of earned achievements.")
-            else sb.append("Last played ").append(lastPlayed(r.last, today))
+            val breakdown = mutableListOf<String>()
+            if (date != null) breakdown += "Last played " + lastPlayed(r.last, today)
+            else if (r.span != null) breakdown += "Estimated from the dates of earned achievements."
             if (!allUnk) {
-                if (r.totals.any { it.lifetimeMinutes != null || it.lifetimeAtLeast }) sb.append(" · Before tracking ").append(esc(Fmt.lifetime(r.totals)))
-                sb.append(" · Tracked ").append(esc(Fmt.minutes(r.tracked)))
+                if (r.totals.any { it.lifetimeMinutes != null || it.lifetimeAtLeast }) breakdown += "Before tracking " + esc(Fmt.lifetime(r.totals))
+                breakdown += "Tracked " + esc(Fmt.minutes(r.tracked))
             }
+            sb.append(breakdown.joinToString(" · "))
             sb.append("</details>")
             if (perPlat.isNotEmpty()) {
                 // The bar: a segment per platform with time, then a small hatched grey one per platform whose time is unknown (never a coloured one, so the bar
@@ -577,8 +579,7 @@ object Html {
                 StoryView.chip(sb, story, zone)
                 sb.append("</div>")
             }
-            if (entry.platforms.isEmpty()) sb.append("""<span class="muted small">Played · Marked in Discover</span>""")
-            else PlayedPlatforms.labels(sb, entry.platforms)
+            if (entry.platforms.isNotEmpty()) PlayedPlatforms.cardMarks(sb, entry.platforms)
             sb.append("</div></article>")
         }
         sb.append("</div>").append(GameFilter.EMPTY)

@@ -85,11 +85,7 @@ internal object GameHeader {
             sb.append("</section></div>")
             return
         }
-        if (platforms.isNotEmpty()) {
-            sb.append("""<a class="devices" href="#platforms">""")
-            for (p in platforms) sb.append(PlatformIcons.use(p))
-            sb.append(if (platforms.size == 1) esc(Fmt.platform(platforms.first())) else "${platforms.size} platforms").append("</a>")
-        }
+        if (platforms.isNotEmpty()) PlayedPlatforms.trackedLogos(sb, platforms)
         sb.append("""<div class="metrics"><span><small>Playtime</small>$clock${esc(time)}</span>""")
         if (last != null) sb.append("""<span><small>Last played</small>$calendar${esc(Fmt.dateLabel(last))}</span>""")
         if (lists.isNotEmpty()) {
@@ -158,8 +154,7 @@ internal object GameHeader {
 /* Steam fallback logos can be black on transparent: a thin light outline and soft glow keep them readable without washing out their colours. */
 .logo[src*=".steamstatic.com/"]{filter:drop-shadow(0 0 .7px #fffd) drop-shadow(0 0 5px #fff4) drop-shadow(0 1px 4px #0006)}
 .band p{color:var(--muted);margin:3px 0}.band .sumw{line-height:1.5}.band b{color:#fff}
-.band .devices{color:var(--accent);font-size:.73rem;letter-spacing:.5px;font-weight:700;text-transform:uppercase;flex-wrap:wrap}
-.devices svg{width:17px;height:17px;fill:currentColor}.devices svg.pw{width:30px}
+.band .devices{max-width:100%;min-height:44px}
 .metrics,.rating,.tools{display:flex;align-items:center}
 .metrics{gap:12px 6%;margin:12px 0 22px;font-size:clamp(.94rem,2vw,1.28rem);font-weight:650;flex-wrap:wrap}
 .metrics>*{display:inline-flex;gap:7px;align-items:center;position:relative;padding-top:21px}

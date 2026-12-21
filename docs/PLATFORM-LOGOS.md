@@ -6,6 +6,8 @@ The picker uses the Windows wordmark for IGDB's PC (Windows) entry. The Switch, 
 
 Xbox PC keeps the Xbox symbol from PlatformIcons.kt and a separate label to distinguish it from consoles and PC Game Pass. Linux keeps Tux with the Linux label. Tux is the Linux mascot by Larry Ewing (lewing@isc.tamu.edu), created with The GIMP. The SVG credits Larry Ewing, Simon Budig and Garrett LeSage.
 
+The library grid and list use compact tracings of the same assets in `LibraryIcons.kt`. The source images were rendered locally, cropped to their symbols or distinctive letters and traced with Potrace. The marks use the report palette, with a second opacity for shading. NES combines the uppercase Nintendo N and the E and S from Entertainment System inside a compact oval. SNES and MD combine letters from their own wordmarks. GB uses the source outlines with the G separated from the adjoining A. The original Xbox X uses symmetrical bevels without the background shadow. The 360 numerals use the original digit paths without the registered mark. New 3DS stacks the two pieces of lettering. Some wide logos are condensed and the fine PlayStation strokes are thickened for the 15 px row. The 360 and One combine the original emblem and lettering with a 4 px gap. Generic Xbox keeps its existing symbol because tracking does not identify a generation.
+
 | ID | File | Source |
 |---|---|---|
 | -2 | [Steam Deck logo.svg](https://commons.wikimedia.org/wiki/File:Steam_Deck_logo.svg) | [SVG](https://upload.wikimedia.org/wikipedia/commons/3/3b/Steam_Deck_logo.svg) |
