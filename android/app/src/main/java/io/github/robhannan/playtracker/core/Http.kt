@@ -20,7 +20,7 @@ class HttpRequest(
 
 sealed class HttpResult {
     /** A 2xx response. */
-    class Ok(val status: Int, val body: String, val headers: Map<String, String>) : HttpResult()
+    class Ok(val status: Int, val body: String, val headers: Map<String, String>, val setCookies: List<String> = emptyList()) : HttpResult()
 
     /** 429; [retryAfterSeconds] is null when the server gave no usable Retry-After. */
     class RateLimited(val retryAfterSeconds: Long?) : HttpResult()

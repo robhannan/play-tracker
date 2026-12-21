@@ -128,7 +128,7 @@ data class Observation(
         }
 
         /** Every source the app stores (4.2); `POST /v1/restore` accepts these and `import:<name>` with any kind, as a backup holds them. */
-        val RESTORE_SOURCES = setOf("psn", "xbox", "steam", "nintendo", "mac", "tv", "android", "gpg", "manual")
+        val RESTORE_SOURCES = setOf("psn", "xbox", "steam", "ea", "nintendo", "mac", "tv", "android", "gpg", "manual")
 
         /**
          * A backup chunk for `POST /v1/restore`: a JSON array of rows as `GET /v1/export` writes them (the `id` is ignored: rows get new ids in the

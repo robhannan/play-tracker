@@ -21,7 +21,8 @@
         </intent>
     </queries>
 
-    <!-- Cleartext: the receiver is plain HTTP on a private address or a Tailscale name (4.4); the app talks to nothing else. -->
+    <!-- Cleartext: the receiver is plain HTTP on a private address or a Tailscale name (4.4). The only other traffic is EA's own sign-in page (https),
+         in the EA sign-in screen. -->
     <application
         android:allowBackup="false"
         android:icon="@mipmap/report_icon"
@@ -58,6 +59,16 @@
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Sign in to EA for the SHIELD's EA source, opened from the report's Settings. Its own process, so its WebView has its own cookie store
+             (WebView.setDataDirectorySuffix) apart from the report's. Not exported. -->
+        <activity
+            android:name=".android.EaSignInActivity"
+            android:exported="false"
+            android:process=":ea"
+            android:label="@string/ea_sign_in"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
 
         <receiver android:name=".android.PhoneUpdate" android:exported="false">
             <intent-filter>

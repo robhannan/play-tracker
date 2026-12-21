@@ -221,7 +221,7 @@ play-tracker/
         android/            glue: PhoneJob (JobService, Runner, Http), Usage (UsageStatsManager, PackageManager), Storage (SecretStore, Store, Log), MainActivity
   mac-agent/                Swift package: play-tracker-agent, Makefile, LaunchAgent template (WP5, backup in WP10)
   tools/                    Mac-side tools: push-secret, get-receiver-token, set-mac-agent-token, open-report, restore, story-pin, story-coverage,
-                            import-psn-gdpr, import-play-activity.ts, auth-nintendo.ts, psn-spike.ts, perf-check, keychain.swift
+                            import-psn-gdpr, import-play-activity.ts, auth-nintendo.ts, auth-ea.swift, psn-spike.ts, perf-check, keychain.swift
   tv/                       webOS watcher: play-tracker-tv.js (asks for an early run when a console stops; WP6 step 5), install.sh, start.sh, test.js
   data/                     gitignored: captures, backups
 ```
@@ -239,7 +239,7 @@ deriving (a session after midnight belongs to the day it started).
 -- what a source reported, trimmed to these fields, append-only: the only source of truth
 CREATE TABLE observations (
   id          INTEGER PRIMARY KEY,
-  source      TEXT NOT NULL,      -- 'psn' | 'xbox' | 'steam' | 'nintendo' | 'mac' | 'tv' | 'android' (phone app, WP14 A) | 'gpg' (Google Play Games, WP14 B) | 'manual' | 'import:<name>'
+  source      TEXT NOT NULL,      -- 'psn' | 'xbox' | 'steam' | 'ea' (EA app) | 'nintendo' | 'mac' | 'tv' | 'android' (phone app, WP14 A) | 'gpg' (Google Play Games, WP14 B) | 'manual' | 'import:<name>'
   kind        TEXT NOT NULL,      -- 'total' | 'daily' | 'session' | 'console_on' | 'alias' | 'assign' | 'art' | 'story' | 'visibility' | 'goal' | 'pref'
   observed_at TEXT NOT NULL,      -- when fetched or received
   source_game_id TEXT,            -- platform's ID: PSN titleId, Xbox titleId, Steam appid, Nintendo applicationId, Mac bundle id, Android package name
@@ -429,6 +429,8 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 
 | Method, path | Auth | Body / result |
 |---|---|---|
+| `POST /v1/ea-session` | Phone bearer token only (the receiver token and a cookie get 401) | The phone app's EA sign-in (`core/sources/EaSignIn.kt`): a JSON object of the accounts.ea.com cookies `sid`, `remid`, `_nx_mpcid` (strings; `sid` or `remid` required; nothing else; at most 4 KiB, `Content-Length` required). The receiver tries them once at EA's token endpoint and stores them in the Keystore store (`ea.session`, with any cookie EA rotated) only if EA gave a token, records a good `ea` run and books a catch-up run. Answers `{"stored":1}`; 400 bad body, 422 EA refused, 502 EA not reachable. Never echoes the cookies. The only route that writes a secret over the network |
+| `GET /ea-signin` | none (no data) | Where the report's Settings "Sign in to EA" button points. The phone app's report screen catches it and opens its EA sign-in screen; a browser gets a page saying to use the phone app or `tools/auth-ea.swift` |
 | `POST /v1/report-session` | Phone bearer token only (the receiver token gets 401) | The phone app's report screen signs in: no body read; answers `{"cookie":"pt_session","session":<value>,"max_age":2592000}`, the value the report link's cookie holds (derived from the receiver token, never the token). 401 before there is a receiver token. WP14 "Report screen in the phone app" |
 | `POST /v1/android-icon/<package>` | Phone bearer token | One 144×144 PNG up to 96 KiB for a known Android game |
 | `GET /v1/android-icon/<package>` | Report session cookie | Cached PNG, private for one hour |
@@ -436,7 +438,7 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | `GET /` | `?t=<token>` (answered with an HttpOnly, SameSite=Lax cookie and a 303 to `/`) or that cookie; otherwise a 401 page with no data | The report page (WP9) |
 | `POST /v1/resolve` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A user decision from the report (merge, split, reset, assign, hide, restore; body in `core/report/Resolve.kt`) → `alias`/`assign`/`visibility` observations, then a synchronous derive; answers `{"stored":n}` |
 | `GET /v1/export?since=<id>&limit=<n>` | bearer token only (no cookie) | Observations with id > since in id order as JSON Lines (`application/x-ndjson`), one line per stored row: `id, source, kind, observed_at, source_game_id, title, platform, payload (object), dedupe_key`. A page holds at most `limit` (default and cap 5000) rows and about 2 MB; `X-Last-Id` (id of the last row sent, or `since` when none), `X-More` (`1` when more rows follow) and `X-Count` say how to ask for the next. Streamed from a cursor, no `Content-Length`. WP10 backup |
-| `POST /v1/restore` | bearer token only | JSON array (at most 5000 rows, 1 MB) of rows as `/v1/export` writes them (`id` ignored): any stored source (`psn xbox steam nintendo mac tv android gpg manual import:<name>`) and kind, same field checks and `INSERT OR IGNORE` on `dedupe_key` (a row without one gets `restore:<sha256>`); answers `{stored, duplicates}`, then derive is requested as after any write. `tools/restore` |
+| `POST /v1/restore` | bearer token only | JSON array (at most 5000 rows, 1 MB) of rows as `/v1/export` writes them (`id` ignored): any stored source (`psn xbox steam ea nintendo mac tv android gpg manual import:<name>`) and kind, same field checks and `INSERT OR IGNORE` on `dedupe_key` (a row without one gets `restore:<sha256>`); answers `{stored, duplicates}`, then derive is requested as after any write. `tools/restore` |
 | `POST /v1/story` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/art`) | A story-completion decision from the game page's Advanced section: the payload of a `story` observation (4.2), validated by `StoryOverrides.parseBody` (64 KB, `Content-Length` required); stored after every earlier `story` row, then that one game's `story_result` is recomputed for story changes. Active Discover Played keys accept `finished` and `reset` directly and read the decision without a derived game row. Trophy changes are read directly by the report. Answers `{"stored":1}`; 400 for a bad payload or an unknown game or achievement. `tools/story-pin` sends the same payloads through `/v1/restore` instead |
 | `POST /v1/continue` | same as `/v1/want` | A game page path in `game` and a boolean `drop`. The receiver resolves the path and records the choice for every linked source key in one transaction. |
 | `POST /v1/want/move` | same as `/v1/want` | Send `{"move":"14","before":"12"}` using saved page IDs, or set `before` to null to move to the end. Both IDs must be current and distinct. Records one manual `want` observation with that payload. |
@@ -502,6 +504,7 @@ Debug builds only act on these files in `files/` (made with `run-as`, never in a
 | `tailscale.host` | the SHIELD's full MagicDNS name (exactly four labels ending `.ts.net`, no scheme or port), for the "Show Tailscale link" QR code | user → push-secret |
 | `xbox.openxbl` | OpenXBL API key (from xbl.io, signed in with the user's Xbox account) | user → push-secret |
 | `nintendo.session` | Nintendo Account session token for Parental Controls (about 2 years) | `node tools/auth-nintendo.ts start` then `finish` on the Mac: keeps it in the Keychain and pushes it |
+| `ea.session` | EA app sign-in: the accounts.ea.com cookies `sid`, `remid`, `_nx_mpcid` as a JSON object (remid lasts months) | the phone app's EA sign-in screen (report Settings, Accounts) through `POST /v1/ea-session`; or `swift tools/auth-ea.swift` on the Mac (Keychain copy, then push-secret). Afterwards the app saves the cookies EA rotates on each run |
 | `receiver.token` | token for 4.4 | the app, on first start; read with `tools/get-receiver-token` (debug build) |
 | `phone.token` | the phone app's token for icon uploads and Android sessions (4.4) | the app, on first start; shown only in the TV's pairing QR code. Revoke by pushing a new 64-hex value with `tools/push-secret phone.token` and pairing again |
 
@@ -2320,3 +2323,57 @@ Played in game details records a manual observation by IGDB id and title, includ
 The compass between Home and Games loads Discover on demand. The hourly IGDB phase uses its existing lock, token, backoff and remaining request, time and byte budgets after library work. It refreshes once per UTC day, resuming unfinished batches on later runs. The SQLite source_state rows discover and discover_date hold the catalogue and completion date. No image bytes are stored. IGDB visit ranks are kept for up to 32 days. Changes compare the current top 100 with the snapshot exactly 7 or 30 days earlier. New means outside the earlier top 100.
 
 The catalogue uses first-release windows and the library's platforms, then displays the earliest known release on a matching platform when available. Recommendations use local ratings and favourites across merged keys. IGDB receives platform ids, related game ids and studio names. Saved, played, hidden and dismissed titles are excluded. Not interested is reversible in Discover and stored separately in discover_hidden on the SHIELD. This local preference is outside observation backups. Start Playing uses the existing want observation.
+
+### EA app source (2026-12-21)
+
+**What it reads.** The EA app's own GraphQL API at `service-aggregation-layer.juno.ea.com` (unofficial, read-only queries; shapes taken from
+[Trophy Locker's EA provider](https://github.com/Adam-Dickinson/Trophy-Locker/blob/main/docs/PROVIDERS.md), which has run them against real accounts).
+`core/sources/EaSource.kt` (no `android.*`, tested on the Mac): each run trades the stored cookies for an access token at
+`accounts.ea.com/connect/auth?client_id=ORIGIN_JS_SDK&...&prompt=none` (held in memory for that run only), fetches the owned PC library
+(`ownedGameProducts`, EA storefront, base games only) once a day and on the first run, and every run asks `recentGames(gameSlugs:[...])` for
+`totalPlayTimeSeconds` and `lastSessionEndDate`, 40 slugs a request, one request a second. Each game whose lifetime minutes grew becomes one
+`total` observation on platform `ea` (source game id: the EA game slug; dedupe `ea:<slug>:<minutes>`), so derive turns the increases into play days as it does for Steam. The first
+run brings in lifetime totals with their last-played dates. Placeholder last-played dates (before 2000) are treated as unknown; a game with no time and no
+real last session emits nothing.
+
+**Double counting with Steam.** EA's playtime is per game slug and counts every launch through the EA app, including copies bought on Steam
+(which also start the EA app). The library query also asks for games owned through Steam (`STEAM`, `STEAM_VAULT`, `STEAM_SUBSCRIPTION`) and
+leaves those slugs out, so Steam alone reports them. Xbox Game Pass PC (`XGP_VAULT`) and Epic copies are not asked for either.
+
+**Sign-in from the report (2026-12-21, the user's choice).** Settings has an Accounts card for EA: "not signed in" (no `ea` run yet), "needs a
+new sign-in" (the last run failed with `EA needs a new sign-in` or `ea.session not set`) or "signed in", with a button to `GET /ea-signin`. A web page
+cannot read EA's sign-in cookies (another site's, and HttpOnly), so the sign-in itself happens in the phone app: its report screen catches that
+link and opens `EaSignInActivity`, which runs in its own process (`:ea`) with its own WebView data directory, starts from an empty cookie store,
+shows EA's sign-in page (https only), and when EA redirects to www.ea.com reads the three cookies through `CookieManager` (HttpOnly included),
+wipes the store and posts them with the phone token to `POST /v1/ea-session`. The SHIELD checks them with EA before storing (`EaSignIn.accept`),
+records a good `ea` run so Settings shows "signed in" on reload, and books the 10-minute catch-up run for the first import. Nothing stays on the phone;
+its log line holds only the outcome. On the LAN the cookies cross the home network in plain HTTP, as the report session cookie and the phone token
+already do; over Tailscale they are encrypted. A collect run that read the old jar only saves its rotation when the stored jar is still the one it read,
+so it cannot overwrite a sign-in that arrived meanwhile. The Mac tool stays as a fallback.
+
+**Sign-in from the Mac.** `swift tools/auth-ea.swift` opens a WebKit window with a private, in-memory cookie store, reads the `sid`, `remid` and `_nx_mpcid`
+cookies after sign-in, checks them once with the same token call, and stores them in the Keychain (`ea.session`) and pushes them through
+`tools/push-secret` (stdin). EA can rotate `remid` on use, so the source applies any `Set-Cookie` for these three from the token reply
+(ignoring deletions) and saves the new jar to the Keystore store before its first GraphQL call. The Mac copy goes stale after that; it is only a
+starting point. A refused or redirected token call, a 401 or an `UNAUTHENTICATED` GraphQL error gives the run error
+`EA needs a new sign-in`, with the fix (sign in again from Settings in the phone app, or the Mac tool) shown in the report. Errors carry only a status or exception class, never a URL, header or body.
+
+**Report.** Platform `ea` is labelled "PC (EA)" with the Windows mark, maps to IGDB platform 6 and has its own filter. The manual Played picker
+gained an "EA app" choice (local id -5, like Xbox PC -3) so every tracked platform stays choosable. Source name "EA app" on the status page.
+
+**Enabled only when signed in.** `Sources.enabled` adds the EA source only when `ea.session` is in the Keystore store, so nothing changes for a
+SHIELD without it.
+
+**Budget.** Per hourly run: 2 requests plus one per 40 games (about 2 to 4 KB each), plus the library once a day; well inside the network and time budget.
+Not yet measured on the SHIELD.
+
+**Verified.** `:app:testDebugUnitTest :app:assembleDebug` on Java 17 (725 tests, 11 skipped; `EaSourceTest` covers library filtering, Steam
+exclusion, placeholder dates, cookie header checks, rotation, the daily library cache, 40-slug batching and every error path with secrets kept out
+of messages). `swiftc -typecheck tools/auth-ea.swift` passes. Not yet run against a real EA account or installed on the SHIELD.
+With the phone sign-in: `:app:testDebugUnitTest :app:assembleDebug :phone:testDebugUnitTest :phone:assembleDebug` (app 730 tests, 11 skipped; phone 43).
+`EaSignInTest` (app) covers the body checks, the check with EA and its rotation, the route's phone-token-only auth, size limits and status codes with
+the cookies never in an answer, the browser help page and the Accounts card states; `EaSignInTest` (phone) covers which links open the screen, when
+the sign-in counts as finished, cookie picking and the receiver outcomes. The sign-in screen itself is not yet tried on a phone.
+
+**Not done.** EA achievements (`achievements.gameservices.ea.com`, needs the persona id) are left for later.
+

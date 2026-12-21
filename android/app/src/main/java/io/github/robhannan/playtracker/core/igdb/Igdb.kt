@@ -172,7 +172,7 @@ object IgdbPlatforms {
     const val ANDROID = 34
     private val MAP = mapOf(
         "ps5" to setOf(167), "ps4" to setOf(48), "switch2" to setOf(508), "switch" to setOf(130),
-        "xbox" to setOf(49, 169, 12), "pc" to setOf(6), "steam" to setOf(6), "deck" to setOf(6), "mac" to setOf(14), "android" to setOf(ANDROID),
+        "xbox" to setOf(49, 169, 12), "ea" to setOf(6), "pc" to setOf(6), "steam" to setOf(6), "deck" to setOf(6), "mac" to setOf(14), "android" to setOf(ANDROID),
     )
 
     fun idsFor(platforms: Collection<String>): Set<Int> = platforms.flatMap { MAP[it].orEmpty() }.toSet()

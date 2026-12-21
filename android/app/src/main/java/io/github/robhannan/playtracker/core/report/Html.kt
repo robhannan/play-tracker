@@ -139,6 +139,7 @@ object Html {
         gamesSection(sb, data, today, both, zone, rows, historical, completed, spotlight)
         sb.append("""<section id="settings"><h2>Settings</h2><h3>Sources</h3>""")
         sourceStatus(sb, data, zone, attention)
+        accounts(sb, data, zone)
         sb.append("</section>")
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
@@ -220,7 +221,7 @@ object Html {
 
     // ---- platforms and tiles ----
 
-    private val PLATFORMS = setOf("steam", "deck", "mac", "ps5", "ps4", "switch2", "switch", "xbox", "pc", "android")
+    private val PLATFORMS = setOf("steam", "ea", "deck", "mac", "ps5", "ps4", "switch2", "switch", "xbox", "pc", "android")
 
     /** A CSS class for a platform id: only known ids, anything else gets the neutral colour (never raw text into a class). */
     internal fun pcls(p: String): String = if (p in PLATFORMS) p else "px"
@@ -669,6 +670,42 @@ object Html {
         sb.append("</details>")
     }
 
+    /** What the Accounts card says about the EA sign-in, from the EA source's last run: none yet, refused, or working. */
+    internal enum class EaState { NONE, EXPIRED, OK }
+
+    internal fun eaState(data: ReportData): EaState {
+        val s = data.sources.firstOrNull { it.name == io.github.robhannan.playtracker.core.sources.EaSource.SOURCE } ?: return EaState.NONE
+        val e = s.error
+        if (s.lastRunOk == false && (e == io.github.robhannan.playtracker.core.sources.EaSource.LOGIN || e == "ea.session not set")) return EaState.EXPIRED
+        return if (s.lastOk == null && s.lastRunOk != true) EaState.NONE else EaState.OK
+    }
+
+    /**
+     * Settings, Accounts: sign-ins made from here. The EA button goes to [io.github.robhannan.playtracker.core.sources.EaSignIn.PAGE]: the phone app's report
+     * screen catches that address and opens its EA sign-in screen; a browser gets a page saying to use the phone app (or the Mac tool).
+     */
+    private fun accounts(sb: StringBuilder, data: ReportData, zone: ZoneId) {
+        val state = eaState(data)
+        val (pill, cls, text, button) = when (state) {
+            EaState.NONE -> listOf("not signed in", "", "Sign in to bring in your EA app playtime. Games you also own on Steam are left to Steam.", "Sign in to EA")
+            EaState.EXPIRED -> listOf("needs a new sign-in", "bad", "EA no longer accepts the saved sign-in, so EA playtime is not being updated.", "Sign in again")
+            EaState.OK -> listOf("signed in", "ok", "EA playtime is checked every hour.", "Sign in again")
+        }
+        sb.append("<h3>Accounts</h3><div class=\"cards\"><div class=\"card").append(if (state == EaState.EXPIRED) " bad" else "").append("\" id=\"account-ea\"><h3>EA app <span class=\"pill ")
+            .append(cls).append("\">").append(pill).append("</span></h3><p>").append(esc(text)).append("</p>")
+        sb.append("<p><a class=\"signin-btn\" href=\"").append(io.github.robhannan.playtracker.core.sources.EaSignIn.PAGE).append("\">").append(button).append("</a></p>")
+        sb.append("<p class=\"muted small\">Sign-in opens in the Playd phone app. On the Mac, <code>swift tools/auth-ea.swift</code> does the same.</p></div></div>")
+    }
+
+    /** `GET /ea-signin` in a browser (no data): the EA sign-in needs the phone app, which reads EA's sign-in cookies that a web page cannot. */
+    fun eaSignInHelp(): String =
+        "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+            "<meta name=\"color-scheme\" content=\"light dark\">${Favicon.LINK}<title>Sign in to EA - Playd</title><style>$CSS</style></head><body><main>" +
+            "<header><div><h1>Sign in to EA</h1></div></header>" +
+            "<p>EA's sign-in can't be read by a web page, so it is done in the <strong>Playd app on your phone</strong>: open the report there, go to " +
+            "Settings and choose <strong>Sign in to EA</strong>.</p>" +
+            "<p>On the Mac, run <code>swift tools/auth-ea.swift</code> instead.</p><p>$BACK</p></main></body></html>"
+
     private fun sourceCards(sb: StringBuilder, data: ReportData, zone: ZoneId) {
         if (data.sources.isEmpty()) sb.append("<p class=\"muted\">No source has run yet.</p>")
         sb.append("<div class=\"cards\">")
@@ -822,7 +859,8 @@ details.merge{margin-top:14px}
 .msg{font-size:.85rem;margin:.2em 0;min-height:0}.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}
 [hidden]{display:none!important}
 .cards{display:grid;gap:8px}
-.card{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px}.card.bad{border-color:var(--bad)}
+.card{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px}
+.signin-btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:24px;background:var(--btn);color:var(--btnfg);text-decoration:none;font-weight:600}.card.bad{border-color:var(--bad)}
 .card p{margin:4px 0 0;font-size:.88rem}.err{color:var(--bad)}
 .item{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin:8px 0}
 footer{font-size:.82rem;margin-top:20px}

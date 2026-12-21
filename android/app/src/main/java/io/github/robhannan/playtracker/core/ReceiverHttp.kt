@@ -472,6 +472,32 @@ object ReceiverLogic {
     }
 
     /**
+     * `POST /v1/ea-session`: the phone app's EA sign-in ([io.github.robhannan.playtracker.core.sources.EaSignIn]). The phone-only token as a bearer, nothing else
+     * (the receiver token and a cookie get the same 401 as a wrong one). `Content-Length` required, at most 4 KiB. [store] checks the cookies with EA and keeps
+     * them: 200 `{"stored":1}`; 400 for a bad body; 422 when EA refuses them; 502 when EA could not be asked. Never echoes the body.
+     */
+    private fun eaSessionRoute(head: RequestHead, input: InputStream, phoneToken: String?, store: (String) -> Unit): Response {
+        if (!tokenMatches(phoneToken, bearer(head.headers["authorization"]))) return Response(401, """{"error":"unauthorized"}""")
+        if (head.headers.containsKey("transfer-encoding")) return Response(411, """{"error":"content-length required"}""")
+        val length = head.headers["content-length"]?.toLongOrNull()
+        if (length == null || length < 0) return Response(411, """{"error":"content-length required"}""")
+        if (length > io.github.robhannan.playtracker.core.sources.EaSignIn.MAX_BODY) return Response(413, """{"error":"body too large"}""")
+        val (body, err) = readBody(input, length.toInt())
+        if (body == null) return err!!
+        return try {
+            store(String(body, Charsets.UTF_8))
+            Response(200, """{"stored":1}""")
+        } catch (e: InvalidObservation) {
+            Response(400, org.json.JSONObject().put("error", e.message).toString())
+        } catch (e: SourceException) {
+            val (status, json) = io.github.robhannan.playtracker.core.sources.EaSignIn.refusal(e)
+            Response(status, json)
+        } catch (e: Exception) {
+            Response(500, """{"error":"storage failed"}""")
+        }
+    }
+
+    /**
      * `POST /v1/refresh`: the TV watcher's nudge that a console stopped being used ([Refresh]). No token: it carries and reveals nothing and only
      * books one early collect run, bounded by [Refresh.COOLDOWN]. `Content-Length` required, at most [Refresh.MAX_BODY]. Answers `{"console","run_at"}`.
      */
@@ -513,6 +539,8 @@ object ReceiverLogic {
         gpg: ((AchGpg.Parsed) -> Int)? = null,
         /** `POST /v1/refresh` (null where it is not wired in, then a 404): books an early collect run for a console ([Refresh]) and returns when it starts. */
         refresh: ((Refresh.Console) -> java.time.Instant)? = null,
+        /** `POST /v1/ea-session` (null where it is not wired in, then a 404): checks the phone's EA sign-in with EA and stores it ([eaSessionRoute]). */
+        eaSession: ((String) -> Unit)? = null,
     ): Response {
         val head = try {
             readHead(input)
@@ -577,6 +605,8 @@ object ReceiverLogic {
         if (export != null && head.method == "GET" && head.path == "/v1/export") return exportRoute(head, token(), export)
         if (gpg != null && head.method == "POST" && head.path == "/v1/gpg") return gpgRoute(head, input, token(), gpg)
         if (web != null && head.method == "POST" && head.path == "/v1/report-session") return reportSession(head, token(), phoneToken())
+        if (eaSession != null && head.method == "POST" && head.path == io.github.robhannan.playtracker.core.sources.EaSignIn.PATH) return eaSessionRoute(head, input, phoneToken(), eaSession)
+        if (web != null && head.method == "GET" && head.path == io.github.robhannan.playtracker.core.sources.EaSignIn.PAGE) return Response(200, Html.eaSignInHelp(), "text/html; charset=utf-8", HTML_HEADERS)
         if (refresh != null && head.method == "POST" && head.path == "/v1/refresh") return refreshRoute(head, input, refresh)
         val restore = head.method == "POST" && head.path == "/v1/restore"
         if (!restore && !(head.method == "POST" && head.path == "/v1/observations")) return Response(404, """{"error":"not found"}""")

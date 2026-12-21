@@ -25,7 +25,7 @@ import java.time.LocalDate
  * `a` a match needs the user's pick (the tile's warning badge); no `o` = nothing missing. The "Metadata error" filter is shown only when some game lacks one.
  */
 internal object GameFilter {
-    internal val ORDER = listOf("ps5", "ps4", "switch2", "switch", "xbox", "steam", "pc", "deck", "mac", "android")
+    internal val ORDER = listOf("ps5", "ps4", "switch2", "switch", "xbox", "steam", "ea", "pc", "deck", "mac", "android")
 
     /** The ` data-p=".." data-t=".."` run for one game's card; [totals] are all its platform totals. */
     fun attrs(sb: StringBuilder, totals: List<ReportTotal>, last: String?, ach: List<AchRow>?, igdb: IgdbBrief? = null, story: StoryBrief? = null, zone: java.time.ZoneId = io.github.robhannan.playtracker.core.derive.Totals.LONDON) {

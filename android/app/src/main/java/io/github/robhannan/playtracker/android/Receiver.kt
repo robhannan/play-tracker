@@ -104,6 +104,7 @@ class ReceiverService : Service() {
                     { secrets.get(KeystoreSecrets.PHONE_TOKEN) },
                     { parsed -> storeGpg(db, parsed) },
                     { console -> CollectJob.bookRefresh(this, console) },
+                    eaSession = { body -> storeEaSession(secrets, db, body) },
                 )
                 if (resp.isNone) return@use
                 if (resp.status == 401) Journal.log("receiver: 401 from ${it.inetAddress.hostAddress}")
@@ -133,6 +134,25 @@ class ReceiverService : Service() {
         runCatching { db.recordRun(run, started, java.time.Instant.now().iso(), true, null, s.newItems, null) }
         DeriveRunner.request(this)
         return s.observations.stored
+    }
+
+    /**
+     * `POST /v1/ea-session`: the phone's EA sign-in, checked with EA ([EaSignIn.accept]) and then kept in the Keystore store. A good sign-in is recorded as
+     * a good `ea` run (so Settings shows it signed in at once) and books a catch-up run, which brings in the EA playtime within minutes.
+     */
+    private fun storeEaSession(secrets: KeystoreSecrets, db: Db, body: String) {
+        val ctx = io.github.robhannan.playtracker.core.SourceContext(UrlHttp(5_000, 8_000), secrets, { Journal.log(it) }, { java.time.Instant.now() })
+        val jar = try {
+            io.github.robhannan.playtracker.core.sources.EaSignIn.accept(body, ctx)
+        } catch (e: io.github.robhannan.playtracker.core.SourceException) {
+            Journal.log("ea: sign-in from the phone not accepted (${e.message})")
+            throw e
+        }
+        secrets.put(io.github.robhannan.playtracker.core.sources.EaSource.KEY, jar.toString())
+        val now = java.time.Instant.now().iso()
+        runCatching { db.recordRun(io.github.robhannan.playtracker.core.sources.EaSource.SOURCE, now, now, true, null, null, null) }
+        Journal.log("ea: new sign-in stored from the phone")
+        runCatching { CollectJob.bookSoon(this, "ea sign-in") }
     }
 
     override fun onDestroy() {

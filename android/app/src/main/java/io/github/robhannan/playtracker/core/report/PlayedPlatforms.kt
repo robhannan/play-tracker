@@ -10,9 +10,10 @@ internal object PlayedPlatforms {
     private const val DECK = -2
     private const val XBOX_PC = -3
     private const val LEGACY_XBOX = -4
-    private val local = mapOf(STEAM to "steam", DECK to "deck", XBOX_PC to "pc", LEGACY_XBOX to "xbox")
+    private const val EA = -5
+    private val local = mapOf(STEAM to "steam", DECK to "deck", XBOX_PC to "pc", LEGACY_XBOX to "xbox", EA to "ea")
     private val names = IgdbPlatforms.NAMES + mapOf(7 to "PlayStation", 11 to "Original Xbox", 22 to "Game Boy Color", 24 to "Game Boy Advance",
-        STEAM to "Steam", DECK to "Steam Deck", XBOX_PC to "Xbox PC", LEGACY_XBOX to "Xbox")
+        STEAM to "Steam", DECK to "Steam Deck", XBOX_PC to "Xbox PC", LEGACY_XBOX to "Xbox", EA to "EA app")
     val storedIds = names.keys
     val ids = storedIds - LEGACY_XBOX
     private val shared = local + mapOf(14 to "mac", 34 to "android", 48 to "ps4", 130 to "switch", 167 to "ps5", 508 to "switch2")
@@ -23,7 +24,7 @@ internal object PlayedPlatforms {
         "PlayStation" to listOf(7, 8, 38, 9, 46, 48, 167),
         "Sega" to listOf(29, 35, 23),
         "Xbox" to xbox,
-        "Computers" to listOf(13, 14, 6, 3, STEAM, XBOX_PC, DECK),
+        "Computers" to listOf(13, 14, 6, 3, STEAM, XBOX_PC, EA, DECK),
         "Mobile" to listOf(39, 34),
     )
     private val orderedIds = groups.values.flatten() + LEGACY_XBOX
@@ -48,7 +49,7 @@ internal object PlayedPlatforms {
         return Fmt.platform(key, both)
     }
 
-    private val sprite = mapOf(XBOX_PC to "xbox", LEGACY_XBOX to "xbox")
+    private val sprite = mapOf(XBOX_PC to "xbox", LEGACY_XBOX to "xbox", EA to "ea")
     private val shaded = setOf(4, 13, 18, 24, 29)
     private fun logoPath(id: Int) = when (id) {
         STEAM -> "/platforms/steam.svg"

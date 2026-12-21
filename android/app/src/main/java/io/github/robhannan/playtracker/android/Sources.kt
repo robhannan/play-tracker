@@ -7,6 +7,7 @@ import io.github.robhannan.playtracker.android.sources.PsnSource
 import io.github.robhannan.playtracker.android.sources.SteamSource
 import io.github.robhannan.playtracker.android.sources.XboxSource
 import io.github.robhannan.playtracker.core.RemoteSource
+import io.github.robhannan.playtracker.core.sources.EaSource
 import io.github.robhannan.playtracker.core.sources.FakeSource
 import java.io.File
 
@@ -22,6 +23,7 @@ object Sources {
         add(PsnSource())
         add(NintendoSource())
         add(XboxSource())
+        if (KeystoreSecrets.get(c).has(EaSource.KEY)) add(EaSource())
         if (BuildConfig.DEBUG && File(c.filesDir, FAKE_FLAG).exists()) add(FakeSource())
     }
 }

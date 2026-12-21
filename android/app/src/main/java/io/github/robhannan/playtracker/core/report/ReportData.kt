@@ -214,6 +214,7 @@ object Fmt {
      */
     fun platform(p: String, pcBoth: Boolean = false): String = when (p) {
         "ps5" -> "PS5"; "ps4" -> "PS4"; "switch2" -> "Switch 2"; "switch" -> "Switch"; "xbox" -> "Xbox"; "mac" -> "Mac"; "deck" -> "Steam Deck"; "android" -> "Android"
+        "ea" -> "PC (EA)"
         "pc" -> if (pcBoth) "PC (Xbox)" else "PC"
         "steam" -> if (pcBoth) "PC (Steam)" else "PC"
         else -> p
@@ -270,7 +271,7 @@ object Fmt {
     fun achSource(s: String): String = if (s == "android") source("gpg") else source(s)
 
     fun source(s: String): String = when (s) {
-        "psn" -> "PlayStation"; "steam" -> "Steam"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"; "android" -> "Android phone"; "gpg" -> "Google Play Games"
+        "psn" -> "PlayStation"; "steam" -> "Steam"; "ea" -> "EA app"; "xbox" -> "Xbox"; "nintendo" -> "Nintendo"; "mac" -> "Mac agent"; "tv" -> "TV watcher"; "android" -> "Android phone"; "gpg" -> "Google Play Games"
         "derive" -> "Derive (rebuild)"; "art" -> "Artwork"; "sgdb" -> "SteamGridDB artwork"; "igdb" -> "IGDB game details"; "achievements" -> "Achievements"; "manual" -> "Manual"; "goals" -> "Goals"
         "import:switch-play-activity" -> "Switch Play Activity"; "import:psn-gdpr" -> "Sony data report"
         else -> if (s.startsWith("import:")) "Import " + s.removePrefix("import:") else s
@@ -328,6 +329,8 @@ object Fixes {
                 "Run tools/auth-nintendo.ts start, sign in, then finish (it pushes the new session to the SHIELD)."
             e.startsWith("Nintendo needs a newer Parental Controls app version") ->
                 "Nintendo changed the required app version. In NintendoSource.kt set APP_VERSION and APP_BUILD to the values in pynintendoparental's const.py (github.com/pantherale0/pynintendoparental), rebuild and install."
+            e == io.github.robhannan.playtracker.core.sources.EaSource.LOGIN || e == "ea.session not set" ->
+                "In the Playd phone app, open Settings and choose Sign in again under Accounts (or run swift tools/auth-ea.swift on the Mac)."
             e.startsWith("OpenXBL key rejected") || (source == "xbox" && Regex("""HTTP 40[13]""").containsMatchIn(e)) ->
                 "Sign in at xbl.io, create a new API key, then run tools/push-secret xbox.openxbl."
             e == "steamgriddb key rejected" -> "Get a new key at steamgriddb.com/profile/preferences/api, then run tools/push-secret steamgriddb.apikey. Until then the platforms' images are used."
