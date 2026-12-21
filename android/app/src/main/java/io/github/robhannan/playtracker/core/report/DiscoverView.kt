@@ -120,12 +120,28 @@ internal object DiscoverView {
         }
     }
 
+    fun search(hits: List<Discovery>, library: Map<Long, KeyRef>, unmatched: Map<String, List<KeyRef>>) = buildString {
+        val editions = hits.groupingBy { WantToPlay.key(it.info.name) }.eachCount()
+        for (hit in hits) {
+            val name = WantToPlay.key(hit.info.name)
+            val key = library[hit.id] ?: unmatched[name]?.singleOrNull()?.takeIf { editions[name] == 1 }
+            if (key != null) append("""<a class="search-hit" href="${esc(GameKey.href(key))}">""")
+            else append("""<button type="button" class="search-hit" data-open="${hit.id}" aria-haspopup="dialog">""")
+            append(poster(hit)).append("<b>").append(esc(hit.info.name)).append("</b>")
+            hit.info.releaseDate?.let { append("<small>${it.year}</small>") }
+            if (key != null) append("</a>") else {
+                append("</button>")
+                detail(hit, emptyList(), "search-pick")
+            }
+        }
+    }
+
     private fun Discovery.banner() = backdrop?.let { "https://images.igdb.com/igdb/image/upload/t_screenshot_big/$it.jpg" }
 
-    private fun StringBuilder.detail(game: Discovery, similar: List<Taste>) {
+    private fun StringBuilder.detail(game: Discovery, similar: List<Taste>, prefix: String = "pick") {
         val info = game.info
         val banner = game.banner()
-        append("""<template id="pick-${game.id}"><div class="pick-scroll"><div class="pick-art">""")
+        append("""<template id="$prefix-${game.id}"><div class="pick-scroll"><div class="pick-art">""")
         banner?.let { append("""<img src="${esc(it)}" alt="">""") }
         append("""<div class="pick-heading">""")
         game.choice.cover?.let { append("""<img src="${esc(it.src)}" alt="">""") }

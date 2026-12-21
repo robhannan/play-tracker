@@ -60,8 +60,10 @@ object IgdbApi {
     fun x360Uid(titleId: Long): String = X360_PREFIX + "%08x".format(titleId and 0xFFFFFFFFL)
     fun xbox(titleIds: List<Long>) = uidQuery("(11,31)", titleIds.map { x360Uid(it) })
 
-    fun search(name: String, covers: Boolean = false) =
-        "search ${quote(cleanTerm(name))}; fields name,${if (covers) "cover.image_id," else ""}first_release_date,platforms,game_type,parent_game,version_parent; where game_type = (${ACCEPTED_TYPES.sorted().joinToString(",")}); limit 10;"
+    fun search(name: String, covers: Boolean = false, details: Boolean = false): String {
+        val fields = if (details) Discover.FIELDS else "name,${if (covers) "cover.image_id," else ""}first_release_date,platforms"
+        return "search ${quote(cleanTerm(name))}; fields $fields,game_type,parent_game,version_parent; where game_type = (${ACCEPTED_TYPES.sorted().joinToString(",")}); limit 10;"
+    }
 
     fun slug(slug: String) = "fields name; where slug = ${quote(slug)}; limit 1;"
 

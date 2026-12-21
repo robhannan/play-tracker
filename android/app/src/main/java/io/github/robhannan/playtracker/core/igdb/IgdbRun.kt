@@ -230,14 +230,18 @@ object IgdbRun {
         }
     }
 
-    data class SearchResult(val games: List<IgdbCandidate>?, val blockUntil: String? = null)
+    data class SearchResult<T>(val games: List<T>?, val blockUntil: String? = null)
 
     /** One explicit report search. No library matching, metadata fetch or derived writes. */
-    fun search(http: Http, secrets: Secrets, creds: IgdbCreds, title: String, now: Instant): SearchResult {
+    fun search(http: Http, secrets: Secrets, creds: IgdbCreds, title: String, now: Instant) =
+        search(http, secrets, creds, title, now, false, IgdbParse::search)
+
+    fun <T> search(http: Http, secrets: Secrets, creds: IgdbCreds, title: String, now: Instant,
+        details: Boolean, parse: (String) -> List<T>?): SearchResult<T> {
         val client = Client(http, secrets, creds, now, IgdbLimits())
         return try {
-            val reply = client.api("games", IgdbApi.search(title, covers = true))
-            SearchResult((reply as? Reply.Body)?.let { IgdbParse.search(it.text)?.take(10) })
+            val reply = client.api("games", IgdbApi.search(title, covers = true, details = details))
+            SearchResult((reply as? Reply.Body)?.let { parse(it.text)?.take(10) })
         } catch (stop: Stop) {
             SearchResult(null, stop.blockUntil)
         }

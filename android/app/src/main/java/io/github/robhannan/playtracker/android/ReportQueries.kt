@@ -620,6 +620,7 @@ object ReportWeb {
             },
             artOptions = { id, role -> SgdbPhase.artOptions(app, id, role) },
             discover = { DiscoverStore.report(Db.get(app), it, IgdbPhase.configured(app)) },
+            gameSearch = { DiscoverStore.search(Db.get(app).readableDatabase, IgdbPhase.toolbarSearch(app, it)) },
             wantSearch = { IgdbPhase.search(app, it) },
             continueChoice = { Db.get(app).storeContinue(it) },
             wantMove = { Db.get(app).moveWant(it) },

@@ -82,6 +82,7 @@
   let loaded = false, loading = false, gamesChanged = false;
   async function loadDiscover(action: { dismiss?: string; restore?: string; played?: string; platforms?: number[]; unplay?: string } = {}): Promise<void> {
     if (loading) return;
+    const searchRequest = dialog.dataset.origin === "search" && (action.played || action.dismiss) ? request : undefined;
     loading = true;
     status.textContent = "";
     try {
@@ -111,6 +112,11 @@
         }
       }
       loaded = true;
+      if (searchRequest === request && !search.hidden) {
+        clearSearch();
+        panel.hidden = false;
+        message.textContent = action.played ? "Marked as played." : "Marked as not interested.";
+      }
       // The Games filter indexes server-rendered cards once. Refresh on the next visit, including a tab switch during the write.
       if (action.played || action.unplay) {
         gamesChanged = true;
@@ -118,11 +124,12 @@
       }
     } catch {
       if (!loaded) discover.replaceChildren();
-      status.textContent = "Discover couldn’t update. ";
+      const feedback = searchRequest === request && !search.hidden ? message : status;
+      feedback.textContent = "Couldn’t update Discover. ";
       const retry = document.createElement("button");
       retry.textContent = "Try again";
       retry.onclick = () => loadDiscover(action);
-      status.append(retry);
+      feedback.append(retry);
     } finally {
       loading = false;
     }
@@ -137,12 +144,14 @@
     if (!button || loading) return;
     if (button.dataset.unplay) void loadDiscover({ unplay: button.dataset.unplay });
     if (button.dataset.restore) void loadDiscover({ restore: button.dataset.restore });
-    if (button.dataset.open) {
-      const template = document.getElementById("pick-" + button.dataset.open) as HTMLTemplateElement;
-      dialog.querySelector("div")!.replaceChildren(template.content.cloneNode(true));
-      dialog.showModal();
-    }
+    if (button.dataset.open) showPick(button.dataset.open, "discover");
   });
+  function showPick(id: string, origin: "search" | "discover"): void {
+    dialog.dataset.origin = origin;
+    const template = document.getElementById((origin === "search" ? "search-pick-" : "pick-") + id) as HTMLTemplateElement;
+    dialog.querySelector("div")!.replaceChildren(template.content.cloneNode(true));
+    dialog.showModal();
+  }
   dialog.addEventListener("click", (event) => {
     const button = (event.target as Element).closest("button");
     if (!button || loading) return;
@@ -176,14 +185,80 @@
       else link.removeAttribute("aria-current");
     });
   }
-  // Focus during the tap so mobile keyboards open even when the input was hidden.
-  dock.querySelector('a[href="#q"]')?.addEventListener("click", (e) => {
-    if (!(e instanceof MouseEvent) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const search = document.getElementById("dock-search") as HTMLFormElement;
+  const open = document.getElementById("search-toggle")!;
+  const tabs = dock.querySelector("div")!;
+  const input = search.querySelector("input")!;
+  const submit = search.querySelector<HTMLButtonElement>("[type=submit]")!;
+  const panel = search.querySelector("section")!;
+  const message = panel.querySelector("p")!;
+  const hits = document.getElementById("search-hits")!;
+  let request = 0;
+  function clearSearch(): void {
+    request++;
+    submit.disabled = false;
+    hits.replaceChildren();
+    message.textContent = "";
+    panel.hidden = true;
+  }
+  function positionSearch(): void {
+    const viewport = window.visualViewport;
+    if (!viewport || search.hidden) return;
+    const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+    dock.style.bottom = inset ? (inset + 8) + "px" : "";
+    panel.style.maxHeight = Math.min(520, viewport.height - 110) + "px";
+  }
+  function closeSearch(): void {
+    clearSearch();
+    search.hidden = true;
+    tabs.hidden = open.hidden = false;
+    open.setAttribute("aria-expanded", "false");
+    dock.style.bottom = "";
+    open.focus({ preventScroll: true });
+  }
+  open.hidden = false;
+  open.onclick = () => {
+    tabs.hidden = open.hidden = true;
+    open.setAttribute("aria-expanded", "true");
+    search.hidden = false;
+    positionSearch();
+    input.focus();
+    input.select();
+  };
+  window.visualViewport?.addEventListener("resize", positionSearch);
+  window.visualViewport?.addEventListener("scroll", positionSearch);
+  search.querySelector<HTMLButtonElement>("[type=button]")!.onclick = closeSearch;
+  search.onkeydown = e => {
+    if (e.key === "Escape") { e.preventDefault(); closeSearch(); }
+  };
+  input.oninput = clearSearch;
+  search.onsubmit = async e => {
     e.preventDefault();
-    if (report.dataset.view !== "games") location.hash = "games";
-    showView("games");
-    document.getElementById("q")!.focus();
-  });
+    clearSearch();
+    const title = input.value.trim();
+    if (!title) { input.focus(); return; }
+    const id = request;
+    submit.disabled = true;
+    panel.hidden = false;
+    message.textContent = "Searching IGDB…";
+    const unavailable = "Search unavailable. Try again later.";
+    try {
+      const { ok, j } = await post({ title }, "/v1/search");
+      if (id !== request) return;
+      if (!ok) { message.textContent = j.error || unavailable; return; }
+      hits.innerHTML = j.html || "";
+      message.textContent = j.html ? "" : "No matches. Try a different name.";
+      panel.scrollTop = 0;
+    } catch {
+      if (id === request) message.textContent = unavailable;
+    } finally {
+      if (id === request) submit.disabled = false;
+    }
+  };
+  hits.onclick = e => {
+    const button = (e.target as Element).closest<HTMLButtonElement>("button[data-open]");
+    if (button?.dataset.open) showPick(button.dataset.open, "search");
+  };
   function follow(): void {
     const id = location.hash.slice(1);
     const previous = report.dataset.view;

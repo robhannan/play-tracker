@@ -39,7 +39,7 @@ internal object Overview {
     /** The page script: `src/main/ts/overview.ts`, compiled by `tsc` at build time. */
     val JS: String get() = WebScripts.OVERVIEW
 
-    fun toolbar(searchable: Boolean): String {
+    fun toolbar(): String {
         fun icon(paths: String) = """<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">$paths</svg>"""
         fun link(id: String, name: String, svg: String) =
             """<a href="#$id" aria-label="$name" title="$name">$svg</a>"""
@@ -49,7 +49,13 @@ internal object Overview {
         val search = icon("""<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>""")
         return """<nav class="dock" aria-label="Report">
             <div>${link("overview", "Home", home)}${link("discover", "Discover", discover)}${link("games", "Games", BuildConfig.PLAYD_GAMES)}${link("settings", "Settings", settings)}</div>
-            ${if (searchable) link("q", "Search games", search) else ""}
+            <button id="search-toggle" aria-label="Search IGDB" title="Search IGDB" aria-expanded="false" aria-controls="dock-search" hidden>$search</button>
+            <form id="dock-search" role="search" hidden>
+              <input type="search" aria-label="Search IGDB" placeholder="Search IGDB" autocomplete="off" enterkeyhint="search" maxlength="${WantToPlay.MAX_TITLE}" required>
+              <button type="submit" aria-label="Search">$search</button>
+              <button type="button" aria-label="Close search">${icon("""<path d="M6 6l12 12M18 6 6 18"/>""")}</button>
+              <section aria-label="IGDB results" hidden><p role="status"></p><div id="search-hits"></div></section>
+            </form>
             </nav>"""
     }
 
@@ -62,12 +68,25 @@ internal object Overview {
  .report[data-view=games]>:not(#games):not(footer),
  .report[data-view=settings]>:not(#settings):not(footer){display:none}
  .dock{position:fixed;z-index:20;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(92%,420px);gap:8px;flex-wrap:nowrap}
- .dock>div,.dock>a{background:var(--raised);border:1px solid var(--border);border-radius:999px;box-shadow:0 5px 20px #0003}
+ .dock>div,.dock>button,#dock-search,#dock-search section{background:var(--raised);border:1px solid var(--border);border-radius:999px;box-shadow:0 5px 20px #0003}
  .dock>div{display:flex;flex:1;padding:3px}
- .dock a{display:grid;place-items:center;color:var(--text);padding:0}
- .dock div a{flex:1;height:48px;border:0;background:none}
- .report:not([data-view])+.dock>a{display:none}
- .dock>a{width:56px;height:56px}
+ .dock>div a,.dock>button{display:grid;place-items:center;color:var(--text);padding:0}
+ .dock>div a{flex:1;height:48px;border:0;background:none}
+ .dock>button{width:56px;height:56px}
+ #dock-search{display:flex;align-items:center;width:100%;padding:4px 6px 4px 14px;transform-origin:right}
+ #dock-search input,#dock-search button,.dock .search-hit{background:none;color:var(--text);border:0;box-shadow:none}
+ #dock-search input{font-size:16px;padding:8px 4px}
+ #dock-search button{display:grid;place-items:center;padding:0;width:46px;height:46px;flex:none}
+ #dock-search section{position:absolute;inset:auto 0 calc(100% + 8px);max-height:min(58dvh,520px);overflow:auto;overscroll-behavior:contain;border-radius:20px;padding:6px;margin:0}
+ #dock-search p{margin:10px;text-align:center}
+ #dock-search p:empty{display:none}
+ #dock-search .search-hit{display:flex;align-items:center;gap:12px;text-align:left;font-size:.95rem;width:100%;height:auto;padding:8px 10px;border-radius:14px}
+ #dock-search .search-hit:is(:hover,:focus-visible){background:var(--accent-bg)}
+ .search-hit :is(img,span){width:36px;height:48px;flex:none;object-fit:cover;border-radius:6px;background:var(--surface)}
+ .search-hit b{overflow-wrap:anywhere}
+ .search-hit small{margin-left:auto;color:var(--muted)}
+ @media(prefers-reduced-motion:no-preference){#dock-search{animation:expand-search .2s ease-out}}
+ @keyframes expand-search{from{clip-path:inset(0 0 0 calc(100% - 56px) round 28px)}to{clip-path:inset(0 round 28px)}}
  .dock svg{width:24px;height:24px}
  .dock a[href="#games"] svg{width:28px}
  .dock a[aria-current],.dock a:focus-visible{color:var(--accent);background:var(--accent-bg)}

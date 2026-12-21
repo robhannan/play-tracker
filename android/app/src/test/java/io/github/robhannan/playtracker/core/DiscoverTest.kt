@@ -20,6 +20,33 @@ class DiscoverTest {
         {"id":9,"name":"Released","platforms":[6],"first_release_date":${now.epochSecond},"rating":85,"rating_count":35,"involved_companies":[{"developer":true,"company":{"name":"A studio"}}]},
         {"id":10,"name":"Console only","platforms":[167]}]"""
     private val chart = """[{"game_id":9},{"game_id":7},{"game_id":8}]"""
+    @Test fun toolbarSearchLinksCollectionEntriesAndPreviewsOtherEditions() {
+        val hits = Discover.searchResults(games)!!
+        val tracked = KeyRef("steam", "12")
+        val saved = WantToPlay("Console only", igdbId = 10)
+        val library = mapOf(8L to tracked, 9L to PlayedChoice(9, "Released", true).pageKey, 10L to saved.pageKey)
+        val html = DiscoverView.search(hits, library, emptyMap())
+        assertTrue(html.contains("""href="/game/steam%7C12""""))
+        assertTrue(html.contains("""href="/game/played%7C9""""))
+        assertTrue(html.contains(GameKey.href(saved.pageKey)))
+        assertFalse(html.contains("search-pick-8"))
+        assertTrue(html.contains("""data-open="7""""))
+        assertTrue(html.contains("""id="search-pick-7""""))
+        assertTrue(html.contains("Test &lt;script&gt;"))
+        assertTrue(html.contains("Test &amp; play"))
+        assertTrue(html.contains("sc7.jpg"))
+        assertTrue(html.contains("""data-played="7""""))
+        assertFalse(html.contains("../bad"))
+        val unmatched = mapOf("next" to listOf(tracked))
+        assertTrue(DiscoverView.search(hits, emptyMap(), unmatched).contains("/game/steam%7C12"))
+        assertFalse(DiscoverView.search(hits + hits[1].copy(id = 11), emptyMap(), unmatched).contains("/game/steam%7C12"))
+        val ambiguous = mapOf("next" to listOf(tracked, KeyRef("steam", "13")))
+        assertFalse(DiscoverView.search(hits, emptyMap(), ambiguous).contains("/game/steam%7C12"))
+        System.getenv("REPORT_SAMPLE_OUT")?.let { path ->
+            java.io.File(path).parentFile.resolve("search-response.json").writeText(JSONObject().put("html", html).toString())
+        }
+    }
+
     private fun cache() = JSONObject().also { cache ->
         Discover.refresh(cache, day, setOf(6), listOf(liked)) { endpoint, query ->
             assertFalse(query.contains("Portal"))

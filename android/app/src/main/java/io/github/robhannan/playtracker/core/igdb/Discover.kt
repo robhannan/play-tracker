@@ -35,7 +35,7 @@ data class Suggestion(val game: Discovery, val reason: Taste?, val points: Int)
 
 object Discover {
     const val RESERVE_BYTES = 90_000L
-    private const val FIELDS = "name,cover.image_id,screenshots.image_id,first_release_date,platforms,release_dates.platform,release_dates.date,genres.name,themes.name," +
+    internal const val FIELDS = "name,cover.image_id,screenshots.image_id,first_release_date,platforms,release_dates.platform,release_dates.date,genres.name,themes.name," +
         "involved_companies.company.name,involved_companies.developer,franchises.name,collections.name,rating,rating_count,aggregated_rating,summary,url"
 
     // Separate, bounded batches. Completed shelves survive interruptions and are skipped on retry.
@@ -53,12 +53,7 @@ object Discover {
             val rows = ask("games", query)?.let(IgdbParse::games)
             if (rows == null) { complete = false; return }
             val items = JSONArray()
-            for (g in rows.take(limit)) {
-                val meta = IgdbMeta.trim(g, null)
-                val shot = g.optJSONArray("screenshots")?.optJSONObject(0)?.optString("image_id")
-                items.put(meta.put("id", g.optLong("id")).put("cover", IgdbMeta.coverId(g))
-                    .put("shot", shot?.takeIf(IgdbMeta.imageId::matches)).put("platforms", g.optJSONArray("platforms")))
-            }
+            for (g in rows.take(limit)) items.put(trim(g))
             feeds.put(key, JSONObject().put("day", today).put("items", items))
         }
         val history = cache.optJSONObject("history") ?: JSONObject().also { cache.put("history", it) }
@@ -93,19 +88,30 @@ object Discover {
         return feeds.keys().asSequence().sortedByDescending { feeds.optJSONObject(it)?.optString("day") }.flatMap { key ->
             val items = feeds.optJSONObject(key)?.optJSONArray("items") ?: JSONArray()
             (0 until items.length()).asSequence().mapNotNull { items.optJSONObject(it) }
-        }.mapNotNull { row ->
-            val id = IgdbId.fromLong(row.optLong("id")) ?: return@mapNotNull null
-            val info = IgdbMeta.parse(row.toString()) ?: return@mapNotNull null
-            if (info.name.isBlank() || info.name.length > WantToPlay.MAX_TITLE || info.name.any { it.isISOControl() }) return@mapNotNull null
-            val ids = row.optJSONArray("platforms") ?: JSONArray()
-            val releases = List(ids.length()) { ids.optInt(it) }.distinct()
-            val available = releases.filter { platforms.isEmpty() || it in platforms }
-            if (platforms.isNotEmpty() && available.isEmpty()) return@mapNotNull null
-            val release = info.releases.firstOrNull { it.first in available }?.second ?: info.released
-            if (release != null && release !in -2208988800L..32503680000L) return@mapNotNull null
-            Discovery(id, info.copy(released = release), row.optString("cover").takeIf(IgdbMeta.imageId::matches),
-                row.optString("shot").takeIf(IgdbMeta.imageId::matches), available, releases)
-        }.distinctBy { it.id }.toList()
+        }.mapNotNull { game(it, platforms) }.distinctBy { it.id }.toList()
+    }
+
+    fun searchResults(body: String) = IgdbParse.games(body)?.take(10)?.mapNotNull { game(trim(it), emptySet()) }?.distinctBy { it.id }
+
+    private fun trim(g: JSONObject): JSONObject {
+        val meta = IgdbMeta.trim(g, null)
+        val shot = g.optJSONArray("screenshots")?.optJSONObject(0)?.optString("image_id")
+        return meta.put("id", g.optLong("id")).put("cover", IgdbMeta.coverId(g))
+            .put("shot", shot?.takeIf(IgdbMeta.imageId::matches)).put("platforms", g.optJSONArray("platforms"))
+    }
+
+    private fun game(row: JSONObject, platforms: Set<Int>): Discovery? {
+        val id = IgdbId.fromLong(row.optLong("id")) ?: return null
+        val info = IgdbMeta.parse(row.toString()) ?: return null
+        if (info.name.isBlank() || info.name.length > WantToPlay.MAX_TITLE || info.name.any { it.isISOControl() }) return null
+        val ids = row.optJSONArray("platforms") ?: JSONArray()
+        val releases = List(ids.length()) { ids.optInt(it) }.distinct()
+        val available = releases.filter { platforms.isEmpty() || it in platforms }
+        if (platforms.isNotEmpty() && available.isEmpty()) return null
+        val release = info.releases.firstOrNull { it.first in available }?.second ?: info.released
+        if (release != null && release !in -2208988800L..32503680000L) return null
+        return Discovery(id, info.copy(released = release), row.optString("cover").takeIf(IgdbMeta.imageId::matches),
+            row.optString("shot").takeIf(IgdbMeta.imageId::matches), available, releases)
     }
 
     fun rank(games: List<Discovery>, tastes: List<Taste>): List<Suggestion> = games.map { game ->

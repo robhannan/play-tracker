@@ -74,6 +74,19 @@ class ReceiverWebTest {
         assertEquals(listOf(body), calls)
     }
 
+    @Test fun toolbarSearchRequiresAuthAndValidatesTitles() {
+        val terms = mutableListOf<String>()
+        val hooks = WebHooks(web.page, web.resolve, gameSearch = { terms.add(it); "<button>Hit</button>" })
+        fun post(headers: Map<String, String>, title: String = " Game ") =
+            handle(req("POST", "/v1/search", headers, """{"title":"$title"}"""), w = hooks)
+        assertEquals(401, post(emptyMap()).status)
+        assertEquals(403, post(cookie).status)
+        assertEquals(400, post(cookie + sameOrigin, " ").status)
+        assertTrue(terms.isEmpty())
+        assertEquals("<button>Hit</button>", org.json.JSONObject(post(cookie + sameOrigin).body).getString("html"))
+        assertEquals(listOf("Game"), terms)
+    }
+
     @Test fun searchChecksAuthBeforeCallingIgdbAndEscapesResults() {
         val terms = mutableListOf<String>()
         val hooks = WebHooks(web.page, web.resolve, wantSearch = {

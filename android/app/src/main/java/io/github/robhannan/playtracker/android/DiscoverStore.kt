@@ -17,6 +17,38 @@ internal object DiscoverStore {
     private const val CACHE = "discover"
     private const val HIDDEN = "discover_hidden"
 
+    // The dialog can mark or dismiss titles outside the feeds. Only accept titles returned by IGDB.
+    private val recent = linkedMapOf<Long, Discovery>()
+
+    @Synchronized
+    fun search(sql: SQLiteDatabase, hits: List<Discovery>): String {
+        if (hits.isEmpty()) return ""
+        for (hit in hits) {
+            recent.remove(hit.id)
+            recent[hit.id] = hit
+        }
+        while (recent.size > 60) recent.remove(recent.keys.first())
+        val library = Db.libraryKeys(sql, hits.map { it.id }).toMutableMap()
+        for (entry in Db.playedGames(sql).values) library.putIfAbsent(entry.igdbId, entry.pageKey)
+        for (entry in Db.wantedGames(sql)) entry.igdbId?.let { library.putIfAbsent(it, entry.pageKey) }
+
+        // Only title-match a game with no IGDB match on any of its aliases.
+        val names = hits.filterNot { it.id in library }.map { WantToPlay.key(it.info.name) }.toSet()
+        val unmatched = mutableMapOf<Int, Pair<String, KeyRef>>()
+        if (names.isNotEmpty()) sql.rawQuery(
+            "SELECT g.id, g.name, a.source, a.source_game_id FROM games g JOIN game_aliases a ON a.game_id=g.id " +
+                "WHERE g.id NOT IN (SELECT k.game_id FROM game_aliases k JOIN igdb_game m " +
+                "ON k.source=m.source AND k.source_game_id=m.source_game_id WHERE m.status='ok') " +
+                "ORDER BY a.source, a.source_game_id", null,
+        ).use { rows ->
+            while (rows.moveToNext()) {
+                val name = WantToPlay.key(rows.getString(1))
+                if (name in names) unmatched.putIfAbsent(rows.getInt(0), name to KeyRef(rows.getString(2), rows.getString(3)))
+            }
+        }
+        return DiscoverView.search(hits, library, unmatched.values.groupBy({ it.first }, { it.second }))
+    }
+
     fun due(db: Db, day: LocalDate) = db.getState("discover_date")?.optString("day") != day.toString()
 
     private fun platforms(sql: SQLiteDatabase): Set<Int> {
@@ -91,7 +123,7 @@ internal object DiscoverStore {
             val id = request.opt(if (mark) "played" else "unplay").toString().toLongOrNull()
                 ?: throw InvalidObservation("Invalid game id")
             if (mark && id !in played) {
-                val game = games.find { it.id == id } ?: throw InvalidObservation("Game no longer available")
+                val game = games.find { it.id == id } ?: recent[id] ?: throw InvalidObservation("Game no longer available")
                 val selected = if (request.has("platforms")) PlayedChoice.platforms(request) else emptySet()
                 val choice = PlayedChoice(id, game.info.name, true, game.cover, selected)
                 db.storePlayed(choice)
@@ -101,7 +133,7 @@ internal object DiscoverStore {
             }
         } else if (request.has("dismiss")) {
             val id = request.opt("dismiss").toString().toLongOrNull()
-            val game = games.find { it.id == id } ?: throw InvalidObservation("Game no longer available")
+            val game = games.find { it.id == id } ?: recent[id] ?: throw InvalidObservation("Game no longer available")
             hidden.put(game.id.toString(), game.info.name)
             db.putState(HIDDEN, hidden)
         } else if (request.has("restore")) {
