@@ -36,7 +36,7 @@ data class WantToPlay(
 
     fun artworkInput(steamUrl: String?, match: SgdbMatchRow?, roles: Map<ArtRole, SgdbRoleRow>): SgdbGameIn {
         val appId = steamUrl?.let { steamApp.find(it)?.groupValues?.get(1) }
-        return SgdbGameIn(pageKey, title, appId, null, match, roles, detailOnly = true, releaseYear = year)
+        return SgdbGameIn(pageKey, title, appId, null, match, roles, scope = SgdbGameIn.Scope.SAVED, releaseYear = year)
     }
 
     fun detail(now: Instant, metadata: IgdbDetail?, art: GameArt = GameArt()) = GameDetail(

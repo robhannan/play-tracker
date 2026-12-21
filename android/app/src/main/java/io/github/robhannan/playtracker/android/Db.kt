@@ -462,7 +462,16 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             val steam = if (match == null) cachedInfo(db, id)?.steamUrl else null
             entry.artworkInput(steam, match, roles[key].orEmpty())
         }
-        return tracked + saved
+        val savedKeys = saved.mapTo(hashSetOf()) { it.key }
+        val historical = playedGames(db).values.mapNotNull { played ->
+            val entry = played.artworkEntry
+            val key = entry.pageKey
+            if (key in savedKeys) return@mapNotNull null
+            val match = matches[key]?.second
+            val info = if (match == null) cachedInfo(db, played.igdbId) else null
+            entry.artworkInput(info?.steamUrl, match, roles[key].orEmpty()).copy(scope = SgdbGameIn.Scope.HISTORICAL, releaseYear = info?.releaseDate?.year)
+        }
+        return tracked + saved + historical
     }
 
     /** Start Playing has no game_aliases row. Read just the match and images for its saved key. */
