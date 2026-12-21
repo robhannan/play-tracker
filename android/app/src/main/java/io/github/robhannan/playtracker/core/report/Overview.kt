@@ -63,6 +63,8 @@ internal object Overview {
 @media screen{
  html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
  main.report{padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+ /* A short loading view cannot scroll away the default section margin on fragment navigation. */
+ .report>:is(#discover,#games){margin-top:0}
  .report[data-view=home]>:is(#discover,#games,#settings),
  .report[data-view=discover]>:not(#discover):not(footer),
  .report[data-view=games]>:not(#games):not(footer),
