@@ -2413,6 +2413,9 @@ can be written: the receiver, phone, PSN refresh, IGDB and EA tokens cannot.
 removes the IGDB token so the next phase fetches one with the new application. Every save except the Tailscale name books the 10-minute catch-up run,
 so the pill updates soon. The journal gets `settings: <key> saved`, never a value.
 
+**Sources collapsed when fine.** Settings' Sources list (`<details id="sources">`) starts closed while every source is ok and opens by itself
+when one needs attention or none has run yet; the header's sync link to `#sources` still opens it.
+
 **Steam ID at run time.** `Sources.steamId` reads `steam.id` from the store and falls back to the build property, so a build without
 `playtracker.steamId` no longer turns Steam off for good; the Steam source and the Steam achievement phase both use it. The card shows the
 effective ID.

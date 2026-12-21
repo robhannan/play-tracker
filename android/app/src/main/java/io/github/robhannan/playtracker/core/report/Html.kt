@@ -683,7 +683,8 @@ object Html {
 
     private fun sourceStatus(sb: StringBuilder, data: ReportData, zone: ZoneId, attention: Int) {
         val last = data.sources.mapNotNull { s -> s.lastOk?.let(::parseInstant) }.maxOrNull()
-        sb.append("<details id=\"sources\" class=\"quietsrc\" open><summary class=\"muted small\">")
+        // Collapsed while every source is fine; open when one needs attention (or none has run, so the empty state shows).
+        sb.append("<details id=\"sources\" class=\"quietsrc\"").append(if (attention > 0 || data.sources.isEmpty()) " open" else "").append("><summary class=\"muted small\">")
         if (data.sources.isEmpty()) sb.append("No source has run yet")
         else if (attention > 0) sb.append("<span class=\"err\">").append(if (attention == 1) "1 source needs attention" else "$attention sources need attention").append("</span>")
         else sb.append(if (data.sources.size == 1) "1 source ok" else "All ${data.sources.size} sources ok")
