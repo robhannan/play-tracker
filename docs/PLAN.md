@@ -207,6 +207,9 @@ play-tracker/
       core/                 plain Kotlin, no android.* imports, unit-tested on the Mac
         Model.kt            Observation, Source, Kind, payload types (4.3)
         Http.kt Inbox.kt Export.kt NetBytes.kt ReceiverHttp.kt   HTTP abstraction, secrets inbox rules, export/restore paging, the receiver's request handling (4.4)
+        db/                 the database, on any SQLite (WP15 step 2): SqlDb, SqlCursor, SqlStatement (Java interfaces with Android's names and meanings), SqlOpener;
+                            Db (schema 4.2 and migrations: Db.create, Db.upgrade; every read and write), ReportQueries (the report's reads), DbStoryStore
+                            (StoryStore over story_result), PhoneIconRows (android_icons)
         sources/            SteamParse, PsnParse, XboxParse, NintendoParse, PsnTokenCall, FakeSource (pure parsing/diffing)
         derive/             Derive, Totals, Games, ImportDays, Debounce, Synthetic (benchmark data)
         ach/                achievements and story: Ach, AchSteam, AchPsn, AchItems, AchItemsPsn, AchGpg (the Mac's Google Play Games push), XboxDates, Story, StoryResults, StoryOverride, StoryCoverage
@@ -218,7 +221,8 @@ play-tracker/
                             Replay (a year's stats), ReplayPage (the year-end Replay at /replay); Brand and WebScripts are generated
     app/src/main/java/io/github/robhannan/playtracker/   :app, the SHIELD app
       android/              Android glue
-        Db.kt               SQLiteOpenHelper, schema 4.2 (version 15) and migrations
+        AndroidSql.kt       core's SqlDb over Android's SQLite, the SQLiteOpenHelper (runs Db.create/Db.upgrade) and `Db.get(context)`
+        ReportWeb.kt        the receiver's report hooks (render, store a decision, settings), over core/db/ReportQueries
         Secrets.kt          Keystore-encrypted store (4.5)
         CollectJob.kt       JobService: sources, derive, then the phases below
         Sources.kt  sources/   SteamSource, PsnSource, XboxSource, NintendoSource (call Http, hand JSON to the core parsers)
@@ -227,7 +231,7 @@ play-tracker/
         MainActivity.kt     status screen on the TV (own :ui process, native views): this week vs last, sources, collect job, QR links, log
         TokenExportActivity.kt DeriveBenchReceiver.kt   debug-only, DUMP-guarded (token export for the tools; derive benchmark)
         Journal.kt          log (files/log.txt)
-    app/src/test/…          unit tests that need android/ classes (Db's schema and migrations, the sources' collect calls); `./gradlew :app:testDebugUnitTest`
+    app/src/test/…          unit tests that need android/ classes (the sources' collect calls); `./gradlew :app:testDebugUnitTest`
     phone/                  the Android phone app (WP14 part A; package io.github.robhannan.playtracker.phone, minSdk 29, same toolchain, no libraries)
       src/main/java/io/github/robhannan/playtracker/phone/
         core/               plain Kotlin, unit-tested on the Mac: SessionMachine (+ events), GameRules, PhoneState (state, spool, gaps) and PhoneRun, Wire, Send, PairLink
@@ -1034,7 +1038,7 @@ WP16 Rust rewrite: after WP15, only when the user asks
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
-| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done, tested and running on the SHIELD (PR #78); steps 2 to 6 open |
+| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and tested, not yet installed; steps 3 to 6 open |
 | WP16 Rust rewrite | Later, only on request (decision 10) |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
@@ -2682,3 +2686,37 @@ checks yet that core keeps to JDK APIs Android 9 has, because core no longer com
 token from a 0600 curl config file (never on a command line): `/` 200 (1.06 MB, 2.8 s) with the generated logo in the header, the Replay link's icon
 and both colour schemes (`--bg:#f1eff4`, `#151418`). The page script is there. A game page (200, with the header crumbs) and `/replay` (200) also load.
 The collect job (id 1) is still scheduled. No exceptions from the app in logcat.
+
+### WP15 · Step 2: the database in core, behind `SqlDb` (2026-12-22)
+
+**What.** The database code moved from `android/` to `core/db/` and now runs on an interface instead of Android's SQLite:
+- `SqlDb`, `SqlCursor`, `SqlStatement` (Java) and `SqlOpener` (Kotlin), with exactly the methods the code used: `rawQuery`, `execSQL` with and without
+  arguments, `compileStatement`, the three transaction calls; on a cursor `getCount`, `moveToFirst`, `moveToNext`, `isNull`, `getString`, `getInt`,
+  `getLong`, `getDouble`, `getBlob`; on a statement the binds, `clearBindings`, `executeInsert`, `executeUpdateDelete`. Names and meanings are Android's
+  (nested transactions join, `executeInsert` is -1 when nothing was inserted), so the 1,500 lines of queries moved without edits to their bodies. The
+  interfaces are Java so Kotlin reads `getString` with a platform type, as it read Android's; Kotlin interfaces would have forced a nullability decision
+  on 300 reads.
+- `Db` (was `android/Db.kt`) is now `core.db.Db(opener: SqlOpener)`, with `readableDatabase`/`writableDatabase` from the opener, `Db.create` and
+  `Db.upgrade` for the schema, and the same companion (`VERSION`, the migrations, `SCHEMA_V1`, the static queries). `ReportQueries` and `DbStoryStore`
+  (from `StoryRunner.kt`) moved with it, and the SQL of `PhoneIcons` became `PhoneIconRows`. What stays in `android/`: `AndroidSql.kt` (the wrappers,
+  which only forward to Android; the `SQLiteOpenHelper`, which calls `Db.create`/`Db.upgrade` and keeps version 7's delete of the old `files/art` cache,
+  because that is Android's files directory; and `fun Db.Companion.get(context)`, so every `Db.get(c)` call site is unchanged), `ReportWeb.kt` (the
+  receiver's hooks, split from `ReportQueries.kt`), the runners, `DiscoverStore` (types only), and `PhoneIcons` (the bitmap check).
+
+**The only changed SQL.**
+- `insertRows` (observations, INSERT OR IGNORE on `dedupe_key`): Android's `insertWithOnConflict(…, CONFLICT_IGNORE)` with `ContentValues`, once per row,
+  became one compiled `INSERT OR IGNORE INTO observations(…) VALUES(?, …)` reused for the batch, counting a row as stored when `executeInsert` is not -1,
+  which is how Android counted it. One difference: `insertWithOnConflict` also caught any other SQL error and returned -1, so such a row was counted as
+  a duplicate. Now the error propagates and the transaction rolls back. A constraint that IGNORE covers (the unique key, a NOT NULL) still just skips
+  the row.
+- `recordRun`: `insert("runs", …)` with `ContentValues` became an `INSERT … VALUES(?, …)`; Android's `insert` dropped errors, so it is wrapped in
+  `runCatching` to keep that (a run that could not be recorded is not a failed run).
+- `DatabaseUtils.sqlEscapeString` in `replaceDerived` became `Sql.quote`, which does the same (single quotes around, each single quote doubled).
+
+**Tests.** The six tests that stayed in `:app` only for `Db` (`AchIconsTest`, `AchItemsTest`, `ArtMigrationTest`, `SessionRowsTest`, `StoryStage2Test`,
+`XboxUnknownTest`) moved to `:core`; source-text checks now read `core/db/Db.kt`, and the version 7 cache delete is checked in `android/AndroidSql.kt`.
+`:app` keeps `SteamParseTest` and `XboxParseTest` (they need the sources in `android/sources`).
+
+**Verified.** Java 17, `./gradlew --console=plain -q :core:test :app:testDebugUnitTest :app:assembleDebug :phone:testDebugUnitTest` passes: `:core` 748
+tests (11 skipped), `:app` 25, so the same 773 and 11; `:phone` 43. Nothing here ran against a real SQLite on the Mac (that needs the JDBC `SqlDb` of
+step 3). **Not yet installed on the SHIELD**; a PR comes first.

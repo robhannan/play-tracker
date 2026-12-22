@@ -1,6 +1,6 @@
 package io.github.robhannan.playtracker.core
 
-import io.github.robhannan.playtracker.android.Db
+import io.github.robhannan.playtracker.core.db.Db
 import io.github.robhannan.playtracker.core.ach.AchLimits
 import io.github.robhannan.playtracker.core.ach.AchRow
 import io.github.robhannan.playtracker.core.ach.XboxAchievement
@@ -308,7 +308,7 @@ class XboxUnknownTest {
         val sql = Db.MIGRATION_V8_SQL.joinToString("\n")
         assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS ach_dates") && sql.contains("first_unlock TEXT, last_unlock TEXT, unlock_days INTEGER NOT NULL DEFAULT 0") && sql.contains("PRIMARY KEY (source, source_game_id)"))
         assertFalse(sql.contains("DROP") || sql.contains("DELETE") || sql.contains("ALTER"))
-        val db = source("android/Db.kt")
+        val db = source("core/db/Db.kt")
         assertTrue(db.contains("const val VERSION = 19") && db.contains("8 to { db -> MIGRATION_V8_SQL.forEach(db::execSQL) }"))
         // not observations, not play days: the phase and the table never touch them
         val phase = source("android/AchPhase.kt")

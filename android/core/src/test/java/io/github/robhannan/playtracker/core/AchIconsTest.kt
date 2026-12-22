@@ -1,6 +1,6 @@
 package io.github.robhannan.playtracker.core
 
-import io.github.robhannan.playtracker.android.Db
+import io.github.robhannan.playtracker.core.db.Db
 import io.github.robhannan.playtracker.core.ach.AchItemsPlan
 import io.github.robhannan.playtracker.core.ach.AchLimits
 import io.github.robhannan.playtracker.core.ach.ItemCand
@@ -148,7 +148,7 @@ class AchIconsTest {
         assertEquals(19, Db.VERSION)
         assertEquals(listOf("ALTER TABLE ach_items ADD COLUMN icon TEXT", "ALTER TABLE ach_items ADD COLUMN icon_locked TEXT"), Db.MIGRATION_V15_SQL)
         assertTrue(Db.MIGRATIONS[15] != null)
-        val db = sourceText("android/Db.kt")
+        val db = sourceText("core/db/Db.kt")
         assertTrue("a refetch keeps a stored icon when the new answer has none", db.contains("icon = COALESCE(excluded.icon, ach_items.icon)"))
     }
 
