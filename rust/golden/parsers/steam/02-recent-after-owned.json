@@ -1,0 +1,158 @@
+{
+  "art_hints": [
+    {
+      "role": "POSTER",
+      "shape": "PORTRAIT",
+      "source": "steam",
+      "sourceGameId": "39140",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/39140/library_600x900.jpg"
+    },
+    {
+      "role": "BACKDROP",
+      "shape": "LANDSCAPE",
+      "source": "steam",
+      "sourceGameId": "39140",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/39140/header.jpg"
+    },
+    {
+      "role": "LOGO",
+      "shape": "LANDSCAPE",
+      "source": "steam",
+      "sourceGameId": "39140",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/39140/logo.png"
+    },
+    {
+      "role": "POSTER",
+      "shape": "PORTRAIT",
+      "source": "steam",
+      "sourceGameId": "400",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/400/library_600x900.jpg"
+    },
+    {
+      "role": "BACKDROP",
+      "shape": "LANDSCAPE",
+      "source": "steam",
+      "sourceGameId": "400",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/400/header.jpg"
+    },
+    {
+      "role": "LOGO",
+      "shape": "LANDSCAPE",
+      "source": "steam",
+      "sourceGameId": "400",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/400/logo.png"
+    }
+  ],
+  "case": "02-recent-after-owned",
+  "inputs": [
+    "steam/recent.json"
+  ],
+  "observations": [
+    {
+      "dedupe_key": "steam:39140:deck:4365:1791100000",
+      "kind": "total",
+      "observed_at": "2026-12-15T11:00:00Z",
+      "payload": {
+        "first_played": null,
+        "last_played": "2026-10-04T07:46:40Z",
+        "minutes": 4365
+      },
+      "platform": "deck",
+      "source": "steam",
+      "source_game_id": "39140",
+      "title": "FINAL FANTASY VII (2013)"
+    },
+    {
+      "dedupe_key": "steam:400:steam:777:1370287073",
+      "kind": "total",
+      "observed_at": "2026-12-15T11:00:00Z",
+      "payload": {
+        "first_played": null,
+        "last_played": "2013-06-03T19:17:53Z",
+        "minutes": 777
+      },
+      "platform": "steam",
+      "source": "steam",
+      "source_game_id": "400",
+      "title": "Portal"
+    }
+  ],
+  "observed_at": "2026-12-15T11:00:00Z",
+  "parsed": [
+    {
+      "appid": 39140,
+      "deck": 4365,
+      "forever": 6055,
+      "lastPlayed": 1791100000,
+      "mac": 0,
+      "name": "FINAL FANTASY VII (2013)"
+    },
+    {
+      "appid": 400,
+      "deck": null,
+      "forever": 777,
+      "lastPlayed": null,
+      "mac": null,
+      "name": "Portal"
+    }
+  ],
+  "source": "steam",
+  "state_in": {
+    "games": {
+      "32360": {
+        "deck": 80,
+        "lp": 1739292160,
+        "mac": 0,
+        "steam": 0
+      },
+      "39140": {
+        "deck": 4275,
+        "lp": 1791071454,
+        "mac": 0,
+        "steam": 1690
+      },
+      "400": {
+        "deck": 0,
+        "lp": 1370287073,
+        "mac": 0,
+        "steam": 757
+      },
+      "8930": {
+        "deck": 0,
+        "lp": 1600000000,
+        "mac": 120,
+        "steam": 180
+      }
+    },
+    "owned_at": "2026-12-15T10:00:00Z"
+  },
+  "state_out": {
+    "games": {
+      "32360": {
+        "deck": 80,
+        "lp": 1739292160,
+        "mac": 0,
+        "steam": 0
+      },
+      "39140": {
+        "deck": 4365,
+        "lp": 1791100000,
+        "mac": 0,
+        "steam": 1690
+      },
+      "400": {
+        "deck": 0,
+        "lp": 1370287073,
+        "mac": 0,
+        "steam": 777
+      },
+      "8930": {
+        "deck": 0,
+        "lp": 1600000000,
+        "mac": 120,
+        "steam": 180
+      }
+    },
+    "owned_at": "2026-12-15T10:00:00Z"
+  }
+}

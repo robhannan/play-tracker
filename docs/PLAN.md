@@ -3255,6 +3255,59 @@ Nintendo is asked to count its days in the same zone (`X-Moon-TimeZone`). `Total
 - Clearing the field went back to Los Angeles and rebuilt: Tue 22 Dec.
 - Earlier, a start with a new `TZ` and no Settings value rebuilt at start-up on its own.
 
+### WP16 · R0: golden corpus (2026-12-22)
+
+**Built.** `playd golden <out-dir> [--fixtures <dir>]` in `:server` (`server/golden/`: `Golden.kt` runs it, `GoldenParsers.kt`, `GoldenData.kt` the
+hand-made set, `GoldenJson.kt` the canonical JSON), and `./gradlew :server:golden`, which writes `rust/golden/` from the repo's fixtures. The first
+corpus is 76 files, 2.5 MB: `parsers/` (45 cases, every fixture), `derive/synthetic` and `derive/handmade` (observations, seed rows and the six
+derived tables as JSON Lines), and `pages/` (the report as the SHIELD and as the home server renders it, eight game pages, Replay, and
+`context.json` with everything else the render took). `rust/golden/README.md` has the layout, formats, comparison rules and how to regenerate;
+`api/README.md` is R4's stub. `schema/` is left to R1.
+
+**Decisions.**
+- **A command in `:server`, run through a Gradle task.** The generator needs `:core`'s main code and a real SQLite database (derive, story and the
+  pages read the database), which `:server` has (`JdbcOpener`); the Gradle `JavaExec` task passes the fixtures path and pins the JVM's zone and
+  locale. The fixtures are read from disk, not the class path, so `:core`'s test fixtures stay out of the server image. The code is about 650 lines
+  in the image, unused by `serve`.
+- **Behaviour unchanged, no new seams.** Everything already took its clock and zone as parameters (`ReportQueries.load(db, now, …)`,
+  `Html.render(…, zone)`, `SteamParse.diff(…, observedAt)`, `EaSource` through `SourceContext.now`), so nothing in `:core` changed. The generator
+  sets the default locale (en-GB), default time zone and `LocalZone.current` (Europe/London), a fixed `Platform.elapsed`, and a quiet `Journal`.
+- **No CSP nonce exists.** The CSP allows inline script and style, so there is nothing random in a page. The CSRF value is derived from the receiver
+  token (`ReceiverLogic.csrfValue`); the corpus uses a made-up token, `golden-receiver-token-not-a-secret`, and records both in `context.json`.
+  Nothing in the corpus had to be a placeholder except the IGDB fixture's access token (only its expiry is golden).
+- **Inputs are in the corpus, not regenerated in Rust.** `derive/synthetic/observations.jsonl` is `Synthetic.year(seed 7, 40 games, 8 played, 120
+  days)` written out (smaller than the bench's year: 1,632 observations, 920 play days), so the Rust test needs no copy of `java.util.Random`. The
+  hand-made set is 38 invented observations (merge by name, `primary`, user merge, split, reset, unknown minutes, two kinds of import, Mac and Android
+  sessions including one across midnight and an open one, Nintendo days, a hidden game, a manual story decision) plus seed rows: Steam 480's
+  achievements from the fixture through its parser, an invented game whose "Complete the story" achievement finishes it, Steam art hints, and
+  `runs` rows (Nintendo's last run failed, so the warning shows).
+- **Tables as JSON Lines** with SQLite's own types, rows ordered by every column; **parser outputs** as canonical JSON, the return values written
+  by reflection (Kotlin property names, enum constant names). Only `observations` and `state_out` are a contract; the reflected shapes are for the
+  Rust test to map.
+- **Every fixture is covered**: the generator fails when a fixture under `testFixtures/resources` has no case.
+- **CI.** `server-image.yml`'s test job runs `:server:golden` after the tests and fails when `git status` shows any change under `rust/golden/`;
+  the path filters now include `rust/golden/**`.
+
+**Findings for later steps.**
+- **Embedded JSON in pages (R3).** Some page data is written with `org.json` (`Heatmap`, for one), so its key order is the JVM's `HashMap` order.
+  The byte comparison holds for Rust only if the port writes those objects in the same key order; R3 should reproduce it or add a README rule
+  comparing those embedded objects parsed.
+- **JSON in text columns** (`story_result.members`, `achievements.detail_json`) has `HashMap` key order too; the README compares them parsed.
+- **`story_result.sig`** is a hash of each game's inputs, golden here. A port that hashes differently will differ only in this column (and recompute
+  once after switching).
+- **Many delta days.** The hand-made set's few PSN and Steam snapshots give 88 `delta` play days, spread between snapshots by derive's rules; that is
+  the Kotlin behaviour the corpus records, not a generator artefact.
+- The pages are render-function output, not HTTP responses: headers, status codes and gzip are R4's.
+- The page-corpus files are large (each page inlines all its CSS and scripts: about 130 KB a game page, 300 KB the report), so any change to the
+  page scripts or CSS changes every page file. That is expected; regenerate in the same change.
+
+**Evidence.**
+- `./gradlew --console=plain -q :core:test :server:test testDebugUnitTest`: passes (`:server` 31 tests, including the new `GoldenJsonTest`).
+- Determinism: two runs of `./gradlew :server:golden` gave identical trees (`diff -r` empty), and with the first run staged, a second run left
+  `git diff -- rust/golden` empty. Locally on JDK 27; CI regenerates on Temurin 17 on Linux, which checks another JDK and OS.
+- No personal data or secrets: the fixtures were already anonymised; the hand-made names, ids and times are invented; the settings values shown are
+  placeholders, masked as Settings shows them.
+
 ### WP16 · R1: workspace and database (2026-12-22)
 
 **Built.**

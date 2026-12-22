@@ -1,0 +1,67 @@
+{
+  "art_hints": [],
+  "case": "01-daily-first-run",
+  "inputs": [
+    "nintendo/daily.json"
+  ],
+  "observations": [
+    {
+      "dedupe_key": "nintendo:0100AAAA00000001:2026-12-14:70",
+      "kind": "daily",
+      "observed_at": "2026-12-15T10:00:00Z",
+      "payload": {
+        "date": "2026-12-14",
+        "minutes": 70
+      },
+      "platform": "switch2",
+      "source": "nintendo",
+      "source_game_id": "0100AAAA00000001",
+      "title": "Game One"
+    },
+    {
+      "dedupe_key": "nintendo:0100BBBB00000002:2026-12-14:20",
+      "kind": "daily",
+      "observed_at": "2026-12-15T10:00:00Z",
+      "payload": {
+        "date": "2026-12-14",
+        "minutes": 20
+      },
+      "platform": "switch2",
+      "source": "nintendo",
+      "source_game_id": "0100BBBB00000002",
+      "title": "Game Two"
+    }
+  ],
+  "observed_at": "2026-12-15T10:00:00Z",
+  "parsed": [
+    {
+      "platform": "switch2",
+      "plays": [
+        {
+          "applicationId": "0100AAAA00000001",
+          "date": "2026-12-14",
+          "imageUri": null,
+          "seconds": 70,
+          "title": "Game One"
+        },
+        {
+          "applicationId": "0100BBBB00000002",
+          "date": "2026-12-14",
+          "imageUri": null,
+          "seconds": 20,
+          "title": "Game Two"
+        }
+      ]
+    }
+  ],
+  "source": "nintendo",
+  "state_in": null,
+  "state_out": {
+    "days": {
+      "switch2|2026-12-14": {
+        "0100AAAA00000001": 70,
+        "0100BBBB00000002": 20
+      }
+    }
+  }
+}

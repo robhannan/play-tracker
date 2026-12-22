@@ -1,0 +1,55 @@
+{
+  "case": "search-portal2",
+  "choose": {
+    "name": "Portal 2",
+    "result": {
+      "confidence": "EXACT",
+      "game": {
+        "id": 17830,
+        "name": "Portal 2",
+        "verified": true,
+        "year": 2011
+      }
+    }
+  },
+  "inputs": [
+    "sgdb/search-portal2.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": [
+    {
+      "id": 17830,
+      "name": "Portal 2",
+      "verified": true,
+      "year": 2011
+    },
+    {
+      "id": 1206,
+      "name": "Portal 2: The Final Hours",
+      "verified": true,
+      "year": 2011
+    },
+    {
+      "id": 2087,
+      "name": "Portal 2: Educational Version",
+      "verified": true,
+      "year": null
+    },
+    {
+      "id": 2918,
+      "name": "Portal 2: Sixense Perceptual Pack",
+      "verified": true,
+      "year": 2013
+    },
+    {
+      "id": 10605,
+      "name": "Portal 2: Community Edition",
+      "verified": true,
+      "year": 2020
+    }
+  ],
+  "source": "sgdb",
+  "state_in": null,
+  "state_out": null
+}

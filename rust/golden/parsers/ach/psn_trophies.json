@@ -1,0 +1,152 @@
+{
+  "case": "psn_trophies",
+  "inputs": [
+    "ach/psn_defs.json",
+    "ach/psn_earned.json"
+  ],
+  "observations": [],
+  "observed_at": "2026-12-15T10:00:00Z",
+  "parsed": {
+    "defs": {
+      "nextOffset": null,
+      "trophies": [
+        {
+          "trophyDetail": "Earn all trophies.",
+          "trophyGroupId": "default",
+          "trophyHidden": false,
+          "trophyIconUrl": "https://psnobj.prod.dl.playstation.net/psnobj/NPWR00000_00/0000aaaa.png",
+          "trophyId": 0,
+          "trophyName": "All Done",
+          "trophyType": "platinum"
+        },
+        {
+          "trophyDetail": "Finish the story.",
+          "trophyGroupId": "default",
+          "trophyHidden": false,
+          "trophyIconUrl": "https://image.api.playstation.com/trophy/np/NPWR00000_00_0000000000000000/1111bbbb.png",
+          "trophyId": 1,
+          "trophyName": "Roll Credits",
+          "trophyType": "gold"
+        },
+        {
+          "trophyDetail": "A secret.",
+          "trophyGroupId": "default",
+          "trophyHidden": true,
+          "trophyId": 2,
+          "trophyName": "Hidden Bit",
+          "trophyType": "bronze"
+        },
+        {
+          "trophyDetail": "Finish the DLC story.",
+          "trophyGroupId": "001",
+          "trophyHidden": false,
+          "trophyId": 3,
+          "trophyName": "Frozen Finale",
+          "trophyType": "silver"
+        }
+      ]
+    },
+    "earned": {
+      "nextOffset": null,
+      "trophies": [
+        {
+          "earned": false,
+          "trophyEarnedRate": "1.5",
+          "trophyHidden": false,
+          "trophyId": 0,
+          "trophyRare": 0,
+          "trophyType": "platinum"
+        },
+        {
+          "earned": true,
+          "earnedDateTime": "2024-03-02T18:20:00Z",
+          "trophyEarnedRate": "37.8",
+          "trophyHidden": false,
+          "trophyId": 1,
+          "trophyRare": 2,
+          "trophyType": "gold"
+        },
+        {
+          "earned": false,
+          "trophyEarnedRate": 12,
+          "trophyHidden": true,
+          "trophyId": 2,
+          "trophyRare": 3,
+          "trophyType": "bronze"
+        },
+        {
+          "earned": false,
+          "trophyEarnedRate": "8.0",
+          "trophyHidden": false,
+          "trophyId": 3,
+          "trophyType": "silver"
+        }
+      ]
+    },
+    "merged": [
+      {
+        "achId": "0",
+        "description": "Earn all trophies.",
+        "earned": false,
+        "earnedAt": null,
+        "fetchedAt": "2026-12-15T10:00:00Z",
+        "group": null,
+        "hidden": false,
+        "icon": "https://psnobj.prod.dl.playstation.net/psnobj/NPWR00000_00/0000aaaa.png",
+        "iconLocked": null,
+        "name": "All Done",
+        "rarity": 1.5,
+        "source": "psn",
+        "sourceGameId": "PPSA1"
+      },
+      {
+        "achId": "1",
+        "description": "Finish the story.",
+        "earned": true,
+        "earnedAt": "2024-03-02T18:20:00Z",
+        "fetchedAt": "2026-12-15T10:00:00Z",
+        "group": null,
+        "hidden": false,
+        "icon": "https://image.api.playstation.com/trophy/np/NPWR00000_00_0000000000000000/1111bbbb.png",
+        "iconLocked": null,
+        "name": "Roll Credits",
+        "rarity": 37.8,
+        "source": "psn",
+        "sourceGameId": "PPSA1"
+      },
+      {
+        "achId": "2",
+        "description": "A secret.",
+        "earned": false,
+        "earnedAt": null,
+        "fetchedAt": "2026-12-15T10:00:00Z",
+        "group": null,
+        "hidden": true,
+        "icon": null,
+        "iconLocked": null,
+        "name": "Hidden Bit",
+        "rarity": 12.0,
+        "source": "psn",
+        "sourceGameId": "PPSA1"
+      },
+      {
+        "achId": "3",
+        "description": "Finish the DLC story.",
+        "earned": false,
+        "earnedAt": null,
+        "fetchedAt": "2026-12-15T10:00:00Z",
+        "group": "001",
+        "hidden": false,
+        "icon": null,
+        "iconLocked": null,
+        "name": "Frozen Finale",
+        "rarity": 8.0,
+        "source": "psn",
+        "sourceGameId": "PPSA1"
+      }
+    ]
+  },
+  "source": "ach",
+  "state_in": null,
+  "state_out": null
+}

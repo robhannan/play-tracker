@@ -31,3 +31,17 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(testFixtures(project(":core")))
 }
+
+// The golden corpus for the Rust port (WP16 R0): `./gradlew :server:golden` rewrites rust/golden/{parsers,derive,pages} from the fixtures; CI runs it and
+// fails when git sees a difference (rust/golden/README.md).
+tasks.register<JavaExec>("golden") {
+    description = "Writes the golden corpus to rust/golden."
+    group = "verification"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set(application.mainClass)
+    val out = rootProject.file("../rust/golden")
+    val fixtures = project(":core").file("src/testFixtures/resources")
+    args("golden", out.path, "--fixtures", fixtures.path)
+    jvmArgs("-Duser.timezone=Europe/London", "-Duser.language=en", "-Duser.country=GB", "-Dfile.encoding=UTF-8")
+    workingDir = rootDir
+}

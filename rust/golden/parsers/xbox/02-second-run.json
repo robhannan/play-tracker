@@ -1,0 +1,125 @@
+{
+  "ach_rows": [],
+  "art_hints": [],
+  "case": "02-second-run",
+  "fetched": {},
+  "inputs": [
+    "xbox/titlehistory.json",
+    "xbox/stats.json"
+  ],
+  "observations": [],
+  "observed_at": "2026-12-15T11:00:00Z",
+  "parsed": [
+    {
+      "ach": null,
+      "art": {
+        "backdrop": null,
+        "logo": null,
+        "poster": null
+      },
+      "edition": null,
+      "id": "1000000001",
+      "lastPlayed": 1780777301,
+      "legacy360": false,
+      "modernDevices": true,
+      "name": "Synthetic Racer",
+      "platform": "xbox"
+    },
+    {
+      "ach": null,
+      "art": {
+        "backdrop": null,
+        "logo": null,
+        "poster": null
+      },
+      "edition": "X360",
+      "id": "1000000002",
+      "lastPlayed": 1780087036,
+      "legacy360": true,
+      "modernDevices": false,
+      "name": "Synthetic Arcade 360",
+      "platform": "xbox"
+    },
+    {
+      "ach": null,
+      "art": {
+        "backdrop": null,
+        "logo": null,
+        "poster": null
+      },
+      "edition": "WINDOWS",
+      "id": "1000000003",
+      "lastPlayed": 1775037600,
+      "legacy360": false,
+      "modernDevices": false,
+      "name": "Synthetic PC Only",
+      "platform": "pc"
+    },
+    {
+      "ach": null,
+      "art": {
+        "backdrop": null,
+        "logo": null,
+        "poster": null
+      },
+      "edition": null,
+      "id": "1000000006",
+      "lastPlayed": 1759347472,
+      "legacy360": false,
+      "modernDevices": false,
+      "name": "Synthetic No Devices",
+      "platform": "xbox"
+    }
+  ],
+  "source": "xbox",
+  "state_in": {
+    "editions": {
+      "1000000001": 0,
+      "1000000002": 12,
+      "1000000003": 6,
+      "1000000006": 0
+    },
+    "t": {
+      "1000000001": {
+        "l": 1780777301,
+        "m": 2945
+      },
+      "1000000002": {
+        "l": 1780087036
+      },
+      "1000000003": {
+        "l": 1775037600,
+        "m": 2945
+      },
+      "1000000006": {
+        "l": 1759347472
+      }
+    }
+  },
+  "state_out": {
+    "editions": {
+      "1000000001": 0,
+      "1000000002": 12,
+      "1000000003": 6,
+      "1000000006": 0
+    },
+    "t": {
+      "1000000001": {
+        "l": 1780777301,
+        "m": 2945
+      },
+      "1000000002": {
+        "l": 1780087036
+      },
+      "1000000003": {
+        "l": 1775037600,
+        "m": 2945
+      },
+      "1000000006": {
+        "l": 1759347472
+      }
+    }
+  },
+  "stats_answers": [],
+  "xuid": "0000000000000001"
+}

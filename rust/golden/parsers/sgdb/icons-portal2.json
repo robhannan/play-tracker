@@ -1,0 +1,64 @@
+{
+  "case": "icons-portal2",
+  "inputs": [
+    "sgdb/icons-portal2.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": [
+    {
+      "epilepsy": false,
+      "height": 0,
+      "humor": false,
+      "mime": "image/vnd.microsoft.icon",
+      "nsfw": false,
+      "style": "custom",
+      "thumb": "https://cdn2.steamgriddb.com/icon/aaaa0000aaaa0000aaaa0000aaaa0001/32/256x256.png",
+      "url": "https://cdn2.steamgriddb.com/icon/aaaa0000aaaa0000aaaa0000aaaa0001.ico",
+      "width": 0
+    },
+    {
+      "epilepsy": false,
+      "height": 1024,
+      "humor": false,
+      "mime": "image/png",
+      "nsfw": false,
+      "style": "custom",
+      "thumb": "https://cdn2.steamgriddb.com/icon_thumb/aaaa0000aaaa0000aaaa0000aaaa0002.png",
+      "url": "https://cdn2.steamgriddb.com/icon/aaaa0000aaaa0000aaaa0000aaaa0002.png",
+      "width": 1024
+    },
+    {
+      "epilepsy": false,
+      "height": 0,
+      "humor": false,
+      "mime": "image/vnd.microsoft.icon",
+      "nsfw": false,
+      "style": "official",
+      "thumb": "https://cdn2.steamgriddb.com/icon/aaaa0000aaaa0000aaaa0000aaaa0003/32/256x256.png",
+      "url": "https://cdn2.steamgriddb.com/icon/aaaa0000aaaa0000aaaa0000aaaa0003.ico",
+      "width": 0
+    },
+    {
+      "epilepsy": false,
+      "height": 512,
+      "humor": false,
+      "mime": "image/png",
+      "nsfw": false,
+      "style": "custom",
+      "thumb": "https://cdn2.steamgriddb.com/icon_thumb/aaaa0000aaaa0000aaaa0000aaaa0004.png",
+      "url": "https://cdn2.steamgriddb.com/icon/aaaa0000aaaa0000aaaa0000aaaa0004.png",
+      "width": 512
+    }
+  ],
+  "pick": {
+    "full": null,
+    "height": 256,
+    "shape": "SQUARE",
+    "url": "https://cdn2.steamgriddb.com/icon/aaaa0000aaaa0000aaaa0000aaaa0003/32/256x256.png",
+    "width": 256
+  },
+  "source": "sgdb",
+  "state_in": null,
+  "state_out": null
+}

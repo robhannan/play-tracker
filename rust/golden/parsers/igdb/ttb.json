@@ -1,0 +1,37 @@
+{
+  "case": "ttb",
+  "inputs": [
+    "igdb/ttb.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": {
+    "1029": {
+      "completely": 164700,
+      "count": 13,
+      "hastily": 31200,
+      "normally": 111646
+    },
+    "113119": {
+      "completely": null,
+      "count": 3,
+      "hastily": null,
+      "normally": 21600
+    },
+    "303811": {
+      "completely": 64200,
+      "count": 12,
+      "hastily": 7200,
+      "normally": 56880
+    },
+    "72": {
+      "completely": 97500,
+      "count": 37,
+      "hastily": 16650,
+      "normally": 37309
+    }
+  },
+  "source": "igdb",
+  "state_in": null,
+  "state_out": null
+}

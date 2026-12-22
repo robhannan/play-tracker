@@ -1,0 +1,252 @@
+{
+  "art_hints": [
+    {
+      "role": "POSTER",
+      "shape": "PORTRAIT",
+      "source": "steam",
+      "sourceGameId": "400",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/400/library_600x900.jpg"
+    },
+    {
+      "role": "BACKDROP",
+      "shape": "LANDSCAPE",
+      "source": "steam",
+      "sourceGameId": "400",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/400/header.jpg"
+    },
+    {
+      "role": "LOGO",
+      "shape": "LANDSCAPE",
+      "source": "steam",
+      "sourceGameId": "400",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/400/logo.png"
+    },
+    {
+      "role": "POSTER",
+      "shape": "PORTRAIT",
+      "source": "steam",
+      "sourceGameId": "32360",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/32360/library_600x900.jpg"
+    },
+    {
+      "role": "BACKDROP",
+      "shape": "LANDSCAPE",
+      "source": "steam",
+      "sourceGameId": "32360",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/32360/header.jpg"
+    },
+    {
+      "role": "LOGO",
+      "shape": "LANDSCAPE",
+      "source": "steam",
+      "sourceGameId": "32360",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/32360/logo.png"
+    },
+    {
+      "role": "POSTER",
+      "shape": "PORTRAIT",
+      "source": "steam",
+      "sourceGameId": "39140",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/39140/library_600x900.jpg"
+    },
+    {
+      "role": "BACKDROP",
+      "shape": "LANDSCAPE",
+      "source": "steam",
+      "sourceGameId": "39140",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/39140/header.jpg"
+    },
+    {
+      "role": "LOGO",
+      "shape": "LANDSCAPE",
+      "source": "steam",
+      "sourceGameId": "39140",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/39140/logo.png"
+    },
+    {
+      "role": "POSTER",
+      "shape": "PORTRAIT",
+      "source": "steam",
+      "sourceGameId": "8930",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/8930/library_600x900.jpg"
+    },
+    {
+      "role": "BACKDROP",
+      "shape": "LANDSCAPE",
+      "source": "steam",
+      "sourceGameId": "8930",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/8930/header.jpg"
+    },
+    {
+      "role": "LOGO",
+      "shape": "LANDSCAPE",
+      "source": "steam",
+      "sourceGameId": "8930",
+      "url": "https://cdn.cloudflare.steamstatic.com/steam/apps/8930/logo.png"
+    }
+  ],
+  "case": "01-owned-first-run",
+  "inputs": [
+    "steam/owned.json"
+  ],
+  "observations": [
+    {
+      "dedupe_key": "steam:400:steam:757:1370287073",
+      "kind": "total",
+      "observed_at": "2026-12-15T10:00:00Z",
+      "payload": {
+        "first_played": null,
+        "last_played": "2013-06-03T19:17:53Z",
+        "minutes": 757
+      },
+      "platform": "steam",
+      "source": "steam",
+      "source_game_id": "400",
+      "title": "Portal"
+    },
+    {
+      "dedupe_key": "steam:32360:deck:80:1739292160",
+      "kind": "total",
+      "observed_at": "2026-12-15T10:00:00Z",
+      "payload": {
+        "first_played": null,
+        "last_played": "2025-02-11T16:42:40Z",
+        "minutes": 80
+      },
+      "platform": "deck",
+      "source": "steam",
+      "source_game_id": "32360",
+      "title": "The Secret of Monkey Island: Special Edition"
+    },
+    {
+      "dedupe_key": "steam:39140:steam:1690:1791071454",
+      "kind": "total",
+      "observed_at": "2026-12-15T10:00:00Z",
+      "payload": {
+        "first_played": null,
+        "last_played": "2026-10-03T23:50:54Z",
+        "minutes": 1690
+      },
+      "platform": "steam",
+      "source": "steam",
+      "source_game_id": "39140",
+      "title": "FINAL FANTASY VII (2013)"
+    },
+    {
+      "dedupe_key": "steam:39140:deck:4275:1791071454",
+      "kind": "total",
+      "observed_at": "2026-12-15T10:00:00Z",
+      "payload": {
+        "first_played": null,
+        "last_played": "2026-10-03T23:50:54Z",
+        "minutes": 4275
+      },
+      "platform": "deck",
+      "source": "steam",
+      "source_game_id": "39140",
+      "title": "FINAL FANTASY VII (2013)"
+    },
+    {
+      "dedupe_key": "steam:8930:steam:180:1600000000",
+      "kind": "total",
+      "observed_at": "2026-12-15T10:00:00Z",
+      "payload": {
+        "first_played": null,
+        "last_played": "2020-09-13T12:26:40Z",
+        "minutes": 180
+      },
+      "platform": "steam",
+      "source": "steam",
+      "source_game_id": "8930",
+      "title": "Sid Meier's Civilization V"
+    },
+    {
+      "dedupe_key": "steam:8930:mac:120:1600000000",
+      "kind": "total",
+      "observed_at": "2026-12-15T10:00:00Z",
+      "payload": {
+        "first_played": null,
+        "last_played": "2020-09-13T12:26:40Z",
+        "minutes": 120
+      },
+      "platform": "mac",
+      "source": "steam",
+      "source_game_id": "8930",
+      "title": "Sid Meier's Civilization V"
+    }
+  ],
+  "observed_at": "2026-12-15T10:00:00Z",
+  "parsed": [
+    {
+      "appid": 400,
+      "deck": 0,
+      "forever": 757,
+      "lastPlayed": 1370287073,
+      "mac": 0,
+      "name": "Portal"
+    },
+    {
+      "appid": 550,
+      "deck": 0,
+      "forever": 0,
+      "lastPlayed": 0,
+      "mac": 0,
+      "name": "Left 4 Dead 2"
+    },
+    {
+      "appid": 32360,
+      "deck": 80,
+      "forever": 80,
+      "lastPlayed": 1739292160,
+      "mac": 0,
+      "name": "The Secret of Monkey Island: Special Edition"
+    },
+    {
+      "appid": 39140,
+      "deck": 4275,
+      "forever": 5965,
+      "lastPlayed": 1791071454,
+      "mac": 0,
+      "name": "FINAL FANTASY VII (2013)"
+    },
+    {
+      "appid": 8930,
+      "deck": 0,
+      "forever": 300,
+      "lastPlayed": 1600000000,
+      "mac": 120,
+      "name": "Sid Meier's Civilization V"
+    }
+  ],
+  "source": "steam",
+  "state_in": null,
+  "state_out": {
+    "games": {
+      "32360": {
+        "deck": 80,
+        "lp": 1739292160,
+        "mac": 0,
+        "steam": 0
+      },
+      "39140": {
+        "deck": 4275,
+        "lp": 1791071454,
+        "mac": 0,
+        "steam": 1690
+      },
+      "400": {
+        "deck": 0,
+        "lp": 1370287073,
+        "mac": 0,
+        "steam": 757
+      },
+      "8930": {
+        "deck": 0,
+        "lp": 1600000000,
+        "mac": 120,
+        "steam": 180
+      }
+    },
+    "owned_at": "2026-12-15T10:00:00Z"
+  }
+}

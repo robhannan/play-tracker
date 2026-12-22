@@ -1,0 +1,16 @@
+{"game_id":12,"how":"exact","source":"android","source_game_id":"com.example.puzzlebox"}
+{"game_id":3,"how":"exact","source":"import:play-activity","source_game_id":"title:pebble-post"}
+{"game_id":4,"how":"exact","source":"import:play-activity","source_game_id":"title:tide-pool-tales"}
+{"game_id":2,"how":"name","source":"import:psn-gdpr","source_game_id":"title:starfall-odyssey"}
+{"game_id":10,"how":"exact","source":"mac","source_game_id":"com.example.lighthouse"}
+{"game_id":11,"how":"user","source":"nintendo","source_game_id":"0100900000000004"}
+{"game_id":1,"how":"user","source":"psn","source_game_id":"CUSA90002_00"}
+{"game_id":2,"how":"exact","source":"psn","source_game_id":"PPSA90001_00"}
+{"game_id":6,"how":"exact","source":"psn","source_game_id":"PPSA90005_00"}
+{"game_id":7,"how":"exact","source":"steam","source_game_id":"480"}
+{"game_id":2,"how":"name","source":"steam","source_game_id":"900001"}
+{"game_id":5,"how":"exact","source":"steam","source_game_id":"900004"}
+{"game_id":6,"how":"name","source":"steam","source_game_id":"900005"}
+{"game_id":8,"how":"exact","source":"steam","source_game_id":"900008"}
+{"game_id":1,"how":"user","source":"xbox","source_game_id":"9000003"}
+{"game_id":9,"how":"exact","source":"xbox","source_game_id":"9000006"}

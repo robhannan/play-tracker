@@ -1,14 +1,14 @@
-# The home server's image (WP15): tests :core and :server, then builds the image for linux/amd64 and linux/arm64. Pull requests only build it;
+# The home server's image (WP15): tests :core and :server, checks the golden corpus is current (WP16 R0), then builds the image for linux/amd64 and linux/arm64. Pull requests only build it;
 # main, version tags and a manual run also publish it to GitHub's container registry as ghcr.io/<owner>/playd (latest, the tag, the commit).
 name: server image
 
 on:
   pull_request:
-    paths: [android/**, brand/**, Dockerfile, .dockerignore, .github/workflows/server-image.yml]
+    paths: [android/**, brand/**, rust/golden/**, Dockerfile, .dockerignore, .github/workflows/server-image.yml]
   push:
     branches: [main]
     tags: ["v*"]
-    paths: [android/**, brand/**, Dockerfile, .dockerignore, .github/workflows/server-image.yml]
+    paths: [android/**, brand/**, rust/golden/**, Dockerfile, .dockerignore, .github/workflows/server-image.yml]
   workflow_dispatch:
 
 permissions:
@@ -26,6 +26,17 @@ jobs:
       - name: Unit tests (:core, :server)
         working-directory: android
         run: ./gradlew --no-daemon --console=plain -Pplayd.serverOnly=true :core:test :server:test
+      # WP16 R0: the golden corpus must be what this Kotlin code writes. Regenerate it and fail on any difference (rust/golden/README.md).
+      - name: Golden corpus is current (rust/golden)
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon --console=plain -Pplayd.serverOnly=true :server:golden
+          if [ -n "$(git status --porcelain -- ../rust/golden)" ]; then
+            git status --short -- ../rust/golden
+            git diff --stat -- ../rust/golden
+            echo "::error::rust/golden is stale: run ./gradlew :server:golden in android/ and commit the result"
+            exit 1
+          fi
 
   image:
     needs: test

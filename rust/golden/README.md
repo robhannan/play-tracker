@@ -1,0 +1,142 @@
+# Golden corpus
+
+What the Kotlin Playd produces for fixed inputs, so the Rust port (WP16 in `docs/PLAN.md`) can be tested against it. The Kotlin code
+writes it (`playd golden`, in `:server`); the Rust tests read the same files. Nothing here is real play data or a secret: the API fixtures
+are the trimmed, anonymised ones in `android/core/src/testFixtures/resources`, the hand-made set is invented, and the one token
+(`golden-receiver-token-not-a-secret`) is a placeholder.
+
+## Regenerating
+
+```sh
+cd android
+./gradlew :server:golden        # rewrites rust/golden/{parsers,derive,pages}
+```
+
+or, from an installed server, `playd golden <out-dir> [--fixtures <dir>]` (the fixtures default to the repo's when run from the repo or
+`android/`). The generator empties `parsers/`, `derive/` and `pages/` first, so a case that goes away leaves the corpus too; it never
+touches this README, `api/` or `schema/` (R1's).
+
+The output is the same bytes on every run and machine: the clock, time zone (Europe/London), locale (en-GB), CSRF token and inputs are all
+fixed, and JSON is written canonically (below). CI (`.github/workflows/server-image.yml`, job `test`) regenerates it and fails when git
+sees any change under `rust/golden/`. **When Kotlin behaviour changes on purpose, regenerate and commit the corpus in the same change**
+(decision 11, D3: a fix during the port lands in both, with a corpus update).
+
+## Layout
+
+```
+rust/golden/
+  README.md                 this file (hand-written)
+  api/README.md             R4's black-box suite (stub)
+  schema/                   R1: sqlite_master and user_version (not written by this generator)
+  parsers/<source>/<case>.json
+  derive/synthetic/         params.json, observations.jsonl, <table>.jsonl
+  derive/handmade/          observations.jsonl, seed/<table>.jsonl, <table>.jsonl
+  pages/                    context.json, <page>.html
+```
+
+### parsers/
+
+One file per case, for every fixture (the generator fails if a fixture has no case). Every file has the same keys:
+
+| Key | Meaning |
+|---|---|
+| `source`, `case` | the fixture folder and the case name; numbered cases of one source run in order |
+| `inputs` | the fixture files read, relative to `android/core/src/testFixtures/resources`, in the order the source reads them |
+| `observed_at` | the run's clock (ISO UTC), or null when the parser takes none |
+| `state_in` | the source state given to the diff (`source_state.state`); a numbered case's `state_in` is the previous case's `state_out` |
+| `parsed` | what the parse function returns (see "Reflected values") |
+| `observations` | the observations emitted, in order, in the receiver's wire shape (`Observation.toJson`) |
+| `state_out` | the new source state |
+
+Per source:
+
+- **steam**: `SteamParse.parseGames` then `diff`; 01 the owned list first (full fetch: `owned_at` set), 02 the recent list an hour later.
+  Extra `art_hints`.
+- **psn**: `PsnParse.parsePage` then `diff`; 01 first run, 02 the same answer an hour later (no observations). Extra `art_hints`,
+  `next_offset_from_0`.
+- **xbox**: as `XboxSource.collect`: `parseTitles`, `plan(titles, state, 5)`, one stats answer per pick (`stats_answers`: title id and
+  file; 01 alternates `stats.json` and `stats-none.json`, 02 uses `stats.json`), `parseMinutes` into `fetched`, then `diff`. Extra
+  `xuid`, `art_hints`, `ach_rows` (`XboxAch.rows`).
+- **nintendo**: `parseDaily` as one Switch 2 device, then `diff`; 02 the same answer an hour later.
+- **ea**: EA's parsing lives in `EaSource.collect`, which runs against the fixtures in order through a scripted HTTP client with a made-up
+  cookie jar (as the unit test does): 01 first run, 02 an hour later (no library fetch), 03 a day later. Extra `cookie_jar_after` (the jar
+  after rotation). 04 and 05 are the answers that stop a run: `error` is the message, no observations.
+- **igdb**: `IgdbParse.external`, `games`, `search`, `slug`, `timeToBeat`; `token` is `IgdbRun.parseToken` with the token value replaced
+  by `<access token>` (only its expiry is golden).
+- **sgdb**: `SgdbParse.game`, `search` (with `choose`: `SgdbMatch.choose(name, null, candidates)`), `images` (with `pick`:
+  `SgdbPick.poster` for grids, `backdrop` for heroes, `logo`, `icon`).
+- **ach**: `SteamAch.parse` (`reply` names the result type), `SteamItems.parsePercentages`, `SteamItems.parseSchema(…, "4000")`,
+  `PsnItems.parsePage` for both trophy files and `PsnItems.merge("PPSA1", …)`, `XboxDates.parsePage` with its items as `AchItem`s.
+
+**Reflected values.** `parsed` and the extras are the Kotlin return values written field by field: keys are the Kotlin property names
+(camelCase, like `sourceGameId`), enums are their constant name (`POSTER`, `EXACT`), `Instant`s are ISO text, `Pair` is a two-element
+array, a Kotlin `object` is `{"object": "<name>"}`. The Rust types need not look like this; the test maps them. The `observations` and
+`state_out` are the contract (they go into the database) and must match exactly.
+
+### derive/
+
+Two data sets, each run through a fresh database at the current schema exactly as the server does after a collect run: insert the
+observations (ids 1, 2, … in file order), `DeriveRunner.rebuild(force = true)` in Europe/London, then `StoryResults.recompute` with no
+time budget.
+
+- **synthetic**: `Synthetic.year` with the parameters in `params.json` (smaller than the bench's year, to keep the corpus small). The Rust
+  test reads `observations.jsonl`; it does not reimplement the generator.
+- **handmade**: the invented set in `server/golden/GoldenData.kt`, one rule each: Starfall Odyssey (PS5 and Deck merged by name, the
+  Steam key's name chosen with `primary`, two days from Sony's data report), Lantern Keep (PS4 and Xbox under different names merged by
+  the user, a manual "finished" story decision), Ember Trail (Steam and Switch 2 merged by name, then the Switch key split off), Moss
+  Garden (merged by name, split, then reset), Iron Harbor (Xbox, minutes unknown), Tide Pool Tales and Pebble Post (Play Activity
+  imports, at least 12 hours and unknown), Lighthouse Shift (Mac sessions and an open one that is not listed), Puzzle Box (Android
+  sessions, one across midnight), Example Quest (Steam 480 with the Steam achievement fixture's items), Paper Crown (a story finished by an
+  achievement), Demo Disc (hidden). `seed/` holds the rows written after the observations and before derive: `achievements`,
+  `ach_items`, `art` (platform art hints) and `runs`. The pages are rendered from this same database.
+
+Tables, one file each: `games`, `game_aliases`, `play_days`, `lifetime_totals`, `sessions` (only `basis = 'exact'`, derive's own rows)
+and `story_result`.
+
+### pages/
+
+HTML from the hand-made database. `context.json` has everything the render took besides the database: the clock (`now`), zone, locale,
+receiver token and CSRF value, the expected sources, Settings' shown values (`setup`, secrets masked as Settings shows them), the server
+status, the Replay year, and per page its route and game key.
+
+| File | Route | What |
+|---|---|---|
+| `report.html` | `/` | the report with Settings, as the SHIELD renders it (no "This server") |
+| `report-server.html` | `/` | the same as the home server renders it: Settings has "This server" (fixed status: address, runs, size, log) |
+| `game-merged.html` | `/game/steam%7C900001` | merged by name, `primary`, imported days |
+| `game-user-merged.html` | `/game/psn%7CCUSA90002_00` | merged by the user, manual story decision |
+| `game-unknown-time.html` | `/game/xbox%7C9000006` | Xbox, minutes unknown |
+| `game-achievements.html` | `/game/steam%7C480` | achievements and items |
+| `game-story.html` | `/game/steam%7C900008` | story finished by an achievement |
+| `game-android.html` | `/game/android%7Ccom.example.puzzlebox` | Android phone sessions |
+| `game-mac.html` | `/game/mac%7Ccom.example.lighthouse` | Mac sessions |
+| `game-import.html` | `/game/import%3Aplay-activity%7Ctitle%3Atide-pool-tales` | an import only |
+| `replay.html` | `/replay` | the Replay of `replay_year` |
+
+The pages are the render functions' output (`Html.render`, `GamePage.render`, `ReplayPage.render`), not HTTP responses: headers, status
+codes and gzip belong to R4's suite.
+
+## Formats
+
+- **JSON** (`*.json`): canonical text, two-space indent, keys sorted, UTF-8 with non-ASCII characters as themselves, a final newline.
+- **JSON Lines** (`*.jsonl`): one canonical JSON object per line, keys sorted, `\n` after each. Table rows map column name to value with
+  SQLite's own type: integer, real, text or null (no blobs are written). Rows are ordered by every column in table order.
+- **HTML** (`*.html`): the page text exactly as rendered, UTF-8.
+
+## Comparison rules (WP16, "How it stays safe")
+
+- **Tables are compared as sorted rows**: as a multiset of rows, order ignored. Every column counts, ids included (`games.id` is the
+  key everything else refers to; `sessions.id` is assigned in insert order, which derive fixes).
+- **JSON is compared parsed, not as text**: key order and spacing never matter. That includes JSON held in text columns
+  (`story_result.members`, `achievements.detail_json`) and an observation's `payload`, whose key order org.json leaves to a `HashMap`
+  on the JVM and to insertion order on Android. Numbers compare by value (`2.0` equals `2`).
+- **HTML is compared byte for byte** after replacing only the CSP nonce and the CSRF value: the CSRF value is the
+  `<meta name="csrf" content="…">` value (`csrf` in `context.json`); there is no nonce today (the CSP allows inline script and style),
+  so that rule only applies once one is added. Spacing, attribute order and number formats all count.
+- **Values that are not fixed.** `story_result.sig` is a hash of the game's inputs that the Kotlin code uses only to skip unchanged games;
+  it is golden here, and a port that hashes differently will show it (a differing sig only causes one recompute). Nothing else in the
+  corpus depends on the machine, the time of the run or randomness.
+
+**Known source of HTML differences.** Some pages embed JSON that `org.json` wrote (script data in `<script>` blocks and `data-`
+attributes), so its key order is the JVM's `HashMap` order. The byte comparison holds for Rust only if the port writes those objects with
+the same key order; R3 should either reproduce that order or add a rule here that compares those embedded objects parsed.

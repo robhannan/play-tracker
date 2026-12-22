@@ -1,0 +1,98 @@
+{
+  "case": "xbox_360",
+  "inputs": [
+    "ach/xbox_360.json"
+  ],
+  "observations": [],
+  "observed_at": "2026-12-15T10:00:00Z",
+  "parsed": {
+    "items": [
+      {
+        "achId": "1",
+        "description": "Start.",
+        "earned": true,
+        "earnedAt": "2010-03-03T20:12:11Z",
+        "fetchedAt": "2026-12-15T10:00:00Z",
+        "group": null,
+        "hidden": false,
+        "icon": null,
+        "iconLocked": null,
+        "name": "Boot Up",
+        "rarity": null,
+        "source": "xbox",
+        "sourceGameId": "2"
+      },
+      {
+        "achId": "2",
+        "description": "Finish the game.",
+        "earned": true,
+        "earnedAt": null,
+        "fetchedAt": "2026-12-15T10:00:00Z",
+        "group": null,
+        "hidden": false,
+        "icon": null,
+        "iconLocked": null,
+        "name": "Offline One",
+        "rarity": null,
+        "source": "xbox",
+        "sourceGameId": "2"
+      },
+      {
+        "achId": "3",
+        "description": "Beat the final boss.",
+        "earned": false,
+        "earnedAt": null,
+        "fetchedAt": "2026-12-15T10:00:00Z",
+        "group": null,
+        "hidden": false,
+        "icon": null,
+        "iconLocked": null,
+        "name": "Locked",
+        "rarity": null,
+        "source": "xbox",
+        "sourceGameId": "2"
+      }
+    ],
+    "page": {
+      "items": [
+        {
+          "description": "Start.",
+          "earned": true,
+          "hidden": false,
+          "icon": null,
+          "id": "1",
+          "name": "Boot Up",
+          "rarity": null,
+          "time": "2010-03-03T20:12:11Z"
+        },
+        {
+          "description": "Finish the game.",
+          "earned": true,
+          "hidden": false,
+          "icon": null,
+          "id": "2",
+          "name": "Offline One",
+          "rarity": null,
+          "time": null
+        },
+        {
+          "description": "Beat the final boss.",
+          "earned": false,
+          "hidden": false,
+          "icon": null,
+          "id": "3",
+          "name": "Locked",
+          "rarity": null,
+          "time": null
+        }
+      ],
+      "next": null,
+      "unlocks": [
+        "2010-03-03T20:12:11Z"
+      ]
+    }
+  },
+  "source": "ach",
+  "state_in": null,
+  "state_out": null
+}

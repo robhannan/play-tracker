@@ -1,0 +1,64 @@
+{
+  "case": "logos-astro",
+  "inputs": [
+    "sgdb/logos-astro.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": [
+    {
+      "epilepsy": false,
+      "height": 496,
+      "humor": false,
+      "mime": "image/png",
+      "nsfw": false,
+      "style": "official",
+      "thumb": "https://cdn2.steamgriddb.com/logo_thumb/1ca2f82e3d208d4d56db7bcd9d6c20ce.png",
+      "url": "https://cdn2.steamgriddb.com/logo/1ca2f82e3d208d4d56db7bcd9d6c20ce.png",
+      "width": 742
+    },
+    {
+      "epilepsy": false,
+      "height": 560,
+      "humor": false,
+      "mime": "image/png",
+      "nsfw": false,
+      "style": "white",
+      "thumb": "https://cdn2.steamgriddb.com/logo_thumb/8cd556c46777dbe6e93610d81a64aa68.png",
+      "url": "https://cdn2.steamgriddb.com/logo/8cd556c46777dbe6e93610d81a64aa68.png",
+      "width": 3841
+    },
+    {
+      "epilepsy": false,
+      "height": 625,
+      "humor": false,
+      "mime": "image/png",
+      "nsfw": false,
+      "style": "official",
+      "thumb": "https://cdn2.steamgriddb.com/logo_thumb/d03c64e84edac525a1eedb6e14a4d8d0.png",
+      "url": "https://cdn2.steamgriddb.com/logo/d03c64e84edac525a1eedb6e14a4d8d0.png",
+      "width": 3841
+    },
+    {
+      "epilepsy": false,
+      "height": 185,
+      "humor": false,
+      "mime": "image/png",
+      "nsfw": false,
+      "style": "official",
+      "thumb": "https://cdn2.steamgriddb.com/logo_thumb/5d68f5141ca050882c871fdb0d97703b.png",
+      "url": "https://cdn2.steamgriddb.com/logo/5d68f5141ca050882c871fdb0d97703b.png",
+      "width": 1277
+    }
+  ],
+  "pick": {
+    "full": null,
+    "height": 625,
+    "shape": "LANDSCAPE",
+    "url": "https://cdn2.steamgriddb.com/logo_thumb/d03c64e84edac525a1eedb6e14a4d8d0.png",
+    "width": 3841
+  },
+  "source": "sgdb",
+  "state_in": null,
+  "state_out": null
+}

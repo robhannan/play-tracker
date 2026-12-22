@@ -1,0 +1,12 @@
+{
+  "case": "notfound",
+  "inputs": [
+    "sgdb/notfound.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": null,
+  "source": "sgdb",
+  "state_in": null,
+  "state_out": null
+}

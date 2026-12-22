@@ -28,6 +28,7 @@ fun main(args: Array<String>) {
         "token" -> token()
         "setup-code" -> println(Cli.setupCode(store()))
         "secret" -> secret(args.drop(1))
+        "golden" -> golden(args.drop(1))
         "help", "--help", "-h" -> println(USAGE)
         else -> usage()
     }
@@ -39,7 +40,9 @@ private const val USAGE = """usage: playd [command]
   token                 print the receiver token (for the Mac agent and the tools)
   secret set <key>      store a key or token: the value comes from stdin, or a hidden prompt in a terminal
   secret list           the names of the stored secrets
-  secret delete <key>   remove a stored secret"""
+  secret delete <key>   remove a stored secret
+  golden <out-dir> [--fixtures <dir>]
+                        write the golden corpus for the Rust port (development only: rust/golden/README.md)"""
 
 private fun usage(): Nothing {
     System.err.println(USAGE)
@@ -113,6 +116,19 @@ private fun serve() {
         scheduler.stop()
     })
     Journal.log("Playd server running: data ${config.data}, port ${config.port}" + (if (config.urls.isEmpty()) "" else ", address ${config.urls.joinToString(" ")}"))
+}
+
+/** `golden <out-dir> [--fixtures <dir>]`: the corpus ([io.github.robhannan.playtracker.server.golden.Golden]); the fixtures default to the repo's. */
+private fun golden(args: List<String>) {
+    val out = args.firstOrNull()?.takeIf { !it.startsWith("--") } ?: usage()
+    val i = args.indexOf("--fixtures")
+    val fixtures = if (i >= 0) File(args.getOrNull(i + 1) ?: usage()) else io.github.robhannan.playtracker.server.golden.Golden.defaultFixtures()
+    try {
+        io.github.robhannan.playtracker.server.golden.Golden.run(File(out), fixtures)
+    } catch (e: IllegalArgumentException) {
+        fail(e.message)
+    }
+    println("golden corpus written to $out")
 }
 
 private fun token() {

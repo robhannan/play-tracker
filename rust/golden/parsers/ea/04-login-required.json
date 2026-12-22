@@ -1,0 +1,13 @@
+{
+  "case": "04-login-required",
+  "error": "EA needs a new sign-in",
+  "inputs": [
+    "ea/login-required.json"
+  ],
+  "observations": [],
+  "observed_at": "2026-12-15T10:00:00Z",
+  "parsed": null,
+  "source": "ea",
+  "state_in": null,
+  "state_out": null
+}
