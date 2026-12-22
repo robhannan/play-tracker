@@ -1,6 +1,6 @@
 package io.github.robhannan.playtracker.core
 
-import io.github.robhannan.playtracker.android.Db
+import io.github.robhannan.playtracker.core.db.Db
 import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.derive.DeriveResult
 import io.github.robhannan.playtracker.core.derive.SessionRow
@@ -112,7 +112,7 @@ class SessionRowsTest {
 
     private fun sqliteAvailable() = runCatching { ProcessBuilder("sqlite3", "-version").start().waitFor() == 0 }.getOrDefault(false)
 
-    /** What [io.github.robhannan.playtracker.android.Db.replaceDerived] does to `sessions`, in one transaction. */
+    /** What [io.github.robhannan.playtracker.core.db.Db.replaceDerived] does to `sessions`, in one transaction. */
     private fun replaceSql(r: DeriveResult) = "BEGIN;\n${SessionSql.DELETE_DERIVED};\n" + SessionSql.inserts(r.sessions).joinToString("") { "$it;\n" } + "COMMIT;\n"
 
     @Test fun aRebuildReplacesDerivedRowsAndKeepsWp8Rows() {

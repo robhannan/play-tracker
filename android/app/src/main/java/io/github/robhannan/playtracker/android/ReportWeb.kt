@@ -1,0 +1,163 @@
+package io.github.robhannan.playtracker.android
+
+import io.github.robhannan.playtracker.core.db.DbStoryStore
+import android.content.Context
+import io.github.robhannan.playtracker.core.InvalidObservation
+import io.github.robhannan.playtracker.core.WebHooks
+import io.github.robhannan.playtracker.core.ach.Story
+import io.github.robhannan.playtracker.core.db.Db
+import io.github.robhannan.playtracker.core.db.ReportQueries
+import io.github.robhannan.playtracker.core.derive.Derive
+import io.github.robhannan.playtracker.core.report.AchView
+import io.github.robhannan.playtracker.core.report.GamePage
+import io.github.robhannan.playtracker.core.report.Html
+import io.github.robhannan.playtracker.core.report.PlayedChoice
+import io.github.robhannan.playtracker.core.report.Replay
+import io.github.robhannan.playtracker.core.report.ReplayPage
+import io.github.robhannan.playtracker.core.report.Resolve
+import io.github.robhannan.playtracker.core.report.WantToPlay
+import java.time.Instant
+
+/** The receiver's report hooks: render the page, and store a decision then rebuild before answering. */
+object ReportWeb {
+    private val resolveLock = Any()
+
+    /** What Settings may show for each setup key ([io.github.robhannan.playtracker.core.setup.Setup.shown]); the Steam ID falls back to the build's. */
+    private fun setupShown(c: Context, secrets: KeystoreSecrets): Map<String, String?> =
+        io.github.robhannan.playtracker.core.setup.Setup.SHOWN_KEYS.associateWith { key ->
+            if (key == io.github.robhannan.playtracker.core.setup.Setup.STEAM_ID) Sources.steamId(c).ifEmpty { null }
+            else io.github.robhannan.playtracker.core.setup.Setup.shown(key, secrets.get(key))
+        }
+
+    fun hooks(c: Context): WebHooks {
+        val app = c.applicationContext
+        val secrets = KeystoreSecrets.get(app)
+        val setup = io.github.robhannan.playtracker.core.setup.SetupActions(
+            object : io.github.robhannan.playtracker.core.setup.SetupStore {
+                override fun get(key: String) = secrets.get(key)
+                override fun put(key: String, value: String) = secrets.put(key, value)
+                override fun remove(key: String) = secrets.remove(key)
+            },
+            UrlHttp(5_000, 8_000), { Instant.now() },
+            changed = { key ->
+                // The key name only, never the value.
+                Journal.log("settings: $key saved")
+                if (key != "tailscale.host") runCatching { CollectJob.bookSoon(app, "settings: $key saved") }
+            },
+        )
+        return WebHooks(
+            page = { csrf ->
+                Html.render(ReportQueries.load(Db.get(app).readableDatabase, Instant.now(), Sources.enabled(app).map { it.name } + "derive"), csrf, setup = setupShown(app, secrets))
+            },
+            setup = { body -> setup.save(body) },
+            nintendoSignIn = { body -> setup.nintendo(body) },
+            readIcon = { io.github.robhannan.playtracker.core.db.PhoneIconRows.read(Db.get(app).readableDatabase, it) },
+            storeIcon = { pkg, bytes -> PhoneIcons.store(Db.get(app).writableDatabase, pkg, bytes) },
+            resolve = { actions -> resolve(app, actions) },
+            replayCover = { id ->
+                val art = ReportQueries.loadArt(Db.get(app).readableDatabase, id)[id]
+                ReplayCover.get((art?.poster ?: art?.backdrop)?.src)
+            },
+            replay = { year ->
+                val now = Instant.now()
+                val y = year ?: Replay.defaultYear(now)
+                val input = ReportQueries.loadReplay(Db.get(app).readableDatabase, now, y)
+                ReplayPage.render(Replay.compute(input), input)
+            },
+            achievements = { key -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { AchView.page(it) } },
+            game = { key, csrf ->
+                val db = Db.get(app).readableDatabase
+                val detail = if (key.source == WantToPlay.PAGE_SOURCE) {
+                    // Only look up an id from an active saved entry, never an arbitrary URL parameter.
+                    Db.wantedGames(db).singleOrNull { it.pageKey == key }?.let { entry ->
+                        val metadata = entry.igdbId?.let { IgdbPhase.savedDetail(app, it) }
+                        val art = SgdbPhase.savedArt(app, entry, metadata?.info?.steamUrl)
+                        entry.detail(Instant.now(), metadata, ReportQueries.imageChoices(db).applyTo(art))
+                    }
+                } else if (key.source == PlayedChoice.PAGE_SOURCE) {
+                    Db.playedGames(db).values.singleOrNull { it.pageKey == key }?.let { entry ->
+                        val metadata = IgdbPhase.savedDetail(app, entry.igdbId)
+                        // Opening the page is a request: fetch missing SteamGridDB art now (a few requests at most), as Start Playing pages do.
+                        val art = SgdbPhase.savedArt(app, entry.artworkEntry, metadata?.info?.steamUrl)
+                        entry.detail(Instant.now(), metadata, ReportQueries.loadPrefs(db, listOf(key)),
+                            DbStoryStore(db).playedCompletions()[key], ReportQueries.imageChoices(db).applyTo(art))
+                    }
+                } else ReportQueries.loadGame(db, Instant.now(), key)
+                detail?.let { GamePage.render(it, csrf) }
+            },
+            artChoice = { c ->
+                Db.get(app).storeArtChoice(c).also {
+                    Journal.log(if (c.imageChoice != null) "art: ${c.imageChoice?.role?.wire} updated for $it key(s)" else if (c.igdb != null) "art: IGDB game ${(c.igdb as? io.github.robhannan.playtracker.core.igdb.IgdbRef.Id)?.id ?: "by address"} set by the user for $it key(s)" else if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")
+                }
+            },
+            artOptions = { id, role -> SgdbPhase.artOptions(app, id, role) },
+            discover = { DiscoverStore.report(Db.get(app), it, IgdbPhase.configured(app)) },
+            bulkPlayed = { DiscoverStore.bulk(app, it) },
+            gameSearch = { DiscoverStore.search(Db.get(app).readableDatabase, IgdbPhase.toolbarSearch(app, it)) },
+            wantSearch = { IgdbPhase.search(app, it) },
+            continueChoice = { Db.get(app).storeContinue(it) },
+            wantMove = { Db.get(app).moveWant(it) },
+            wantChoice = { Db.get(app).storeWant(it) },
+            goalChoice = { d ->
+                synchronized(resolveLock) {
+                    val (gameId, story) = Db.get(app).storeGoal(d)
+                    Journal.log("goals: ${d.javaClass.simpleName.lowercase()} set by the user for a game" + if (story) ", story updated" else "")
+                    if (story) StoryRunner.forGame(app, gameId)
+                }
+            },
+            prefChoice = { d ->
+                Db.get(app).storePref(d)
+                Journal.log("prefs: ${d.pref.wire} set by the user for a game")
+            },
+            storyChoice = { o ->
+                synchronized(resolveLock) {
+                    val db = Db.get(app)
+                    if (o.game.source == PlayedChoice.PAGE_SOURCE) {
+                        db.storePlayedCompletion(o)
+                    } else {
+                        val gameId = db.storeStoryOverride(o)
+                        if (!o.action.isTrophy) StoryRunner.forGame(app, gameId)
+                    }
+                    Journal.log("story: ${o.action.wire} set by the user for a game")
+                }
+            },
+        )
+    }
+
+    /**
+     * Stores the decisions and runs derive **synchronously** before returning, so the reload that follows the 200 shows the change
+     * (the once-a-minute debounce is for the stream of Mac and TV posts, not for a person clicking). Requests are serialised.
+     * Decisions are stamped one second apart starting after every stored decision, so their order is the order they were made in.
+     */
+    private fun resolve(c: Context, all: List<io.github.robhannan.playtracker.core.report.ResolveAction>): Int = synchronized(resolveLock) {
+        val db = Db.get(c)
+        // A merge with a game added by hand on one side folds that entry into the tracked game (Db.attachPlayed); it has no keys to alias.
+        val (attach, actions) = all.partition {
+            it is io.github.robhannan.playtracker.core.report.ResolveAction.Merge && (it.a.source == PlayedChoice.PAGE_SOURCE || it.b.source == PlayedChoice.PAGE_SOURCE)
+        }
+        var attached = 0
+        for (m in attach.filterIsInstance<io.github.robhannan.playtracker.core.report.ResolveAction.Merge>()) {
+            val played = if (m.a.source == PlayedChoice.PAGE_SOURCE) m.a else m.b
+            val tracked = if (played == m.a) m.b else m.a
+            if (tracked.source == PlayedChoice.PAGE_SOURCE) throw InvalidObservation("Pick a tracked game for one side")
+            val (gameId, story) = db.attachPlayed(played, tracked)
+            if (story) StoryRunner.forGame(c, gameId)
+            Journal.log("resolve: a game added by hand was merged into a tracked game")
+            attached++
+        }
+        if (actions.isEmpty()) return attached
+        val rdb = db.readableDatabase
+        val last = ReportQueries.lastDecisionAt(rdb)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        val now = Instant.now()
+        val start = if (last != null && !last.isBefore(now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) last.plusSeconds(1) else now
+        val hidden by lazy { ReportQueries.hiddenGames(rdb).flatMap { it.keys }.toSet() }
+        val obs = Resolve.toObservations(
+            actions, start, { ReportQueries.isKnownKey(rdb, it) },
+            isHidden = { it in hidden }, gameName = { ReportQueries.gameName(rdb, it) },
+        )
+        val r = db.insertObservations(obs)
+        Journal.log("resolve: stored ${r.stored} decision(s) (${actions.joinToString(",") { it.javaClass.simpleName }})")
+        DeriveRunner.runNow(c)
+        r.stored + attached
+    }
+}
