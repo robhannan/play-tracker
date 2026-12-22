@@ -1048,7 +1048,7 @@ WP16 Rust rewrite: after WP15, only when the user asks
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
-| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) built and tested, PR open, not yet on the SHIELD; 3b to 6 open |
+| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82); 3b to 6 open |
 | WP16 Rust rewrite | Later, only on request (decision 10) |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
@@ -2779,4 +2779,17 @@ can run the same code:
 read" checks look for `c.db` instead of `Db.get(c)`.
 
 **Verified.** Java 17, `./gradlew --console=plain -q :core:test :app:testDebugUnitTest :app:assembleDebug :phone:testDebugUnitTest` passes: `:core`
-773 tests (11 skipped), the same 773 and 11 as before; `:phone` 43. Not yet installed on the SHIELD (after the PR, as for steps 1 and 2).
+773 tests (11 skipped), the same 773 and 11 as before; `:phone` 43.
+
+**Installed on the SHIELD (2026-12-22, after PR #82 was opened and rebased on `main` c5191eb).** The device had a build of unknown origin from 12:01,
+so a build of `main` went on first (12:17) as the baseline, then this branch (12:18). Schema 19 on both, `STEAM_ID` set (checked in the install
+command). Checked, without changing any data by hand:
+- **Reads.** The report (1,098,202 bytes), three game pages (Steam, Xbox, Android) and `/replay`, fetched signed in on each build, are byte-for-byte
+  identical, so `ReportWeb` and the receiver serve exactly as before from core.
+- **Writes through the receiver.** One exported row posted back to `/v1/restore` answered `{"stored":0,"duplicates":1}`. Ratings and favourites set
+  in the report while it ran were stored (`prefs:` lines in the log).
+- **Start-up.** `MY_PACKAGE_REPLACED` started the service, `ReceiverServer` logged "receiver listening on 8473", and the job was scheduled.
+- **Scheduling.** The TV's nudge (`POST /v1/refresh`) booked an early run, which the audio rule deferred (audio was playing; 5 of 8), as before.
+- **A full collect run** at 12:33 through `Collect.run`: every source ran and committed (0 new), with per-source CPU times (93–571 ms), so
+  `Platform.cpu` is Android's; the PSN trophy phase, SteamGridDB (40 requests, 100,964 bytes, its byte budget reached, so `Platform.rxBytes` counts)
+  and IGDB (24 details) all ran in order. Derive did nothing because nothing was new. No crash in logcat.
