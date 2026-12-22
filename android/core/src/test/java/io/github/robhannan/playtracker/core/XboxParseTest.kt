@@ -1,6 +1,6 @@
 package io.github.robhannan.playtracker.core
 
-import io.github.robhannan.playtracker.android.sources.XboxSource
+import io.github.robhannan.playtracker.core.sources.XboxSource
 import io.github.robhannan.playtracker.core.report.Fixes
 import io.github.robhannan.playtracker.core.sources.XboxParse
 import io.github.robhannan.playtracker.core.sources.XboxTitle

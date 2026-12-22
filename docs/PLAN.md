@@ -91,7 +91,7 @@ Pieces and where they run:
 The TV watcher is what turns "Saturday: 2 h 10 m of a PS5 game" into "Saturday 19:40–21:50". It is optional, **not built**, and
 everything else works without it.
 
-**The jobs (`android/CollectJob.kt`).** The hourly job (JobScheduler id 1, periodic 60 min with 15 min flex, any network, persisted) runs each
+**The jobs (`core/host/Collect.kt`, scheduled by `android/CollectJob.kt`).** The hourly job (JobScheduler id 1, periodic 60 min with 15 min flex, any network, persisted) runs each
 enabled source with a 20 s limit inside a 60 s wall cap, writes its observations, then runs the enrichment phases in this order: achievements and
 trophies (with their items, icons and Xbox unlock dates), derive (followed by the story results, `StoryRunner`), SteamGridDB, IGDB. A phase starts only
 if enough of the 60 s cap is left, and each has its own request and byte caps.
@@ -130,8 +130,8 @@ lists only active players): Kodi keeps a silent track open after playback stops 
   (`:core` is a plain JVM module, so its task is `test`; a bare `testDebugUnitTest` runs only `:app` and `:phone`).
   Package `io.github.robhannan.playtracker`. A separate app from the scrobbler.
 - **`:core` module (WP15, 2026-12-22).** `core/` is its own Gradle module (`android/core`, Kotlin JVM, Java 17), which `:app` depends on and the
-  home server will too. `org.json` is `compileOnly` there: the app gets it from Android. Tests that need `android/` classes stay in `:app`; helpers
-  both modules' tests share (`scriptHas`, `sourceText`, `PhoneFixtures`) and the trimmed API fixtures are `:core`'s test fixtures
+  home server will too. `org.json` is `compileOnly` there: the app gets it from Android. Since step 3a every unit test is in `:core` (`:app` has none);
+  helpers tests share (`scriptHas`, `sourceText`, `PhoneFixtures`) and the trimmed API fixtures are `:core`'s test fixtures
   (`core/src/testFixtures`). Core no longer compiles against `android.jar`, so nothing checks at build time that a JDK API it uses exists on
   Android 9 (minSdk 28): keep to what Android has.
 - **Keep logic off Android.** Parsing, derive and merge code live in plain Kotlin files that don't import `android.*`,
@@ -219,19 +219,24 @@ play-tracker/
         report/             Html (the report), GamePage, GameHeader, AchView, StoryView, GoalView, IgdbView, ArtView, Hero, Heatmap, PlatformCharts, GameFilter,
                             Resolve (POST bodies), BulkPlayedView (Add played games), Qr, ReportLink, Favicon, TvStatus (the status screen's content), icons,
                             Replay (a year's stats), ReplayPage (the year-end Replay at /replay); Brand and WebScripts are generated
+        host/               what used to be Android glue (WP15 step 3a), on any platform through Host (db, SecretStore, files dir, build flags, booking runs,
+                            icon re-encoding), Platform (clock, CPU, network bytes) and Journal (the log's sink)
+          Collect.kt        one collect run: sources, derive, then the phases below (the SHIELD's CollectJob schedules it)
+          ReceiverServer.kt the LAN HTTP server (4.4): accept thread, a thread per request, the routes' storage; ReportWeb.kt the report hooks
+          Sources.kt Http.kt (UrlHttp)   which sources are enabled; HttpURLConnection client
+          AchPhase.kt SgdbPhase.kt IgdbPhase.kt StoryRunner.kt DeriveRunner.kt   enrichment phases and the derive/story runners
+          DiscoverStore.kt ReplayCover.kt PhoneIcons.kt   Discover's rows, Replay's cover, phone icons (the check, then PhoneIconRows)
+        sources/            also SteamSource, PsnSource, XboxSource, NintendoSource (call Http, hand JSON to the parsers; WP15 step 3a)
     app/src/main/java/io/github/robhannan/playtracker/   :app, the SHIELD app
       android/              Android glue
+        AndroidHost.kt      core's Host on the SHIELD (Db.get, KeystoreSecrets, BuildConfig, CollectJob bookings, BitmapFactory icon check)
         AndroidSql.kt       core's SqlDb over Android's SQLite, the SQLiteOpenHelper (runs Db.create/Db.upgrade) and `Db.get(context)`
-        ReportWeb.kt        the receiver's report hooks (render, store a decision, settings), over core/db/ReportQueries
-        Secrets.kt          Keystore-encrypted store (4.5)
-        CollectJob.kt       JobService: sources, derive, then the phases below
-        Sources.kt  sources/   SteamSource, PsnSource, XboxSource, NintendoSource (call Http, hand JSON to the core parsers)
-        AchPhase.kt SgdbPhase.kt IgdbPhase.kt StoryRunner.kt DeriveRunner.kt   enrichment phases and the derive/story runners
-        Receiver.kt         LAN HTTP server (4.4) in a foreground service; BootReceiver
+        Secrets.kt          Keystore-encrypted store (4.5), core's SecretStore
+        CollectJob.kt       JobService: scheduling, audio deferral, catch-up bookings; runs core/host/Collect
+        Receiver.kt         foreground service around core/host/ReceiverServer; BootReceiver
         MainActivity.kt     status screen on the TV (own :ui process, native views): this week vs last, sources, collect job, QR links, log
         TokenExportActivity.kt DeriveBenchReceiver.kt   debug-only, DUMP-guarded (token export for the tools; derive benchmark)
-        Journal.kt          log (files/log.txt)
-    app/src/test/…          unit tests that need android/ classes (the sources' collect calls); `./gradlew :app:testDebugUnitTest`
+        Journal.kt          FileJournal: the log (files/log.txt, logcat) and Android's Platform meters
     phone/                  the Android phone app (WP14 part A; package io.github.robhannan.playtracker.phone, minSdk 29, same toolchain, no libraries)
       src/main/java/io/github/robhannan/playtracker/phone/
         core/               plain Kotlin, unit-tested on the Mac: SessionMachine (+ events), GameRules, PhoneState (state, spool, gaps) and PhoneRun, Wire, Send, PairLink
@@ -936,8 +941,13 @@ build working.
   2. **`Sql` interface.** Move the schema, migrations and queries of `Db.kt` and `ReportQueries.kt` into `:core` behind it, with the Android
      implementation in `:app`. Then install on the SHIELD and check that the database opens, a run completes and the report matches (one install,
      asked for first).
-  3. **`:server` module.** A `main()` that opens `/data/play.db` over JDBC, starts the receiver and runs the scheduler. Run it on the Mac against a
-     copy of the SHIELD's observations loaded through `POST /v1/restore`, and compare the report with the SHIELD's.
+  3. **`:server` module**, in two changes:
+     - **3a. The glue into core, behind `Host`.** The receiver, the collect run, the phases, the runners and the sources move from `android/` to
+       `core/host/` and `core/sources/`, and reach the platform only through a `Host` (db, secret store, files dir, build flags, booking runs,
+       re-encoding a phone icon) and `Platform` (clock, CPU time, network bytes). The SHIELD app keeps the service, the JobScheduler code, the Keystore
+       store, the status screen and `AndroidHost`. It changes the SHIELD app a lot, so it gets its own PR and install check, like steps 1 and 2.
+     - **3b. `:server`.** A `main()` that opens `/data/play.db` over JDBC, starts the receiver and runs the scheduler. Run it on the Mac against a
+       copy of the SHIELD's observations loaded through `POST /v1/restore`, and compare the report with the SHIELD's.
   4. **Secrets, token and CLI** as in the table.
   5. **Image and docs.** A multi-arch Dockerfile (slim JRE base), one volume `/data`, port 8473, a `docker-compose.yml` with an optional Caddy
      sidecar for HTTPS (the installable report needs it), and a README section that covers Docker Desktop on Windows.
@@ -1038,7 +1048,7 @@ WP16 Rust rewrite: after WP15, only when the user asks
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
-| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81); steps 3 to 6 open |
+| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82); 3b to 6 open |
 | WP16 Rust rewrite | Later, only on request (decision 10) |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
@@ -2739,3 +2749,47 @@ the build's `STEAM_ID` was set (checked in the install command). Checked, withou
   every source ran (Xbox stored 1 new observation through the compiled INSERT OR IGNORE), derive rebuilt all tables (392 games, 730 play days, 425
   lifetime, 20 sessions; write 131 ms, so `replaceDerived` with `Sql.quote` worked), story classified the 1 stale game and wrote it, and SteamGridDB and
   IGDB committed. The report's Sources section then showed each source's 11:22/11:23 run, so `recordRun` wrote. No crash in logcat.
+
+### WP15 · Step 3a: the glue into core, behind `Host` (2026-12-22)
+
+**What.** Everything the collect run and the receiver do, apart from Android's own services, moved from `android/` to `:core`, so the home server
+can run the same code:
+- `core/host/`: `AchPhase`, `SgdbPhase`, `IgdbPhase`, `DeriveRunner`, `StoryRunner`, `DiscoverStore`, `ReportWeb`, `ReplayCover`, `Sources`, `Http`
+  (`UrlHttp`) and `PhoneIcons`, moved with `git mv`. Two new files hold what used to be inside Android classes: `Collect.kt` (the body of
+  `CollectJob.runOnce`: the source loop with its 20 s limit and 60 s wall cap, then achievements, derive, SteamGridDB, IGDB, in the same order and
+  with the same time checks) and `ReceiverServer.kt` (the accept thread, at most 8 request threads, and the routes' storage, from `ReceiverService`).
+- `core/sources/`: `SteamSource`, `PsnSource`, `XboxSource`, `NintendoSource`.
+- They reach the platform through three things in `core/host/Host.kt`:
+  - `Host`: `db`, `secrets` (a `SecretStore`, which is `Secrets` plus `has` and `remove`), `filesDir`, `debug`, `buildSteamId`, `bookSoon`,
+    `bookRefresh` (the JobScheduler bookings), `reencodeIcon` (the 144×144 PNG check and re-encode, which needs a decoder).
+  - `Platform`: the clock, CPU time and network-byte counters, as functions the platform sets. On the SHIELD `FileJournal.init` plugs in
+    `SystemClock.elapsedRealtime`, `Process.getElapsedCpuTime` and `TrafficStats` for the app's uid, exactly what the moved code called before.
+    The defaults (for the server until 3b sets its own) are `System.nanoTime`, CPU 0 and bytes -1 ("unknown", which the byte caps already handle).
+  - `Journal`: a facade whose sink the platform sets. The SHIELD's log is now `android/Journal.kt`'s `FileJournal` (same file, logcat tag and
+    status-screen lines).
+- What stays in `android/`: `ReceiverService` (the foreground notification, the tokens, `ensureScheduled`, the start-up inbox ingest and derive,
+  and `ReceiverServer.start`/`stop`), `BootReceiver`, `CollectJob` (scheduling, the audio deferral, the catch-up bookings, then `Collect.run`),
+  `KeystoreSecrets` (now a `SecretStore`), `AndroidSql`, `AndroidHost` (the `Host`, one per process), `MainActivity`, the debug receivers.
+- The moved code's bodies are unchanged apart from mechanical replacements: `Context` → `Host`, `Db.get(c)` → `c.db`, `KeystoreSecrets.get(c)` →
+  `c.secrets`, `BuildConfig.DEBUG`/`STEAM_ID` → `c.debug`/`c.buildSteamId`, `SystemClock`/`Process`/`TrafficStats` → `Platform`, and
+  `CollectJob.bookSoon(app, …)` → `app.bookSoon(…)`.
+
+**Tests.** `SteamParseTest` and `XboxParseTest` moved to `:core` with the sources, so `:app` has no unit tests left. Source-text checks now read
+`core/host/Collect.kt`, `core/host/AchPhase.kt`, `SgdbPhase.kt`, `IgdbPhase.kt`, `Http.kt` and `ReceiverServer.kt`; the "without keys, no database
+read" checks look for `c.db` instead of `Db.get(c)`.
+
+**Verified.** Java 17, `./gradlew --console=plain -q :core:test :app:testDebugUnitTest :app:assembleDebug :phone:testDebugUnitTest` passes: `:core`
+773 tests (11 skipped), the same 773 and 11 as before; `:phone` 43.
+
+**Installed on the SHIELD (2026-12-22, after PR #82 was opened and rebased on `main` c5191eb).** The device had a build of unknown origin from 12:01,
+so a build of `main` went on first (12:17) as the baseline, then this branch (12:18). Schema 19 on both, `STEAM_ID` set (checked in the install
+command). Checked, without changing any data by hand:
+- **Reads.** The report (1,098,202 bytes), three game pages (Steam, Xbox, Android) and `/replay`, fetched signed in on each build, are byte-for-byte
+  identical, so `ReportWeb` and the receiver serve exactly as before from core.
+- **Writes through the receiver.** One exported row posted back to `/v1/restore` answered `{"stored":0,"duplicates":1}`. Ratings and favourites set
+  in the report while it ran were stored (`prefs:` lines in the log).
+- **Start-up.** `MY_PACKAGE_REPLACED` started the service, `ReceiverServer` logged "receiver listening on 8473", and the job was scheduled.
+- **Scheduling.** The TV's nudge (`POST /v1/refresh`) booked an early run, which the audio rule deferred (audio was playing; 5 of 8), as before.
+- **A full collect run** at 12:33 through `Collect.run`: every source ran and committed (0 new), with per-source CPU times (93–571 ms), so
+  `Platform.cpu` is Android's; the PSN trophy phase, SteamGridDB (40 requests, 100,964 bytes, its byte budget reached, so `Platform.rxBytes` counts)
+  and IGDB (24 details) all ran in order. Derive did nothing because nothing was new. No crash in logcat.

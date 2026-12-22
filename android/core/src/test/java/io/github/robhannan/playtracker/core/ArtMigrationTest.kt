@@ -19,6 +19,6 @@ class ArtMigrationTest {
         assertTrue(db.contains("const val VERSION = 19") && db.contains("7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) }"))
         // The cache directory is Android's files dir, so the SHIELD's opener deletes it, not core.
         assertTrue(sourceText("android/AndroidSql.kt").contains("if (oldVersion < 7) runCatching { File(appContext.filesDir, \"art\").deleteRecursively() }"))
-        for (gone in listOf("ArtFetcher", "ArtStore", "ArtImage")) assertFalse(gone, sourceFile("android/$gone.kt") != null)
+        for (gone in listOf("ArtFetcher", "ArtStore", "ArtImage")) assertFalse(gone, listOf("android", "core/host").any { sourceFile("$it/$gone.kt") != null })
     }
 }

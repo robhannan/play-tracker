@@ -49,6 +49,7 @@ import java.time.Instant
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
+import io.github.robhannan.playtracker.core.host.Sources
 
 /**
  * Status for the TV, styled like the report's dark theme: a header with the "Updated …" dot, the overview tiles (this week against last week,
@@ -99,7 +100,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Journal.init(this)
+        FileJournal.init(this)
         colourBars()
 
         val col = LinearLayout(this).apply {
@@ -372,7 +373,7 @@ class MainActivity : Activity() {
         val ip = lanIp()
         address.text = if (ip == null) "No network address yet" else "Report at http://$ip:${ReceiverService.PORT}/ · open it on a phone with Show phone link"
 
-        val status = runCatching { TvStatus.from(ReportQueries.loadStatus(db.readableDatabase, now, Sources.enabled(this).map { it.name } + "derive"), zone) }.getOrNull()
+        val status = runCatching { TvStatus.from(ReportQueries.loadStatus(db.readableDatabase, now, Sources.enabled(AndroidHost.get(this)).map { it.name } + "derive"), zone) }.getOrNull()
         if (status == null) showUnavailable() else showStatus(status)
 
         jobBody.text = jobText(now)
@@ -384,7 +385,7 @@ class MainActivity : Activity() {
                 append("\n").append(muted("[debug] test.key: ${v?.take(2) ?: "not set"}"))
             }
         }
-        val log = Journal.lines().asReversed().take(LOG_LINES)
+        val log = FileJournal.lines().asReversed().take(LOG_LINES)
         logBody.text = if (log.isEmpty()) "Nothing logged yet" else log.joinToString("\n")
     }
 

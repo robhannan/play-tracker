@@ -1,11 +1,6 @@
-package io.github.robhannan.playtracker.android
+package io.github.robhannan.playtracker.core.host
 
 import io.github.robhannan.playtracker.core.db.Db
-import android.content.Context
-import android.net.TrafficStats
-import android.os.Process
-import android.os.SystemClock
-import io.github.robhannan.playtracker.BuildConfig
 import io.github.robhannan.playtracker.core.Http
 import io.github.robhannan.playtracker.core.Secrets
 import io.github.robhannan.playtracker.core.ach.AchBudget
@@ -50,10 +45,10 @@ object AchPhase {
      * [rxSoFar]: bytes the job's sources already received; [wallLeftMs]: what is left of the job's 60 s. Returns the number of games still waiting for their
      * first item fetch that a run can reach (PSN only when its auth is not known to be broken, Xbox only when its hourly quota allowed items this run).
      */
-    fun run(c: Context, http: Http, secrets: Secrets, psn: PsnHandoff?, xbox: XboxHandoff?, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()): Int {
-        val db = Db.get(c)
+    fun run(c: Host, http: Http, secrets: Secrets, psn: PsnHandoff?, xbox: XboxHandoff?, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()): Int {
+        val db = c.db
         val budget = AchBudget()
-        val clock = { SystemClock.elapsedRealtime() }
+        val clock = { Platform.elapsedMs() }
         val started = clock()
         val bytesLeft = budget.left(rxSoFar)
         val steamKey = secrets.get("steam.apikey")?.trim().orEmpty()
@@ -92,12 +87,10 @@ object AchPhase {
             (if (xboxOk) AchItemsPlan.iconUnfilled(cands.filter { it.id in xboxTitleIds }, itemState, "xbox") else 0)
         val steamIconPicks = if (steamOn) AchItemsPlan.iconPlan(itemState, "steam", AchItemsPlan.ICON_SCHEMA_MAX) else emptyList()
         if (steamPlan.isEmpty() && steamIconPicks.isEmpty() && psn == null && psnItemPicks.isEmpty() && xboxPicks.isEmpty() && steamItemPicks.isEmpty() && steamRarityPicks.isEmpty() && xboxItemPicks.isEmpty()) return 0   // nothing to ask this run: no request, no run row
-
-        val uid = Process.myUid()
         val startedAt = Instant.now()
-        val cpu0 = Process.getElapsedCpuTime()
-        val rx0 = TrafficStats.getUidRxBytes(uid)
-        val tx0 = TrafficStats.getUidTxBytes(uid)
+        val cpu0 = Platform.cpuMs()
+        val rx0 = Platform.rxBytes()
+        val tx0 = Platform.txBytes()
         val rows = ArrayList<AchRow>()
         val items = ArrayList<AchItem>()
         val states = LinkedHashMap<String, JSONObject>()
@@ -237,10 +230,10 @@ object AchPhase {
         runCatching { db.commitAch(rows, states) }.onFailure { errors.add("achievements not stored: ${it.javaClass.simpleName}") }
         runCatching { db.commitAchItems(items, itemState?.let { mapOf(AchItemsPlan.STATE to it) } ?: emptyMap()) }.onFailure { errors.add("achievement items not stored: ${it.javaClass.simpleName}") }
         for ((id, m) in iconCommits) runCatching { db.commitIcons("steam", id, m, itemState) }.onFailure { errors.add("icons not stored: ${it.javaClass.simpleName}") }
-        val cpu = Process.getElapsedCpuTime() - cpu0
+        val cpu = Platform.cpuMs() - cpu0
         db.recordRun(
             "achievements", startedAt.iso(), Instant.now().iso(), errors.isEmpty(), errors.joinToString("; ").ifEmpty { null }, rows.size + dateRows + items.size, cpu,
-            byteDelta(rx0, TrafficStats.getUidRxBytes(uid)), byteDelta(tx0, TrafficStats.getUidTxBytes(uid)),
+            byteDelta(rx0, Platform.rxBytes()), byteDelta(tx0, Platform.txBytes()),
         )
         // A run that stored nothing new and erred is not worth a quick repeat: the hourly run (and the per-game retry wait) takes it from there.
         return if (items.isEmpty() && errors.isNotEmpty()) 0 else backlog()

@@ -1,10 +1,6 @@
-package io.github.robhannan.playtracker.android
+package io.github.robhannan.playtracker.core.host
 
 import io.github.robhannan.playtracker.core.db.Db
-import android.content.Context
-import android.net.TrafficStats
-import android.os.Process
-import android.os.SystemClock
 import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.art.ArtRole
 import io.github.robhannan.playtracker.core.art.ImageChoice
@@ -39,13 +35,13 @@ object SgdbPhase {
         ?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
     /** Run one normal, rate-limited artwork request without committing its automatic pick. */
-    fun artOptions(c: Context, id: Long, role: ArtRole): List<ImageChoice> {
-        val db = Db.get(c)
+    fun artOptions(c: Host, id: Long, role: ArtRole): List<ImageChoice> {
+        val db = c.db
         if (!lock.tryLock()) throw InvalidObservation("Artwork is refreshing. Try again shortly.")
         try {
             val now = Instant.now()
             if (blockedUntil(db)?.isAfter(now) == true) throw InvalidObservation("SteamGridDB is temporarily unavailable.")
-            val key = KeystoreSecrets.get(c).get("steamgriddb.apikey")?.trim().orEmpty()
+            val key = c.secrets.get("steamgriddb.apikey")?.trim().orEmpty()
             if (key.isEmpty()) throw InvalidObservation("SteamGridDB is not configured.")
             val game = db.artworkGame(id)
                 ?: throw InvalidObservation("Reload the game to check its artwork match.")
@@ -59,8 +55,8 @@ object SgdbPhase {
         }
     }
 
-    fun savedArt(c: Context, entry: WantToPlay, steamUrl: String?): GameArt {
-        val db = Db.get(c)
+    fun savedArt(c: Host, entry: WantToPlay, steamUrl: String?): GameArt {
+        val db = c.db
         fun cached() = db.savedArt(entry, steamUrl)
         if (!lock.tryLock()) return cached().second
         try {
@@ -68,7 +64,7 @@ object SgdbPhase {
             val now = Instant.now()
             val plan = SgdbPlanner.plan(listOf(input), now)
             if (plan.isEmpty() || blockedUntil(db)?.isAfter(now) == true) return art
-            val key = KeystoreSecrets.get(c).get("steamgriddb.apikey")?.trim().orEmpty()
+            val key = c.secrets.get("steamgriddb.apikey")?.trim().orEmpty()
             if (key.isEmpty()) return art
             val out = SgdbRun.run(reportHttp, key, plan, now, SgdbLimits(maxRequests = 5, maxMs = 8_000))
             out.blockUntil?.let { db.putState(STATE, JSONObject().put("block_until", it)) }
@@ -83,7 +79,7 @@ object SgdbPhase {
     }
 
     /** [rxSoFar]: bytes the job already received; [wallLeftMs]: what is left of the job's 60 s. */
-    fun run(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()) {
+    fun run(c: Host, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()) {
         if (!lock.tryLock()) return
         try {
             collect(c, http, secrets, rxSoFar, wallLeftMs, now)
@@ -92,10 +88,10 @@ object SgdbPhase {
         }
     }
 
-    private fun collect(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant) {
+    private fun collect(c: Host, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant) {
         val key = secrets.get("steamgriddb.apikey")?.trim().orEmpty()
         if (key.isEmpty()) return
-        val db = Db.get(c)
+        val db = c.db
         runCatching { db.replayArt() }  // art choices restored from a backup, if any, before the plan reads sgdb_game
         val blocked = blockedUntil(db)
         if (blocked != null && blocked.isAfter(now)) return
@@ -103,13 +99,11 @@ object SgdbPhase {
         if (bytes < 20_000L) return
         val plan = SgdbPlanner.plan(db.sgdbGames(), now)
         if (plan.isEmpty()) return
-
-        val uid = Process.myUid()
         val startedAt = Instant.now()
-        val cpu0 = Process.getElapsedCpuTime()
-        val rx0 = TrafficStats.getUidRxBytes(uid)
-        val tx0 = TrafficStats.getUidTxBytes(uid)
-        val limits = SgdbLimits(maxBytes = bytes, maxMs = minOf(20_000L, wallLeftMs - 6_000L), clock = { SystemClock.elapsedRealtime() })
+        val cpu0 = Platform.cpuMs()
+        val rx0 = Platform.rxBytes()
+        val tx0 = Platform.txBytes()
+        val limits = SgdbLimits(maxBytes = bytes, maxMs = minOf(20_000L, wallLeftMs - 6_000L), clock = { Platform.elapsedMs() })
         var error: String? = null
         try {
             val out = SgdbRun.run(http, key, plan, now, limits)
@@ -123,12 +117,12 @@ object SgdbPhase {
             )
             val stored = out.matched + out.images
             db.recordRun(
-                STATE, startedAt.iso(), Instant.now().iso(), error == null, error, stored, Process.getElapsedCpuTime() - cpu0,
-                byteDelta(rx0, TrafficStats.getUidRxBytes(uid)), byteDelta(tx0, TrafficStats.getUidTxBytes(uid)),
+                STATE, startedAt.iso(), Instant.now().iso(), error == null, error, stored, Platform.cpuMs() - cpu0,
+                byteDelta(rx0, Platform.rxBytes()), byteDelta(tx0, Platform.txBytes()),
             )
         } catch (e: Exception) {
             val what = "steamgriddb: ${e.javaClass.simpleName}"
-            db.recordRun(STATE, startedAt.iso(), Instant.now().iso(), false, what, 0, Process.getElapsedCpuTime() - cpu0, byteDelta(rx0, TrafficStats.getUidRxBytes(uid)), byteDelta(tx0, TrafficStats.getUidTxBytes(uid)))
+            db.recordRun(STATE, startedAt.iso(), Instant.now().iso(), false, what, 0, Platform.cpuMs() - cpu0, byteDelta(rx0, Platform.rxBytes()), byteDelta(tx0, Platform.txBytes()))
             Journal.log(what)
         }
     }

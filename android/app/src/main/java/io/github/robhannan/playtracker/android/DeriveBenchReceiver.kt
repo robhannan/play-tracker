@@ -13,6 +13,8 @@ import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.derive.Synthetic
 import io.github.robhannan.playtracker.core.report.Html
 import java.io.File
+import io.github.robhannan.playtracker.core.host.Journal
+import io.github.robhannan.playtracker.core.host.DeriveRunner
 
 /**
  * Debug builds only (WP7 acceptance): `adb shell am broadcast -n io.github.robhannan.playtracker/.android.DeriveBenchReceiver -a io.github.robhannan.playtracker.DERIVE_BENCH`
@@ -27,7 +29,7 @@ class DeriveBenchReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         Thread({
             try {
-                Journal.init(app)
+                FileJournal.init(app)
                 bench(app)
             } catch (e: Throwable) {
                 Journal.log("derive bench failed: ${e.javaClass.simpleName}")

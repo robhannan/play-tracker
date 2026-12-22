@@ -3,6 +3,7 @@ package io.github.robhannan.playtracker.android
 import android.app.Activity
 import android.os.Bundle
 import io.github.robhannan.playtracker.BuildConfig
+import io.github.robhannan.playtracker.core.host.Journal
 
 /**
  * Debug builds only: `adb shell am start -n io.github.robhannan.playtracker/.android.TokenExportActivity --ez export_token true`
@@ -12,7 +13,7 @@ import io.github.robhannan.playtracker.BuildConfig
 class TokenExportActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Journal.init(this)
+        FileJournal.init(this)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("export_token", false)) {
             try {
                 KeystoreSecrets.get(this).exportReceiverToken()

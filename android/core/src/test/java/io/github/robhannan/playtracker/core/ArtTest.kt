@@ -396,7 +396,7 @@ class ArtTest {
     private fun source(rel: String): String = sourceText(rel)
 
     @Test fun noDownloadCodeIsLeft() {
-        val http = source("android/Http.kt") + source("android/SgdbPhase.kt") + source("android/CollectJob.kt")
+        val http = source("core/host/Http.kt") + source("core/host/SgdbPhase.kt") + source("core/host/Collect.kt")
         assertFalse(http.contains("BitmapFactory") || http.contains("inSampleSize") || http.contains("files/art"))
         val rx = source("core/ReceiverHttp.kt")
         assertFalse(rx.contains("ArtRoute") || rx.contains("/art/") || rx.contains("ArtBlob"))

@@ -1,4 +1,4 @@
-package io.github.robhannan.playtracker.android
+package io.github.robhannan.playtracker.core.host
 
 import io.github.robhannan.playtracker.core.Http
 import io.github.robhannan.playtracker.core.HttpRequest
