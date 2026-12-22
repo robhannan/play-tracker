@@ -1,6 +1,8 @@
 package io.github.robhannan.playtracker.android
 
-import android.database.sqlite.SQLiteDatabase
+import io.github.robhannan.playtracker.core.db.SqlDb
+import io.github.robhannan.playtracker.core.db.ReportQueries
+import io.github.robhannan.playtracker.core.db.Db
 import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.igdb.*
 import io.github.robhannan.playtracker.core.prefs.Prefs
@@ -23,7 +25,7 @@ internal object DiscoverStore {
     private val recent = linkedMapOf<Long, Discovery>()
 
     @Synchronized
-    fun search(sql: SQLiteDatabase, hits: List<Discovery>): String {
+    fun search(sql: SqlDb, hits: List<Discovery>): String {
         if (hits.isEmpty()) return ""
         for (hit in hits) {
             recent.remove(hit.id)
@@ -58,7 +60,7 @@ internal object DiscoverStore {
 
     private fun offer(games: Collection<IgdbCandidate>) = synchronized(offered) { for (g in games) { offered.remove(g.id); offered[g.id] = g } }
 
-    private fun owned(sql: SQLiteDatabase, ids: List<Long>): Map<Long, String> {
+    private fun owned(sql: SqlDb, ids: List<Long>): Map<Long, String> {
         val out = HashMap<Long, String>()
         Db.libraryKeys(sql, ids.distinct()).keys.forEach { out[it] = "In library" }
         Db.playedGames(sql).keys.forEach { if (it in ids) out[it] = "Played" }
@@ -108,7 +110,7 @@ internal object DiscoverStore {
 
     fun due(db: Db, day: LocalDate) = db.getState("discover_date")?.optString("day") != day.toString()
 
-    private fun platforms(sql: SQLiteDatabase): Set<Int> {
+    private fun platforms(sql: SqlDb): Set<Int> {
         val names = mutableListOf<String>()
         sql.rawQuery("SELECT platform FROM lifetime_totals UNION SELECT platform FROM play_days", null).use {
             while (it.moveToNext()) names.add(it.getString(0))
@@ -116,7 +118,7 @@ internal object DiscoverStore {
         return IgdbPlatforms.idsFor(names)
     }
 
-    private fun tastes(sql: SQLiteDatabase): List<Taste> {
+    private fun tastes(sql: SqlDb): List<Taste> {
         val prefs = Db.prefsByKey(sql)
         if (prefs.isEmpty()) return emptyList()
         val groups = mutableMapOf<Int, MutableList<KeyRef>>()

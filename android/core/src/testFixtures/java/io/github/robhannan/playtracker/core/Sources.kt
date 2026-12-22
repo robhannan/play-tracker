@@ -3,7 +3,7 @@ package io.github.robhannan.playtracker.core
 import java.io.File
 
 /**
- * A main source file of the Kotlin build, by its path below the package root `io/github/robhannan/playtracker/` (`android/Db.kt`,
+ * A main source file of the Kotlin build, by its path below the package root `io/github/robhannan/playtracker/` (`core/db/Db.kt`, `android/CollectJob.kt`,
  * `core/report/Html.kt`), or null. Tests run with their module as the working directory (`android/core` or `android/app`), or from
  * `android/` in an IDE, and `core/` and `android/` live in different modules, so every module's `src/main/java` is searched.
  */

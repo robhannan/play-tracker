@@ -1,16 +1,11 @@
-package io.github.robhannan.playtracker.android
+package io.github.robhannan.playtracker.core.db
 
 import io.github.robhannan.playtracker.core.report.WantToPlay
-import io.github.robhannan.playtracker.core.report.PlayedChoice
-import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.igdb.IgdbMeta
-import android.content.Context
 import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.report.HiddenGame
-import android.database.sqlite.SQLiteDatabase
 import io.github.robhannan.playtracker.core.ach.Dlc
 import io.github.robhannan.playtracker.core.ach.AchItem
-import io.github.robhannan.playtracker.core.report.AchView
 import io.github.robhannan.playtracker.core.ach.AchRow
 import io.github.robhannan.playtracker.core.ach.Story
 import io.github.robhannan.playtracker.core.ach.StoryOverrides
@@ -31,8 +26,6 @@ import io.github.robhannan.playtracker.core.report.ArtPick
 import io.github.robhannan.playtracker.core.report.ArtRef
 import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.GameDetail
-import io.github.robhannan.playtracker.core.report.GamePage
-import io.github.robhannan.playtracker.core.report.Html
 import io.github.robhannan.playtracker.core.report.ReportFact
 import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.ReportCandidate
@@ -45,7 +38,6 @@ import io.github.robhannan.playtracker.core.report.ReportSession
 import io.github.robhannan.playtracker.core.report.ReportSource
 import io.github.robhannan.playtracker.core.report.ReportTotal
 import io.github.robhannan.playtracker.core.report.Fmt
-import io.github.robhannan.playtracker.core.report.Resolve
 import io.github.robhannan.playtracker.core.report.HeatUnk
 import io.github.robhannan.playtracker.core.report.HeatPlay
 import io.github.robhannan.playtracker.core.report.Heatmap
@@ -53,19 +45,15 @@ import io.github.robhannan.playtracker.core.report.Weeks
 import io.github.robhannan.playtracker.core.report.ReplayInput
 import io.github.robhannan.playtracker.core.report.ReplayUnlock
 import io.github.robhannan.playtracker.core.report.Replay
-import io.github.robhannan.playtracker.core.report.ReplayPage
-import io.github.robhannan.playtracker.core.WebHooks
-import io.github.robhannan.playtracker.core.iso
 import java.time.Instant
 
 /**
- * The report's queries (thin: SQL in, the data classes of core/report out) and the receiver's two hooks. Reads only, except
- * [ReportWeb.resolve], which runs in the main process (the only writer). Works on any db with the schema, so the debug
- * benchmark can time it on a scratch file.
+ * The report's queries (thin: SQL in, the data classes of core/report out). Reads only. Works on any db with the schema, so the debug
+ * benchmark can time it on a scratch file. The receiver's hooks that call these are android/ReportWeb.kt (and, later, the home server's).
  */
 object ReportQueries {
     /** Everything the page shows. [expectedSources] are listed as "not run yet" until they have a run. */
-    fun load(db: SQLiteDatabase, now: Instant, expectedSources: List<String> = emptyList()): ReportData {
+    fun load(db: SqlDb, now: Instant, expectedSources: List<String> = emptyList()): ReportData {
         val today = Weeks.today(now)
         val since = Weeks.monday(today).minusDays(7).toString()
         val games = loadGames(db, null)
@@ -94,7 +82,7 @@ object ReportQueries {
         )
     }
 
-    fun hiddenGames(db: SQLiteDatabase): List<HiddenGame> =
+    fun hiddenGames(db: SqlDb): List<HiddenGame> =
         Derive.hiddenGames(Db.visibilityDecisions(db)).entries.groupBy({ it.value }, { KeyRef(it.key.source, it.key.sourceGameId) })
             .map { (decision, keys) -> HiddenGame(decision.title ?: keys.first().sourceGameId, keys) }
             .sortedBy { it.name.lowercase() }
@@ -103,7 +91,7 @@ object ReportQueries {
      * When each game's day-only play (Nintendo's daily minutes, platform totals) was last seen per platform since [since]: the latest `observed_at` of a
      * `daily` or `total` observation. Sources store these only when something changed (the dedupe key holds the minutes), so it is when new play arrived.
      */
-    private fun loadSeenAt(db: SQLiteDatabase, since: String): Map<Pair<Int, String>, Instant> {
+    private fun loadSeenAt(db: SqlDb, since: String): Map<Pair<Int, String>, Instant> {
         val out = HashMap<Pair<Int, String>, Instant>()
         db.rawQuery(
             "SELECT g.game_id, o.platform, MAX(o.observed_at) FROM observations o JOIN game_aliases g ON g.source = o.source AND g.source_game_id = o.source_game_id " +
@@ -119,7 +107,7 @@ object ReportQueries {
     }
 
     /** Match the detail page's latest total per alias and platform, including dates before the heatmap window. */
-    private fun loadReportedLast(db: SQLiteDatabase): Map<Int, java.time.LocalDate> {
+    private fun loadReportedLast(db: SqlDb): Map<Int, java.time.LocalDate> {
         val out = HashMap<Int, java.time.LocalDate>()
         db.rawQuery(
             "SELECT g.game_id, o.payload FROM observations o JOIN game_aliases g ON g.source = o.source AND g.source_game_id = o.source_game_id " +
@@ -142,7 +130,7 @@ object ReportQueries {
      * Sony's data report) kept apart. From it: minutes per day with tracked play (key present = active), minutes per day of imported play (used only where
      * there is no tracked play), and the games of each day for its text.
      */
-    private fun loadHeat(db: SQLiteDatabase, today: java.time.LocalDate): Heat {
+    private fun loadHeat(db: SqlDb, today: java.time.LocalDate): Heat {
         val since = today.minusDays((Heatmap.WINDOW_DAYS - 1).toLong())
         val older = HashMap<Int, java.time.LocalDate>()
         val daily = HashMap<java.time.LocalDate, Int>()
@@ -175,7 +163,7 @@ object ReportQueries {
      * Two aggregate queries by game and UTC hour (some hundreds of rows, not one per item or snapshot, and no JSON function: the hour is cut out of the payload
      * text); [Heatmap.unknownDays] converts each hour to its Europe/London day.
      */
-    private fun loadUnknownDays(db: SQLiteDatabase, today: java.time.LocalDate): Map<java.time.LocalDate, List<HeatUnk>> {
+    private fun loadUnknownDays(db: SqlDb, today: java.time.LocalDate): Map<java.time.LocalDate, List<HeatUnk>> {
         val since = today.minusDays(Heatmap.WINDOW_DAYS.toLong()).toString()   // a day earlier than the window: UTC against London
         val ach = ArrayList<Heatmap.HourRow>()
         db.rawQuery(
@@ -192,7 +180,7 @@ object ReportQueries {
     }
 
     /** The stored story answer of every game. Only collections and DLC need their members here. */
-    private fun loadStory(db: SQLiteDatabase): Map<Int, StoryBrief> {
+    private fun loadStory(db: SqlDb): Map<Int, StoryBrief> {
         val out = HashMap<Int, StoryBrief>()
         db.rawQuery("SELECT game_id, state, finished_at, manual, CASE WHEN instr(members, '\"campaign\"') > 0 OR instr(members, '\"dlc\"') > 0 THEN members END FROM story_result", null).use { c ->
             while (c.moveToNext()) StoryState.parse(c.getString(1))?.let { state ->
@@ -204,7 +192,7 @@ object ReportQueries {
     }
 
     /** Read the items once for both the achievement list and the story picker, even before a story result exists. */
-    private fun loadItems(db: SQLiteDatabase, keys: List<ReportKey>): List<AchItem> = keys.flatMap { k ->
+    private fun loadItems(db: SqlDb, keys: List<ReportKey>): List<AchItem> = keys.flatMap { k ->
         db.rawQuery(
             "SELECT ach_id, name, earned, icon, icon_locked, grp, description, earned_at, hidden, rarity FROM ach_items " +
                 "WHERE source = ? AND source_game_id = ? ORDER BY name COLLATE NOCASE, ach_id", arrayOf(k.source, k.sourceGameId),
@@ -219,7 +207,7 @@ object ReportQueries {
         }
     }
 
-    private fun loadStoryDetail(db: SQLiteDatabase, items: List<AchItem>, gameId: Int): StoryDetail? {
+    private fun loadStoryDetail(db: SqlDb, items: List<AchItem>, gameId: Int): StoryDetail? {
         val r = DbStoryStore.result(db, gameId) ?: return null
         val groups = items.groupBy { it.source to it.sourceGameId }.map { (key, list) ->
             StoryChoiceKey(key.first, key.second, list.map {
@@ -230,7 +218,7 @@ object ReportQueries {
     }
 
     /** The local date of the first run of any source: tracking began then, even if the first play came later. Null when nothing has run. */
-    private fun loadTrackedSince(db: SQLiteDatabase): String? =
+    private fun loadTrackedSince(db: SqlDb): String? =
         db.rawQuery("SELECT MIN(started_at) FROM runs", null).use { c ->
             if (c.moveToFirst() && !c.isNull(0)) runCatching { Instant.parse(c.getString(0)).atZone(Totals.LONDON).toLocalDate().toString() }.getOrNull() else null
         }
@@ -241,7 +229,7 @@ object ReportQueries {
      * stories and lists completed in the year. UTC bounds carry a day's margin either side; [io.github.robhannan.playtracker.core.report.Replay.compute]
      * keeps only what falls in the local year.
      */
-    fun loadReplay(db: SQLiteDatabase, now: Instant, year: Int): ReplayInput {
+    fun loadReplay(db: SqlDb, now: Instant, year: Int): ReplayInput {
         val from = "$year-01-01"
         val to = "$year-12-31"
         val utcFrom = "${year - 1}-12-31"
@@ -284,7 +272,7 @@ object ReportQueries {
      * Each game's earliest known play, any year: its first play day, a platform's first-played date, its first unlock. A game with play from before tracking
      * and no first-played date (a Steam lifetime, an Xbox "played") is old: it gets 1970-01-01, so a Replay never calls it new.
      */
-    private fun loadFirstSeen(db: SQLiteDatabase): Map<Int, java.time.LocalDate> {
+    private fun loadFirstSeen(db: SqlDb): Map<Int, java.time.LocalDate> {
         val out = HashMap<Int, java.time.LocalDate>()
         fun put(id: Int, d: java.time.LocalDate?) { if (d != null) out.merge(id, d) { a, b -> if (a.isBefore(b)) a else b } }
         db.rawQuery("SELECT game_id, MIN(date) FROM play_days GROUP BY game_id", null).use { c -> while (c.moveToNext()) put(c.getInt(0), Fmt.parseDate(c.getString(1))) }
@@ -302,7 +290,7 @@ object ReportQueries {
     }
 
     /** The local date each game's story was finished, for games finished in [year]. */
-    private fun loadFinished(db: SQLiteDatabase, year: Int): Map<Int, java.time.LocalDate> {
+    private fun loadFinished(db: SqlDb, year: Int): Map<Int, java.time.LocalDate> {
         val out = HashMap<Int, java.time.LocalDate>()
         db.rawQuery("SELECT game_id, finished_at FROM story_result WHERE state = 'finished' AND finished_at IS NOT NULL", null).use { c ->
             while (c.moveToNext()) Fmt.localDate(c.getString(1), Totals.LONDON)?.takeIf { it.year == year }?.let { out[c.getInt(0)] = it }
@@ -311,7 +299,7 @@ object ReportQueries {
     }
 
     /** Games with an achievement list completed (100%) whose last unlock falls in [year] on the local calendar. */
-    private fun loadCompleted(db: SQLiteDatabase, year: Int, utcFrom: String, utcTo: String): Set<Int> =
+    private fun loadCompleted(db: SqlDb, year: Int, utcFrom: String, utcTo: String): Set<Int> =
         db.rawQuery(
             "SELECT g.game_id, a.last_unlock FROM achievements a JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id " +
                 "WHERE a.status = 'ok' AND a.completed = 1 AND a.last_unlock >= ? AND a.last_unlock < ?", arrayOf(utcFrom, utcTo),
@@ -322,18 +310,18 @@ object ReportQueries {
         }
 
     /** Every year with a play day or a dated unlock, newest first. */
-    private fun loadReplayYears(db: SQLiteDatabase): List<Int> =
+    private fun loadReplayYears(db: SqlDb): List<Int> =
         db.rawQuery(
             "SELECT substr(date, 1, 4) FROM play_days UNION SELECT substr(earned_at, 1, 4) FROM ach_items WHERE earned = 1 AND earned_at IS NOT NULL", null,
         ).use { c -> val out = ArrayList<Int>(); while (c.moveToNext()) c.getString(0)?.toIntOrNull()?.let(out::add); out.sortedDescending() }
 
     /** What the SHIELD's own screen needs (core/report/TvStatus): this week's and last week's play days, the games played in them, and the sources. */
-    fun loadStatus(db: SQLiteDatabase, now: Instant, expectedSources: List<String> = emptyList()): ReportData {
+    fun loadStatus(db: SqlDb, now: Instant, expectedSources: List<String> = emptyList()): ReportData {
         val since = Weeks.monday(Weeks.today(now)).minusDays(7).toString()
         return ReportData(now, loadGames(db, since), loadDays(db, since), emptyList(), emptyList(), loadSources(db, expectedSources), emptyList())
     }
 
-    fun imageChoices(db: SQLiteDatabase): ImageChoices {
+    fun imageChoices(db: SqlDb): ImageChoices {
         val picks = ImageChoices()
         db.rawQuery("SELECT payload FROM observations WHERE kind = 'art' ORDER BY observed_at, id", null).use { c ->
             while (c.moveToNext()) {
@@ -345,7 +333,7 @@ object ReportQueries {
     }
 
     /** Details IGDB had no game for (`{}`) or that do not parse are left out, so the pick's search year decides. */
-    private fun wantReleases(db: SQLiteDatabase, wanted: List<WantToPlay>): Map<Long, Long?> {
+    private fun wantReleases(db: SqlDb, wanted: List<WantToPlay>): Map<Long, Long?> {
         val ids = wanted.mapNotNull { it.igdbId }.distinct()
         if (ids.isEmpty()) return emptyMap()
         val out = HashMap<Long, Long?>()
@@ -358,13 +346,13 @@ object ReportQueries {
     }
 
     /** Start Playing and played-game keys linked to SteamGridDB: a match in use, or the user chose the platform art (as [ArtPick.choose] counts it). */
-    private fun pageSgdbLinked(db: SQLiteDatabase): Set<KeyRef> = buildSet {
+    private fun pageSgdbLinked(db: SqlDb): Set<KeyRef> = buildSet {
         db.rawQuery("SELECT source_game_id FROM sgdb_game WHERE source = ? AND (status = 'cleared' OR (status = 'ok' AND sgdb_id IS NOT NULL))", arrayOf(WantToPlay.PAGE_SOURCE)).use { c ->
             while (c.moveToNext()) add(KeyRef(WantToPlay.PAGE_SOURCE, c.getString(0)))
         }
     }
 
-    private fun savedPosters(db: SQLiteDatabase, picks: ImageChoices): Map<KeyRef, ArtRef> = buildMap {
+    private fun savedPosters(db: SqlDb, picks: ImageChoices): Map<KeyRef, ArtRef> = buildMap {
         db.rawQuery("SELECT source_game_id, sgdb_id FROM sgdb_game WHERE source = ? AND status = 'ok'", arrayOf(WantToPlay.PAGE_SOURCE)).use { c ->
             while (c.moveToNext()) {
                 val key = KeyRef(WantToPlay.PAGE_SOURCE, c.getString(0))
@@ -377,10 +365,10 @@ object ReportQueries {
      * The artwork of every game (or of [gameId] only): stored image addresses chosen per game from all its keys by [ArtPick] (SteamGridDB first, then the
      * platforms, then IGDB for Android).
      */
-    fun loadArt(db: SQLiteDatabase, gameId: Int? = null, picks: ImageChoices = imageChoices(db)): Map<Int, GameArt> {
+    fun loadArt(db: SqlDb, gameId: Int? = null, picks: ImageChoices = imageChoices(db)): Map<Int, GameArt> {
         val (rows, matches) = Db.artRows(db, gameId)
         val igdb = Db.igdbMatches(db, gameId)
-        val icons = PhoneIcons.packages(db, gameId)
+        val icons = PhoneIconRows.packages(db, gameId)
         val empty = GameArt()
         return (rows.keys + matches.keys + igdb.keys + icons.keys).associateWith {
             val art = ArtPick.choose(rows[it].orEmpty(), matches[it].orEmpty(), igdb[it].orEmpty()).withPhoneIcon(icons[it])
@@ -393,7 +381,7 @@ object ReportQueries {
      * Each game's goal sheet (core/goals), from every stored `goal` decision grouped by the game its key belongs to now; with [gameId], only that game's.
      * A few hundred small rows at most, read whole.
      */
-    fun loadGoals(db: SQLiteDatabase, gameId: Int? = null): Map<Int, GoalSheet> {
+    fun loadGoals(db: SqlDb, gameId: Int? = null): Map<Int, GoalSheet> {
         val all = Db.goalDecisions(db)
         if (all.isEmpty()) return emptyMap()
         val owner = HashMap<KeyRef, Int?>()
@@ -409,7 +397,7 @@ object ReportQueries {
     }
 
     /** The person's rating, favourite and bookmark of the game that has [keys] now, from the `pref` decisions that name any of them. */
-    fun loadPrefs(db: SQLiteDatabase, keys: List<KeyRef>): io.github.robhannan.playtracker.core.prefs.GamePrefs {
+    fun loadPrefs(db: SqlDb, keys: List<KeyRef>): io.github.robhannan.playtracker.core.prefs.GamePrefs {
         val prefs = Db.prefsByKey(db)
         return io.github.robhannan.playtracker.core.prefs.Prefs.current(keys.flatMap { prefs[it].orEmpty() })
     }
@@ -422,7 +410,7 @@ object ReportQueries {
         return out
     }
 
-    fun loadAch(db: SQLiteDatabase, gameId: Int? = null): Map<Int, List<AchRow>> {
+    fun loadAch(db: SqlDb, gameId: Int? = null): Map<Int, List<AchRow>> {
         val where = if (gameId == null) "" else " AND g.game_id = $gameId"   // an Int, never user text
         val out = HashMap<Int, MutableList<AchRow>>()
         db.rawQuery(
@@ -454,7 +442,7 @@ object ReportQueries {
     }
 
     // Use the Xbox alias's own match, not another edition merged into the same game.
-    private fun xboxEditions(db: SQLiteDatabase, gameId: Int? = null): Map<Int, Set<XboxEdition>> {
+    private fun xboxEditions(db: SqlDb, gameId: Int? = null): Map<Int, Set<XboxEdition>> {
         val hints = db.rawQuery("SELECT state FROM source_state WHERE source = 'xbox'", null).use {
             if (it.moveToFirst()) runCatching { JSONObject(it.getString(0)).optJSONObject("editions") }.getOrNull() else null
         }
@@ -478,7 +466,7 @@ object ReportQueries {
         return editions
     }
 
-    private fun loadGames(db: SQLiteDatabase, playedSince: String?): List<ReportGame> {
+    private fun loadGames(db: SqlDb, playedSince: String?): List<ReportGame> {
         val names = LinkedHashMap<Int, String>()
         val where = if (playedSince == null) "" else " WHERE id IN (SELECT game_id FROM play_days WHERE date >= ? AND basis <> 'import')"
         db.rawQuery("SELECT id, name FROM games$where ORDER BY id", if (playedSince == null) null else arrayOf(playedSince)).use { c ->
@@ -497,21 +485,21 @@ object ReportQueries {
         }
     }
 
-    private fun loadDays(db: SQLiteDatabase, since: String): List<ReportDay> =
+    private fun loadDays(db: SqlDb, since: String): List<ReportDay> =
         db.rawQuery("SELECT game_id, platform, date, minutes, minutes_known FROM play_days WHERE date >= ? AND basis <> 'import'", arrayOf(since)).use { c ->
             val out = ArrayList<ReportDay>(c.count)
             while (c.moveToNext()) out.add(ReportDay(c.getInt(0), c.getString(1), c.getString(2), c.getInt(3), c.getInt(4) == 1))
             out
         }
 
-    private fun loadSessions(db: SQLiteDatabase, sinceDate: String): List<ReportSession> =
+    private fun loadSessions(db: SqlDb, sinceDate: String): List<ReportSession> =
         db.rawQuery(SessionSql.REPORT_SELECT, arrayOf(sinceDate)).use { c ->
             val out = ArrayList<ReportSession>()
             while (c.moveToNext()) out.add(ReportSession(c.getInt(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4)))
             out
         }
 
-    private fun loadTotals(db: SQLiteDatabase, gameId: Int? = null): List<ReportTotal> {
+    private fun loadTotals(db: SqlDb, gameId: Int? = null): List<ReportTotal> {
         val where = if (gameId == null) "" else " WHERE game_id = $gameId"   // an Int, never user text
         val trackedWhere = if (gameId == null) " WHERE basis <> 'import'" else "$where AND basis <> 'import'"   // dated imports are part of the lifetime, not tracked play
         class Acc(var life: Int? = null, var atLeast: Boolean = false, var first: String? = null, var tracked: Int = 0, var since: String? = null, var last: String? = null, var days: Int = 0, var known: Boolean = false)
@@ -525,7 +513,7 @@ object ReportQueries {
         return m.map { (k, a) -> ReportTotal(k.first, k.second, a.life, a.tracked, a.first, a.last, a.since, a.atLeast, a.days, a.known) }
     }
 
-    private fun loadSources(db: SQLiteDatabase, expected: List<String>): List<ReportSource> {
+    private fun loadSources(db: SqlDb, expected: List<String>): List<ReportSource> {
         val lastOk = HashMap<String, String>()
         db.rawQuery("SELECT source, MAX(started_at) FROM runs WHERE ok = 1 GROUP BY source", null).use { c -> while (c.moveToNext()) lastOk[c.getString(0)] = c.getString(1) }
         val out = LinkedHashMap<String, ReportSource>()
@@ -544,7 +532,7 @@ object ReportQueries {
     }
 
     /** Unknown-game intervals (WP8 writes them to `sessions` with basis `unknown_game`); empty until then. */
-    private fun loadItems(db: SQLiteDatabase): List<ReportItem> {
+    private fun loadItems(db: SqlDb): List<ReportItem> {
         val rows = db.rawQuery(
             "SELECT platform, start, end FROM sessions WHERE basis = 'unknown_game' AND game_id IS NULL ORDER BY start DESC LIMIT 50", null,
         ).use { c -> buildList { while (c.moveToNext()) add(Triple(c.getString(0), c.getString(1), c.getString(2))) } }
@@ -563,7 +551,7 @@ object ReportQueries {
      * this game's rows: its play days (all of them), its newest [GameDetail.MAX_SESSIONS] sessions, and for each of its keys the latest stored
      * total per platform (one grouped query per key; nothing is fetched).
      */
-    fun loadGame(db: SQLiteDatabase, now: Instant, key: KeyRef): GameDetail? {
+    fun loadGame(db: SqlDb, now: Instant, key: KeyRef): GameDetail? {
         val gameId = db.rawQuery("SELECT game_id FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(key.source, key.sourceGameId))
             .use { if (it.moveToFirst()) it.getInt(0) else return null }
         val name = db.rawQuery("SELECT name FROM games WHERE id = ?", arrayOf(gameId.toString())).use { if (it.moveToFirst()) it.getString(0) else return null }
@@ -598,160 +586,16 @@ object ReportQueries {
             wanted = WantToPlay.match(Db.wantedGames(db), name, art?.igdbId))
     }
 
-    fun isKnownKey(db: SQLiteDatabase, k: KeyRef): Boolean =
+    fun isKnownKey(db: SqlDb, k: KeyRef): Boolean =
         db.rawQuery("SELECT 1 FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(k.source, k.sourceGameId)).use { it.moveToFirst() }
 
-    fun gameName(db: SQLiteDatabase, k: KeyRef): String? =
+    fun gameName(db: SqlDb, k: KeyRef): String? =
         db.rawQuery(
             "SELECT name FROM games JOIN game_aliases ON games.id = game_aliases.game_id WHERE source = ? AND source_game_id = ?",
             arrayOf(k.source, k.sourceGameId),
         ).use { if (it.moveToFirst()) it.getString(0) else null }
 
     /** The latest `observed_at` among stored report decisions, or null. New decisions are stamped after it so they sort last. */
-    fun lastDecisionAt(db: SQLiteDatabase): String? =
+    fun lastDecisionAt(db: SqlDb): String? =
         db.rawQuery("SELECT MAX(observed_at) FROM observations WHERE kind IN ('alias', 'assign', 'visibility')", null).use { if (it.moveToFirst()) it.getString(0) else null }
-}
-
-/** The receiver's report hooks: render the page, and store a decision then rebuild before answering. */
-object ReportWeb {
-    private val resolveLock = Any()
-
-    /** What Settings may show for each setup key ([io.github.robhannan.playtracker.core.setup.Setup.shown]); the Steam ID falls back to the build's. */
-    private fun setupShown(c: Context, secrets: KeystoreSecrets): Map<String, String?> =
-        io.github.robhannan.playtracker.core.setup.Setup.SHOWN_KEYS.associateWith { key ->
-            if (key == io.github.robhannan.playtracker.core.setup.Setup.STEAM_ID) Sources.steamId(c).ifEmpty { null }
-            else io.github.robhannan.playtracker.core.setup.Setup.shown(key, secrets.get(key))
-        }
-
-    fun hooks(c: Context): WebHooks {
-        val app = c.applicationContext
-        val secrets = KeystoreSecrets.get(app)
-        val setup = io.github.robhannan.playtracker.core.setup.SetupActions(
-            object : io.github.robhannan.playtracker.core.setup.SetupStore {
-                override fun get(key: String) = secrets.get(key)
-                override fun put(key: String, value: String) = secrets.put(key, value)
-                override fun remove(key: String) = secrets.remove(key)
-            },
-            UrlHttp(5_000, 8_000), { Instant.now() },
-            changed = { key ->
-                // The key name only, never the value.
-                Journal.log("settings: $key saved")
-                if (key != "tailscale.host") runCatching { CollectJob.bookSoon(app, "settings: $key saved") }
-            },
-        )
-        return WebHooks(
-            page = { csrf ->
-                Html.render(ReportQueries.load(Db.get(app).readableDatabase, Instant.now(), Sources.enabled(app).map { it.name } + "derive"), csrf, setup = setupShown(app, secrets))
-            },
-            setup = { body -> setup.save(body) },
-            nintendoSignIn = { body -> setup.nintendo(body) },
-            readIcon = { PhoneIcons.read(Db.get(app).readableDatabase, it) },
-            storeIcon = { pkg, bytes -> PhoneIcons.store(Db.get(app).writableDatabase, pkg, bytes) },
-            resolve = { actions -> resolve(app, actions) },
-            replayCover = { id ->
-                val art = ReportQueries.loadArt(Db.get(app).readableDatabase, id)[id]
-                ReplayCover.get((art?.poster ?: art?.backdrop)?.src)
-            },
-            replay = { year ->
-                val now = Instant.now()
-                val y = year ?: Replay.defaultYear(now)
-                val input = ReportQueries.loadReplay(Db.get(app).readableDatabase, now, y)
-                ReplayPage.render(Replay.compute(input), input)
-            },
-            achievements = { key -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { AchView.page(it) } },
-            game = { key, csrf ->
-                val db = Db.get(app).readableDatabase
-                val detail = if (key.source == WantToPlay.PAGE_SOURCE) {
-                    // Only look up an id from an active saved entry, never an arbitrary URL parameter.
-                    Db.wantedGames(db).singleOrNull { it.pageKey == key }?.let { entry ->
-                        val metadata = entry.igdbId?.let { IgdbPhase.savedDetail(app, it) }
-                        val art = SgdbPhase.savedArt(app, entry, metadata?.info?.steamUrl)
-                        entry.detail(Instant.now(), metadata, ReportQueries.imageChoices(db).applyTo(art))
-                    }
-                } else if (key.source == PlayedChoice.PAGE_SOURCE) {
-                    Db.playedGames(db).values.singleOrNull { it.pageKey == key }?.let { entry ->
-                        val metadata = IgdbPhase.savedDetail(app, entry.igdbId)
-                        // Opening the page is a request: fetch missing SteamGridDB art now (a few requests at most), as Start Playing pages do.
-                        val art = SgdbPhase.savedArt(app, entry.artworkEntry, metadata?.info?.steamUrl)
-                        entry.detail(Instant.now(), metadata, ReportQueries.loadPrefs(db, listOf(key)),
-                            DbStoryStore(db).playedCompletions()[key], ReportQueries.imageChoices(db).applyTo(art))
-                    }
-                } else ReportQueries.loadGame(db, Instant.now(), key)
-                detail?.let { GamePage.render(it, csrf) }
-            },
-            artChoice = { c ->
-                Db.get(app).storeArtChoice(c).also {
-                    Journal.log(if (c.imageChoice != null) "art: ${c.imageChoice?.role?.wire} updated for $it key(s)" else if (c.igdb != null) "art: IGDB game ${(c.igdb as? io.github.robhannan.playtracker.core.igdb.IgdbRef.Id)?.id ?: "by address"} set by the user for $it key(s)" else if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")
-                }
-            },
-            artOptions = { id, role -> SgdbPhase.artOptions(app, id, role) },
-            discover = { DiscoverStore.report(Db.get(app), it, IgdbPhase.configured(app)) },
-            bulkPlayed = { DiscoverStore.bulk(app, it) },
-            gameSearch = { DiscoverStore.search(Db.get(app).readableDatabase, IgdbPhase.toolbarSearch(app, it)) },
-            wantSearch = { IgdbPhase.search(app, it) },
-            continueChoice = { Db.get(app).storeContinue(it) },
-            wantMove = { Db.get(app).moveWant(it) },
-            wantChoice = { Db.get(app).storeWant(it) },
-            goalChoice = { d ->
-                synchronized(resolveLock) {
-                    val (gameId, story) = Db.get(app).storeGoal(d)
-                    Journal.log("goals: ${d.javaClass.simpleName.lowercase()} set by the user for a game" + if (story) ", story updated" else "")
-                    if (story) StoryRunner.forGame(app, gameId)
-                }
-            },
-            prefChoice = { d ->
-                Db.get(app).storePref(d)
-                Journal.log("prefs: ${d.pref.wire} set by the user for a game")
-            },
-            storyChoice = { o ->
-                synchronized(resolveLock) {
-                    val db = Db.get(app)
-                    if (o.game.source == PlayedChoice.PAGE_SOURCE) {
-                        db.storePlayedCompletion(o)
-                    } else {
-                        val gameId = db.storeStoryOverride(o)
-                        if (!o.action.isTrophy) StoryRunner.forGame(app, gameId)
-                    }
-                    Journal.log("story: ${o.action.wire} set by the user for a game")
-                }
-            },
-        )
-    }
-
-    /**
-     * Stores the decisions and runs derive **synchronously** before returning, so the reload that follows the 200 shows the change
-     * (the once-a-minute debounce is for the stream of Mac and TV posts, not for a person clicking). Requests are serialised.
-     * Decisions are stamped one second apart starting after every stored decision, so their order is the order they were made in.
-     */
-    private fun resolve(c: Context, all: List<io.github.robhannan.playtracker.core.report.ResolveAction>): Int = synchronized(resolveLock) {
-        val db = Db.get(c)
-        // A merge with a game added by hand on one side folds that entry into the tracked game (Db.attachPlayed); it has no keys to alias.
-        val (attach, actions) = all.partition {
-            it is io.github.robhannan.playtracker.core.report.ResolveAction.Merge && (it.a.source == PlayedChoice.PAGE_SOURCE || it.b.source == PlayedChoice.PAGE_SOURCE)
-        }
-        var attached = 0
-        for (m in attach.filterIsInstance<io.github.robhannan.playtracker.core.report.ResolveAction.Merge>()) {
-            val played = if (m.a.source == PlayedChoice.PAGE_SOURCE) m.a else m.b
-            val tracked = if (played == m.a) m.b else m.a
-            if (tracked.source == PlayedChoice.PAGE_SOURCE) throw InvalidObservation("Pick a tracked game for one side")
-            val (gameId, story) = db.attachPlayed(played, tracked)
-            if (story) StoryRunner.forGame(c, gameId)
-            Journal.log("resolve: a game added by hand was merged into a tracked game")
-            attached++
-        }
-        if (actions.isEmpty()) return attached
-        val rdb = db.readableDatabase
-        val last = ReportQueries.lastDecisionAt(rdb)?.let { runCatching { Instant.parse(it) }.getOrNull() }
-        val now = Instant.now()
-        val start = if (last != null && !last.isBefore(now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) last.plusSeconds(1) else now
-        val hidden by lazy { ReportQueries.hiddenGames(rdb).flatMap { it.keys }.toSet() }
-        val obs = Resolve.toObservations(
-            actions, start, { ReportQueries.isKnownKey(rdb, it) },
-            isHidden = { it in hidden }, gameName = { ReportQueries.gameName(rdb, it) },
-        )
-        val r = db.insertObservations(obs)
-        Journal.log("resolve: stored ${r.stored} decision(s) (${actions.joinToString(",") { it.javaClass.simpleName }})")
-        DeriveRunner.runNow(c)
-        r.stored + attached
-    }
 }
