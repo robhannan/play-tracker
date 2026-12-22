@@ -147,6 +147,10 @@ lists only active players): Kodi keeps a silent track open after playback stops 
   Building needs `node` and `npm` on the PATH Gradle runs with. `npm run check` (in `android/core`) type-checks without building.
   The brand SVGs and the report's base colours reach the pages the same way: `generateBrand` writes `core.report.Brand` from `brand/*.svg` and
   the `report_*` colours in `app/src/main/res/values{,-night}/colors.xml` (BuildConfig fields of the app until 2026-12-22).
+- **Rust (WP16, decision 11).** A Cargo workspace in `rust/` (stable toolchain, edition 2024). Only the crates WP16 lists, at exact versions,
+  `Cargo.lock` committed, `cargo deny` in CI; a new crate is justified in WP16 first. `cargo test`, `cargo clippy -- -D warnings` and
+  `cargo fmt --check` pass. No `android.*`-style platform code in `playd-core`: I/O lives in `playd-db` and `playd-host`. Behaviour is the
+  Kotlin code's, checked against `rust/golden/` (WP16); a Kotlin module is frozen once its port starts.
 - **Mac agent.** Swift 6.4, no third-party packages.
 - **TV watcher.** Plain JavaScript for webOS 5's Node 8 (no TypeScript, nothing newer than Node 8 supports).
 - **Auth helpers.** TypeScript run with Node 26 on the Mac, no npm dependencies unless one is justified here.
@@ -1025,6 +1029,102 @@ against a JVM's 80 to 150 MB), not speed.
 - **Do:** port behind that contract, reusing the existing test fixtures (`android/core/src/testFixtures/resources`) as the acceptance tests.
 - **Don't:** start before the user asks.
 
+**Plan (2026-12-22; started the same day, decision 11).** The steps below are the order of work. Steps R0 to R7 replace the home server only and
+need no SHIELD change. R8 moves the SHIELD to the same Rust code (D1).
+
+**What there is to port** (counted 2026-12-22). `:core` is 21.0k lines of Kotlin: report 8.1k, achievements and story 2.6k, db 2.5k, host
+1.7k, sources 1.5k, IGDB 1.2k, top level 1.2k, art 0.9k, derive 0.8k, goals 0.4k, setup 0.3k, prefs 0.1k. `:server` is 1.3k. There are 14.0k
+lines of tests in 67 files, with fixtures for steam, psn, xbox, nintendo, ea, igdb, sgdb and ach. The 2.4k lines of page TypeScript, the brand
+SVGs and the class-path icons are not ported: the Rust build embeds the same compiled JavaScript and files. Expect about 18k to 22k lines of
+Rust and 3 to 5 weeks of agent work, most of it in the report.
+
+**How it stays safe: differential tests against the Kotlin server, not trust in a reread.**
+- **Golden corpus** (R0). A Kotlin tool, `:server`'s `playd golden`, writes what the Kotlin code produces for fixed inputs into
+  `rust/golden/`: each parser fixture's observations and new state; the derived tables (`games`, `game_aliases`, `play_days`,
+  `lifetime_totals`, exact `sessions`, `story_result`) for the `Synthetic` data set and for anonymised fixtures; the report, a game page per
+  kind of game, Replay and Settings at a fixed clock and time zone. The Rust tests read the same files. When Kotlin behaviour changes on purpose,
+  the corpus is regenerated in the same change. No real play data goes in it (section 3).
+- **Comparison rules.** Tables are compared as sorted rows. JSON is compared parsed, not as text: `org.json` on the JVM orders keys by
+  `HashMap`, Android's by insertion, so byte order already differs between the SHIELD and the server. HTML is compared byte for byte after
+  normalising only the CSP nonce and the CSRF value, so a difference in spacing or number format shows.
+- **Black-box API suite** (R4). One request script, run against both servers on copies of the same database: every 4.4 route, each auth
+  case (bearer, phone token, cookie, CSRF, same-origin), each limit (411, 413, 1 MB, 5000 rows), and the database after each write. The same
+  suite then guards the Rust server alone.
+- **Shadow run** (R7). Before the switch, the Rust image runs beside the Kotlin one for a week on a restored copy, with its sources on, and
+  the reports are compared each day.
+
+**Shape.**
+- A Cargo workspace in `rust/`, beside `android/`: `playd-core` (no I/O: model, parsers, derive, achievements, story, goals, prefs, art and
+  IGDB matching, the report's HTML), `playd-db` (schema, migrations, every query; `Db.kt` and `ReportQueries.kt`), `playd-host` (the collect
+  run, phases, runners, receiver, secrets, scheduler, behind a `Host` trait like 3a's) and `playd` (the binary: `serve`, `setup-code`,
+  `token`, `secret set|list|delete`, the same environment variables as `server/Main.kt`).
+- **Threads, not async.** The Kotlin receiver is one thread in `accept` and a short thread per request, and the collect run is one thread.
+  The Rust server does the same with `std::net` and `std::thread`: no async runtime, nothing awake while idle, and an obvious line-by-line
+  mapping from the Kotlin.
+- **Same files on disk.** The database stays `/data/play.db` at the same `user_version` (19 today), with migrations written to produce the
+  same `sqlite_master`; the secrets stay AES-GCM files in `/data/secrets/` in the SHIELD's format, with the key from `/run/secrets/playd_key`
+  or `/keys/playd.key`; the report cookie is derived from the receiver token the same way. So switching image keeps play data, secrets, report
+  sign-ins and phone pairings, and switching back is only changing the image tag.
+- **Crates** (proposed, decision D2): `rusqlite` (`bundled`), `serde_json`, `ureq` with `rustls` and `webpki-roots` (HTTPS without the
+  system's OpenSSL), `flate2` (gzip responses), `aes-gcm`, `sha2`, `hmac`, `getrandom`, `jiff` with its bundled time-zone data (the image
+  has no `/usr/share/zoneinfo`), `unicode-normalization` (the NFKD/NFD name matching in `Games`, `Sgdb` and `GoalText`), `png` (the phone-icon
+  check, ImageIO today). Exact versions, `Cargo.lock` committed, `cargo deny` in CI. The QR code (`Qr.kt`) and the HTTP server are ported, not
+  taken from a crate.
+
+**Steps** (each its own PR; the Kotlin server keeps shipping until R7):
+- **R0. Freeze and corpus.** Add `playd golden` and the first corpus; a CI job that fails when `rust/golden/` is stale. Agree D3 (how
+  features land during the port).
+- **R1. Workspace and database.** Cargo workspace, CI job (`cargo test`, `clippy -D warnings`, `cargo deny`). `playd-db`: create, upgrade
+  from every version a restore can meet, and the reads and writes. Accept when a fresh Rust database and a Kotlin one have the same
+  `sqlite_master` and `user_version`, and Rust opens a copy of the Kotlin server's database and reads it back the same.
+- **R2. Pure core.** Model, the parsers of every source (steam, psn, xbox, nintendo, ea, gpg, imports), derive (`Derive`, `Totals`,
+  `Games`, `ImportDays`, `Debounce`, `SessionSql`), `LocalZone`, achievements, story, goals, prefs, art and IGDB matching. Port each Kotlin
+  unit test that pins a rule, not only the corpus. Accept when every parser and derive file in the corpus matches.
+- **R3. Report.** `Html`, `GamePage`, `Replay`/`ReplayPage`, Settings, Discover, Add played games and the rest of `core/report/`, with
+  `WebScripts` and `Brand` made by `build.rs` from the same TypeScript build output and SVGs (Node stays a build-time tool). The biggest step;
+  split into PRs by page. Accept when every page in the corpus matches byte for byte after the normalising above.
+- **R4. Receiver.** The HTTP/1.1 server and every 4.4 route with its limits, auth and headers (CSP, `no-referrer`, cookie flags), plus the
+  black-box suite. Accept when the suite gives the same responses and database on both servers.
+- **R5. Host and sources.** HTTP client (gzip, timeouts, the 20 s source limit, one request a second to PSN and Nintendo, `Retry-After`),
+  the collect run and its phases (achievements, SteamGridDB, IGDB, story, derive), `runs` rows with CPU time and bytes from
+  `/proc/self/net/dev`, the scheduler (hourly, catch-up, early runs; same caps), the secrets store and CLI, `ReplayCover`, sign-in codes and
+  the first-run setup page. Every source tested with the fixtures through a fake HTTP, never a real API (section 3).
+- **R6. Image.** A static `musl` build for amd64 and arm64 on a small base (`FROM scratch` or distroless; user 10001, `/data`, `/keys`,
+  port 8473), published to the same GHCR name under a new tag first (`playd:rust-<sha>`), same `compose.yaml`. Measure the Rust budget below.
+- **R7. Shadow run and switch.** A week beside the Kotlin image (above), then `latest` points at the Rust image. The Kotlin `:server`
+  module and its Dockerfile stay one release for rollback, then are removed. README and 4.1 updated.
+- **R8. The SHIELD** (after D1). With D1's recommendation: build `playd-core`, `-db` and `-host` as a library for `aarch64-linux-android`
+  (NDK, no other change to the toolchain), and cut `:app` down to a Kotlin shell: the foreground service, `JobScheduler` and audio deferral,
+  the Keystore store (it decrypts a secret when the Rust side asks for it, through a small hand-written JNI surface), the status screen fed
+  by Rust's `TvStatus`, and `BootReceiver`. The receiver socket, the collect run and the database move into the library (`rusqlite`
+  instead of Android's SQLite, same file). Then `:core` is deleted and there is one implementation. Its own PR, install asked for first, and
+  `tools/perf-check` inside the section 3 budget, as for 3a.
+
+**Rust server budget** (proposed; measured in R6 the way WP15 step 5 was):
+
+| Measure | Limit |
+|---|---|
+| Hourly run: CPU, wall time, network | as now: ≤ 5 s, ≤ 60 s, ≤ 1 MB on average |
+| Receiver idle | 0 % CPU, no timers besides the scheduler's one sleep |
+| Memory idle after a run (container) | ≤ 20 MB (Kotlin measured 63 MiB) |
+| Memory peak, report and Replay rendering | ≤ 48 MB; `mem_limit` lowered from 256m to 128m |
+| Start-up to a served report | ≤ 1 s on a Raspberry Pi 4 |
+| Image | ≤ 25 MB (Kotlin 78 MB) |
+
+**Decisions** (user, 2026-12-22, decision 11: the recommended option of each):
+- **D1. The SHIELD.** (a) *Recommended:* R8, one Rust core on both, the SHIELD keeping a thin Kotlin shell for what only Android can do.
+  (b) Keep the SHIELD on Kotlin for good: two implementations of everything, every feature written twice or the SHIELD frozen. (c) Run the
+  Rust server binary as a child process of the SHIELD app (no JNI, but a second process to keep alive and secrets passed over a pipe).
+- **D2. Libraries.** The crates above, which relaxes "no third-party libraries" for the SHIELD too if D1 is (a) or (c). HTTPS is the one
+  that cannot reasonably be written by hand.
+- **D3. Features during the port.** (a) *Recommended:* a module is frozen in Kotlin from the day its Rust port starts until R7 (R8 for the
+  SHIELD), except fixes, which land in both with a corpus update. (b) No freeze: every core change during the port is made twice.
+- **Not ported:** the phone app (`:phone`, its own small Kotlin core), the Mac agent (Swift), the TV watcher (Node 8), the Mac-side tools
+  (TypeScript), and the report's page scripts (TypeScript, embedded as now).
+- **Why not mix in production.** The earlier note above suggested a Rust receiver beside a Kotlin collector. Both would write one SQLite file
+  from two processes, and `JdbcSql` assumes it is the only writer, so the plan compares the two servers side by side instead and switches
+  the whole server at once.
+
 ## 6. Order of work
 
 ```
@@ -1067,7 +1167,7 @@ WP16 Rust rewrite: after WP15, only when the user asks
 | WP13 TV Home card | Open, only on request |
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
 | WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82). Step 3b (`:server`) built, tested and run on the Mac against the SHIELD's observations (PR #85). Step 4 (sign-in codes, secrets CLI) built and tested on the Mac (PR #86). Step 5 (image, compose file, CI, README) built and run in Docker on the Mac against the SHIELD's observations, inside the server budget (PR #87). Step 6 (Settings "This server", sign-in and pairing codes, `PLAYD_URL`, neutral wording) built and tested on the Mac. Step 6 merged (PR #88). The time zone setting built and tested on the Mac. Still open: checking the phone app and the Mac agent against a server |
-| WP16 Rust rewrite | Later, only on request (decision 10) |
+| WP16 Rust rewrite | Planned and started 2026-12-22 (steps R0 to R8 in WP16; decisions 10 and 11) |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
 Parental Controls app linked plus a Nintendo sign-in (WP4); a short test session per platform (WP1–WP6); whether the TV
@@ -1095,6 +1195,10 @@ watcher joins input-home (WP6).
     It stays Kotlin for that, sharing `core/` with the SHIELD build. A Rust rewrite is wanted later as a separate job (WP16), behind the HTTP API and
     schema as the contract. "No third-party libraries" applies to the SHIELD only. The server budget and the secrets key are as in WP15's decisions
     (both proposed by the coordinator; the budget to be checked against measurements). A WP15 change gets a pull request before it is installed on the SHIELD.
+
+11. Rust rewrite started (2026-12-22): WP16 goes ahead with the recommended option of each of its decisions. D1: the SHIELD moves to the same Rust
+    code (R8), as a library under a thin Kotlin shell. D2: the pinned crates in WP16 are allowed in the Rust code, on the server and on the SHIELD.
+    D3: a module is frozen in Kotlin from the day its Rust port starts until R7 (R8 for the SHIELD); fixes land in both, with a corpus update.
 
 ## 8. Findings
 
