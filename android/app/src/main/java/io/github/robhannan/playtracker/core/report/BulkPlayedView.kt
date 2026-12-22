@@ -133,7 +133,7 @@ internal object BulkPlayedView {
 .bulk-done svg{width:15px;height:15px;color:#bbaaff;flex:none}
 .bulk-done[aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--btnfg)}
 .bulk-done[aria-pressed=true] svg{color:currentColor}
-@container (max-width:135px){.bulk-done{padding:4px 9px}.bulk-done svg{display:none}}
+@container (max-width:135px){.bulk-done{padding:4px 7px;gap:4px;font-size:.7rem}.bulk-done svg{width:14px;height:14px}}
 .bulk-cover{position:relative;display:block;width:100%;aspect-ratio:var(--poster-ratio);border-radius:var(--poster-radius);background:var(--raised) linear-gradient(145deg,#ffffff12,#0003);box-shadow:0 3px 9px #0002;margin-bottom:6px;overflow:hidden;transition:box-shadow .15s}
 .bulk-cover img{display:block;width:100%;height:100%;object-fit:cover}
 .bulk-card b{font-size:.85rem;font-weight:900;line-height:1.25}
