@@ -3504,3 +3504,103 @@ $ cargo test                                           playd-core 41 + 41 + 2, p
 $ cargo deny check                                     advisories ok, bans ok, licenses ok, sources ok
 $ ./gradlew --console=plain -q :core:test :server:test testDebugUnitTest      exit 0 (the freeze comments change nothing)
 ```
+
+### WP16 · R2b: source parsers (2026-12-22)
+
+**Built.** The pure parsing and diffing of every remote source, about 2.4k lines of Rust (with a few unit tests) and 1.9k of
+integration tests, in `playd-core`:
+- **`http`** (`Http.kt`, whole): `HttpRequest`, `HttpResult`, the `Http` trait (one `request(&mut self, &HttpRequest)`), `parse_retry_after`,
+  and the Java text forms the sources need: `url_encode`/`url_decode` (`URLEncoder`/`URLDecoder`), `parse_rfc1123`
+  (`RFC_1123_DATE_TIME`, for `Retry-After` and `Set-Cookie` `Expires`), `kt_to_long`/`kt_to_int` and Kotlin's `equals(ignoreCase = true)`.
+  It holds no client: the client that implements `Http` is R5's, in `playd-host`.
+- **`sources`**, a module per Kotlin file: `steam` (`SteamParse`), `psn` (`PsnParse` with `PsnAuth` and `PsnSchedule`), `psn_token`
+  (`PsnTokenCall`), `xbox` (`XboxParse` and `XboxEdition`, plus `XboxAchievement`, the data class `achOf` fills), `nintendo`
+  (`NintendoParse`), `ea` (`EaSource` and `EaSignIn`: the whole run, see below), `fake` (`FakeSource`), and `art_hint` (`ArtRole`,
+  `ArtShape`, `ArtCand`, `ArtSet.hints`, `ArtHint`: only what the parsers return). `sources::Secrets` is `Model.kt`'s `Secrets`
+  interface. A parser's `IllegalArgumentException` is `BadResponse(message)`; a diff returns `(Vec<Observation>, JsonObject)`.
+- **EA is a whole run.** Its parsing lives in `EaSource.collect`, and the corpus runs that, so `ea::collect(&mut Io, state)` is the
+  Kotlin run behind `Io { http, secrets, now, cancelled }` (`cancelled` is the `Thread.isInterrupted` check before each request).
+  `exchange`, `sign_in_parse`, `sign_in_accept` and `sign_in_refusal` are `EaSignIn`'s.
+- **Tests.** `tests/golden_sources.rs` loops over every file in `rust/golden/parsers/{steam,psn,xbox,nintendo,ea}` (13 cases), runs each
+  from its own `inputs` and `state_in` as `GoldenParsers.kt` does (Xbox: `plan` with 5, then the stats files in turn per pick; Nintendo:
+  one P01 device; EA: the fixtures as scripted `Ok` answers, the generator's made-up jar and the first run's `remid=REM2; Max-Age=100`),
+  and compares the **whole file** parsed: observations, `state_out`, `parsed` (Rust values mapped to the Kotlin property names) and
+  every extra. A case name the test does not list fails, so a new case fails until it is handled; a second test checks the corpus's
+  own rule that a numbered case's `state_in` is the previous `state_out`. Breaking one value (Xbox's default edition) fails it with
+  `$.state_out.editions.1000000001: expected 0, got 1`. `tests/source_rules.rs` ports the rule tests, one module per Kotlin class, with
+  Kotlin's names in snake case: `SteamParseTest` (7), `PsnParseTest` (16), `XboxParseTest` (12), `XboxEditionTest` (the edition
+  parts, 3), `XboxUnknownTest` (xuid and device flags), `NintendoParseTest` (7), `EaSourceTest` (7, plus a cancelled run),
+  `EaSignInTest` (parse, accept, refusal) and `HttpAndFakeTest` (the fake source; `retryAfter` is a unit test in `http`). They read the fixtures from `android/core/src/testFixtures/resources`.
+- **Frozen** (whole file ported, freeze comment at the top): `Http.kt`, `SteamParse.kt`, `PsnParse.kt`, `PsnTokenCall.kt`,
+  `XboxParse.kt`, `XboxEdition.kt`, `NintendoParse.kt`, `EaSource.kt`, `EaSignIn.kt`, `FakeSource.kt`.
+- **Not frozen** (mixed: the pure part is ported, the HTTP half is R5's): `SteamSource.kt`, `PsnSource.kt`, `XboxSource.kt`,
+  `NintendoSource.kt`.
+- No new crate. Shared modules (`model`, `json`, `zone`, `text`, `playd-golden`) are unchanged; `lib.rs` gains `pub mod http;` and
+  `pub mod sources;`.
+
+**Decisions.**
+- **`Http.kt` ported now, not in R5.** It is 50 lines of types, a trait and `parseRetryAfter`, with no I/O, and EA's run and
+  `PsnTokenCall.interpret` need its types. R5 writes the client (`ureq`, gzip, timeouts, spacing, `Retry-After`) as an `impl Http`.
+- **The art hint types live in `sources::art_hint` until R2d's `art` lands.** The parsers return `ArtSet`/`ArtHint`, which are
+  `core/art/Art.kt`'s, and R2d owns `art`. To avoid two agents writing one file, R2b has only what the parsers need; when `art` exists,
+  these move there and `art_hint` re-exports them (or the second of R2b and R2d to merge does it). `ArtSink` (`ArtUrls.normalize`) is
+  R2d's.
+- **`XboxAchievement` is in `sources::xbox`.** In Kotlin it is in `ach/Ach.kt`, but `XboxParse.achOf` fills it. R2c's `XboxAch.rows`
+  should take `sources::xbox::XboxTitle` and this type. The Xbox cases' `ach_rows` extra is `[]` because no fixture title has an
+  `achievement` block; the test asserts that and fails with "xbox ach_rows need XboxAch.rows (R2c)" if one appears.
+- **Errors where Kotlin throws something unexpected.** Kotlin lets some exceptions out that its sources don't catch; Rust returns
+  them as errors with the same effect (the run fails): `SteamParse.parseGames` on an `appid` that is not a long (`JSONException`)
+  is a `BadResponse`; `PsnAuth.authCode` on a bad `%` escape (`URLDecoder`'s `IllegalArgumentException`) is `Err`. R5 words those runs
+  as the Kotlin source's catch-all would.
+- **`HashMap` orders, again.** `EaSource` reads cached games with `keys()` (JVM `HashMap` order, Android insertion order); Rust's is
+  sorted. With at most 40 games the only difference is the slug order inside the `recentGames` query, not the observations (they follow
+  the reply). Over 40 games the batches differ, as they already do between the SHIELD and the server. `EaSignIn.parse` checks keys in
+  sorted order, which only decides which message a body with two faults gets. `PsnParse.artOf`/`XboxParse.artOf` use a `HashMap` only
+  for lookups.
+
+**Kotlin oddities found (behaviour kept, not fixed).**
+- `NintendoParse.diff` drops state days older than 120 days, then a play on such a day (a late answer about an old day) is "first
+  sight" again and re-emits. Its dedupe key is the same as before, so the database ignores it.
+- `EaSource` emits a total of 0 minutes for a game with a real last session and no playtime (`mass-effect-legendary-edition` in the
+  corpus): `row.minutes > before` with `before = -1`.
+- `XboxParse.parseMinutes` matches the stat name with Kotlin's `equals(ignoreCase = true)`, so `MınutesPlayed` (dotless ı) counts.
+  Ported as such.
+- `SteamParse.diff`: a `rtime_last_played` under 100000 falls back to the stored `lp` rather than to null.
+
+**Small differences, all outside anything a source sends** (noted in the code):
+- Kotlin's `toIntOrNull`/`toLongOrNull` and `Character.digit` read any Unicode decimal digit (`P٠١` is generation 1); Rust reads ASCII.
+- `PsnParse.durationSeconds` sums `BigDecimal`s; Rust sums exactly to 18 fraction digits in `i128` (`None` past about 10^14 weeks).
+- Kotlin's `toDoubleOrNull` reads Java hex floats (`0x1p3`); Rust doesn't.
+- `RFC_1123_DATE_TIME` is lenient about number widths; Rust reads 1 or 2 digits for the day and 2 for hour, minute and second, 4 for
+  the year (what servers send). `URLDecoder`'s replacement of bad UTF-8 is `from_utf8_lossy`'s.
+- `EaSource.parseLibrary`'s `take(512)` is in UTF-16 units and can split a surrogate pair; Rust drops the whole pair.
+
+**For R5 (what is left of the sources).** Each `collect` except EA's:
+- `SteamSource`: the key (`steam.apikey`) and SteamID checks, `GetOwnedGames` daily (23 h) or `GetRecentlyPlayedGames`, the error
+  texts (`steam HTTP 403 (key rejected?)` …), "no games" on an empty full fetch, `art_hints` into the art sink, `steam::diff` with
+  `owned_at` on a full fetch. Port `SteamParseTest`'s two source tests.
+- `PsnSource`: `psn::decide` (skip with the state unchanged), `auth_plan`, the refresh grant (`psn_token::request(refresh_body)` and
+  `interpret`) and the NPSSO grant (authorize with `follow_redirects: false`, `auth_code` of `location`), storing a rotated refresh
+  token and `refresh_exp`, paging with `next_offset` (200 a page, 10 pages), 1.1 s between Sony requests, the `PsnHandoff` for the
+  trophy phase (R2c), `psn::diff` then `stamped`.
+- `XboxSource`: title history, `art_hints`, `XboxAch.rows` into the ach sink (R2c), `plan(…, 5)`, stats calls with the 1.1 s gap, the
+  12 s budget, `x-ratelimit-remaining` under 20, 429, 401/403 (`REJECTED`), other 4xx as minutes unknown, the `XboxHandoff`, then
+  `xbox::diff`. Port `XboxParseTest`'s three source tests.
+- `NintendoSource`: the session-token exchange, devices, daily summaries per device with the moon headers (`X-Moon-TimeZone` is the
+  configured zone's id), `update_required`/401 messages, the `app_version`/`app_build` state overrides, `art_hints`, `nintendo::diff`.
+- `EaSource`: build `ea::Io` from the run's context (`cancelled` from the 20 s limit) and call `ea::collect`; the receiver's
+  `POST /v1/ea-session` (R4) calls `sign_in_accept` and answers `sign_in_refusal`.
+- `FakeSource`: `fake::collect(now, state)`.
+- The `RemoteSource` shape (`name`, `collect`) and `SourceContext` (http, secrets, log, clock, art and ach sinks) are R5's to define;
+  `http::Http` and `sources::Secrets` are the traits to build them on.
+
+**Acceptance.**
+
+```
+$ cargo fmt --check                                    (no output)
+$ cargo clippy --all-targets -- -D warnings            Finished `dev` profile …
+$ cargo test                                           playd-core 45 + 41 + 2 + 2 (golden_sources) + 57 (source_rules), playd-db 6 + 13 + 4,
+                                                       playd-golden 6: all pass
+$ cargo deny check                                     advisories ok, bans ok, licenses ok, sources ok
+$ ./gradlew --console=plain -q :core:test :server:test                       exit 0 (the freeze comments change nothing)
+```
