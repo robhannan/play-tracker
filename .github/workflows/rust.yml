@@ -4,10 +4,26 @@ name: rust
 
 on:
   pull_request:
-    paths: [rust/**, .github/workflows/rust.yml]
+    paths:
+      - rust/**
+      - .github/workflows/rust.yml
+      - android/core/src/main/ts/**
+      - android/core/src/main/resources/**
+      - android/core/package*.json
+      - android/core/tsconfig.json
+      - android/app/src/main/res/values*/colors.xml
+      - brand/**
   push:
     branches: [main]
-    paths: [rust/**, .github/workflows/rust.yml]
+    paths:
+      - rust/**
+      - .github/workflows/rust.yml
+      - android/core/src/main/ts/**
+      - android/core/src/main/resources/**
+      - android/core/package*.json
+      - android/core/tsconfig.json
+      - android/app/src/main/res/values*/colors.xml
+      - brand/**
   workflow_dispatch:
 
 permissions:
@@ -21,6 +37,8 @@ jobs:
         working-directory: rust
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
       - name: Toolchain (rust-toolchain.toml)
         run: rustup toolchain install && rustc --version && cargo --version
       - uses: Swatinem/rust-cache@v2

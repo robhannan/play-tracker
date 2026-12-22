@@ -10,7 +10,8 @@ use crate::http::Http;
 use crate::json::{JsonObject, OrgJson, Value, org_json_string, utf16_len};
 use crate::kt;
 use crate::model::InvalidObservation;
-use crate::text::{kt_trim, lowercase};
+use crate::report::report_link::tailscale_host;
+use crate::text::kt_trim;
 use crate::zone::Instant;
 
 fn invalid(m: impl Into<String>) -> InvalidObservation {
@@ -82,24 +83,6 @@ fn tailscale(v: &str) -> Option<String> {
 }
 
 /// `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`.
-fn is_label(s: &str) -> bool {
-    let b = s.as_bytes();
-    (1..=63).contains(&b.len())
-        && b.iter()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
-        && b[0] != b'-'
-        && b[b.len() - 1] != b'-'
-}
-
-/// `report.ReportLink.tailscaleHost`: only a full MagicDNS machine name (`machine.tailnet.ts.net`), lower-cased, without a
-/// final dot.
-pub fn tailscale_host(value: Option<&str>) -> Option<String> {
-    let t = kt_trim(value?);
-    let host = lowercase(t.strip_suffix('.').unwrap_or(t));
-    let parts: Vec<&str> = host.split('.').collect();
-    (parts.len() == 4 && is_label(parts[0]) && is_label(parts[1]) && host.ends_with(".ts.net")).then_some(host)
-}
-
 pub const STEAM_ID: &str = "steam.id";
 
 /// `INTEGRATIONS`, in Settings' order.

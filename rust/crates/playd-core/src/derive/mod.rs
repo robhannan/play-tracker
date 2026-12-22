@@ -76,7 +76,14 @@ pub const KINDS: [Kind; 5] = [Kind::Total, Kind::Daily, Kind::Session, Kind::Ali
 /// `hiddenGames`: the winning hide decision per key, so the report can offer one restore button per hidden game. Manual
 /// `visibility` decisions in `observed_at` order (ties by payload: PLAN.md section 8, "WP16 · R2a"); the latest per key wins.
 pub fn hidden_games(observations: &[Observation]) -> BTreeMap<GameKey, Observation> {
+    hidden_games_in_order(observations).into_iter().collect()
+}
+
+/// [`hidden_games`] in the Kotlin map's order (a `LinkedHashMap`: first hidden first, a key shown and hidden again goes
+/// last), which the report's restore list keeps.
+pub fn hidden_games_in_order(observations: &[Observation]) -> Vec<(GameKey, Observation)> {
     let mut hidden = BTreeMap::new();
+    let mut next = 0usize;
     let mut decisions: Vec<&Observation> = observations
         .iter()
         .filter(|o| o.kind == Kind::Visibility && o.source == "manual")
@@ -96,13 +103,17 @@ pub fn hidden_games(observations: &[Observation]) -> BTreeMap<GameKey, Observati
             };
             let key = GameKey::new(s, id);
             if hide {
-                hidden.insert(key, o.clone());
+                // Keep the original slot on updates. Restoring a key drops its slot.
+                hidden.entry(key).or_insert((next, o)).1 = o;
+                next += 1;
             } else {
                 hidden.remove(&key);
             }
         }
     }
-    hidden
+    let mut rows: Vec<_> = hidden.into_iter().collect();
+    rows.sort_unstable_by_key(|(_, (slot, _))| *slot);
+    rows.into_iter().map(|(key, (_, o))| (key, o.clone())).collect()
 }
 
 /// `Derive.run`: observations (in any order; from the database they come in id order) to the derived rows, local dates in

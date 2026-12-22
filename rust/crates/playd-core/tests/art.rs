@@ -490,3 +490,50 @@ fn the_latest_decision_of_each_pref_wins_whatever_the_row_order() {
     );
     assert_eq!(prefs::current(&[]), GamePrefs::default());
 }
+
+#[test]
+fn saved_art_roles_apply_and_reset_independently() {
+    use playd_core::art::image_choice::ImageChoices;
+    use playd_core::report::art_view::{GameArt, SgdbInfo, SgdbMatchInfo, apply_choices};
+    let key = steam();
+    let original = GameArt {
+        sgdb: Some(SgdbInfo {
+            id: Some(42),
+            name: Some("Portal 2".into()),
+            cleared: false,
+        }),
+        match_: Some(SgdbMatchInfo {
+            source: key.source.clone(),
+            source_game_id: key.source_game_id.clone(),
+            status: ArtStatus::Ok,
+            sgdb_id: Some(42),
+            name: Some("Portal 2".into()),
+            how: None,
+        }),
+        logo: Some(ArtRef::new("original", 500, 100, None)),
+        ..GameArt::default()
+    };
+    let mut saved = ImageChoices::default();
+    assert_eq!(apply_choices(&saved, original.clone()), original);
+    let mut id = ids();
+    let mut expected = HashMap::new();
+    for role in ArtRole::ALL {
+        let choice = options(role).remove(0);
+        saved.add(&choice.observations(&[steam()], t0(), &mut id)[0].payload);
+        expected.insert(role, choice.ref_);
+    }
+    let mut art = apply_choices(&saved, original.clone());
+    assert_eq!(art.custom_roles, ArtRole::ALL.into_iter().collect());
+    assert_eq!(art.poster, expected[&ArtRole::Poster]);
+    assert_eq!(art.logo, expected[&ArtRole::Logo]);
+    assert_eq!(art.icon, expected[&ArtRole::Icon]);
+    assert_eq!(art.backdrop, expected[&ArtRole::Backdrop]);
+    assert_eq!(
+        art.wide_images()[0],
+        expected[&ArtRole::Landscape].as_ref().unwrap().src
+    );
+    saved.add(&ImageChoice::new(42, ArtRole::Logo).observations(&[key], t0(), &mut id)[0].payload);
+    art.logo = original.logo.clone();
+    art.custom_roles.remove(&ArtRole::Logo);
+    assert_eq!(apply_choices(&saved, original), art);
+}

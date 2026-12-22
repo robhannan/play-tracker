@@ -1105,6 +1105,7 @@ Rust and 3 to 5 weeks of agent work, most of it in the report.
 - **R3. Report.** `Html`, `GamePage`, `Replay`/`ReplayPage`, Settings, Discover, Add played games and the rest of `core/report/`, with
   `WebScripts` and `Brand` made by `build.rs` from the same TypeScript build output and SVGs (Node stays a build-time tool). The biggest step;
   split into PRs by page. Accept when every page in the corpus matches byte for byte after the normalising above.
+  R3a covers both main reports, R3b the eight game pages and R3c Replay and the remaining views. See section 8 for the split.
 - **R4. Receiver.** The HTTP/1.1 server and every 4.4 route with its limits, auth and headers (CSP, `no-referrer`, cookie flags), plus the
   black-box suite. Accept when the suite gives the same responses and database on both servers.
 - **R5. Host and sources.** HTTP client (gzip, timeouts, the 20 s source limit, one request a second to PSN and Nintendo, `Retry-After`),
@@ -3804,3 +3805,29 @@ $ cargo clippy --all-targets -- -D warnings            ok
 $ cargo test                                           all pass (R2d adds 26 golden cases, 81 ported tests, 4 database tests)
 $ cargo deny check                                     advisories ok, bans ok, licenses ok, sources ok
 ```
+
+### WP16 · R3a · Shared report code and main page (2026-12-22)
+
+- `playd-core::report::html::render` produces both forms of the main report, including Settings. The database test in
+  `playd-db/tests/report_page.rs` rebuilds the handmade data, recomputes story decisions, calls `report_queries::load`
+  and renders at the clock and zone in `pages/context.json`. Both `report.html` and `report-server.html` match after
+  the existing CSRF normalisation. The corpus and comparison rules are unchanged.
+- `report::jvm_json` writes the small JSON objects embedded in the page in JVM HashMap bucket order, including the
+  heatmap. This reproduces the JVM corpus. It does not emulate tree bins for large sets of colliding keys. Observation
+  payloads still use R2a's rules. The hidden games list preserves first-hide order and moves a restored game to the
+  end if hidden again. Story recomputation now reads the played games from the database.
+- `playd-core/build.rs` runs npm ci and tsc under Cargo's output directory using the Android core package lock,
+  tsconfig and TypeScript sources. It also reads the brand SVGs and both Android colour files. Platform logos and
+  app icons use include_bytes! from the core resources. R6 needs these inputs and Node with npm in the builder
+  (CI uses Node 22). The runtime needs none of them on disk. No new crates.
+- The fully ported Kotlin files carry the decision 11 comment. The following split covers the remaining files and
+  the unfinished parts of modules R3a started. Freeze each when its last part lands.
+  - **R3b** owns all eight `pages/game-*.html` files. Finish GamePage, GameHeader, AchView, AchFilter, StoryView,
+    GoalView, IgdbView, ReportData's GameDetail, PlayedChoice.detail, WantToPlay.detail and PlayedPlatforms'
+    tracked header and options. Reuse ArtView and AchIcon. Add ReportQueries.loadGame, loadStoryDetail,
+    loadItems(keys) and Db.igdbDetail. Use the shared database builder in `playd-db/tests/common`.
+  - **R3c** owns `pages/replay.html`, Replay, ReplayPage, ReplayArt, ReplayDownload, DiscoverView, BulkPlayedView,
+    TvStatus, PhonePair, Qr, ReportLink.qr and ServerPanel pairing. Add ReportQueries.loadReplay and its helpers,
+    loadStatus and Db.savedArt. Cover views without saved HTML with their Kotlin tests.
+  - **R4** owns Resolve's request parsing and writes, ReportWeb, routing, headers, and serving the embedded assets.
+    Keep shared key and address helpers consistent with the pages. R5 owns network calls and ReplayCover.
