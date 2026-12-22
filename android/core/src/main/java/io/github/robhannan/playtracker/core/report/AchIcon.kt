@@ -10,17 +10,18 @@ import io.github.robhannan.playtracker.core.report.Html.esc
  */
 object AchIcon {
     const val SIZE = 28
+    const val ON_ERROR = "var ph=document.createElement('span');ph.className=this.className+' ph';ph.setAttribute('aria-hidden','true');this.replaceWith(ph)"
 
     fun img(sb: StringBuilder, icon: String?, iconLocked: String?, earned: Boolean) {
         val grey = !earned && ArtUrls.normalize(iconLocked) != null
         val url = ArtUrls.normalize(if (earned || !grey) icon else iconLocked) ?: ArtUrls.normalize(iconLocked)
         if (url == null) { sb.append("<span class=\"ai ph\" aria-hidden=\"true\"></span>"); return }
         sb.append("<img class=\"ai").append(if (!earned && !grey) " lk" else "").append("\" src=\"").append(esc(url)).append("\" width=\"").append(SIZE).append("\" height=\"").append(SIZE)
-            .append("\" alt=\"\" loading=\"lazy\" decoding=\"async\" referrerpolicy=\"no-referrer\">")
+            .append("\" alt=\"\" loading=\"lazy\" decoding=\"async\" referrerpolicy=\"no-referrer\" onerror=\"$ON_ERROR\">")
     }
 
     const val CSS = """
 .ai{width:28px;height:28px;flex:none;border-radius:6px;border:1px solid var(--border);background:var(--border);object-fit:cover;display:inline-block;vertical-align:middle}
-.ai.lk{filter:grayscale(1);opacity:.5}.ai.ph{background:transparent;border-style:dashed}
+.ai.lk{filter:grayscale(1);opacity:.5}.ai.ph{background:var(--raised);border-style:dashed}
 """
 }

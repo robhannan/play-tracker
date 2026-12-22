@@ -272,7 +272,7 @@ class AchIconsTest {
         assertTrue(withArt.contains("""<li><span class="an"><img class="ai dcov" src="https://images.igdb.com/igdb/image/upload/t_cover_small/co1abc.jpg" width="30" height="40" alt=""""))
         assertTrue(withArt.contains("""<img class="ai dcov lk" src="https://images.igdb.com/igdb/image/upload/t_cover_small/co3def.jpg""""))
         assertTrue("a cover also replaces an ending's icon, which moves beside its name", withArt.contains(
-            """<img class="ai dcov" src="https://images.igdb.com/igdb/image/upload/t_cover_small/co9zzz.jpg" width="30" height="40" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"><span><span class="dtk"><svg aria-hidden="true"><use href="#finished"/></svg><span class="vh">Finished: </span></span>The Lake House<small class="muted"><span class="nai"><img class="ai" src="$steamIcon""""))
+            """<img class="ai dcov" src="https://images.igdb.com/igdb/image/upload/t_cover_small/co9zzz.jpg" width="30" height="40" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="${AchIcon.ON_ERROR}"><span><span class="dtk"><svg aria-hidden="true"><use href="#finished"/></svg><span class="vh">Finished: </span></span>The Lake House<small class="muted"><span class="nai"><img class="ai" src="$steamIcon""""))
         assertTrue(withArt.contains("""</span>Eureka!</small>"""))
         assertTrue("no cover: the ending's icon keeps the slot and the note is plain", sec.contains("""The Lake House<small class="muted">Eureka!</small>"""))
         assertTrue("no cover: the DLC mark stays", withArt.contains("""<span class="ai dlcai ok" aria-hidden="true">"""))

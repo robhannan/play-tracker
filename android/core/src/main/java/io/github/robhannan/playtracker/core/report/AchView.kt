@@ -124,7 +124,7 @@ object AchView {
         append("""<meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">""").append(Favicon.LINK)
         append("<title>Achievements · ").append(name).append(" - Playd</title><style>").append(Html.CSS).append(CSS).append(AchIcon.CSS).append(AchFilter.CSS).append(Motion.CSS)
         append("</style></head><body>").append(Overview.marks).append("""<main class="achpage">""")
-        append("""<a href="${esc(GameKey.href(d.game) ?: "/")}">‹ $name</a><h1>Achievements</h1>""")
+        append(Html.secondaryHeader("Achievements", GameKey.href(d.game) ?: "/", d.game.name))
         append(AchFilter.CONTROLS)
         val rows = lists(d.ach)
         if (rows.isEmpty()) append("<p>No achievements available.</p>")
@@ -213,7 +213,7 @@ object AchView {
 #achievements{position:relative}#achievements h2{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px}
 .achlink{margin-left:auto;font-size:.85rem;font-weight:500;text-decoration:none}.achlink:after{content:"";position:absolute;inset:0;border-radius:16px}
 @media(hover:hover){.achlink:hover:after{outline:1px solid var(--accent)}}.achlink:focus-visible:after{outline:1px solid var(--accent)}
-.achpage{max-width:760px}.achlist{list-style:none;padding:0;margin:0}
+.achpage{max-width:760px}.achpage section{border:0;border-radius:var(--panel);box-shadow:none;padding:18px}.achpage section>.card{border:0;padding:0;background:none}.achlist{list-style:none;padding:0;margin:0}
 .achlatest,.achlist li{display:flex;align-items:center;gap:12px;border-top:1px solid var(--border);padding-top:10px;margin-top:10px;overflow-wrap:anywhere}
 .achlist .ai,.achlatest .ai{width:40px;height:40px}.achlist .ok{color:var(--ok)}
 .ach{display:inline-flex;align-items:center;gap:5px;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);white-space:nowrap;font-weight:500;vertical-align:middle;font-variant-numeric:tabular-nums}

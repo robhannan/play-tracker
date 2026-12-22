@@ -76,7 +76,7 @@ object PlayShelves {
 .play-actions summary::-webkit-details-marker{display:none}
 .play-actions svg{fill:currentColor;filter:drop-shadow(0 1px 2px #000)}
 .play-actions .edit{position:absolute;right:6px;top:34px;display:block;margin:0;background:var(--raised);border:1px solid var(--border);padding:4px;border-radius:12px;box-shadow:0 4px 18px #0005}
-.play-actions .edit button{border:0;color:var(--text);background:transparent;min-width:76px;padding:9px}
+.play-actions .edit button{min-height:36px;border:0;color:var(--text);background:transparent;min-width:76px;padding:9px}
 .play-actions .edit button:hover{background:var(--accent-bg);color:var(--accent)}
 .play-actions .msg:not(:empty){display:block;max-width:100px}
 .play-prefs:not([hidden]),.play-time{position:absolute;left:8px;display:flex;align-items:center;height:22px;padding:0 8px;background:#121016d9;color:white;border-radius:16px;font-size:.75rem;font-weight:650;line-height:1;pointer-events:none}

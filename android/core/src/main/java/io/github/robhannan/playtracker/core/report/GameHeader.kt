@@ -144,8 +144,8 @@ internal object GameHeader {
 .poster{position:relative;grid-row:1/3;align-self:center}
 .poster .tile.big{width:100%;height:auto;border-radius:20px;font-size:3rem;box-shadow:0 12px 36px #0005}
 .poster .tile.art.big img{position:static;height:auto}
-.poster .tile.big:not(.art),.poster .tile.na{aspect-ratio:1;max-width:150px;margin:auto}
-.seal{position:absolute;left:50%;bottom:0;transform:translate(-50%,50%);display:flex;align-items:center;gap:5px;background:#fff;color:#18171e;font-size:11px;text-transform:uppercase;font-weight:800;letter-spacing:.35px;padding:4px 10px;border-radius:22px;text-decoration:none;box-shadow:0 3px 12px #0003}
+.poster .tile.big:not(.art),.poster .tile.art.na{aspect-ratio:2/3;margin:auto;background:linear-gradient(145deg,var(--pf),color-mix(in srgb,var(--pf),#151418 30%));font-size:clamp(3rem,12vw,5rem)}
+.seal{position:absolute;left:50%;bottom:0;transform:translate(-50%,50%);display:flex;align-items:center;gap:5px;background:#85ecc0;color:#18171e;font-size:11px;text-transform:uppercase;font-weight:800;letter-spacing:.35px;padding:4px 10px;border-radius:22px;text-decoration:none;box-shadow:0 3px 12px #0003}
 @media(hover:hover){.gamehead .seal:hover{color:#5135a4}}.seal.perfect{background:#ffce68}.seal svg{width:18px;height:16px}
 .bt{align-self:center;grid-area:1/2}
 .band h1{font-size:clamp(1.6rem,3vw,2.3rem);line-height:1.16;margin:0 0 12px}
