@@ -57,7 +57,7 @@ object DeriveRunner {
 
     /** The whole rebuild against any db with the schema (the real one, or a scratch file in the debug benchmark). Null = nothing changed. */
     fun rebuild(db: SqlDb, force: Boolean = false): Stats? {
-        val sig = Db.signature(db)
+        val sig = io.github.robhannan.playtracker.core.LocalZone.signature(Db.signature(db))
         if (!force && Db.derivedSignature(db) == sig) return null
         val t0 = Platform.elapsedMs()
         val obs = Db.readDeriveInput(db)

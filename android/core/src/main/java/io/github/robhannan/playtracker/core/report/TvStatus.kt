@@ -36,7 +36,7 @@ class TvStatus(
     val attention: Int get() = sources.count { it.ok == false }
 
     companion object {
-        fun from(data: ReportData, zone: ZoneId = Totals.LONDON): TvStatus {
+        fun from(data: ReportData, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): TvStatus {
             val today = Weeks.today(data.now, zone)
             val monday = Weeks.monday(today)
             val thisWeek = Weeks.dates(monday).toSet()

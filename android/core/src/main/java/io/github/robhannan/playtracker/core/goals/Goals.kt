@@ -172,7 +172,7 @@ object Goals {
      * The story decision a goal list implies, or null when it has no story goal: all story goals done is `finished` on the local day of the last of them,
      * anything less `not_finished`. Written next to the goal decision (only for a new list or progress on a story goal) when it differs from [current].
      */
-    fun storyDecision(s: GoalSheet, game: KeyRef, zone: java.time.ZoneId = io.github.robhannan.playtracker.core.derive.Totals.LONDON): StoryOverride? {
+    fun storyDecision(s: GoalSheet, game: KeyRef, zone: java.time.ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): StoryOverride? {
         val st = s.story
         if (st.isEmpty()) return null
         if (!st.all { it.done }) return StoryOverride(game, StoryAction.NOT_FINISHED)

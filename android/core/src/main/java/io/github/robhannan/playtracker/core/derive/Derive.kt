@@ -45,7 +45,7 @@ object Derive {
         return hidden
     }
 
-    fun run(observations: List<Observation>, log: (String) -> Unit = {}, zone: ZoneId = Totals.LONDON): DeriveResult {
+    fun run(observations: List<Observation>, log: (String) -> Unit = {}, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): DeriveResult {
         val hidden = hiddenGames(observations)
         val played = observations.filter {
             it.sourceGameId != null && (it.kind == Kind.TOTAL || it.kind == Kind.DAILY || it.kind == Kind.SESSION) &&

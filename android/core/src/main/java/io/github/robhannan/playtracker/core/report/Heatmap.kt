@@ -8,7 +8,7 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 /**
- * The year heatmap (docs/PLAN.md, "Report: heatmap"): one cell per local day (Europe/London, the derive day boundary) for the last 12 months, Monday to
+ * The year heatmap (docs/PLAN.md, "Report: heatmap"): one cell per local day ([io.github.robhannan.playtracker.core.LocalZone], the derive day boundary) for the last 12 months, Monday to
  * Sunday rows and a column per week, coloured by the day's minutes on any platform. An *active day* has a `play_days` row; dated imports (Sony's data report)
  * only fill a day with no tracked play, coloured by their minutes like tracked play (the user treats the export as authoritative here), so days before tracking that the import knows are not "no data". A day with a row but unknown minutes is active (level 1). The levels are fixed ([level]) so colours stay comparable
  * over time. A day with no play at all but evidence that a game was played (achievements or trophies earned that day, `ach_items`; a platform's reported last-played time) is hatched ('a', "played, time unknown"). Each played cell's title is a short summary ("Sat 12 Sep: 2 h 41 m, 2 games"); the breakdown by game is a card the script shows on hover, tap or focus, from one embedded JSON blob
@@ -64,8 +64,8 @@ object Heatmap {
     /** One hour (`yyyy-MM-ddTHH`, ISO UTC) of one game's evidence, as the aggregate queries give it: [count] unlocks in that hour (unused for last played). */
     class HourRow(val gameId: Int, val hour: String, val count: Int = 1)
 
-    private fun londonDay(hour: String): LocalDate? =
-        try { Instant.parse("$hour:00:00Z").atZone(Totals.LONDON).toLocalDate() } catch (e: java.time.format.DateTimeParseException) { null }
+    private fun localDay(hour: String): LocalDate? =
+        try { Instant.parse("$hour:00:00Z").atZone(io.github.robhannan.playtracker.core.LocalZone.current).toLocalDate() } catch (e: java.time.format.DateTimeParseException) { null }
 
     /**
      * Hourly UTC evidence to local days: each hour bucket is converted on its own, so the day boundary is right across the clock changes (a clock change
@@ -74,8 +74,8 @@ object Heatmap {
      */
     fun unknownDays(ach: List<HourRow>, lastPlayed: List<HourRow>): Map<LocalDate, List<HeatUnk>> {
         val sums = HashMap<LocalDate, HashMap<Int, HeatUnk>>()
-        for (r in ach) { val day = londonDay(r.hour) ?: continue; sums.getOrPut(day) { HashMap() }.merge(r.gameId, HeatUnk(r.gameId, r.count)) { a, b -> a.copy(achievements = a.achievements + b.achievements) } }
-        for (r in lastPlayed) { val day = londonDay(r.hour) ?: continue; sums.getOrPut(day) { HashMap() }.merge(r.gameId, HeatUnk(r.gameId, 0, true)) { a, _ -> a.copy(lastPlayed = true) } }
+        for (r in ach) { val day = localDay(r.hour) ?: continue; sums.getOrPut(day) { HashMap() }.merge(r.gameId, HeatUnk(r.gameId, r.count)) { a, b -> a.copy(achievements = a.achievements + b.achievements) } }
+        for (r in lastPlayed) { val day = localDay(r.hour) ?: continue; sums.getOrPut(day) { HashMap() }.merge(r.gameId, HeatUnk(r.gameId, 0, true)) { a, _ -> a.copy(lastPlayed = true) } }
         return sums.mapValues { e -> e.value.values.toList() }
     }
 

@@ -6,4 +6,4 @@ type KeyRef = { source: string; source_game_id: string };
 type ArtOption = { image: string; width?: number; height?: number; full?: string };
 
 /** The answer of [post]: whether the status was 2xx, and the JSON body (an `error` on failure). */
-type PostResult = { ok: boolean; j: { error?: string; html?: string; images?: ArtOption[]; shown?: string; url?: string; more?: boolean; next?: number | null; total?: number; stored?: number; svg?: string | null; address?: string; link?: string; code?: string; minutes?: number } };
+type PostResult = { ok: boolean; j: { error?: string; html?: string; images?: ArtOption[]; shown?: string; url?: string; more?: boolean; next?: number | null; total?: number; stored?: number; svg?: string | null; address?: string; link?: string; code?: string; minutes?: number; zone?: string; rebuilt?: boolean } };

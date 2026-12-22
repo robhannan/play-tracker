@@ -60,7 +60,7 @@ import io.github.robhannan.playtracker.core.host.Sources
  */
 class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
-    private val zone = Totals.LONDON
+    private val zone = io.github.robhannan.playtracker.core.LocalZone.current
 
     private lateinit var syncDot: View
     private lateinit var syncText: TextView

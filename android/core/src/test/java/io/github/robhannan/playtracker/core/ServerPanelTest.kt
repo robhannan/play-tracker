@@ -58,6 +58,7 @@ class ServerPanelTest {
         override fun nextRun(): Instant? = null
         override fun dbBytes() = 0L
         override fun log() = emptyList<String>()
+        override val defaultZone: java.time.ZoneId = java.time.ZoneId.of("America/New_York")
     }
 
     private fun act(info: ServerInfo, action: String, origin: String?) =
@@ -158,6 +159,45 @@ class ServerPanelTest {
         assertFalse("no token or code in the page", html.contains(phoneToken) || html.contains(receiverToken))
         val unset = Html.render(data, "csrf", setup = emptyMap(), server = ServerStatus(emptyList(), null, null, 0, 0, emptyList()))
         assertTrue(unset.contains("PLAYD_URL") && unset.contains("not yet") && unset.contains("not booked") && unset.contains("Nothing logged yet"))
+    }
+
+    @Test fun aTimeZoneIsARegionNameAndTheDefaultsFollowIt() {
+        assertEquals("Europe/Paris", LocalZone.parse(" Europe/Paris ")!!.id)
+        assertEquals("UTC", LocalZone.parse("UTC")!!.id)
+        for (bad in listOf(null, "", "+02:00", "Z", "Nowhere/Place", "x".repeat(65))) assertNull(bad, LocalZone.parse(bad))
+        assertEquals("the SHIELD's signature is unchanged", "v2:1:2", LocalZone.signature("v2:1:2", LocalZone.LONDON))
+        assertEquals("v2:1:2|tz=Asia/Tokyo", LocalZone.signature("v2:1:2", java.time.ZoneId.of("Asia/Tokyo")))
+        val late = Instant.parse("2026-12-22T20:00:00Z")
+        try {
+            assertEquals("2026-12-22", io.github.robhannan.playtracker.core.derive.Totals.date(late))
+            LocalZone.current = java.time.ZoneId.of("Asia/Tokyo")
+            assertEquals("a default zone parameter reads the current zone", "2026-12-23", io.github.robhannan.playtracker.core.derive.Totals.date(late))
+            assertEquals(java.time.LocalDate.parse("2026-12-23"), io.github.robhannan.playtracker.core.report.Weeks.today(late))
+        } finally {
+            LocalZone.current = LocalZone.LONDON
+        }
+    }
+
+    @Test fun settingsSetsTheZoneOrGoesBackToTheMachines() {
+        val paris = java.time.ZoneId.of("Europe/Paris")
+        val ny = java.time.ZoneId.of("America/New_York")
+        try {
+            LocalZone.current = paris
+            val j = JSONObject(ServerActions.handle(host, info(), """{"action":"time-zone","zone":"Europe/Paris"}""", now))
+            assertEquals("Europe/Paris", j.getString("zone")); assertFalse("unchanged, so no rebuild", j.getBoolean("rebuilt"))
+            assertEquals("Europe/Paris", secrets.get(LocalZone.KEY))
+            assertEquals(paris, ServerActions.startZone(host, info()))
+            assertThrows(InvalidObservation::class.java) { ServerActions.handle(host, info(), """{"action":"time-zone","zone":"+01:00"}""", now) }
+            assertEquals("a refused value changes nothing", paris, LocalZone.current)
+            secrets.remove(LocalZone.KEY)
+            assertEquals("without Settings, the machine's", ny, ServerActions.startZone(host, info()))
+            val html = Html.render(ReportData(now, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()), "csrf", setup = emptyMap(),
+                server = ServerStatus(emptyList(), null, null, 0, 0, emptyList(), paris, true, ny))
+            assertTrue(html.contains("<strong>Europe/Paris</strong> (chosen here)") && html.contains("data-server-zone") && html.contains("<option value=\"Asia/Tokyo\">"))
+            assertTrue("the footer names the zone", html.contains("Days are local (Europe/Paris)"))
+        } finally {
+            LocalZone.current = LocalZone.LONDON
+        }
     }
 
     private fun adapter() = object : SignInCode.Store {

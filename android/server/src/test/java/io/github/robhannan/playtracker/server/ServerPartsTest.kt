@@ -147,6 +147,39 @@ class ServerPartsTest {
         assertTrue(recent.first().endsWith(" line 5") && recent.last().endsWith(" line ${StdoutJournal.KEEP + 4}"))
     }
 
+    // ---- time zone ----
+
+    @Test fun aNewZoneRebuildsThePlayDaysInIt() {
+        val secrets = store()
+        val host = ServerHost(File(dir, "data"), secrets, false, { throw IllegalStateException("no scheduler") })
+        // A late-evening session in London is the next morning in Tokyo.
+        host.db.insertObservations(listOf(io.github.robhannan.playtracker.core.Observation("mac", io.github.robhannan.playtracker.core.Kind.SESSION,
+            "2026-12-22T21:00:00Z", "g1", "Late Game", "mac", org.json.JSONObject().put("start", "2026-12-22T20:00:00Z").put("end", "2026-12-22T21:00:00Z"), "s1")))
+        fun dates(): List<String> = host.db.readableDatabase.rawQuery("SELECT date FROM play_days", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+        fun sig() = io.github.robhannan.playtracker.core.db.Db.derivedSignature(host.db.readableDatabase)
+        val zone = io.github.robhannan.playtracker.core.LocalZone
+        try {
+            zone.current = zone.LONDON
+            io.github.robhannan.playtracker.core.host.DeriveRunner.runNow(host)
+            assertEquals(listOf("2026-12-22"), dates())
+            assertFalse(sig()!!.contains("tz="))
+
+            val j = org.json.JSONObject(io.github.robhannan.playtracker.core.host.ServerActions.handle(host, host.server, """{"action":"time-zone","zone":"Asia/Tokyo"}""", Instant.now()))
+            assertTrue(j.getBoolean("rebuilt"))
+            assertEquals(listOf("2026-12-23"), dates())
+            assertTrue(sig()!!.endsWith("|tz=Asia/Tokyo"))
+            assertEquals("Asia/Tokyo", secrets.get(zone.KEY))
+
+            // A restart with the zone set elsewhere (say a new TZ) rebuilds on its own: the signature no longer matches.
+            zone.current = java.time.ZoneId.of("America/Los_Angeles")
+            assertNotNull(io.github.robhannan.playtracker.core.host.DeriveRunner.runNow(host))
+            assertEquals(listOf("2026-12-22"), dates())
+            assertNull("then nothing to do", io.github.robhannan.playtracker.core.host.DeriveRunner.runNow(host))
+        } finally {
+            zone.current = zone.LONDON
+        }
+    }
+
     // ---- phone icons ----
 
     private fun png(w: Int, h: Int, format: String = "png"): ByteArray =

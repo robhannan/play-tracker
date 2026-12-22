@@ -99,3 +99,24 @@ if (serverButtons.length > 0) {
     });
   }
 }
+
+// The home server's time zone (POST /v1/server, "time-zone"): saving rebuilds the play days, so the page reloads to show them.
+const zoneForm = document.querySelector<HTMLFormElement>("form[data-server-zone]");
+if (zoneForm) {
+  zoneForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = zoneForm.querySelector(".setup-msg");
+    const button = zoneForm.querySelector<HTMLButtonElement>("button[type=submit]")!;
+    const zone = zoneForm.querySelector<HTMLInputElement>("input[name=zone]")!.value.trim();
+    button.disabled = true;
+    setupMsg(msg, "Saving and rebuilding…", false);
+    try {
+      const r = await post({ action: "time-zone", zone }, "/v1/server");
+      if (!r.ok) { setupMsg(msg, r.j.error || "Not saved", true); return; }
+      setupMsg(msg, "Saved " + r.j.zone + ". Reloading…", false);
+      location.reload();
+    } finally {
+      button.disabled = false;
+    }
+  });
+}

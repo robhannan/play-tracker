@@ -45,6 +45,7 @@ class ServerHost(
         override fun nextRun() = scheduler().nextRun()
         override fun dbBytes() = listOf("play.db", "play.db-wal").sumOf { File(filesDir, it).length() }
         override fun log() = StdoutJournal.recent()
+        override val defaultZone: java.time.ZoneId = java.time.ZoneId.systemDefault()
     }
 }
 

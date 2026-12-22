@@ -85,8 +85,10 @@ Copy [compose.yaml](compose.yaml) (and the [docker](docker) folder if you want H
 
 The report is on port 8473 (`http://<server-ip>:8473`). Two named volumes hold the state: `data` (the database, icons
 and the encrypted secrets) and `keys` (the key that encrypts the secrets, kept apart so a copy of `data` alone gives
-away no secrets). The container runs as user 10001 and is limited to 256 MB of memory. To set the time zone used for
-"today" and the hourly run, uncomment the `environment` and `TZ` lines in `compose.yaml`. Set `PLAYD_URL` there too, to the address
+away no secrets). The container runs as user 10001 and is limited to 256 MB of memory. Days and weeks are
+counted in the time zone set in **Settings → This server → Time zone**, or, until you set one there, the container's
+`TZ` (UTC unless you uncomment the `environment` and `TZ` lines in `compose.yaml`). Changing it rebuilds every play day
+from the stored observations, which takes a moment. Set `PLAYD_URL` in `environment` too, to the address
 people open the report at (like `http://192.168.1.20:8473`; several, separated by spaces, if you also use an HTTPS one):
 inside a container Playd can't see the machine's own address, so without it the codes in Settings use the address
 your browser opened Settings at.
