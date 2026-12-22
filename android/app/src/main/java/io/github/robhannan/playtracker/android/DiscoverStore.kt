@@ -4,7 +4,9 @@ import android.database.sqlite.SQLiteDatabase
 import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.igdb.*
 import io.github.robhannan.playtracker.core.prefs.Prefs
+import io.github.robhannan.playtracker.core.report.BulkPlayedView
 import io.github.robhannan.playtracker.core.report.DiscoverView
+import io.github.robhannan.playtracker.core.report.PlayedPlatforms
 import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.PlayedChoice
 import io.github.robhannan.playtracker.core.report.WantToPlay
@@ -47,6 +49,61 @@ internal object DiscoverStore {
             }
         }
         return DiscoverView.search(hits, library, unmatched.values.groupBy({ it.first }, { it.second }))
+    }
+
+    // Games the "Add played games" dialog showed. A save names only these, so every stored title and cover came from IGDB.
+    private val offered = object : LinkedHashMap<Long, IgdbCandidate>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, IgdbCandidate>?) = size > 2000
+    }
+
+    private fun offer(games: Collection<IgdbCandidate>) = synchronized(offered) { for (g in games) { offered.remove(g.id); offered[g.id] = g } }
+
+    private fun owned(sql: SQLiteDatabase, ids: List<Long>): Map<Long, String> {
+        val out = HashMap<Long, String>()
+        Db.libraryKeys(sql, ids.distinct()).keys.forEach { out[it] = "In library" }
+        Db.playedGames(sql).keys.forEach { if (it in ids) out[it] = "Played" }
+        return out
+    }
+
+    /** `POST /v1/played/bulk`: `browse` a platform's page, `match` pasted lines from `start` ([BulkPlayed.CHUNK] at a time), or `save` the ticked games. */
+    fun bulk(c: android.content.Context, body: String): String {
+        val request = runCatching { JSONObject(body) }.getOrNull() ?: throw InvalidObservation("Invalid request")
+        val db = Db.get(c)
+        when {
+            request.has("browse") -> {
+                val platform = request.optInt("browse", -1)
+                val offset = request.optInt("offset", 0)
+                val query = BulkPlayed.browseQuery(platform, offset, request.optString("filter").take(100))
+                val games = IgdbPhase.ask(c, "games", query, BulkPlayed::browseResults)
+                offer(games)
+                val html = BulkPlayedView.browse(games, platform, owned(db.readableDatabase, games.map { it.id }))
+                val more = games.size >= BulkPlayed.PAGE && offset + BulkPlayed.PAGE <= BulkPlayed.MAX_OFFSET
+                return JSONObject().put("html", html).put("more", more).toString()
+            }
+            request.has("match") -> {
+                val default = request.optString("platform").toIntOrNull()?.also { if (it !in PlayedPlatforms.ids || it <= 0) throw InvalidObservation("Unknown platform") }
+                val lines = BulkPlayed.parse(request.optString("match").take(40_000), default)
+                if (lines.isEmpty()) throw InvalidObservation("Paste at least one game")
+                val start = request.optInt("start", 0)
+                if (start !in lines.indices) throw InvalidObservation("Invalid line")
+                val chunk = lines.subList(start, minOf(lines.size, start + BulkPlayed.CHUNK))
+                val results = IgdbPhase.ask(c, "multiquery", BulkPlayed.matchQuery(chunk)) { BulkPlayed.matchResults(it, chunk) }
+                offer(results.flatMap { it.candidates })
+                val html = BulkPlayedView.matches(results, start, owned(db.readableDatabase, results.flatMap { r -> r.candidates.map { it.id } }))
+                val next = start + chunk.size
+                return JSONObject().put("html", html).put("total", lines.size).put("next", if (next < lines.size) next else JSONObject.NULL).toString()
+            }
+            request.has("save") -> {
+                val saves = BulkPlayed.saves(request)
+                val choices = saves.map { save ->
+                    val game = synchronized(offered) { offered[save.id] } ?: throw InvalidObservation("A game is no longer available. Search again.")
+                    PlayedChoice(save.id, game.name.take(WantToPlay.MAX_TITLE), true, game.coverId?.takeIf(IgdbMeta.imageId::matches), save.platforms)
+                }
+                val completed = saves.filter { it.completed }.map { it.id }.toSet()
+                return JSONObject().put("stored", db.storePlayedMany(choices, completed)).toString()
+            }
+            else -> throw InvalidObservation("Invalid request")
+        }
     }
 
     fun due(db: Db, day: LocalDate) = db.getState("discover_date")?.optString("day") != day.toString()

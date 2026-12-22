@@ -42,6 +42,9 @@ class GameFilterTest {
         assertTrue(html.contains("""<section id="activity">"""))
         assertTrue(dock(html).contains("""href="#games" aria-label="Library" """))
         assertTrue(html.contains("""<section id="games"><h2>Library</h2>"""))
+        // Add played games: a + after the layout toggle, and an offer in "No games match".
+        assertTrue(html.contains("""</div><button type="button" id="bulk-open" class="bulk-entry" """))
+        assertTrue(html.contains("""<button type="button" id="bulk-find" aria-haspopup="dialog" hidden></button></p>"""))
         assertTrue(html.contains("""id="q" type="search" """))
         val search = """id="search-toggle" aria-label="Search IGDB" """
         assertTrue(dock(html).contains(search))
@@ -92,6 +95,15 @@ class GameFilterTest {
         assertTrue(scriptHas(html, """a.push("fav=1")""") && scriptHas(html, """o.fav === "1""""))
     }
 
+    @Test fun gamesAddedByHandCanBeMergedIntoATrackedGame() {
+        val historical = PlayedChoice(427, "Final Fantasy VII", true, platforms = setOf(7))
+        val data = ReportData(now, listOf(g(1, "Final Fantasy VII (2013)")), emptyList(), emptyList(), listOf(t(1, "steam", 60, 0, null)), emptyList(), emptyList(),
+            playedGames = listOf(historical))
+        val merge = Html.render(data, "c").substringAfter("""<select id="ma"""").substringBefore("</select>")
+        assertTrue(merge.contains(" data-played>Final Fantasy VII</option>"))
+        assertTrue(merge.contains("Final Fantasy VII (2013)</option>"))
+    }
+
     @Test fun historicalGamesCarryTheirIgdbReleaseDateAndGenres() {
         val historical = PlayedChoice(123, "Historical", true)
         val games = listOf(g(1, "Tracked"))
@@ -103,7 +115,7 @@ class GameFilterTest {
         assertTrue("the release sort is offered even when only a historical game has a date", html.contains("Release date"))
         assertTrue("no SteamGridDB link: marked for the Metadata error filter", c.contains(" data-o=\"s\""))
         val linked = Html.render(ReportData(now, games, emptyList(), emptyList(), listOf(t(1, "ps5", 60, 0, null)), emptyList(), emptyList(),
-            playedGames = listOf(historical), pageSgdbLinked = setOf(historical.pageKey)), "c")
+            playedGames = listOf(historical), pageSgdbLinked = setOf(historical.artworkEntry.pageKey)), "c")
         assertFalse(card(linked, "historical").contains(" data-o="))
     }
 

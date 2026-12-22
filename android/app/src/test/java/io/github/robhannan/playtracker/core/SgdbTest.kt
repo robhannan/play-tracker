@@ -19,6 +19,7 @@ import io.github.robhannan.playtracker.core.art.SgdbRun
 import io.github.robhannan.playtracker.core.art.SgdbTask
 import io.github.robhannan.playtracker.core.art.SgdbWrite
 import io.github.robhannan.playtracker.core.art.ArtOrigin
+import io.github.robhannan.playtracker.core.report.*
 import io.github.robhannan.playtracker.core.report.PlayedChoice
 import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.ArtRef
@@ -239,6 +240,44 @@ class SgdbTest {
         assertEquals(played.detail(now, null).art!!.poster, art.poster)
         assertEquals(logo, art.logo)
         assertEquals(backdrop, art.backdrop)
+    }
+
+    @Test fun playedGamesShowTheirSteamGridDbArtAndAPickedPoster() {
+        val played = PlayedChoice(72, "Portal 2", true, "co123")
+        val cover = IgdbCover.ref("co123")
+        val backdrop = ArtRef("hero", 900, 300)
+        val sgdbPoster = ArtRef("grid", 600, 900)
+        // The IGDB cover stays the poster unless the user picked one; SteamGridDB's backdrop and logo are used.
+        val auto = PlayedChoice.art(played.coverId, GameArt(poster = sgdbPoster, backdrop = backdrop))!!
+        assertEquals(cover, auto.poster)
+        assertEquals(backdrop, auto.backdrop)
+        val picked = PlayedChoice.art(played.coverId, GameArt(poster = sgdbPoster, customRoles = setOf(ArtRole.POSTER)))!!
+        assertEquals(sgdbPoster, picked.poster)
+        assertNull(PlayedChoice.art(null, null))
+        // The Library carousel uses them too (it used only the cover before).
+        val data = ReportData(now, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+            playedPrefs = mapOf(played.pageKey to io.github.robhannan.playtracker.core.prefs.GamePrefs(favourite = true)),
+            playedArt = mapOf(played.pageKey to GameArt(backdrop = backdrop)))
+        val slide = LibrarySpotlight.slides(data, java.time.LocalDate.parse("2026-12-21"), null, listOf(played)).single()
+        assertEquals(backdrop, slide.art!!.backdrop)
+        assertEquals(cover, slide.art!!.poster)
+    }
+
+    @Test fun playedAndStartPlayingPagesOfferArtworkUnderAdvanced() {
+        val played = PlayedChoice(72, "Portal 2", true, "co123")
+        val key = played.artworkEntry.pageKey
+        val match = SgdbMatchInfo(key.source, key.sourceGameId, ArtStatus.OK, 5, "Portal 2", "name")
+        val unmatched = GamePage.render(played.detail(now, null), "c")
+        assertTrue(unmatched.contains("<summary>Advanced: artwork</summary>"))
+        assertTrue("the SteamGridDB game can be set by hand", unmatched.contains("""data-act="sgpin" data-keys="""))
+        val keys = unmatched.substringAfter("""data-act="sgpin" data-keys="""").substringBefore('"')
+        assertTrue("pinned under the shared start key: $keys", keys.contains("start") && keys.contains("72") && !keys.contains("played"))
+        assertFalse(unmatched.contains("""<div class="art-picker""""))
+        val matched = GamePage.render(played.detail(now, null, art = GameArt(sgdb = SgdbInfo(5, "Portal 2", false), match = match)), "c")
+        assertTrue(matched.contains("""<div class="art-picker" data-keys="""))
+        for (role in listOf("poster", "backdrop", "logo")) assertTrue(matched.contains("""data-role="$role""""))
+        val saved = WantToPlay("Portal 2", igdbId = 72)
+        assertTrue(GamePage.render(saved.detail(now, null, GameArt()), "c").contains("<summary>Advanced: artwork</summary>"))
     }
 
     @Test fun plannerSkipsResolvedClearedWaitingAndDoneWork() {

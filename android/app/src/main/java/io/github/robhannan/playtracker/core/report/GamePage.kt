@@ -66,13 +66,8 @@ object GamePage {
                 sb.append("""<section class="about" id="about"><h2>About</h2><p class="muted">Game details are unavailable right now.</p>""")
                 sb.append("""<a href="${esc(search)}" target="_blank" rel="noopener noreferrer">Search IGDB</a></section>""")
             }
-            val saved = d.wanted
-            if (saved != null && d.art?.sgdb?.id != null) {
-                val key = saved.pageKey
-                sb.append("""<section id="art"><h2>Artwork</h2>""")
-                artworkPicker(sb, d.art, esc(Html.keysJson(listOf(ReportKey(key.source, key.sourceGameId, "saved")))), planned = true)
-                sb.append("</section>")
-            }
+            val artKey = d.wanted?.pageKey ?: d.historical?.artworkEntry?.pageKey
+            if (artKey != null) savedArtwork(sb, d, artKey)
             return finish(sb)
         }
         sb.append("<div class=\"cols overview\"><div class=\"col\">")
@@ -507,15 +502,30 @@ object GamePage {
             sb.append("</p>")
         }
         if (useGrid) artworkPicker(sb, a, keys, planned = false)
+        sgdbForm(sb, m, d.game.name, keys)
+        sb.append("</section>")
+    }
+
+    /** The current SteamGridDB game with how it was matched, a link to search SteamGridDB, and a form to set the game by hand (an id or address). */
+    private fun sgdbForm(sb: StringBuilder, m: SgdbMatchInfo?, name: String, keys: String) {
         val id = m?.sgdbId
         sb.append("<p class=\"small\" id=\"sgnow\">SteamGridDB game: ")
         if (id != null) sb.append("<a href=\"").append(SgdbId.gameUrl(id)).append("\" target=\"_blank\" rel=\"noopener noreferrer\" referrerpolicy=\"no-referrer\">").append(id).append("</a>")
         if (id != null && !m.name.isNullOrEmpty()) sb.append(" · ").append(esc(m.name))
         if (id != null) sb.append(" · ")
-        sb.append(esc(matchNote(m))).append(" · <a href=\"").append(esc(SgdbId.searchUrl(d.game.name))).append("\" target=\"_blank\" rel=\"noopener noreferrer\" referrerpolicy=\"no-referrer\">Search on SteamGridDB</a></p>")
+        sb.append(esc(matchNote(m))).append(" · <a href=\"").append(esc(SgdbId.searchUrl(name))).append("\" target=\"_blank\" rel=\"noopener noreferrer\" referrerpolicy=\"no-referrer\">Search on SteamGridDB</a></p>")
         sb.append("<div class=\"edit sgform\"><label for=\"sgid\">SteamGridDB game</label><input id=\"sgid\" type=\"text\" maxlength=\"200\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"ID or steamgriddb.com/game/...\">")
         sb.append("<button type=\"button\" data-act=\"sgpin\" data-keys=\"").append(keys).append("\">Use this</button><span class=\"msg\" role=\"status\"></span></div>")
-        sb.append("</section>")
+    }
+
+    /** Start Playing and played-game pages: the same artwork controls as a tracked game's, under Advanced, for their saved `start` key. */
+    private fun savedArtwork(sb: StringBuilder, d: GameDetail, key: KeyRef) {
+        val keys = esc(Html.keysJson(listOf(ReportKey(key.source, key.sourceGameId, "saved"))))
+        val art = d.art ?: GameArt()
+        sb.append("""<details class="adv" id="advanced"><summary>Advanced: artwork</summary><section id="art"><h2>Artwork</h2>""")
+        artworkPicker(sb, art, keys, planned = true)
+        sgdbForm(sb, art.match, d.game.name, keys)
+        sb.append("</section></details>")
     }
 
     private fun artworkPicker(sb: StringBuilder, art: GameArt, keys: String, planned: Boolean) {

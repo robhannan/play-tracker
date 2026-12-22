@@ -109,6 +109,8 @@ class WebHooks(
     val wantChoice: ((WantToPlay) -> Unit)? = null,
     val storeIcon: ((String, ByteArray) -> Boolean)? = null,
     val discover: ((String) -> String)? = null,
+    /** `POST /v1/played/bulk`: "Add played games" (browse, match, save); answers JSON for the page. */
+    val bulkPlayed: ((String) -> String)? = null,
     val artOptions: ((Long, ArtRole) -> List<ImageChoice>)? = null,
     /** `POST /v1/setup`: Settings saves one integration value ([io.github.robhannan.playtracker.core.setup.SetupActions.save]); answers JSON for the page. */
     val setup: ((String) -> String)? = null,
@@ -587,6 +589,7 @@ object ReceiverLogic {
         if (web?.discover != null && head.method == "POST" && head.path == "/v1/discover") return reportAction(head, input, token()) {
             org.json.JSONObject().put("html", web.discover.invoke(it)).toString()
         }
+        if (web?.bulkPlayed != null && head.method == "POST" && head.path == "/v1/played/bulk") return reportAction(head, input, token(), web.bulkPlayed)
         if (web?.gameSearch != null && head.method == "POST" && head.path == "/v1/search") return reportAction(head, input, token()) {
             org.json.JSONObject().put("html", web.gameSearch.invoke(WantToPlay.searchTerm(it))).toString()
         }

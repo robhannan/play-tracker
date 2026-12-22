@@ -2,6 +2,7 @@ package io.github.robhannan.playtracker.android
 
 import io.github.robhannan.playtracker.core.report.WantToPlay
 import io.github.robhannan.playtracker.core.report.PlayedChoice
+import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.igdb.IgdbMeta
 import android.content.Context
 import io.github.robhannan.playtracker.core.derive.Derive
@@ -78,11 +79,13 @@ object ReportQueries {
         val picks = imageChoices(db)
         val wanted = Db.wantedGames(db)
         val played = Db.playedGames(db).values.toList()
+        val playedSgdb = Db.savedArtAll(db, played.map { it.artworkEntry.pageKey })
         return ReportData(
             now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db, picks = picks), withGoals(loadAch(db), loadGoals(db)),
             heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
             loadSeenAt(db, since), wantedGames = wanted, savedPosters = savedPosters(db, picks), droppedKeys = Db.droppedKeys(db), gamePrefs = gamePrefs,
-            wantReleases = wantReleases(db, wanted), playedGames = played, playedIgdb = Db.playedBriefs(db, played.map { it.igdbId }), pageSgdbLinked = pageSgdbLinked(db), olderPlayDates = heat.olderPlayDates,
+            wantReleases = wantReleases(db, wanted), playedGames = played, playedIgdb = Db.playedBriefs(db, played.map { it.igdbId }), pageSgdbLinked = pageSgdbLinked(db),
+            playedArt = played.mapNotNull { p -> playedSgdb[p.artworkEntry.pageKey]?.let { p.pageKey to picks.applyTo(it) } }.toMap(), olderPlayDates = heat.olderPlayDates,
             recentManualFinishes = DbStoryStore(db).recentManualFinishes(today.minusDays(1).atStartOfDay(Totals.LONDON).toInstant()),
             playedPrefs = played.associate { it.pageKey to io.github.robhannan.playtracker.core.prefs.Prefs.current(prefsByKey[it.pageKey].orEmpty()) },
             playedCompletions = if (played.isEmpty()) emptyMap() else DbStoryStore(db).playedCompletions().mapValues { (_, r) ->
@@ -668,7 +671,8 @@ object ReportWeb {
                 } else if (key.source == PlayedChoice.PAGE_SOURCE) {
                     Db.playedGames(db).values.singleOrNull { it.pageKey == key }?.let { entry ->
                         val metadata = IgdbPhase.savedDetail(app, entry.igdbId)
-                        val art = Db.get(app).savedArt(entry.artworkEntry, metadata?.info?.steamUrl).second
+                        // Opening the page is a request: fetch missing SteamGridDB art now (a few requests at most), as Start Playing pages do.
+                        val art = SgdbPhase.savedArt(app, entry.artworkEntry, metadata?.info?.steamUrl)
                         entry.detail(Instant.now(), metadata, ReportQueries.loadPrefs(db, listOf(key)),
                             DbStoryStore(db).playedCompletions()[key], ReportQueries.imageChoices(db).applyTo(art))
                     }
@@ -682,6 +686,7 @@ object ReportWeb {
             },
             artOptions = { id, role -> SgdbPhase.artOptions(app, id, role) },
             discover = { DiscoverStore.report(Db.get(app), it, IgdbPhase.configured(app)) },
+            bulkPlayed = { DiscoverStore.bulk(app, it) },
             gameSearch = { DiscoverStore.search(Db.get(app).readableDatabase, IgdbPhase.toolbarSearch(app, it)) },
             wantSearch = { IgdbPhase.search(app, it) },
             continueChoice = { Db.get(app).storeContinue(it) },
@@ -718,8 +723,23 @@ object ReportWeb {
      * (the once-a-minute debounce is for the stream of Mac and TV posts, not for a person clicking). Requests are serialised.
      * Decisions are stamped one second apart starting after every stored decision, so their order is the order they were made in.
      */
-    private fun resolve(c: Context, actions: List<io.github.robhannan.playtracker.core.report.ResolveAction>): Int = synchronized(resolveLock) {
+    private fun resolve(c: Context, all: List<io.github.robhannan.playtracker.core.report.ResolveAction>): Int = synchronized(resolveLock) {
         val db = Db.get(c)
+        // A merge with a game added by hand on one side folds that entry into the tracked game (Db.attachPlayed); it has no keys to alias.
+        val (attach, actions) = all.partition {
+            it is io.github.robhannan.playtracker.core.report.ResolveAction.Merge && (it.a.source == PlayedChoice.PAGE_SOURCE || it.b.source == PlayedChoice.PAGE_SOURCE)
+        }
+        var attached = 0
+        for (m in attach.filterIsInstance<io.github.robhannan.playtracker.core.report.ResolveAction.Merge>()) {
+            val played = if (m.a.source == PlayedChoice.PAGE_SOURCE) m.a else m.b
+            val tracked = if (played == m.a) m.b else m.a
+            if (tracked.source == PlayedChoice.PAGE_SOURCE) throw InvalidObservation("Pick a tracked game for one side")
+            val (gameId, story) = db.attachPlayed(played, tracked)
+            if (story) StoryRunner.forGame(c, gameId)
+            Journal.log("resolve: a game added by hand was merged into a tracked game")
+            attached++
+        }
+        if (actions.isEmpty()) return attached
         val rdb = db.readableDatabase
         val last = ReportQueries.lastDecisionAt(rdb)?.let { runCatching { Instant.parse(it) }.getOrNull() }
         val now = Instant.now()
@@ -732,6 +752,6 @@ object ReportWeb {
         val r = db.insertObservations(obs)
         Journal.log("resolve: stored ${r.stored} decision(s) (${actions.joinToString(",") { it.javaClass.simpleName }})")
         DeriveRunner.runNow(c)
-        r.stored
+        r.stored + attached
     }
 }

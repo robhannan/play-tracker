@@ -77,7 +77,7 @@ object Html {
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         sb.append("<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"referrer\" content=\"no-referrer\">").append(Favicon.LINK)
         sb.append("<meta name=\"csrf\" content=\"").append(esc(csrf)).append("\">")
-        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(StoryView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append(Overview.CSS).append(RatingPrompt.CSS).append(DiscoverView.CSS).append(PlayShelves.CSS).append(Motion.CSS).append("</style></head><body>")
+        sb.append("<title>Playd</title><style>").append(CSS).append(AchView.CSS).append(StoryView.CSS).append(GameFilter.CSS).append(PlatformCharts.CSS).append(Heatmap.CSS).append(Hero.CSS).append(Overview.CSS).append(RatingPrompt.CSS).append(DiscoverView.CSS).append(BulkPlayedView.CSS).append(PlayShelves.CSS).append(Motion.CSS).append("</style></head><body>")
         val iconIds = historical.flatMapTo(mutableSetOf()) { it.platforms }
         data.games.flatMapTo(iconIds) { it.xboxPlatforms }
         for (prefs in data.gamePrefs.values) prefs.platformOverrides.values.forEach(iconIds::addAll)
@@ -152,9 +152,10 @@ object Html {
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
         sb.append("</main>").append(Overview.toolbar())
         sb.append("""<dialog id="pick-dialog" aria-labelledby="pick-name"><form method="dialog"><button aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 15 15M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form><div></div></dialog>""")
+        sb.append(BulkPlayedView.dialog())
         val prompts = RatingPrompt.candidates(data, recent, historical, zone, totalsByGame)
         prompts.forEach { RatingPrompt.render(sb, it) }
-        sb.append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(if (prompts.isEmpty()) "" else WebScripts.PREFERENCE_CONTROLS + WebScripts.RATING_PROMPT).append(Motion.JS).append(if (setup == null) "" else WebScripts.SETTINGS).append("</script></body></html>")
+        sb.append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(WebScripts.BULK_PLAYED).append(if (prompts.isEmpty()) "" else WebScripts.PREFERENCE_CONTROLS + WebScripts.RATING_PROMPT).append(Motion.JS).append(if (setup == null) "" else WebScripts.SETTINGS).append("</script></body></html>")
         return sb.toString()
     }
 
@@ -506,6 +507,7 @@ object Html {
         if (count == 0) {
             if (data.hiddenGames.isEmpty()) sb.append("""<p class="muted">No games yet. They appear after the first collection run.</p>""")
             else hiddenGames(sb, data)
+            sb.append("""<p>${BulkPlayedView.ENTRY_TEXT}</p>""")
             sb.append("</section>")
             return
         }
@@ -524,7 +526,7 @@ object Html {
         val genres = briefs.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
         val links = rows.associate { it.game.id to GameFilter.missing(data.art[it.game.id]) }
         // A played game always has its IGDB match; only SteamGridDB can be missing.
-        val historicalLinks = historical.associate { it.pageKey to listOfNotNull("s".takeIf { _ -> it.pageKey !in data.pageSgdbLinked }) }
+        val historicalLinks = historical.associate { it.pageKey to listOfNotNull("s".takeIf { _ -> it.artworkEntry.pageKey !in data.pageSgdbLinked }) }
         val platforms = rows.flatMap { it.filters }.toSet() + historical.flatMap { PlayedPlatforms.filters(it.platforms) }
         GameFilter.controls(sb, platforms, genres, briefs.any { it.released != null }, data.story.isNotEmpty() || historical.isNotEmpty(), (links.values + historicalLinks.values).flatten().toSet())
         sb.append("<div class=\"glist\" id=\"totals\"")
@@ -602,7 +604,7 @@ object Html {
             GameFilter.attrs(sb, emptyList(), null, null, data.playedIgdb[entry.igdbId], story = story, zone = zone)
             historicalLinks[entry.pageKey]?.takeIf { it.isNotEmpty() }?.let { sb.append(" data-o=\"").append(it.joinToString(" ")).append('"') }
             sb.append('>')
-            tile(sb, entry.title, "", art = entry.coverId?.let(IgdbCover::ref))
+            tile(sb, entry.title, "", art = data.savedPosters[entry.artworkEntry.pageKey] ?: entry.coverId?.let(IgdbCover::ref))
             sb.append("""<div class="gb"><div class="gh"><span class="gname">""")
             nameLink(sb, null, entry.title, entry.pageKey)
             sb.append("""</span>
@@ -621,12 +623,16 @@ object Html {
         // Merge two games by hand.
         sb.append("<details class=\"merge\"><summary>Merge two games by hand</summary><div class=\"ctl\">")
         sb.append("<select id=\"ma\" aria-label=\"First game\">")
-        for (g in data.games.sortedBy { it.name.lowercase() }) {
-            val k = g.keys.firstOrNull() ?: continue
-            sb.append("<option value=\"").append(esc(keyStr(k.ref))).append("\" data-g=\"").append(g.id).append("\">").append(esc(g.name)).append("</option>")
+        // Tracked games, and games added by hand (merging one into a tracked game folds it in; see Db.attachPlayed).
+        val options = data.games.mapNotNull { g -> g.keys.firstOrNull()?.let { Triple(g.name, keyStr(it.ref), g.id.toString()) } } +
+            historical.map { Triple(it.title, keyStr(it.pageKey), "") }
+        for ((name, key, id) in options.sortedBy { it.first.lowercase() }) {
+            sb.append("<option value=\"").append(esc(key)).append("\" data-g=\"").append(if (id.isEmpty()) esc(key) else id).append('"')
+            if (id.isEmpty()) sb.append(" data-played")
+            sb.append('>').append(esc(name)).append("</option>")
         }
         sb.append("</select><select id=\"mb\" aria-label=\"Second game\"></select><button type=\"button\" data-act=\"merge\">Merge</button></div>")
-        sb.append("<p class=\"msg\" role=\"status\"></p><p class=\"muted small\">Merging joins the two games and everything tracked for them. Undo it with \"Reset\" on the merged game.</p></details>")
+        sb.append("<p class=\"msg\" role=\"status\"></p><p class=\"muted small\">Merging joins the two games and everything tracked for them. Undo it with \"Reset\" on the merged game. A game added by hand is folded into the tracked one: its platforms join that game's, and its rating, favourite and Completed carry over when that game has none.</p></details>")
         hiddenGames(sb, data)
         sb.append("</section>")
     }

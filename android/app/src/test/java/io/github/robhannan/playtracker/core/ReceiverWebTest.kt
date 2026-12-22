@@ -74,6 +74,20 @@ class ReceiverWebTest {
         assertEquals(listOf(body), calls)
     }
 
+    @Test fun bulkPlayedRequiresAuthAndSameOrigin() {
+        val calls = mutableListOf<String>()
+        val hooks = WebHooks(web.page, web.resolve, bulkPlayed = { calls.add(it); """{"stored":2}""" })
+        val body = """{"save":[{"id":7,"platforms":[8]}]}"""
+        fun post(headers: Map<String, String>) = handle(req("POST", "/v1/played/bulk", headers, body), w = hooks)
+        assertEquals(401, post(emptyMap()).status)
+        assertEquals(403, post(cookie).status)
+        assertTrue(calls.isEmpty())
+        val ok = post(cookie + sameOrigin)
+        assertEquals(200, ok.status)
+        assertEquals(2, org.json.JSONObject(ok.body).getInt("stored"))
+        assertEquals(listOf(body), calls)
+    }
+
     @Test fun toolbarSearchRequiresAuthAndValidatesTitles() {
         val terms = mutableListOf<String>()
         val hooks = WebHooks(web.page, web.resolve, gameSearch = { terms.add(it); "<button>Hit</button>" })

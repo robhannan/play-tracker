@@ -46,7 +46,7 @@ internal object LibrarySpotlight {
         }
         for (game in historical) {
             val caption = favourite(data.playedPrefs[game.pageKey]) ?: continue
-            val art = game.coverId?.let { GameArt(poster = IgdbCover.ref(it)) }
+            val art = PlayedChoice.art(game.coverId, data.playedArt[game.pageKey])
             favourites.add(Pick("Personal favourite", caption, game.title, GameKey.href(game.pageKey), art, null))
         }
         val groups = listOf(leaders, favourites, anniversaries, close).filter { it.isNotEmpty() }

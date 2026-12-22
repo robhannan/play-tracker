@@ -3,6 +3,7 @@ package io.github.robhannan.playtracker.android
 import io.github.robhannan.playtracker.core.report.ContinueChoice
 import io.github.robhannan.playtracker.core.report.PlayedChoice
 import io.github.robhannan.playtracker.core.ach.StoryAction
+import io.github.robhannan.playtracker.core.ach.StoryOverride
 import io.github.robhannan.playtracker.core.ach.StoryOverrides
 import io.github.robhannan.playtracker.core.report.WantToPlay
 import android.content.ContentValues
@@ -50,6 +51,8 @@ import io.github.robhannan.playtracker.core.report.ArtRow
 import io.github.robhannan.playtracker.core.report.ArtPick
 import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.KeyRef
+import io.github.robhannan.playtracker.core.report.PlatformIcons
+import io.github.robhannan.playtracker.core.report.PlayedPlatforms
 import io.github.robhannan.playtracker.core.report.SgdbMatchInfo
 import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.derive.DeriveResult
@@ -194,7 +197,77 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         listOf(StoryOverrides.toObservation(o, at))
     }
 
+    /**
+     * "Merge two games by hand" with a game added by hand on one side: folds the played entry [played] into the tracked game of [tracked], in one
+     * transaction, as decisions the game page could make itself. Its platforms join the tracked game's most-played platform's "played on" set; its
+     * rating and favourite carry over when the tracked game has none; its Completed carries over when the tracked game isn't completed; then the
+     * entry is removed (as "not played"), so the Library shows one game. Returns the tracked game's id and whether a story decision was stored.
+     */
+    fun attachPlayed(played: KeyRef, tracked: KeyRef, now: Instant = Instant.now()): Pair<Int, Boolean> {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val entry = playedGames(db).values.firstOrNull { it.pageKey == played } ?: throw InvalidObservation("unknown game key")
+            val gameId = db.rawQuery("SELECT game_id FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(tracked.source, tracked.sourceGameId))
+                .use { if (it.moveToFirst()) it.getInt(0) else throw InvalidObservation("unknown game key") }
+            val keys = db.rawQuery("SELECT source, source_game_id FROM game_aliases WHERE game_id = ?", arrayOf(gameId.toString()))
+                .use { c -> buildList { while (c.moveToNext()) add(KeyRef(c.getString(0), c.getString(1))) } }
+            val byKey = prefsByKey(db)
+            val current = io.github.robhannan.playtracker.core.prefs.Prefs.current(keys.flatMap { byKey[it].orEmpty() })
+            val carried = io.github.robhannan.playtracker.core.prefs.Prefs.current(byKey[played].orEmpty())
+            val prefs = mutableListOf<io.github.robhannan.playtracker.core.prefs.PrefDecision>()
+            if (entry.platforms.isNotEmpty()) {
+                // The tracked platform with the most time; its current "played on" set (or what it shows as by default) plus the entry's platforms.
+                val platform = db.rawQuery(
+                    "SELECT platform, SUM(m) FROM (SELECT platform, COALESCE(minutes, 0) AS m FROM lifetime_totals WHERE game_id = ? " +
+                        "UNION ALL SELECT platform, minutes FROM play_days WHERE game_id = ?) GROUP BY platform ORDER BY SUM(m) DESC",
+                    arrayOf(gameId.toString(), gameId.toString()),
+                ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }.firstOrNull { it in PlatformIcons.IDS }
+                if (platform != null) {
+                    val base = current.platformOverrides[platform] ?: setOfNotNull(PlayedPlatforms.trackedId(platform))
+                    val merged = base + entry.platforms.filter { it in PlayedPlatforms.ids }
+                    if (merged != base) prefs.add(io.github.robhannan.playtracker.core.prefs.PrefDecision(tracked, platform, merged))
+                }
+            }
+            if (current.rating == 0 && carried.rating > 0)
+                prefs.add(io.github.robhannan.playtracker.core.prefs.PrefDecision(tracked, io.github.robhannan.playtracker.core.prefs.Pref.RATING, carried.rating))
+            if (!current.favourite && carried.favourite)
+                prefs.add(io.github.robhannan.playtracker.core.prefs.PrefDecision(tracked, io.github.robhannan.playtracker.core.prefs.Pref.FAVOURITE, 1))
+            val finished = DbStoryStore(db).playedCompletions()[played]?.state == io.github.robhannan.playtracker.core.ach.StoryState.FINISHED
+            val story = finished && DbStoryStore.result(db, gameId)?.state != io.github.robhannan.playtracker.core.ach.StoryState.FINISHED
+            val prefAt = stampAfter(db, Kind.PREF, now)
+            insertIn(db, prefs.map { io.github.robhannan.playtracker.core.prefs.Prefs.toObservation(it, prefAt) } +
+                listOfNotNull(if (story) StoryOverrides.toObservation(StoryOverride(tracked, StoryAction.FINISHED), stampAfter(db, Kind.STORY, now)) else null) +
+                entry.copy(played = false).observation(stampAfter(db, Kind.PLAYED, now)))
+            db.setTransactionSuccessful()
+            return gameId to story
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun storePlayed(choice: PlayedChoice) = storeListDecision(Kind.PLAYED) { _, at -> listOf(choice.observation(at)) }
+
+    /**
+     * "Add played games": one transaction; games already marked played are left as they are. Each new game in [completed] also gets the same
+     * undated "finished" story decision as the game page's Completed control ([storePlayedCompletion]). Returns how many games were stored.
+     */
+    fun storePlayedMany(choices: List<PlayedChoice>, completed: Set<Long> = emptySet()): Int {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val played = playedGames(db).keys
+            val fresh = choices.filter { it.played && it.igdbId !in played }.distinctBy { it.igdbId }
+            val at = stampAfter(db, Kind.PLAYED, Instant.now())
+            val finishedAt = stampAfter(db, Kind.STORY, Instant.now())
+            insertIn(db, fresh.map { it.observation(at) } +
+                fresh.filter { it.igdbId in completed }.map { StoryOverrides.toObservation(StoryOverride(it.pageKey, StoryAction.FINISHED), finishedAt) })
+            db.setTransactionSuccessful()
+            return fresh.size
+        } finally {
+            db.endTransaction()
+        }
+    }
 
     fun storeWant(choice: WantToPlay) = storeListDecision(Kind.WANT) { _, at -> listOf(choice.observation(at)) }
 
@@ -1325,6 +1398,35 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                 }
             }
             return out
+        }
+
+        /**
+         * SteamGridDB art for saved-page keys (Start Playing and played games share the `start` key by IGDB id), in two queries for the whole set,
+         * picked as [savedArt] picks one game's. Keys with no match row are left out.
+         */
+        fun savedArtAll(db: SQLiteDatabase, keys: Collection<KeyRef>): Map<KeyRef, GameArt> {
+            val wanted = keys.toHashSet()
+            if (wanted.isEmpty()) return emptyMap()
+            val source = WantToPlay.PAGE_SOURCE
+            val infos = HashMap<KeyRef, SgdbMatchInfo>()
+            db.rawQuery("SELECT source_game_id, status, sgdb_id, name, how FROM sgdb_game WHERE source = ?", arrayOf(source)).use { c ->
+                while (c.moveToNext()) {
+                    val key = KeyRef(source, c.getString(0))
+                    if (key in wanted) infos[key] = SgdbMatchInfo(source, key.sourceGameId, ArtStatus.parse(c.getString(1)), if (c.isNull(2)) null else c.getLong(2), c.getString(3), c.getString(4))
+                }
+            }
+            if (infos.isEmpty()) return emptyMap()
+            val rows = HashMap<KeyRef, MutableList<ArtRow>>()
+            db.rawQuery("SELECT source_game_id, role, url, shape, w, h, full_url FROM art WHERE source = ? AND origin = 'sgdb' AND status = 'ok'", arrayOf(source)).use { c ->
+                while (c.moveToNext()) {
+                    val key = KeyRef(source, c.getString(0))
+                    if (key !in infos) continue
+                    val role = ArtRole.parse(c.getString(1)) ?: continue
+                    val shape = ArtShape.parse(c.getString(3)) ?: continue
+                    rows.getOrPut(key) { ArrayList() }.add(ArtRow(source, key.sourceGameId, role, ArtOrigin.SGDB, c.getString(2), shape, c.getInt(4), c.getInt(5), c.getString(6)?.ifEmpty { null }))
+                }
+            }
+            return infos.mapValues { (key, info) -> ArtPick.choose(rows[key].orEmpty(), listOf(info)) }
         }
 
         /** Genres and first release date by IGDB id, for the given ids that have stored details (games marked as played from IGDB). */

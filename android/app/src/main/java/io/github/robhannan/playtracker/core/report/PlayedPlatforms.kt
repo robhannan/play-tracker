@@ -29,6 +29,9 @@ internal object PlayedPlatforms {
     )
     private val orderedIds = groups.values.flatten() + LEGACY_XBOX
 
+    /** IGDB platforms only (no Steam, EA or other local ids): what a platform's catalogue can be browsed by. */
+    fun browseGroups(): Map<String, List<Int>> = groups.mapValues { (_, ids) -> ids.filter { it > 0 } }.filterValues { it.isNotEmpty() }
+
     // Suggest related tracking choices without adding them to IGDB release metadata.
     fun suggestions(releases: List<Int>): String = buildSet {
         addAll(releases)
@@ -81,6 +84,9 @@ internal object PlayedPlatforms {
     }
 
     private val trackedIds = shared.entries.associate { (id, key) -> key to id }
+
+    /** The IGDB platform a tracked entry shows as when nothing else is known (Steam as PC, PS5 as PS5), or null. */
+    fun trackedId(platform: String): Int? = trackedIds[platform]
 
     private fun mark(sb: StringBuilder, colour: String, name: String, content: String) {
         val label = esc(name)
