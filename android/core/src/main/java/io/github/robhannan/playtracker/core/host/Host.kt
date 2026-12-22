@@ -29,6 +29,12 @@ interface Host {
 
     /** A phone icon as a 144×144 PNG re-encoded by the platform's own decoder, or null when [bytes] is not one (`POST /v1/android-icon/…`). */
     fun reencodeIcon(bytes: ByteArray): ByteArray?
+
+    /**
+     * Browsers sign in with a code from `playd setup-code` (`POST /v1/sign-in`, [io.github.robhannan.playtracker.core.setup.SignInCode]): the home server.
+     * The SHIELD signs them in with the QR link on its status screen instead.
+     */
+    val signInByCode: Boolean get() = false
 }
 
 /** The secrets store (4.5): the SHIELD's Keystore-encrypted files, the home server's key-file-encrypted ones. */

@@ -31,6 +31,9 @@ class ServerHost(
     override fun bookRefresh(console: Refresh.Console): Instant = scheduler().bookRefresh(console)
 
     override fun reencodeIcon(bytes: ByteArray): ByteArray? = Icons.reencode(bytes)
+
+    /** No status screen to scan a link from: `playd setup-code` and the report's sign-in page. */
+    override val signInByCode: Boolean = true
 }
 
 object Icons {

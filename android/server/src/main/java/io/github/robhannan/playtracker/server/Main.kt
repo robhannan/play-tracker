@@ -15,16 +15,53 @@ import kotlin.system.exitProcess
  * - `PLAYD_PORT`: the receiver's port; default 8473.
  * - `PLAYD_DEBUG=1`: read the debug flag files in the data directory, as the SHIELD's debug build does.
  *
- * Commands: `serve` (the default) runs the receiver and the collect schedule; `token` prints the receiver token, once, to this terminal and nowhere else.
+ * Commands ([USAGE]); everything but `serve` prints to this terminal only, never to the log ([Cli]).
  */
 fun main(args: Array<String>) {
     when (args.firstOrNull() ?: "serve") {
         "serve" -> serve()
         "token" -> token()
-        else -> {
-            System.err.println("usage: server [serve | token]")
-            exitProcess(2)
+        "setup-code" -> println(Cli.setupCode(store()))
+        "secret" -> secret(args.drop(1))
+        "help", "--help", "-h" -> println(USAGE)
+        else -> usage()
+    }
+}
+
+private const val USAGE = """usage: playd [command]
+  serve                 run the receiver and the hourly collect run (the default)
+  setup-code            print a one-time code that signs a browser in to the report (15 minutes)
+  token                 print the receiver token (for the Mac agent and the tools)
+  secret set <key>      store a key or token: the value comes from stdin, or a hidden prompt in a terminal
+  secret list           the names of the stored secrets
+  secret delete <key>   remove a stored secret"""
+
+private fun usage(): Nothing {
+    System.err.println(USAGE)
+    exitProcess(2)
+}
+
+private fun secret(args: List<String>) {
+    val store = store()
+    try {
+        when (args.firstOrNull()) {
+            "set" -> { val key = args.getOrNull(1) ?: usage(); println(Cli.secretSet(store, key, Cli.readValue(key))) }
+            "list" -> store.keys().forEach(::println)
+            "delete" -> println(Cli.secretDelete(store, args.getOrNull(1) ?: usage()))
+            else -> usage()
         }
+    } catch (e: IllegalArgumentException) {
+        fail(e.message)
+    }
+}
+
+/** The secrets store of an installed server, for the commands: the key must exist already (`serve` makes it on first start). */
+private fun store(): FileSecrets {
+    val config = try { Config(System.getenv()) } catch (e: IllegalArgumentException) { fail(e.message) }
+    return try {
+        FileSecrets(File(config.data, "secrets"), FileSecrets.loadKey(config.keyFile, create = false))
+    } catch (e: Exception) {
+        fail("${e.message ?: e.javaClass.simpleName} (start the server once first)")
     }
 }
 
@@ -69,9 +106,7 @@ private fun serve() {
 }
 
 private fun token() {
-    val config = try { Config(System.getenv()) } catch (e: IllegalArgumentException) { fail(e.message) }
-    val secrets = try { FileSecrets(File(config.data, "secrets"), FileSecrets.loadKey(config.keyFile, create = false)) } catch (e: Exception) { fail(e.message ?: e.javaClass.simpleName) }
-    val t = secrets.get(SecretStore.RECEIVER_TOKEN) ?: fail("no receiver token yet: start the server once")
+    val t = store().get(SecretStore.RECEIVER_TOKEN) ?: fail("no receiver token yet: start the server once")
     println(t)
 }
 

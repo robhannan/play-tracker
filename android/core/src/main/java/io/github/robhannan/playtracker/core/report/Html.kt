@@ -185,6 +185,24 @@ object Html {
             "On the Mac, run <code>tools/open-report</code>.</p></main></body></html>"
 
     /**
+     * The home server's page for a browser without the cookie (WP15 step 4): a code from `playd setup-code` signs it in ([io.github.robhannan.playtracker.core.setup.SignInCode],
+     * `POST /v1/sign-in`, `sign-in.ts`). The first sign-in ever shows the receiver token once, for the Mac agent; after that the page just reloads.
+     */
+    fun signIn(): String =
+        "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+            "<meta name=\"color-scheme\" content=\"light dark\">${Favicon.LINK}<title>Sign in - Playd</title><style>$CSS</style></head><body><main class=\"utility\">" +
+            secondaryHeader("Sign in") +
+            "<p>On the computer that runs Playd, get a sign-in code:</p><pre><code>docker exec playd playd setup-code</code></pre>" +
+            "<p class=\"muted small\">A code works once, for 15 minutes. Without Docker, run <code>playd setup-code</code> where Playd is installed.</p>" +
+            "<form class=\"setup\" data-sign-in><label class=\"setup-field\"><span>Code</span><input name=\"code\" autocomplete=\"one-time-code\" " +
+            "autocapitalize=\"characters\" spellcheck=\"false\" placeholder=\"ABCD-EFGH\" required></label>" +
+            "<p><button type=\"submit\" class=\"signin-btn\">Sign in</button> <span class=\"setup-msg\" role=\"status\"></span></p></form>" +
+            "<section data-first-token hidden><p class=\"banner\" role=\"status\">Signed in. This is the first sign-in, so here is the receiver token once.</p>" +
+            "<p>The Mac agent and the tools send data with it. Keep it private: it opens everything. <code>playd token</code> prints it again.</p>" +
+            "<pre style=\"white-space:pre-wrap;word-break:break-all\"><code data-token></code></pre><p><a href=\"/#settings\">Continue to Settings</a> to add your accounts and keys.</p></section>" +
+            "<script>${WebScripts.SIGN_IN}</script></main></body></html>"
+
+    /**
      * The "Total playtime" tile: every game's time on every platform (lifetime before tracking plus tracked, as on the game cards), in whole hours ("Over …"
      * when any figure is a lower bound); under it the same in days, and how many games have play of unknown length (they add nothing to the sum).
      */

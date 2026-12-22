@@ -507,6 +507,39 @@ object ReceiverLogic {
      * `POST /v1/refresh`: the TV watcher's nudge that a console stopped being used ([Refresh]). No token: it carries and reveals nothing and only
      * books one early collect run, bounded by [Refresh.COOLDOWN]. `Content-Length` required, at most [Refresh.MAX_BODY]. Answers `{"console","run_at"}`.
      */
+    const val SIGN_IN_PATH = "/v1/sign-in"
+    const val SIGN_IN_MAX_BODY = 1024
+
+    /** Where codes sign in, a page that needs the cookie answers with the code form ([Html.signIn]) instead of the SHIELD's access-link page. */
+    private fun signInPage(r: Response, signIn: Any?): Response =
+        if (signIn != null && r.status == 401 && r.contentType.startsWith("text/html")) Response(401, Html.signIn(), r.contentType, HTML_HEADERS) else r
+
+    /**
+     * `POST /v1/sign-in` `{"code":"ABCD-EFGH"}` (the home server only): a code from `playd setup-code`. Same-origin only (it is the sign-in page's own
+     * request; no cookie exists yet, so no CSRF value either), `Content-Length` required, at most [SIGN_IN_MAX_BODY]. A right code answers 200 with the
+     * report cookie, as the token link sets it, and `{"first":true,"token":…}` the first time ever, `{"first":false}` after; anything else is the same 403.
+     */
+    private fun signInRoute(head: RequestHead, input: InputStream, tok: String?, signIn: (String) -> io.github.robhannan.playtracker.core.setup.SignInCode.Result): Response {
+        if (tok.isNullOrEmpty()) return Response(503, """{"error":"not ready"}""")
+        if (!sameOrigin(head.headers)) return Response(403, """{"error":"forbidden"}""")
+        if (head.headers.containsKey("transfer-encoding")) return Response(411, """{"error":"content-length required"}""")
+        val length = head.headers["content-length"]?.toLongOrNull()
+        if (length == null || length < 0) return Response(411, """{"error":"content-length required"}""")
+        if (length > SIGN_IN_MAX_BODY) return Response(413, """{"error":"body too large"}""")
+        val (body, err) = readBody(input, length.toInt())
+        if (body == null) return err!!
+        val code = try { org.json.JSONObject(String(body, Charsets.UTF_8)).opt("code") as? String } catch (_: org.json.JSONException) { null }
+            ?: return Response(400, """{"error":"Enter the code"}""")
+        return when (val r = signIn(code)) {
+            is io.github.robhannan.playtracker.core.setup.SignInCode.Result.Ok -> Response(
+                200,
+                org.json.JSONObject().put("first", r.first).apply { if (r.first) put("token", tok) }.toString(),
+                headers = listOf("Set-Cookie" to "$COOKIE=${sessionValue(tok)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=$COOKIE_MAX_AGE"),
+            )
+            else -> Response(403, """{"error":"That code is wrong or has expired. Run playd setup-code for a new one."}""")
+        }
+    }
+
     private fun refreshRoute(head: RequestHead, input: InputStream, book: (Refresh.Console) -> java.time.Instant): Response {
         if (head.headers.containsKey("transfer-encoding")) return Response(411, """{"error":"content-length required"}""")
         val length = head.headers["content-length"]?.toLongOrNull()
@@ -547,6 +580,11 @@ object ReceiverLogic {
         refresh: ((Refresh.Console) -> java.time.Instant)? = null,
         /** `POST /v1/ea-session` (null where it is not wired in, then a 404): checks the phone's EA sign-in with EA and stores it ([eaSessionRoute]). */
         eaSession: ((String) -> Unit)? = null,
+        /**
+         * The home server's sign-in by code ([io.github.robhannan.playtracker.core.setup.SignInCode]; null on the SHIELD, which has its QR link): `POST /v1/sign-in`
+         * and, for a browser without the cookie, the sign-in page instead of the access-link page.
+         */
+        signIn: ((String) -> io.github.robhannan.playtracker.core.setup.SignInCode.Result)? = null,
     ): Response {
         val head = try {
             readHead(input)
@@ -566,9 +604,10 @@ object ReceiverLogic {
             }
         }
         if (web != null && head.method == "GET" && (head.path == WebApp.PATH || head.path in WebApp.ICONS)) return webAppFile(head.path)
-        if (web != null && head.method == "GET" && head.path == "/") return page(head, token(), web)
-        if (web != null && head.method == "GET" && head.path.startsWith(GameKey.PREFIX)) return gamePage(head, token(), web)
-        if (web != null && head.method == "GET" && (head.path == ReplayPage.PATH || head.path.startsWith(ReplayPage.COVER))) return replayPage(head, token(), web)
+        if (web != null && head.method == "GET" && head.path == "/") return signInPage(page(head, token(), web), signIn)
+        if (web != null && head.method == "GET" && head.path.startsWith(GameKey.PREFIX)) return signInPage(gamePage(head, token(), web), signIn)
+        if (web != null && head.method == "GET" && (head.path == ReplayPage.PATH || head.path.startsWith(ReplayPage.COVER))) return signInPage(replayPage(head, token(), web), signIn)
+        if (web != null && signIn != null && head.method == "POST" && head.path == SIGN_IN_PATH) return signInRoute(head, input, token(), signIn)
         if (web != null && head.method == "POST" && head.path == "/v1/resolve") return resolve(head, input, token(), web)
         if (web?.artChoice != null && head.method == "POST" && head.path == "/v1/art") return artChoice(head, input, token(), web)
         if (web?.storyChoice != null && head.method == "POST" && head.path == "/v1/story") return storyChoice(head, input, token(), web)

@@ -9,6 +9,7 @@ import io.github.robhannan.playtracker.core.WebHooks
 import io.github.robhannan.playtracker.core.ach.AchGpg
 import io.github.robhannan.playtracker.core.db.Db
 import io.github.robhannan.playtracker.core.iso
+import io.github.robhannan.playtracker.core.setup.SignInCode
 import io.github.robhannan.playtracker.core.sources.EaSignIn
 import io.github.robhannan.playtracker.core.sources.EaSource
 import java.io.BufferedInputStream
@@ -83,6 +84,7 @@ class ReceiverServer(private val c: Host, private val port: Int = PORT) {
                     { parsed -> storeGpg(db, parsed) },
                     { console -> c.bookRefresh(console) },
                     eaSession = { body -> storeEaSession(db, body) },
+                    signIn = if (c.signInByCode) { code -> signIn(code, it.inetAddress.hostAddress) } else null,
                 )
                 if (resp.isNone) return@use
                 if (resp.status == 401) Journal.log("receiver: 401 from ${it.inetAddress.hostAddress}")
@@ -90,6 +92,19 @@ class ReceiverServer(private val c: Host, private val port: Int = PORT) {
             } catch (e: Exception) {
                 Journal.log("receiver request failed: ${e.javaClass.simpleName}")
             }
+        }
+    }
+
+    /** A code from `playd setup-code` ([SignInCode]); the log says whether it worked and from where, never the code. */
+    private fun signIn(code: String, from: String?): SignInCode.Result {
+        val secrets = c.secrets
+        val store = object : SignInCode.Store {
+            override fun get(key: String) = secrets.get(key)
+            override fun put(key: String, value: String) = secrets.put(key, value)
+            override fun remove(key: String) = secrets.remove(key)
+        }
+        return SignInCode.redeem(store, code, Instant.now()).also { r ->
+            Journal.log(if (r is SignInCode.Result.Ok) "sign-in: code accepted from $from${if (r.first) " (first sign-in)" else ""}" else "sign-in: code refused from $from")
         }
     }
 
