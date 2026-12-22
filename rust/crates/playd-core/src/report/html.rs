@@ -1513,7 +1513,7 @@ fn games_section(
 }
 
 /// `replaceFirstChar { it.uppercase() }`.
-fn upper_first(s: &str) -> String {
+pub(super) fn upper_first(s: &str) -> String {
     let mut c = s.chars();
     match c.next() {
         Some(f) => crate::text::uppercase(&f.to_string()) + c.as_str(),

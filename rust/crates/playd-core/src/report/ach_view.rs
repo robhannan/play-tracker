@@ -1,10 +1,15 @@
-//! `report/AchView.kt`, the parts the main report uses: one list per trophy set ([`distinct_lists`]), [`perfect`],
-//! the card's mark ([`mark`]), the unlock [`Span`] and the CSS. The achievements section and page are R3b's.
+//! `report/AchView.kt`: Trophy sets, progress marks, achievement cards and the full list.
 
 use super::html::{Push, esc};
 use super::overview;
 use super::report_data::fmt;
 use super::want_to_play::java_text;
+use super::{
+    ach_filter, ach_icon, favicon, game_key, html, motion,
+    report_data::{GameDetail, weeks},
+    web_scripts,
+};
+use crate::ach::items::AchItem;
 use crate::ach::row::AchRow;
 use crate::json::OrgJson;
 use crate::text::kt_is_blank;
@@ -162,6 +167,269 @@ pub fn mark(sb: &mut String, rows: Option<&[AchRow]>, manual_perfect: bool) {
         sb.a("<i style=\"--p:").a(&p).a("%\"></i>").a(&p).a("%");
     }
     sb.a("</span>");
+}
+
+fn fraction(r: &AchRow) -> f64 {
+    if r.completed() {
+        1.0
+    } else {
+        r.total
+            .filter(|&t| t > 0)
+            .map_or(0., |t| (r.earned as f64 / t as f64).min(1.))
+    }
+}
+
+pub fn ordered(mut rows: Vec<AchRow>) -> Vec<AchRow> {
+    let rank = |r: &AchRow| match r.source.as_str() {
+        "steam" => 0,
+        "psn" => 1,
+        "xbox" => 2,
+        "android" => 3,
+        _ => 9,
+    };
+    rows.sort_by(|a, b| {
+        b.percent()
+            .cmp(&a.percent())
+            .then_with(|| fraction(b).total_cmp(&fraction(a)))
+            .then_with(|| b.earned.cmp(&a.earned))
+            .then_with(|| rank(a).cmp(&rank(b)))
+            .then_with(|| crate::text::cmp_utf16(&a.source_game_id, &b.source_game_id))
+    });
+    rows
+}
+
+fn lists(rows: &[AchRow]) -> Vec<AchRow> {
+    let mut rows = distinct_lists(rows);
+    rows.retain(|r| r.source != crate::goals::SOURCE);
+    ordered(rows)
+}
+
+fn entries<'a>(r: &AchRow, items: &'a [AchItem]) -> Vec<(&'a AchItem, Option<Instant>)> {
+    items
+        .iter()
+        .filter(|i| i.source == r.source && i.source_game_id == r.source_game_id)
+        .map(|i| {
+            (
+                i,
+                if i.earned {
+                    i.earned_at.as_deref().and_then(html::parse_instant)
+                } else {
+                    None
+                },
+            )
+        })
+        .collect()
+}
+
+pub fn section(sb: &mut String, d: &GameDetail, zone: &Zone, today: LocalDate) {
+    let rows = lists(&d.ach);
+    if rows.is_empty() {
+        return;
+    }
+    sb.a(r#"<section id="achievements"><h2>Achievements <span class="sub">"#)
+        .a(fmt::ach_summary(&rows))
+        .a("</span>");
+    if let Some(href) = game_key::game_href(&d.game) {
+        sb.a(r#"<a class="achlink" href=""#)
+            .a(esc(&href))
+            .a(game_key::ACHIEVEMENTS)
+            .a("\">View all ›</a>");
+    }
+    sb.a(r#"</h2><div class="cards">"#);
+    for r in &rows {
+        let list = entries(r, &d.achievement_items);
+        // The summary can refresh before the items. Do not advertise a stale latest unlock.
+        let latest = if list.iter().filter(|(i, _)| i.earned).count() as i32 >= r.earned {
+            list.iter()
+                .rev()
+                .filter_map(|&(i, t)| Some((i, t?)))
+                .max_by_key(|x| x.1)
+        } else {
+            None
+        };
+        card(sb, r, zone, today, latest);
+    }
+    sb.a("</div></section>");
+}
+
+fn platform_name(r: &AchRow) -> String {
+    r.detail
+        .as_ref()
+        .map(|d| d.opt_string_or("plat", ""))
+        .filter(|p| !p.is_empty())
+        .map_or_else(|| label(r), |p| fmt::platform(&p, false))
+}
+
+fn card(sb: &mut String, r: &AchRow, zone: &Zone, today: LocalDate, latest: Option<(&AchItem, Instant)>) {
+    let name = esc(&platform_name(r));
+    sb.a(r#"<div class="card achc"#)
+        .a(if r.completed() { " done" } else { "" })
+        .a("\"><h3>")
+        .a(&name);
+    if r.completed() {
+        sb.a(r#" <span class="pill gold">"#)
+            .a(overview::PERFECT)
+            .a("100%</span>");
+    } else if r.base_only() {
+        sb.a(r#" <span class="pill" title="All base game achievements earned">✓ Base game</span>"#);
+    }
+    let pct = r.percent();
+    sb.a(format!(r#"<span class="total">{}</span></h3><div class="meter" role="progressbar" aria-label="{name} progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{pct}"><i style="width:{pct}%"></i></div><p class="muted small">{pct}%"#,esc(&counts(r))));
+    if let Some(total) = r.points_total.filter(|&v| v > 0) {
+        sb.a(format!(" · Gamerscore {} of {total} G", r.points_earned.unwrap_or(0)));
+    } else if let Some(n) = r.points_earned.filter(|&v| v > 0) {
+        sb.a(format!(" · Gamerscore {n} G"));
+    }
+    if r.total.is_some()
+        && let Some(v) = r.score_percent()
+    {
+        sb.a(format!(" ({v}%)"));
+    }
+    if r.source == "android"
+        && let Some(xp) = r.detail.as_ref().map(|d| d.opt_long("xp")).filter(|&v| v > 0)
+    {
+        sb.a(format!(" · {xp} XP"));
+    }
+    if latest.is_none()
+        && r.first_unlock.is_none()
+        && let Some(last) = r
+            .last_unlock
+            .as_deref()
+            .and_then(html::parse_instant)
+            .map(|i| i.date(zone))
+    {
+        sb.a(" · Last unlock ")
+            .a(html::last_played(Some(&last.to_string()), today));
+    }
+    sb.a("</p>");
+    if let Some((i, t)) = latest {
+        sb.a(r#"<div class="achlatest">"#);
+        ach_icon::img(sb, i.icon.as_deref(), i.icon_locked.as_deref(), true);
+        sb.a(r#"<div><div class="muted small">Latest unlock · "#)
+            .a(html::last_played(Some(&t.date(zone).to_string()), today))
+            .a("</div><strong>")
+            .a(esc(&i.name))
+            .a("</strong></div></div>");
+    }
+    if let Some(sp) = span(Some(std::slice::from_ref(r)), zone) {
+        sb.a(r#"<p class="muted small">First achievement "#)
+            .a(fmt::date_label(sp.first))
+            .a(" · last ")
+            .a(fmt::date_label(sp.last))
+            .a("</p>");
+    }
+    if let Some(d) = r.detail.as_ref().filter(|d| r.source == "psn" && d.contains_key("db")) {
+        sb.a(r#"<ul class="trophies">"#);
+        for (cls, n, k, total) in [
+            ("plat", "Platinum", "p", "dp"),
+            ("gold", "Gold", "g", "dg"),
+            ("silver", "Silver", "s", "ds"),
+            ("bronze", "Bronze", "b", "db"),
+        ] {
+            let t = d.opt_int(total);
+            if t > 0 {
+                sb.a(format!(
+                    r#"<li><i class="tr {cls}" aria-hidden="true"></i>{n} <b>{}/{t}</b></li>"#,
+                    d.opt_int(k)
+                ));
+            }
+        }
+        sb.a("</ul>");
+    }
+    sb.a("</div>");
+}
+
+pub fn page(d: &GameDetail, zone: &Zone) -> String {
+    let today = weeks::today(d.now, zone);
+    let mut sb = String::new();
+    sb.a(r#"<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8">"#)
+        .a(r#"<meta name="viewport" content="width=device-width, initial-scale=1">"#)
+        .a(r#"<meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">"#)
+        .a(favicon::LINK)
+        .a("<title>Achievements · ")
+        .a(esc(&d.game.name))
+        .a(" - Playd</title><style>")
+        .a(&*html::CSS)
+        .a(CSS)
+        .a(ach_icon::CSS)
+        .a(ach_filter::CSS)
+        .a(&*motion::CSS)
+        .a("</style></head><body>")
+        .a(&*overview::MARKS)
+        .a(r#"<main class="achpage">"#);
+    sb.a(html::secondary_header(
+        "Achievements",
+        Some(game_key::game_href(&d.game).as_deref().unwrap_or("/")),
+        &d.game.name,
+    ))
+    .a(ach_filter::CONTROLS);
+    let rows = lists(&d.ach);
+    if rows.is_empty() {
+        sb.a("<p>No achievements available.</p>");
+    }
+    for r in &rows {
+        sb.a(r#"<section data-platform=""#).a(esc(&platform_name(r))).a("\">");
+        card(&mut sb, r, zone, today, None);
+        let mut items = entries(r, &d.achievement_items);
+        items.sort_by_key(|(i, t)| std::cmp::Reverse((i.earned, *t)));
+        sb.a(r#"<ul class="achlist">"#);
+        for &(i, t) in &items {
+            sb.a(format!(r#"<li data-earned="{}" "#, u8::from(i.earned)));
+            if let Some(t) = t {
+                sb.a(format!(
+                    r#"data-time="{}" "#,
+                    t.second * 1000 + i64::from(t.nano / 1_000_000)
+                ));
+            }
+            let rarity = i.rarity.map(crate::json::java_double_string);
+            if let Some(v) = &rarity {
+                sb.a(format!(r#"data-rarity="{v}" "#));
+            }
+            sb.a(">");
+            ach_icon::img(&mut sb, i.icon.as_deref(), i.icon_locked.as_deref(), i.earned);
+            sb.a("<div><strong>").a(esc(&i.name)).a("</strong>");
+            if let Some(desc) = &i.description {
+                sb.a(r#"<div class="adesc small muted">"#).a(esc(desc)).a("</div>");
+            }
+            sb.a(if i.earned {
+                r#"<div class="small ok">Unlocked"#
+            } else {
+                r#"<div class="small muted">Locked"#
+            });
+            if let Some(t) = t {
+                sb.a(" · ").a(fmt::date_label(t.date(zone)));
+            }
+            sb.a("</div>");
+            if let Some(v) = rarity {
+                sb.a(r#"<div class="small muted">"#)
+                    .a(v.strip_suffix(".0").unwrap_or(&v))
+                    .a("% of players</div>");
+            }
+            sb.a("</div></li>");
+        }
+        sb.a("</ul>");
+        let missing = r.total.unwrap_or(r.earned) - items.len() as i32;
+        if items.is_empty() {
+            sb.a(r#"<p class="amissing muted">Individual achievements are unavailable.</p>"#);
+        } else if missing > 0 {
+            let locked = r.source == "android" && items.len() as i32 == r.earned;
+            sb.a(r#"<p class="amissing muted small""#)
+                .a(if locked { " data-locked>" } else { ">" })
+                .a(missing.to_string())
+                .a(if locked {
+                    " locked · Google Play Games only lists unlocked achievements."
+                } else {
+                    " more without details."
+                })
+                .a("</p>");
+        }
+        sb.a("</section>");
+    }
+    sb.a("</main><script>")
+        .a(web_scripts::ACH_FILTER)
+        .a(motion::JS)
+        .a("</script></body></html>");
+    sb
 }
 
 pub const CSS: &str = r#"

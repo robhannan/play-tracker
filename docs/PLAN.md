@@ -3849,9 +3849,34 @@ $ cargo deny check                                     advisories ok, bans ok, l
   a flipped module. Pairing drops an oversized MagicDNS name and retains the private LAN address.
 - Added the decision 11 freeze comment to Replay, ReplayPage, ReplayArt, ReplayDownload, DiscoverView, BulkPlayedView,
   TvStatus, PhonePair, Qr, ReportLink and ServerPanel. `Discovery::choice` completes and freezes `igdb/Discover.kt`.
-  ReportQueries still needs R3b's game reads on this branch. Freeze it once both parts land. Db still has writes
+  R3b completes the game reads in ReportQueries. Db still has writes
   and host work. R4 owns routing, cookies, request validation and writes, including the Replay cover route.
   R5 owns ReplayCover and network access. No device or live source was used.
 - Checks passed in `rust/` with `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
   `cargo test --locked` and `cargo deny check` (advisories, bans, licenses and sources). In `android/`,
   `./gradlew :core:test :server:test` passed with 780 core tests passed, 11 skipped and 31 server tests passed.
+
+### WP16 · R3b · Game pages (2026-12-22)
+
+- `playd-db::report_queries::load_game` resolves the current alias, reads this game's totals, days, latest facts,
+  preferences, goals, artwork and cached IGDB details, and reads the newest 200 sessions with the full count.
+  Imported days belong in history and before-tracking time. The detail query keeps them out of tracked time.
+  The ending picker uses the stored story result and the same ordered achievement items, including icons, as
+  the achievements page. Related IGDB entries link to the first matching library key outside the current game.
+- `playd-core::report::game_page::render` handles tracked games, Start Playing picks and games marked played by
+  hand. `ach_view::page` renders the full achievements list. Both use the shared assets and scripts from R3a.
+  Session bars use local midnight boundaries, including 23-hour and 25-hour days. The timeline lists the start
+  once even when a session draws on two days.
+- `playd-db/tests/game_pages.rs` rebuilds the handmade database with `tests/common`, recomputes story results,
+  parses each game route from `pages/context.json`, loads the detail and renders it at the corpus clock and zone.
+  **All eight game pages match byte for byte** under the existing CSRF normalisation. No corpus, comparison or
+  dependency changes. Two more database tests cover regrouping, session limits, IGDB pins and library links.
+  The 22 tests in `playd-core/tests/game_page.rs` include the full achievements page, saved and historical games,
+  collections, DLC, goals, IGDB and platform corrections. These additional views have no separate HTML corpus files.
+- Passed in `rust/` with `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
+  `cargo test --locked` (535 passed) and `cargo deny check`. In `android/`, `./gradlew :core:test :server:test`
+  passed. No device changes or live source calls.
+- The eleven completed Kotlin report files carry the decision 11 freeze comment. With R3c merged, ReportQueries.kt is also complete and frozen.
+  Db.kt still has other callers to port. R3c owns Replay, the remaining views, pairing, status and saved artwork.
+  R4 must wire the game and achievements routes, saved-game lookups and edit actions into the receiver.
+  Network fetches stay in R5.

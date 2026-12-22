@@ -4,6 +4,7 @@
 //! The pages' scripts ([`web_scripts`]) and brand files ([`brand`]) are built from the Kotlin app's own sources by
 //! `build.rs`; class-path resources (platform logos, app icons) are embedded from their Kotlin paths.
 
+pub mod ach_filter;
 pub mod ach_icon;
 pub mod ach_view;
 pub mod art_view;
@@ -15,6 +16,8 @@ pub mod favicon;
 pub mod game_filter;
 pub mod game_header;
 pub mod game_key;
+pub mod game_page;
+pub mod goal_view;
 pub mod heatmap;
 pub mod hero;
 pub mod html;

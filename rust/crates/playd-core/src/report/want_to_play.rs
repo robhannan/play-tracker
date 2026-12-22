@@ -1,5 +1,5 @@
 //! `report/WantToPlay.kt`: Start Playing picks. A title can be saved before any platform has supplied an id; it never
-//! creates a play record. `detail` (the pick's game page, a `GameDetail`) is R3b's.
+//! creates a play record.
 
 use std::collections::HashMap;
 
@@ -31,6 +31,27 @@ pub struct WantToPlay {
 }
 
 impl WantToPlay {
+    pub fn detail(
+        &self,
+        now: Instant,
+        igdb: Option<super::igdb_view::IgdbDetail>,
+        mut art: super::art_view::GameArt,
+    ) -> super::report_data::GameDetail {
+        use super::report_data::{GameDetail, ReportGame};
+        art.poster = art.poster.or_else(|| self.cover());
+        art.backdrop = art.backdrop.or_else(|| art.poster.clone());
+        art.igdb_id = self.igdb_id;
+        art.attention = None;
+        GameDetail {
+            now,
+            game: ReportGame::new(0, &self.title, vec![]),
+            art: Some(art),
+            igdb,
+            wanted: Some(self.clone()),
+            ..Default::default()
+        }
+    }
+
     pub fn new(title: &str) -> WantToPlay {
         WantToPlay {
             title: title.into(),
