@@ -153,9 +153,11 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             val last = db.rawQuery("SELECT MAX(observed_at) FROM observations WHERE kind = 'art'", null).use { if (it.moveToFirst()) it.getString(0) else null }
                 ?.let { runCatching { Instant.parse(it) }.getOrNull() }
             val start = if (last != null && !last.isBefore(now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) last.plusSeconds(1) else now
+            val image = choice.imageChoice
+            val igdb = choice.igdb
             insertIn(db, when {
-                choice.imageChoice != null -> choice.imageChoice.observations(choice.keys, start)
-                choice.igdb != null -> IgdbPins.toObservations(choice.keys, choice.igdb, start)
+                image != null -> image.observations(choice.keys, start)
+                igdb != null -> IgdbPins.toObservations(choice.keys, igdb, start)
                 else -> ArtDecisions.toObservations(choice, start)
             })
             replayArt()
@@ -404,7 +406,8 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         db.beginTransaction()
         try {
             for (d in todo) {
-                if (d.sgdbId != null) pinSgdb(listOf(d.key), d.sgdbId) else setArtChoice(listOf(d.key), d.usePlatform)
+                val sgdbId = d.sgdbId
+                if (sgdbId != null) pinSgdb(listOf(d.key), sgdbId) else setArtChoice(listOf(d.key), d.usePlatform)
             }
             for (p in todoIgdb) pinIgdb(listOf(p.key), p.ref)
             if (top > applied) putState(ART_APPLIED, JSONObject().put("id", top))
@@ -600,7 +603,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                         w.key.source, w.key.sourceGameId, w.role.wire, w.stored?.url ?: "", w.stored?.shape?.wire ?: ArtShape.SQUARE.wire, w.stored?.width, w.stored?.height,
                         w.status.wire, w.tries, w.nextTry, w.at,
                         // A poster with no full image settles as "" (never asked again); other roles, and anything not found, keep NULL.
-                        if (w.role == ArtRole.POSTER && w.stored != null) w.stored.full ?: "" else null,
+                        if (w.role == ArtRole.POSTER) w.stored?.let { it.full ?: "" } else null,
                     ),
                 )
                 is SgdbWrite.Full -> db.execSQL(
@@ -821,9 +824,9 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                 for (r in rows) {
                     st.clearBindings()
                     st.bindString(1, r.source); st.bindString(2, r.sourceGameId); st.bindLong(3, r.earned.toLong())
-                    if (r.total == null) st.bindNull(4) else st.bindLong(4, r.total.toLong())
-                    if (r.pointsEarned == null) st.bindNull(5) else st.bindLong(5, r.pointsEarned.toLong())
-                    if (r.pointsTotal == null) st.bindNull(6) else st.bindLong(6, r.pointsTotal.toLong())
+                    r.total.let { if (it == null) st.bindNull(4) else st.bindLong(4, it.toLong()) }
+                    r.pointsEarned.let { if (it == null) st.bindNull(5) else st.bindLong(5, it.toLong()) }
+                    r.pointsTotal.let { if (it == null) st.bindNull(6) else st.bindLong(6, it.toLong()) }
                     st.bindLong(7, if (r.completed) 1 else 0)
                     if (r.lastUnlock == null) st.bindNull(8) else st.bindString(8, r.lastUnlock)
                     if (r.detail == null) st.bindNull(9) else st.bindString(9, r.detail.toString())
@@ -860,7 +863,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                     if (i.description == null) st.bindNull(5) else st.bindString(5, i.description)
                     st.bindLong(6, if (i.earned) 1 else 0)
                     if (i.earnedAt == null) st.bindNull(7) else st.bindString(7, i.earnedAt)
-                    if (i.rarity == null) st.bindNull(8) else st.bindDouble(8, i.rarity)
+                    i.rarity.let { if (it == null) st.bindNull(8) else st.bindDouble(8, it) }
                     st.bindLong(9, if (i.hidden) 1 else 0)
                     if (i.group == null) st.bindNull(10) else st.bindString(10, i.group)
                     st.bindString(11, i.fetchedAt)
@@ -1128,7 +1131,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                 db.compileStatement("INSERT INTO lifetime_totals(game_id, platform, minutes, first_played, as_of, at_least) VALUES(?, ?, ?, ?, ?, ?)").use { st ->
                     for (l in r.lifetime) {
                         st.bindLong(1, l.gameId.toLong()); st.bindString(2, l.platform)
-                        if (l.minutes == null) st.bindNull(3) else st.bindLong(3, l.minutes.toLong())
+                        l.minutes.let { if (it == null) st.bindNull(3) else st.bindLong(3, it.toLong()) }
                         if (l.firstPlayed == null) st.bindNull(4) else st.bindString(4, l.firstPlayed)
                         st.bindString(5, l.asOf); st.bindLong(6, if (l.atLeast) 1 else 0); st.executeInsert()
                     }

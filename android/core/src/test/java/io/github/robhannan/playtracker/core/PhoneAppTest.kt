@@ -12,7 +12,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 
 /**
- * WP14 part A on the SHIELD side: the phone app's batch, its phone-only token, and the pairing link. [PHONE_BATCH] is byte for byte what
+ * WP14 part A on the SHIELD side: the phone app's batch, its phone-only token, and the pairing link. [PhoneFixtures.PHONE_BATCH] is byte for byte what
  * `phone/core/Wire.batch` writes (the phone module's WireTest checks the same text), so the two sides cannot drift apart unnoticed.
  */
 class PhoneAppTest {
@@ -34,7 +34,7 @@ class PhoneAppTest {
         ReceiverLogic.handle(ByteArrayInputStream(raw), { receiverToken }, { l -> stored.addAll(l); IngestResult(l.size, 0) }, null, null, { phoneToken })
 
     @Test fun receiverAcceptsThePhoneBatchAndDeriveCountsTheSessions() {
-        val obs = Observation.parseArray(PHONE_BATCH, forReceiver = true)
+        val obs = Observation.parseArray(PhoneFixtures.PHONE_BATCH, forReceiver = true)
         assertEquals(2, obs.size)
         assertTrue(obs.all { it.kind == Kind.SESSION && it.source == "android" && it.platform == "android" && it.dedupeKey!!.startsWith("android:") })
         assertEquals("com.example.puzzle", obs[0].sourceGameId)
@@ -78,7 +78,7 @@ class PhoneAppTest {
 
     @Test fun phoneTokenMayOnlySendAndroidSessions() {
         val stored = mutableListOf<Observation>()
-        val ok = handle(req("POST", "/v1/observations", phoneToken, PHONE_BATCH), stored)
+        val ok = handle(req("POST", "/v1/observations", phoneToken, PhoneFixtures.PHONE_BATCH), stored)
         assertEquals(200, ok.status)
         assertEquals(2, stored.size)
 
@@ -89,19 +89,19 @@ class PhoneAppTest {
         assertEquals(403, handle(req("POST", "/v1/observations", phoneToken, Observation.toJsonArray(listOf(total)).toString())).status)
         // The receiver token still may send anything the receiver accepts, android included.
         assertEquals(200, handle(req("POST", "/v1/observations", receiverToken, macBody)).status)
-        assertEquals(200, handle(req("POST", "/v1/observations", receiverToken, PHONE_BATCH)).status)
+        assertEquals(200, handle(req("POST", "/v1/observations", receiverToken, PhoneFixtures.PHONE_BATCH)).status)
         // Everything else is closed to the phone token.
-        assertEquals(401, handle(req("POST", "/v1/restore", phoneToken, PHONE_BATCH)).status)
-        assertEquals(401, handle(req("POST", "/v1/observations", "f".repeat(64), PHONE_BATCH)).status)
-        assertEquals(401, handle(req("POST", "/v1/observations", null, PHONE_BATCH)).status)
+        assertEquals(401, handle(req("POST", "/v1/restore", phoneToken, PhoneFixtures.PHONE_BATCH)).status)
+        assertEquals(401, handle(req("POST", "/v1/observations", "f".repeat(64), PhoneFixtures.PHONE_BATCH)).status)
+        assertEquals(401, handle(req("POST", "/v1/observations", null, PhoneFixtures.PHONE_BATCH)).status)
         // No phone token yet: nothing matches it.
-        val none = ReceiverLogic.handle(ByteArrayInputStream(req("POST", "/v1/observations", phoneToken, PHONE_BATCH)), { receiverToken }, { IngestResult(0, 0) }, null, null, { null })
+        val none = ReceiverLogic.handle(ByteArrayInputStream(req("POST", "/v1/observations", phoneToken, PhoneFixtures.PHONE_BATCH)), { receiverToken }, { IngestResult(0, 0) }, null, null, { null })
         assertEquals(401, none.status)
     }
 
     @Test fun restoreKeepsAndroidAndGpgRows() {
         val gpg = Observation("gpg", Kind.TOTAL, "2026-12-15T20:00:00Z", "com.example.puzzle", "Puzzle", "android", JSONObject().put("minutes", 90), "gpg:1")
-        val rows = Observation.parseRestore(Observation.toJsonArray(Observation.parseArray(PHONE_BATCH, false) + gpg).toString())
+        val rows = Observation.parseRestore(Observation.toJsonArray(Observation.parseArray(PhoneFixtures.PHONE_BATCH, false) + gpg).toString())
         assertEquals(listOf("android", "android", "gpg"), rows.map { it.source })
     }
 
@@ -128,11 +128,6 @@ class PhoneAppTest {
         val huge = "a".repeat(63) + "." + "b".repeat(63) + ".ts.net"
         assertTrue(PhonePair.link("192.168.100.200", 65535, phoneToken, huge)!!.length > Qr.capacity(Qr.MAX_VERSION))
         assertEquals(Qr.encode(PhonePair.link("192.168.100.200", 65535, phoneToken)!!).size, PhonePair.qr("192.168.100.200", 65535, phoneToken, huge)!!.size)
-    }
-
-    companion object {
-        /** What the phone app POSTs for two sessions (phone/core/Wire.kt): fixed key order, whole-second UTC times, no `via`. */
-        const val PHONE_BATCH = """[{"source":"android","kind":"session","observed_at":"2026-12-15T20:06:00Z","source_game_id":"com.example.puzzle","title":"Puzzle \"Quest\"","platform":"android","payload":{"start":"2026-12-15T20:00:00Z","end":"2026-12-15T20:06:00Z"},"dedupe_key":"android:7f0c2a3e-0000-4000-8000-000000000001"},{"source":"android","kind":"session","observed_at":"2026-12-15T21:30:00Z","source_game_id":"com.example.racer","title":"Racer","platform":"android","payload":{"start":"2026-12-15T21:00:00Z","end":"2026-12-15T21:30:00Z"},"dedupe_key":"android:7f0c2a3e-0000-4000-8000-000000000002"}]"""
     }
 
     @Test fun iconWritesRequirePhoneTokenAndReadsRequireReportCookie() {

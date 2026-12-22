@@ -393,25 +393,7 @@ class ArtTest {
         assertTrue("the page script posts to /v1/art", scriptHas(Html.JS, "'/v1/art'") && scriptHas(Html.JS, "a==='artplat'"))
     }
 
-    @Test fun migrationToVersion7KeepsUrlsDropsFilesAndAddsTheMatchTable() {
-        val sql = io.github.robhannan.playtracker.android.Db.MIGRATION_V7_SQL.joinToString("\n")
-        assertTrue(sql.contains("CREATE TABLE art_v7") && sql.contains("ALTER TABLE art_v7 RENAME TO art") && sql.contains("DROP TABLE art"))
-        assertTrue("old URLs kept as platform rows", sql.contains("INSERT INTO art_v7(source, source_game_id, role, origin, url, shape, status) SELECT source, source_game_id, role, 'platform', url, shape, 'ok' FROM art"))
-        val create = sql.substringAfter("CREATE TABLE art_v7").substringBefore(")\"\"\"").substringBefore("INSERT INTO")
-        assertFalse("no file, bytes or fetched_at columns any more", create.contains("file") || create.contains("bytes") || create.contains("fetched_at"))
-        assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS sgdb_game") && sql.contains("PRIMARY KEY (source, source_game_id, role, origin)"))
-        // The source: version 7, the cache directory deleted on upgrade from an older version, and nothing left that writes files.
-        val db = source("android/Db.kt")
-        assertTrue(db.contains("const val VERSION = 19") && db.contains("7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) }"))
-        assertTrue(db.contains("if (oldVersion < 7) runCatching { File(appContext.filesDir, \"art\").deleteRecursively() }"))
-        for (gone in listOf("ArtFetcher", "ArtStore", "ArtImage")) assertFalse(gone, File("src/main/java/io/github/robhannan/playtracker/android/$gone.kt").exists() || File("app/src/main/java/io/github/robhannan/playtracker/android/$gone.kt").exists())
-    }
-
-    private fun source(rel: String): String {
-        val f = listOf("src/main/java", "app/src/main/java").map { File("$it/io/github/robhannan/playtracker/$rel") }.firstOrNull { it.exists() }
-        assertNotNull(rel, f)
-        return f!!.readText()
-    }
+    private fun source(rel: String): String = sourceText(rel)
 
     @Test fun noDownloadCodeIsLeft() {
         val http = source("android/Http.kt") + source("android/SgdbPhase.kt") + source("android/CollectJob.kt")

@@ -293,7 +293,7 @@ class AchItemsTest {
         assertEquals(19, Db.VERSION)
         assertTrue(Db.MIGRATION_V13_SQL.single().contains("CREATE TABLE IF NOT EXISTS ach_items") && Db.MIGRATION_V13_SQL.single().contains("PRIMARY KEY (source, source_game_id, ach_id)"))
         assertTrue(Db.MIGRATIONS.containsKey(13))
-        val f = listOf("src/main/java", "app/src/main/java").map { File("$it/io/github/robhannan/playtracker/android/AchPhase.kt") }.firstOrNull { it.exists() }!!
+        val f = sourceFile("android/AchPhase.kt")!!
         val t = f.readText()
         assertTrue(t.contains("AchItemsPlan.plan") && t.contains("PsnItems.run") && t.contains("SteamItems.run") && t.contains("XboxDates.run(") && t.contains("noDates"))
     }
@@ -371,7 +371,7 @@ class AchItemsTest {
     }
 
     @Test fun phaseWiringAsksForATokenOnlyWhenWorkIsPending() {
-        val f = listOf("src/main/java", "app/src/main/java").map { File("$it/io/github/robhannan/playtracker/android/AchPhase.kt") }.firstOrNull { it.exists() }!!
+        val f = sourceFile("android/AchPhase.kt")!!
         val t = f.readText()
         assertTrue(t.contains("PsnItemsAuth.plan") && t.contains("PsnItemsAuth.blockedReason") && t.contains("PsnItemsAuth.fetch"))
         assertTrue("the auth request sits behind the pending-work and blocked checks", t.indexOf("PsnItemsAuth.blockedReason") < t.indexOf("PsnItemsAuth.fetch") && t.contains("psnItemPicks.isNotEmpty()"))

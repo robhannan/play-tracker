@@ -6,7 +6,7 @@ import io.github.robhannan.playtracker.core.igdb.IgdbMeta
 import io.github.robhannan.playtracker.core.report.Html.esc
 
 /** "Add played games" in the Library: browse a platform or paste a list, tick what you played, save them all as Played (`bulk-played.ts`). */
-internal object BulkPlayedView {
+object BulkPlayedView {
     /** Opens the dialog: a quiet text link at the right of the Library's heading. */
     private const val SEARCH = """<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg>"""
 

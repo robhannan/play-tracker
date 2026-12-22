@@ -333,9 +333,5 @@ class XboxUnknownTest {
         File(dir, "xbox-unknown-detail-partial.html").writeText(GamePage.render(detail(2, listOf(t(2, "xbox", null, 0), t(2, "steam", 300, 0)), emptyList()), "c"))
     }
 
-    private fun source(rel: String): String {
-        val f = listOf("src/main/java", "app/src/main/java").map { File("$it/io/github/robhannan/playtracker/$rel") }.firstOrNull { it.exists() }
-        assertNotNull(rel, f)
-        return f!!.readText()
-    }
+    private fun source(rel: String): String = sourceText(rel)
 }
