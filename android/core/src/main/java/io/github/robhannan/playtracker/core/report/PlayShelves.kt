@@ -82,7 +82,7 @@ object PlayShelves {
 .play-prefs:not([hidden]),.play-time{position:absolute;left:8px;display:flex;align-items:center;height:22px;padding:0 8px;background:#121016d9;color:white;border-radius:16px;font-size:.75rem;font-weight:650;line-height:1;pointer-events:none}
 .play-time{top:calc(100cqw * 430 / 920 - 30px);gap:5px;max-width:calc(100% - 16px);white-space:nowrap}
 .play-time [role=img]{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.play-time .ci{display:block;fill:var(--pf,var(--accent));width:16px;max-width:100%;height:16px}
+.play-time .ci{display:block;fill:var(--pf,#cbbdff);width:16px;max-width:100%;height:16px}
 .play-time .pw{width:26px}
 .play-time span:last-child{flex:none}
 .play-prefs:not([hidden]){top:8px;gap:6px}

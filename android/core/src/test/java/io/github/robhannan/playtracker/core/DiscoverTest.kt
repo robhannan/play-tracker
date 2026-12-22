@@ -386,6 +386,8 @@ class DiscoverTest {
         assertTrue(hero.contains("""aria-label="3 of 3 · Coming soon""""))
         assertTrue(hero.contains("""<div class="spotlight-dots" hidden>"""))
         // The opening slide stays off the shelves; the others keep their shelf spots.
+        assertTrue(html.contains("""class="pick-cover" aria-hidden="true">"""))
+        assertTrue(html.contains("""onerror="this.remove()""""))
         val shelves = html.split("""<div class="discover-strip">""").drop(1).map { it.substringBefore("</div>") }
         assertFalse(shelves.any { it.contains("""data-open="7"""") })
         assertTrue(shelves.any { it.contains("""data-open="8"""") })

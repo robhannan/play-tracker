@@ -83,7 +83,7 @@ internal object Overview {
  #dock-search p:empty{display:none}
  #dock-search .search-hit{display:flex;align-items:center;gap:12px;text-align:left;font-size:.95rem;width:100%;height:auto;padding:8px 10px;border-radius:14px}
  #dock-search .search-hit:is(:hover,:focus-visible){background:var(--accent-bg)}
- .search-hit :is(img,span){width:36px;height:48px;flex:none;object-fit:cover;border-radius:6px;background:var(--surface)}
+ .search-hit .pick-cover{width:36px;height:48px;flex:none;border-radius:6px;font-size:.85rem}
  .search-hit b{overflow-wrap:anywhere}
  .search-hit small{margin-left:auto;color:var(--muted)}
  @media(prefers-reduced-motion:no-preference){#dock-search{animation:expand-search .2s ease-out}}
@@ -126,6 +126,7 @@ internal object Overview {
 .breakdown:has(.week-toggle:not([hidden])) section h2{font-size:0;gap:0;color:var(--muted)}
 .breakdown section h2 .sub,.breakdown section h2 .total{font-size:.8rem;font-weight:400;margin:0}
 .breakdown section h2 .total:before{content:" · ";white-space:pre}
+.fx [data-shortcut=finished] svg{color:var(--ok)}
 .gbadge svg{width:15px;height:13px;color:inherit}
 .breakdown{margin-top:16px;padding-bottom:24px;border-bottom:1px solid var(--border)}.breakdown summary{font-weight:600}.breakdown[open] summary{margin-bottom:16px}
 #heat{position:relative;gap:10px}
