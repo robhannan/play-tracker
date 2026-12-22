@@ -60,11 +60,11 @@ internal object BulkPlayedView {
             sb.append("""<div class="bulk-card owned">$cover<b>$name</b><small>${esc(facts)}</small></div>""")
             return
         }
-        // The card is two buttons: the cover picks the game; once picked, a Completed toggle appears under it.
+        // The card is two buttons: the cover picks the game; once picked, a Completed toggle sits on the cover's foot (an overlay the cover's size).
         sb.append("""<div class="bulk-card" data-id="${game.id}" data-name="$name" data-platforms="${platform ?: ""}"""")
         if (group != null) sb.append(""" data-group="$group"""")
         sb.append("""><button type="button" class="bulk-pick" aria-pressed="$pressed">$cover<b>$name</b><small>${esc(facts)}</small></button>""")
-        sb.append("""<button type="button" class="bulk-done" aria-pressed="false" aria-label="$name: completed">${Overview.FINISHED}Completed</button></div>""")
+        sb.append("""<span class="bulk-over"><button type="button" class="bulk-done" aria-pressed="false" aria-label="$name: completed">${Overview.FINISHED}Completed</button></span></div>""")
     }
 
     fun browse(games: List<IgdbCandidate>, platform: Int, owned: Map<Long, String>) = buildString {
@@ -125,12 +125,15 @@ internal object BulkPlayedView {
 .bulk-hint{display:block;color:var(--muted);font-size:.85rem;margin:12px 0 8px}
 #bulk-text{width:100%;box-sizing:border-box;font:inherit;font-size:.95rem;line-height:1.5;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);margin-bottom:8px;resize:vertical}
 .bulk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(30%,118px),1fr));gap:18px 12px;margin:8px 0 12px}
-.bulk-card{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0}
-.bulk-pick,.bulk-card.owned{display:flex;flex-direction:column;align-items:stretch;gap:2px;text-align:left;padding:0;border:0;border-radius:0;background:none;color:var(--text);min-width:0;overflow-wrap:anywhere;font-weight:400}
-.bulk-done{display:none;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:4px 10px;border-radius:24px;font-size:.8rem;font-weight:550;color:var(--text);border:1px solid var(--border);background:transparent}
-.bulk-done svg{width:16px;height:16px;color:var(--accent);flex:none}
-.bulk-card:has(>.bulk-pick[aria-pressed=true]) .bulk-done{display:inline-flex}
-.bulk-done[aria-pressed=true]{background:var(--accent-bg);color:var(--accent);border-color:currentColor}
+.bulk-card{position:relative;min-width:0;container-type:inline-size}
+.bulk-pick,.bulk-card.owned{display:flex;flex-direction:column;align-items:stretch;gap:2px;width:100%;text-align:left;padding:0;border:0;border-radius:0;background:none;color:var(--text);min-width:0;overflow-wrap:anywhere;font-weight:400}
+.bulk-over{position:absolute;inset:0 0 auto;aspect-ratio:var(--poster-ratio);display:none;align-items:flex-end;justify-content:center;padding:7px;pointer-events:none}
+.bulk-card:has(>.bulk-pick[aria-pressed=true]) .bulk-over{display:flex}
+.bulk-done{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:5px;max-width:100%;min-height:32px;padding:4px 11px;white-space:nowrap;border-radius:24px;font-size:.76rem;font-weight:600;color:white;border:1px solid #ffffff40;background:#161321d9;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.bulk-done svg{width:15px;height:15px;color:#bbaaff;flex:none}
+.bulk-done[aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--btnfg)}
+.bulk-done[aria-pressed=true] svg{color:currentColor}
+@container (max-width:135px){.bulk-done{padding:4px 9px}.bulk-done svg{display:none}}
 .bulk-cover{position:relative;display:block;width:100%;aspect-ratio:var(--poster-ratio);border-radius:var(--poster-radius);background:var(--raised) linear-gradient(145deg,#ffffff12,#0003);box-shadow:0 3px 9px #0002;margin-bottom:6px;overflow:hidden;transition:box-shadow .15s}
 .bulk-cover img{display:block;width:100%;height:100%;object-fit:cover}
 .bulk-card b{font-size:.85rem;font-weight:900;line-height:1.25}

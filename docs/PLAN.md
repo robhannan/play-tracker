@@ -2372,7 +2372,7 @@ observation per new game (`Db.storePlayedMany`, one transaction), with the platf
 artwork treat them like a single Played choice; the page then reloads. Like the other report searches, the receiver asks IGDB only when the person
 asks (the IGDB lock, token and backoff of `IgdbPhase.ask`; one request per browse page or per 5 pasted lines); nothing runs in the hourly job.
 
-Completed: a ticked card shows a **Completed** toggle under it (the Library's Completed chip and icon). Save stores the same undated `finished`
+Completed: a ticked card shows a **Completed** toggle on the foot of its cover, where the Library puts its badges, so it lines up on every card (icon dropped on narrow covers). Save stores the same undated `finished`
 story decision as the game page's Completed control, so those games count as completed and show the Completed chip. Only the newest one gets the
 "Just completed · How was it?" rating prompt, because the prompt shows one game at a time. The browser's Back button or gesture closes the dialog. Opening it adds a history entry; Back pops it.
 After a save, that entry is popped before the reload, so Back afterwards doesn't land on the same page again.
