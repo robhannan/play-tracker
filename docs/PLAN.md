@@ -3714,3 +3714,93 @@ $ cargo test                                           playd-core 85 + 41 + 17 (
 $ cargo deny check                                     advisories ok, bans ok, licenses ok, sources ok
 $ ./gradlew --console=plain -q :core:test :server:test                       exit 0 (the freeze comments change nothing)
 ```
+
+### WP16 · R2d: goals, prefs, art, IGDB and setup (2026-12-22)
+
+**Built.** The pure logic of `core/goals`, `core/prefs`, `core/art`, `core/igdb` and `core/setup`, about 7.7k lines of Rust in
+`playd-core` and `playd-db`, and 4k of tests:
+- **`goals`** (`Goals.kt`, `GoalText.kt`, `GoalIcons.kt`): decisions and their payloads, `parse`/`parse_body`, `sheet`, `story_decision`,
+  `story_differs`, `touches_story`; the text form (`goals::text`: slug, parse, format, templates, suggest); the icon set
+  (`goals::icons`, the SVGs as raw strings).
+- **`prefs`** (`Prefs.kt`): `Pref`, `PrefDecision` (with the platform correction), `GamePrefs`, `parse`/`parse_body`, `current`.
+- **`art`**: `Art.kt` (roles, shapes, origins, statuses, `ArtHint`, `ArtSink`, `ArtCand`, `ArtSet`, `ArtRef`), `art::urls`
+  (`ArtUrls`: the host list, the CSP, `normalize`, `display_url`, `large_url`, `icon`), `art::uri` (`java.net.URI`'s parser, which
+  `normalize` and the Nintendo link use), `art::decision` (`ArtDecision.kt`), `art::image_choice` (`ImageChoice`, `ImageChoices`
+  without `applyTo`) and `art::sgdb` (`Sgdb.kt`: the API addresses, `SgdbId`, parsing, matching, picking, the planner, the limits,
+  the writes and the run's constants).
+- **`igdb`**: `Igdb.kt` (queries, `IgdbId`, parsing, the platform table, matching), `igdb::meta` (`IgdbMeta.kt`: trim, parse, the
+  columns, `brief`), `igdb::pin`, `igdb::run` (`IgdbRun.kt`'s planner, limits, writes, credentials, `stored_token`, `parse_token`),
+  `igdb::discover` (`Discover.kt`: refresh, ranks, games, search results, rank) and `igdb::bulk_played` (`BulkPlayed.kt`, and
+  `PlayedChoice.platforms`, which it needs).
+- **`setup`**: `Setup.kt` (fields, shapes, masks, `parse`, `SetupStore`, `SetupActions` with save and the Nintendo sign-in),
+  `setup::sign_in_code` (`SignInCode.kt`) and `setup::nintendo` (`NintendoSignIn.kt`: PKCE, the link, the exchange through the
+  `Http` trait). `sha2` =0.11.3 (no default features) is the SHA-256.
+- **`kt`**: the small Kotlin and Java behaviours several of these need (`take`/`takeLast` in UTF-16 units, `lines()`, `toLongOrNull`
+  with Unicode digits, Java's `\b`, `isISOControl`, `URLEncoder` with `%20`).
+- **`playd-db::art`** (`Db.kt`, the SQL word for word): `insert_rows`, `stamp_after`, `get_state`/`put_state`, `goal_decisions`,
+  `pref_decisions`, `replay_art`, `store_art_choice` (takes the observations to store: `Resolve.ArtChoice` is R3's),
+  `upsert_art_hints`, `artwork_game`, `sgdb_tracked` (the tracked part of `sgdbGames`, with every match and image row so the caller
+  adds Start Playing and played games), `commit_sgdb`, `pin_sgdb`, `set_art_choice`, `igdb_plan` (the caller passes the saved IGDB
+  ids), `commit_igdb`, `pin_igdb`, `igdb_briefs`, `played_briefs`, `igdb_meta_missing`.
+- **Tests.** `tests/golden_igdb_sgdb.rs` loops over every file in `rust/golden/parsers/{igdb,sgdb}` (26 cases) and compares `parsed`
+  and the extras (`choose`, `pick`) whole; an unknown case fails. Ported rule tests, Kotlin's names in snake case: `goals.rs`
+  (`GoalsTest`, logic), `setup.rs` (`SetupTest` and `SignInCodeTest` without the routes and page), `art.rs` (`ArtDecisionTest`,
+  `ImageChoiceTest`, `SgdbPinTest`, `PrefsTest`, logic), `sgdb.rs` (`SgdbTest` without the run), `igdb.rs` (`IgdbTest` without the
+  run), `bulk_played.rs`, `discover_urls.rs` (`DiscoverTest`'s refresh and ranking, `ArtTest`'s URLs and sink). `playd-db/tests/art.rs`
+  runs the SQL on a real file: replay once and idempotent, the user's match never overwritten, stamping, the IGDB plan and briefs.
+- **Frozen**: `GoalIcons.kt`, `GoalText.kt`, `Goals.kt`, `Prefs.kt`, `Art.kt`, `ArtDecision.kt`, `IgdbMeta.kt`, `IgdbPin.kt`,
+  `BulkPlayed.kt`, `Setup.kt`, `SignInCode.kt`, `NintendoSignIn.kt`.
+- **Not frozen** (partly ported): `ImageChoice.kt` (`applyTo`, R3), `Sgdb.kt` (`SgdbRun.run`, R5; `SgdbId.JS`, R3), `Igdb.kt`
+  (`IgdbId.JS`, R3), `IgdbRun.kt` (`run`, `search`, `ask`, the client: R5), `Discover.kt` (`Discovery.choice`, R3's `WantToPlay`).
+- **Shared modules.** `sources::art_hint` now re-exports `art::{ArtCand, ArtHint, ArtRole, ArtSet, ArtShape}`; the types moved to
+  `art` (R2b's decision), so the parsers compile unchanged. `lib.rs` gains `goals`, `kt`, `art`, `igdb`, `prefs`, `setup`; `playd-db`
+  gains `art`. Nothing else in the shared modules changed.
+- **R2c's stand-ins are gone.** `ach::icon` and `ach::igdb_lite` (R2c's local copies, written while `art` and `igdb` did not exist)
+  are deleted: `ach::items`, `items_psn`, `gpg` and `xbox_dates` call `art::urls::icon`, and `ach::story` and `ach::dlc` read
+  `igdb::meta::parse` (`IgdbInfo`, `IgdbRelated`; `ttb_normally` is `ttb.normally`, positive only, as before). The two parsed the same
+  fields the same way, and R2c's tests (the `story_result` goldens included) pass unchanged.
+
+**Decisions.**
+- **The Nintendo sign-in and `SetupActions` are whole.** They need only the `Http` trait, so the routes in R4 call them as they are.
+  The caller keeps the pending sign-in (`SetupActions.pending`, Kotlin's `@Volatile` field) and serialises calls; `SignInCode`'s
+  `@Synchronized` is the caller's lock too. Randomness is passed in (`random` fills bytes or picks below a bound); R4 gives it the OS
+  generator.
+- **`Goals.kt`'s story types.** `story_decision` returns `GoalStory` and `ach_row` reads `GoalAchRow`, in place of R2c's
+  `StoryOverride` and `AchRow`, so the two steps did not share a file; R4's `storeGoal` maps between them.
+- **`storeGoal` and `storePref` are not in `playd-db` yet.** They need R2c's story overrides and R3's played games; the reads and
+  `stamp_after`/`insert_rows` they are made of are here.
+- **Inputs that Kotlin reads through other packages are parameters.** `igdb_plan` takes the saved ids (`wantedGames`, `playedGames`),
+  `sgdb_tracked` returns the tables for `WantToPlay.artworkInput`, `tailscale_host` is a copy of `ReportLink.tailscaleHost`, and
+  `PlayedPlatforms.ids`, `PlatformIcons.IDS` and `WantToPlay.MAX_TITLE` have local copies: R3 owns them and should point these at its
+  own.
+
+**Kotlin oddities found (behaviour kept, not fixed).**
+- **JVM `HashMap` order.** `Discover.games` lists the feeds' keys in `HashMap` order before a stable sort by day; the port computes the
+  JVM order (`String.hashCode` buckets in a table of 16: studio, similar, gems, popular, recent, soon). Android's `JSONObject` keeps
+  insertion order, so the SHIELD and the server already differ on ties.
+- **org.json is lax, serde is strict.** Bodies and stored JSON that org.json would accept but are not JSON (single quotes, unquoted
+  keys, a trailing comma) are refused; org.json refuses repeated keys where serde keeps the last. No caller sends either.
+- **Instants beyond `java.time`'s range** (a year past 1,000,000,000) throw in Kotlin; `utc_year`, `stored_token` and `parse_token`
+  return `None` instead.
+- **`NintendoSignIn.code`** lets `URLDecoder`'s `IllegalArgumentException` out on a bad `%` escape (a 500); the port says "That is not
+  the Select this account link".
+- **Kotlin `take(n)`** can split a surrogate pair; the port drops the half character (a Rust string cannot hold it).
+
+**What R3, R4 and R5 need from R2d.**
+- **R3 (views):** `ImageChoices.applyTo` with `ArtPick`, `GameArt` and `ArtRow`; `SgdbId.JS`/`IgdbId.JS` in the page script;
+  `Discovery.choice` (a `WantToPlay`); `prefsByKey`, `savedArt`, `savedArtAll`, `artRows`, `igdbMatches`, `igdbDetail` in `playd-db`;
+  the saved and historical inputs of `sgdbGames` on top of `sgdb_tracked`; pointing the local copies above at R3's own.
+- **R4 (requests):** `POST /v1/goals` (`storeGoal`, with R2c's `StoryOverrides`), `/v1/prefs` (`storePref`), `/v1/art`
+  (`Resolve.parseArt` then `store_art_choice`), `/v1/setup` and `/v1/setup/nintendo` (`SetupActions`, with a secure random and the
+  secrets store as `SetupStore`), and the sign-in code route (`sign_in_code::redeem`).
+- **R5 (collect):** `SgdbRun.run` and `IgdbRun.run`/`search`/`ask` over `Http`, using the planners, limits, `api` queries, parsers,
+  `parse_token`/`stored_token`, `SgdbWrite`/`IgdbWrite` and `commit_sgdb`/`commit_igdb`; `Discover.refresh`'s `ask` is the same client.
+
+**Checks** (in `rust/` unless noted):
+
+```
+$ cargo fmt --check                                    ok
+$ cargo clippy --all-targets -- -D warnings            ok
+$ cargo test                                           all pass (R2d adds 26 golden cases, 81 ported tests, 4 database tests)
+$ cargo deny check                                     advisories ok, bans ok, licenses ok, sources ok
+```

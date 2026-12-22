@@ -1,3 +1,4 @@
+// Frozen for the Rust port (WP16, decision 11): change only with the matching Rust change.
 package io.github.robhannan.playtracker.core.goals
 
 /** Inline 24 × 24 goal markers, sized for the report's 26 px rows. */

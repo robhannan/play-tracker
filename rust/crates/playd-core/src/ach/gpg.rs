@@ -1,10 +1,10 @@
 //! `AchGpg.kt`: Google Play Games achievements as the Mac pushes them to `POST /v1/gpg` (WP14 part B), keyed
 //! `('android', <package>)`. Writing the result (`Db.commitGpg`) and the route are R4's and R5's.
 
-use super::icon;
 use super::items::{self, AchItem};
 use super::kt_take;
 use super::row::AchRow;
+use crate::art::urls;
 use crate::json::{JNum, JsonObject};
 use crate::model::{InvalidObservation, Kind, MAX_FIELD, Observation};
 use crate::text::{is_kt_whitespace, kt_trim};
@@ -174,7 +174,7 @@ pub fn parse(body: &str, now: Instant) -> Result<Parsed, InvalidObservation> {
         let unlocked_at = time(a.get("unlocked_at"));
         items.push(AchItem {
             fetched_at: at.clone(),
-            icon: icon::icon(a.get("icon").and_then(Value::as_str), None),
+            icon: urls::icon(a.get("icon").and_then(Value::as_str), None),
             ..AchItem::new(
                 SOURCE,
                 &pkg,

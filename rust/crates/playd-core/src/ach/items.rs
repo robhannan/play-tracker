@@ -422,8 +422,8 @@ pub fn parse_schema(body: &str, app_id: &str) -> Vec<(String, SchemaIcon)> {
         if n.is_empty() {
             continue;
         }
-        let ic = super::icon::icon(Some(&a.opt_string_or("icon", "")), Some(app_id));
-        let gr = super::icon::icon(Some(&a.opt_string_or("icongray", "")), Some(app_id));
+        let ic = crate::art::urls::icon(Some(&a.opt_string_or("icon", "")), Some(app_id));
+        let gr = crate::art::urls::icon(Some(&a.opt_string_or("icongray", "")), Some(app_id));
         if ic.is_some() || gr.is_some() {
             put(&mut out, n, SchemaIcon { icon: ic, locked: gr });
         }

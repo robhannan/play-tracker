@@ -1,11 +1,11 @@
 //! `Dlc.kt`: DLC campaigns of a game: IGDB's add-ons as campaigns, the endings that finish them, the person's choices, and
 //! the stored form (the `dlc` array inside `story_result.members`).
 
-use super::igdb_lite::{self, IgdbLite, Related};
 use super::items::AchItem;
 use super::jregex::Regex;
 use super::kt_len;
 use super::story_override::StoredStoryOverride;
+use crate::igdb::meta::{self as igdb_meta, IgdbInfo, IgdbRelated};
 use crate::json::{JsonObject, OrgJson};
 use crate::text::{cmp_utf16, kt_trim, lowercase};
 use serde_json::{Value, json};
@@ -160,9 +160,9 @@ fn detect(i: &AchItem, titles: &[(String, String)]) -> Option<String> {
 }
 
 /// The add-ons of the game (oldest release first, undated ones after in their order) by the name [`names`] gives them.
-fn named(info: Option<&IgdbLite>) -> Vec<(String, &Related)> {
+fn named(info: Option<&IgdbInfo>) -> Vec<(String, &IgdbRelated)> {
     let Some(info) = info else { return Vec::new() };
-    let mut addons: Vec<&Related> = info.addons.iter().collect();
+    let mut addons: Vec<&IgdbRelated> = info.addons.iter().collect();
     addons.sort_by_key(|a| a.released.unwrap_or(i64::MAX));
     addons
         .into_iter()
@@ -202,13 +202,13 @@ fn utf16_from(s: &str, n: usize) -> String {
 
 /// `Dlc.names`: IGDB's add-on names without the game's.
 pub fn names(igdb_json: Option<&str>) -> Vec<String> {
-    let info = igdb_lite::parse(igdb_json);
+    let info = igdb_meta::parse(igdb_json);
     named(info.as_ref()).into_iter().map(|(n, _)| n).collect()
 }
 
 /// `Dlc.covers`: each add-on's cover (an IGDB image id) by its name; add-ons without one are left out.
 pub fn covers(igdb_json: Option<&str>) -> Vec<(String, String)> {
-    let info = igdb_lite::parse(igdb_json);
+    let info = igdb_meta::parse(igdb_json);
     let mut out: Vec<(String, String)> = Vec::new();
     for (n, a) in named(info.as_ref()) {
         if let Some(c) = &a.cover
