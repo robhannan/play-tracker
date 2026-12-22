@@ -79,7 +79,7 @@ object AchPhase {
             val why = PsnItemsAuth.blockedReason(last?.ok, last?.error, psnRefresh.isNotEmpty(), db.getState("psn"), db.getState(PsnItemsAuth.STATE), now)
             if (why != null) { Journal.log("psn trophy items: ${psnItemPicks.size} game(s) waiting, no token request ($why)"); psnItemPicks = emptyList(); psnBlocked = true }
         }
-        val xboxOk = xbox != null && xboxKey.isNotEmpty() && xbox.remaining != null && xbox.remaining >= XboxDates.MIN_REMAINING
+        val xboxOk = xbox != null && xboxKey.isNotEmpty() && (xbox.remaining ?: -1) >= XboxDates.MIN_REMAINING
         val xboxTitleIds = xbox?.titles?.map { it.id }?.toSet().orEmpty()
         val xboxItemPicks = if (xboxOk) AchItemsPlan.plan(cands.filter { it.id in xboxTitleIds }, itemState, "xbox", now, budget.xboxItemRequests) else emptyList()
         fun backlog(): Int = (if (steamOn) AchItemsPlan.unfilled(cands, itemState, "steam") else 0) +

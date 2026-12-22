@@ -125,7 +125,7 @@ class SessionRowsTest {
             "INSERT INTO sessions(game_id, platform, start, end, basis) VALUES (7,'ps5','2026-12-14T20:00:00Z','2026-12-14T21:00:00Z','inferred');\n" +
             "INSERT INTO sessions(game_id, platform, start, end, basis) VALUES (9,'mac','2026-12-01T10:00:00Z','2026-12-01T11:00:00Z','exact');\n")
 
-        val phone = Observation.parseArray(PhoneAppTest.PHONE_BATCH, forReceiver = true)
+        val phone = Observation.parseArray(PhoneFixtures.PHONE_BATCH, forReceiver = true)
         val r = run(phone + mixed())
         sqlite(db, replaceSql(r))
         sqlite(db, replaceSql(r))  // a second rebuild gives the same table, not doubles

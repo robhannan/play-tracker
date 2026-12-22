@@ -111,7 +111,7 @@ Only one Gradle property is needed, and without it the build succeeds but **Stea
     echo 'playtracker.steamId=<your-steam-id-64>' >> android/local.properties
 
 Your Steam profile's **Game details** must be set to Public, or the API returns no games. The report colours and the brand
-SVGs are read from `android/app/src/main/res/values*/colors.xml` and `brand/` at build time: nothing to configure.
+SVGs are read from `android/app/src/main/res/values*/colors.xml` and `brand/` at build time (by the `:core` module): nothing to configure.
 
 ### 4. Build and install
 
@@ -120,7 +120,7 @@ SVGs are read from `android/app/src/main/res/values*/colors.xml` and `brand/` at
     adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Playd is a debug build on purpose: `tools/get-receiver-token` and `tools/open-report` rely on a debug-only export of the
-receiver token. Run the unit tests (on the Mac, no device) with `./gradlew --console=plain -q testDebugUnitTest`.
+receiver token. Run the unit tests (on the Mac, no device) with `./gradlew --console=plain -q :core:test testDebugUnitTest`.
 
 Open **Playd** once from the SHIELD's launcher (or `adb shell am start -n io.github.robhannan.playtracker/.android.MainActivity`).
 That starts the receiver (a foreground service) and schedules the hourly job. After a reboot or an update both start on

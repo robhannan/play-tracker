@@ -681,7 +681,7 @@ object ReportWeb {
             },
             artChoice = { c ->
                 Db.get(app).storeArtChoice(c).also {
-                    Journal.log(if (c.imageChoice != null) "art: ${c.imageChoice.role.wire} updated for $it key(s)" else if (c.igdb != null) "art: IGDB game ${(c.igdb as? io.github.robhannan.playtracker.core.igdb.IgdbRef.Id)?.id ?: "by address"} set by the user for $it key(s)" else if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")
+                    Journal.log(if (c.imageChoice != null) "art: ${c.imageChoice?.role?.wire} updated for $it key(s)" else if (c.igdb != null) "art: IGDB game ${(c.igdb as? io.github.robhannan.playtracker.core.igdb.IgdbRef.Id)?.id ?: "by address"} set by the user for $it key(s)" else if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")
                 }
             },
             artOptions = { id, role -> SgdbPhase.artOptions(app, id, role) },
