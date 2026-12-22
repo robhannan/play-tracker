@@ -2,6 +2,7 @@ package io.github.robhannan.playtracker.android
 
 import io.github.robhannan.playtracker.core.report.WantToPlay
 import io.github.robhannan.playtracker.core.report.PlayedChoice
+import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.igdb.IgdbMeta
 import android.content.Context
 import io.github.robhannan.playtracker.core.derive.Derive
@@ -722,8 +723,23 @@ object ReportWeb {
      * (the once-a-minute debounce is for the stream of Mac and TV posts, not for a person clicking). Requests are serialised.
      * Decisions are stamped one second apart starting after every stored decision, so their order is the order they were made in.
      */
-    private fun resolve(c: Context, actions: List<io.github.robhannan.playtracker.core.report.ResolveAction>): Int = synchronized(resolveLock) {
+    private fun resolve(c: Context, all: List<io.github.robhannan.playtracker.core.report.ResolveAction>): Int = synchronized(resolveLock) {
         val db = Db.get(c)
+        // A merge with a game added by hand on one side folds that entry into the tracked game (Db.attachPlayed); it has no keys to alias.
+        val (attach, actions) = all.partition {
+            it is io.github.robhannan.playtracker.core.report.ResolveAction.Merge && (it.a.source == PlayedChoice.PAGE_SOURCE || it.b.source == PlayedChoice.PAGE_SOURCE)
+        }
+        var attached = 0
+        for (m in attach.filterIsInstance<io.github.robhannan.playtracker.core.report.ResolveAction.Merge>()) {
+            val played = if (m.a.source == PlayedChoice.PAGE_SOURCE) m.a else m.b
+            val tracked = if (played == m.a) m.b else m.a
+            if (tracked.source == PlayedChoice.PAGE_SOURCE) throw InvalidObservation("Pick a tracked game for one side")
+            val (gameId, story) = db.attachPlayed(played, tracked)
+            if (story) StoryRunner.forGame(c, gameId)
+            Journal.log("resolve: a game added by hand was merged into a tracked game")
+            attached++
+        }
+        if (actions.isEmpty()) return attached
         val rdb = db.readableDatabase
         val last = ReportQueries.lastDecisionAt(rdb)?.let { runCatching { Instant.parse(it) }.getOrNull() }
         val now = Instant.now()
@@ -736,6 +752,6 @@ object ReportWeb {
         val r = db.insertObservations(obs)
         Journal.log("resolve: stored ${r.stored} decision(s) (${actions.joinToString(",") { it.javaClass.simpleName }})")
         DeriveRunner.runNow(c)
-        r.stored
+        r.stored + attached
     }
 }

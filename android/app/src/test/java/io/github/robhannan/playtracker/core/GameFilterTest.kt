@@ -95,6 +95,16 @@ class GameFilterTest {
         assertTrue(scriptHas(html, """a.push("fav=1")""") && scriptHas(html, """o.fav === "1""""))
     }
 
+    @Test fun gamesAddedByHandCanBeMergedIntoATrackedGame() {
+        val historical = PlayedChoice(427, "Final Fantasy VII", true, platforms = setOf(7))
+        val data = ReportData(now, listOf(g(1, "Final Fantasy VII (2013)")), emptyList(), emptyList(), listOf(t(1, "steam", 60, 0, null)), emptyList(), emptyList(),
+            playedGames = listOf(historical))
+        val merge = Html.render(data, "c").substringAfter("""<select id="ma"""").substringBefore("</select>")
+        assertTrue(merge.contains("Final Fantasy VII (added by hand)</option>"))
+        assertTrue(merge.contains(" data-played>"))
+        assertTrue(merge.contains("Final Fantasy VII (2013)</option>"))
+    }
+
     @Test fun historicalGamesCarryTheirIgdbReleaseDateAndGenres() {
         val historical = PlayedChoice(123, "Historical", true)
         val games = listOf(g(1, "Tracked"))

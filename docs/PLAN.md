@@ -2390,6 +2390,18 @@ for the SteamGridDB link under the `played` key, so every played game showed as 
 - Opening a played game's page fetches its missing SteamGridDB art (`SgdbPhase.savedArt`, a few requests at most), as Start Playing pages already did.
 - The Library card shows a picked poster (`savedPosters`). The link-gap check uses the `start` key.
 
+Merging a game added by hand (same day; Final Fantasy VII added for PS1 should join the tracked 2013 Steam release). "Merge two games by hand"
+listed only tracked games: a played entry has no source keys to alias. It now lists games added by hand too, marked "(added by hand)". Merging one
+into a tracked game (`POST /v1/resolve` `merge` with a `played` key on one side, handled by `Db.attachPlayed` instead of an alias) folds it in.
+It is one transaction of decisions the game page can already make:
+- The entry's platforms join the "played on" set of the tracked game's most-played platform, or what that platform shows as by default (Steam as PC). Its time stays combined: "PC + PS1".
+- Its rating and favourite carry over when the tracked game has none.
+- Its Completed carries over when the tracked game isn't completed. That game's story is then recomputed.
+- The entry is marked not played, so the Library shows one game.
+
+There is no Reset for it. The platforms can be changed on the game's page, and the game can be added by hand again. Two hand-added games cannot be
+merged with each other.
+
 Not done: Played entries still carry no date, so bulk-added games never reach Replay or year stats. An optional rough year ("played around 2003")
 would be a small payload addition if wanted.
 

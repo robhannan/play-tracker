@@ -623,12 +623,16 @@ object Html {
         // Merge two games by hand.
         sb.append("<details class=\"merge\"><summary>Merge two games by hand</summary><div class=\"ctl\">")
         sb.append("<select id=\"ma\" aria-label=\"First game\">")
-        for (g in data.games.sortedBy { it.name.lowercase() }) {
-            val k = g.keys.firstOrNull() ?: continue
-            sb.append("<option value=\"").append(esc(keyStr(k.ref))).append("\" data-g=\"").append(g.id).append("\">").append(esc(g.name)).append("</option>")
+        // Tracked games, and games added by hand (merging one into a tracked game folds it in; see Db.attachPlayed).
+        val options = data.games.mapNotNull { g -> g.keys.firstOrNull()?.let { Triple(g.name, keyStr(it.ref), g.id.toString()) } } +
+            historical.map { Triple(it.title, keyStr(it.pageKey), "") }
+        for ((name, key, id) in options.sortedBy { it.first.lowercase() }) {
+            sb.append("<option value=\"").append(esc(key)).append("\" data-g=\"").append(if (id.isEmpty()) esc(key) else id).append('"')
+            if (id.isEmpty()) sb.append(" data-played")
+            sb.append('>').append(esc(name)).append(if (id.isEmpty()) " (added by hand)" else "").append("</option>")
         }
         sb.append("</select><select id=\"mb\" aria-label=\"Second game\"></select><button type=\"button\" data-act=\"merge\">Merge</button></div>")
-        sb.append("<p class=\"msg\" role=\"status\"></p><p class=\"muted small\">Merging joins the two games and everything tracked for them. Undo it with \"Reset\" on the merged game.</p></details>")
+        sb.append("<p class=\"msg\" role=\"status\"></p><p class=\"muted small\">Merging joins the two games and everything tracked for them. Undo it with \"Reset\" on the merged game. A game added by hand is folded into the tracked one: its platforms join that game's, and its rating, favourite and Completed carry over when that game has none.</p></details>")
         hiddenGames(sb, data)
         sb.append("</section>")
     }

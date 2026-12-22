@@ -85,6 +85,9 @@ internal object PlayedPlatforms {
 
     private val trackedIds = shared.entries.associate { (id, key) -> key to id }
 
+    /** The IGDB platform a tracked entry shows as when nothing else is known (Steam as PC, PS5 as PS5), or null. */
+    fun trackedId(platform: String): Int? = trackedIds[platform]
+
     private fun mark(sb: StringBuilder, colour: String, name: String, content: String) {
         val label = esc(name)
         sb.append("""<span class="$colour" aria-label="$label" role="img" title="$label">$content</span>""")

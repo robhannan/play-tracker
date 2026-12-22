@@ -259,6 +259,7 @@
     } else if (a === "merge") {
       const A = byId<HTMLSelectElement>("ma")!, B = byId<HTMLSelectElement>("mb")!;
       if (A.selectedOptions[0].dataset.g === B.selectedOptions[0].dataset.g) { say(b, "Pick two different games", "bad"); return; }
+      if (A.selectedOptions[0].hasAttribute("data-played") && B.selectedOptions[0].hasAttribute("data-played")) { say(b, "Pick a tracked game for one side", "bad"); return; }
       send(b, { action: "merge", a: key(A.value), b: key(B.value) });
     } else if (a === "assign") {
       const it = b.closest<HTMLElement>(".item")!;
