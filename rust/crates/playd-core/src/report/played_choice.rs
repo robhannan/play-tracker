@@ -1,4 +1,4 @@
-//! `report/PlayedChoice.kt`: a game marked played by hand, from its IGDB search hit. The game page's `detail` is R3b's.
+//! `report/PlayedChoice.kt`: a game marked played by hand, from its IGDB search hit.
 
 use std::collections::BTreeSet;
 
@@ -32,6 +32,30 @@ pub struct PlayedChoice {
 }
 
 impl PlayedChoice {
+    pub fn detail(
+        &self,
+        now: Instant,
+        igdb: Option<super::igdb_view::IgdbDetail>,
+        prefs: crate::prefs::GamePrefs,
+        completion: Option<StoryResult>,
+        images: GameArt,
+    ) -> super::report_data::GameDetail {
+        use super::report_data::{GameDetail, ReportGame};
+        let mut shown = art(self.cover_id.as_deref(), Some(&images)).unwrap_or_default();
+        shown.backdrop = shown.backdrop.or_else(|| shown.poster.clone());
+        shown.igdb_id = Some(self.igdb_id);
+        GameDetail {
+            now,
+            game: ReportGame::new(0, &self.title, vec![]).with_overrides(Some(&prefs)),
+            art: Some(shown),
+            igdb,
+            historical: Some(self.clone()),
+            prefs,
+            story: completion.map(|r| super::story_view::StoryDetail::new(r, &[])),
+            ..Default::default()
+        }
+    }
+
     pub fn page_key(&self) -> KeyRef {
         KeyRef::new(PAGE_SOURCE, self.igdb_id.to_string())
     }

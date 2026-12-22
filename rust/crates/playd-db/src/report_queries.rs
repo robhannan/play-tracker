@@ -1,9 +1,8 @@
-//! `db/ReportQueries.kt` (WP16 R3a): the report's reads, SQL in and `playd_core::report` data out, plus the view reads
+//! `db/ReportQueries.kt` (WP16 R3): the report's reads, SQL in and `playd_core::report` data out, plus the view reads
 //! of `Db.kt` the report needs (`prefsByKey`, `droppedKeys`, `playedGames`, `wantedGames`, `artRows`, `igdbMatches`,
 //! `savedArtAll`) and `PhoneIconRows.packages`. Reads only.
 //!
-//! Left for the parts of R3 that use them: `loadGame`, `loadStoryDetail`, `loadItems(keys)` and `Db.igdbDetail` (R3b, the
-//! game page).
+//! Game detail reads live in `game`. Replay, TV status and saved artwork reads live in `replay`.
 //!
 //! Kotlin reads the local zone from `LocalZone.current`; here it is a parameter. Maps the pages walk keep the Kotlin
 //! order: `LinkedHashMap`s become ordered vectors, and the dense game-id `HashMap`s become `BTreeMap`s (see
@@ -1068,3 +1067,6 @@ pub fn saved_art_all(conn: &Connection, keys: &[KeyRef]) -> Result<HashMap<KeyRe
         })
         .collect())
 }
+
+mod game;
+pub use game::{igdb_detail, library_keys, load_game, saved_igdb_detail};

@@ -1,5 +1,5 @@
 //! `report/ReportData.kt`: what the pages are drawn from ([`ReportData`] and its rows), [`weeks`], [`fmt`] and
-//! [`fixes`]. `GameDetail` (the game page's data) is R3b's.
+//! [`fixes`]. [`GameDetail`] holds the game page's data.
 //!
 //! Kotlin's `HashMap<Int, …>` fields are `BTreeMap`s here: for the dense game ids derive makes (1..n), the JVM's
 //! `HashMap` iterates in ascending key order too, so the pages that walk them see the same order.
@@ -293,6 +293,38 @@ impl StoryBrief {
             campaigns: Vec::new(),
             dlc: Vec::new(),
         }
+    }
+}
+
+/// All rows for one game. Imported days are already included in lifetime totals.
+#[derive(Clone, Debug, Default)]
+pub struct GameDetail {
+    pub now: Instant,
+    pub game: ReportGame,
+    pub totals: Vec<ReportTotal>,
+    pub days: Vec<ReportDay>,
+    pub sessions: Vec<ReportSession>,
+    pub session_count: i32,
+    pub facts: Vec<ReportFact>,
+    pub art: Option<GameArt>,
+    pub ach: Vec<AchRow>,
+    pub imported_days: Vec<ReportDay>,
+    pub igdb: Option<super::igdb_view::IgdbDetail>,
+    pub story: Option<super::story_view::StoryDetail>,
+    pub goals: Option<crate::goals::GoalSheet>,
+    pub achievement_items: Vec<crate::ach::items::AchItem>,
+    pub prefs: GamePrefs,
+    pub wanted: Option<WantToPlay>,
+    pub historical: Option<PlayedChoice>,
+}
+
+impl GameDetail {
+    pub const MAX_SESSIONS: usize = 200;
+    pub fn planned_only(&self) -> bool {
+        self.wanted.is_some() && self.game.keys.is_empty()
+    }
+    pub fn info(&self) -> Option<&crate::igdb::meta::IgdbInfo> {
+        self.igdb.as_ref()?.info.as_ref()
     }
 }
 

@@ -203,14 +203,22 @@ fn utf16_from(s: &str, n: usize) -> String {
 /// `Dlc.names`: IGDB's add-on names without the game's.
 pub fn names(igdb_json: Option<&str>) -> Vec<String> {
     let info = igdb_meta::parse(igdb_json);
-    named(info.as_ref()).into_iter().map(|(n, _)| n).collect()
+    names_for(info.as_ref())
+}
+
+pub fn names_for(info: Option<&IgdbInfo>) -> Vec<String> {
+    named(info).into_iter().map(|(n, _)| n).collect()
 }
 
 /// `Dlc.covers`: each add-on's cover (an IGDB image id) by its name; add-ons without one are left out.
 pub fn covers(igdb_json: Option<&str>) -> Vec<(String, String)> {
     let info = igdb_meta::parse(igdb_json);
+    covers_for(info.as_ref())
+}
+
+pub fn covers_for(info: Option<&IgdbInfo>) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
-    for (n, a) in named(info.as_ref()) {
+    for (n, a) in named(info) {
         if let Some(c) = &a.cover
             && !out.iter().any(|(k, _)| *k == n)
         {

@@ -1,14 +1,11 @@
 //! `report/PlayedPlatforms.kt`: the platforms a played game (or a tracked entry's correction) can name, their names,
 //! colours, icons and filters, and the "Played on" picker. Manual choices never contribute measured playtime.
-//!
-//! `trackedHeader` and `trackedOptions` (the game page's platform correction, over `GameDetail`) are R3b's: [`dialog`]
-//! takes the tracked options' HTML from there.
 
 use std::collections::BTreeSet;
 
 use super::html::{self, esc};
 use super::played_choice::PlayedChoice;
-use super::report_data::{ReportGame, fmt};
+use super::report_data::{GameDetail, ReportGame, fmt};
 use super::{library_icons, platform_icons};
 use crate::igdb::platforms::NAMES;
 
@@ -392,6 +389,76 @@ pub fn edit_button(sb: &mut String, entry: &PlayedChoice, releases: &[i32]) {
 }
 
 pub const PENCIL: &str = r#"<svg class="pencil" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 17 3l4 4-13 13-5 1zM14 6l4 4"/></svg>"#;
+
+pub fn tracked_header(sb: &mut String, d: &GameDetail, platforms: &[String]) {
+    if d.game.keys.is_empty() || !platforms.iter().any(|p| platform_icons::ids().contains(&p.as_str())) {
+        return tracked_logos(sb, platforms, Some(&d.game));
+    }
+    let releases = suggestions(
+        &d.info()
+            .into_iter()
+            .flat_map(|i| i.releases.iter().map(|r| r.0))
+            .collect::<Vec<_>>(),
+    );
+    sb.push_str(r#"<div class="edit tracked-platforms">"#);
+    tracked_logos(sb, platforms, Some(&d.game));
+    sb.push_str(&format!(r#"<button type="button" id="edit-tracked" data-releases="{releases}" aria-haspopup="dialog" aria-label="Change platforms" title="Change platforms">{PENCIL}</button>
+            <span class="msg" role="status"></span></div>"#));
+}
+
+pub fn tracked_options(d: &GameDetail, platforms: &[String]) -> String {
+    let editable: Vec<_> = platforms
+        .iter()
+        .map(String::as_str)
+        .filter(|p| platform_icons::ids().contains(p))
+        .collect();
+    let mut out = format!(
+        r#"<select id="tracked-platform" aria-label="Tracked entry"{}>"#,
+        if editable.len() == 1 { " hidden" } else { "" }
+    );
+    let both = fmt::pc_both(editable.iter().copied());
+    let join = |ids: &[i32]| ids.iter().map(i32::to_string).collect::<Vec<_>>().join(" ");
+    for p in editable {
+        let key = d
+            .facts
+            .iter()
+            .find(|f| f.platform == p)
+            .map(|f| crate::model::GameKey::new(&f.source, &f.source_game_id))
+            .or_else(|| super::game_key::link_key(&d.game))
+            .expect("tracked game has a key");
+        let mut auto = d.game.automatic(p);
+        if auto.is_empty() {
+            auto.extend(tracked_id(p))
+        }
+        let label = if auto.is_empty() {
+            fmt::platform(p, true)
+        } else {
+            auto.iter().copied().map(name).collect::<Vec<_>>().join(" + ")
+        };
+        let selected = d
+            .game
+            .platform_overrides
+            .get(p)
+            .map(|ids| join(ids))
+            .unwrap_or_default();
+        let entry = fmt::platform(p, both);
+        let current = d.game.platform_name(p, both);
+        let description = if entry == current {
+            entry
+        } else {
+            format!("{entry} → {current}")
+        };
+        out.push_str(&format!(
+            r#"<option value="{p}" data-key="{}" data-selected="{selected}" data-auto="{}" data-id="{}">{}</option>"#,
+            esc(&html::key_str(&key)),
+            esc(&label),
+            join(&auto),
+            esc(&description)
+        ));
+    }
+    out.push_str(r#"</select><button type="button" class="auto-platform" aria-pressed="false">Automatic</button>"#);
+    out
+}
 
 /// The "Played on" picker; with `tracked` (the game page's `trackedOptions` HTML, R3b) it is "Change platforms".
 pub fn dialog(tracked: Option<&str>) -> String {
