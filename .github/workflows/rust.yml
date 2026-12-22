@@ -1,0 +1,39 @@
+# The Rust rewrite (WP16): format, lints, tests and cargo deny for the workspace in rust/. The toolchain is the one
+# rust/rust-toolchain.toml pins.
+name: rust
+
+on:
+  pull_request:
+    paths: [rust/**, .github/workflows/rust.yml]
+  push:
+    branches: [main]
+    paths: [rust/**, .github/workflows/rust.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (rust-toolchain.toml)
+        run: rustup toolchain install && rustc --version && cargo --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --locked
+      - name: cargo deny
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: rust/Cargo.toml
+          command: check
