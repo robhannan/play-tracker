@@ -238,9 +238,10 @@ play-tracker/
         TokenExportActivity.kt DeriveBenchReceiver.kt   debug-only, DUMP-guarded (token export for the tools; derive benchmark)
         Journal.kt          FileJournal: the log (files/log.txt, logcat) and Android's Platform meters
     server/                 :server, Playd on a home server (WP15 step 3b; sqlite-jdbc and org.json, pinned): `./gradlew :server:installDist`, then
-                            build/install/server/bin/server [serve | token]; `./gradlew :server:test` (JDBC, the schema on real SQLite, secrets, scheduler)
+                            build/install/playd/bin/playd [serve | setup-code | token | secret set|list|delete]; `./gradlew :server:test`
       src/main/java/io/github/robhannan/playtracker/server/
-        Main.kt             main: PLAYD_DATA, PLAYD_KEY_FILE, PLAYD_PORT, PLAYD_DEBUG; `serve` (receiver + schedule) and `token`
+        Main.kt             main: PLAYD_DATA, PLAYD_KEY_FILE, PLAYD_PORT, PLAYD_DEBUG; the commands
+        Cli.kt              setup-code, secret set (stdin or a hidden prompt; Settings' checks), secret delete, reading the value
         JdbcSql.kt          core's SqlDb over JDBC with Android's meanings (one writer, WAL readers, nested transactions), JdbcOpener (user_version)
         FileSecrets.kt      the key-file-encrypted secrets store (same file format as the SHIELD's), key file choice and making
         Scheduler.kt        hourly, catch-up and early runs on one thread (the SHIELD's JobScheduler bookings, no audio deferral)
@@ -465,6 +466,7 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | `POST /v1/setup/nintendo` | as `/v1/setup` | Settings' Nintendo sign-in. `{"action":"start"}` (no request to Nintendo) answers `{"url"}`, the PKCE authorize address; verifier and state stay in the receiver's memory for 15 minutes. `{"action":"finish","link":"npf54789befb391a838://auth#…"}` checks the state, exchanges the code at Nintendo's session_token endpoint and keeps `nintendo.session`; answers as `/v1/setup`. A finished or failed exchange needs a new start |
 | `POST /v1/ea-session` | Phone bearer token only (the receiver token and a cookie get 401) | The phone app's EA sign-in (`core/sources/EaSignIn.kt`): a JSON object of the accounts.ea.com cookies `sid`, `remid`, `_nx_mpcid` (strings; `sid` or `remid` required; nothing else; at most 4 KiB, `Content-Length` required). The receiver tries them once at EA's token endpoint and stores them in the Keystore store (`ea.session`, with any cookie EA rotated) only if EA gave a token, records a good `ea` run and books a catch-up run. Answers `{"stored":1}`; 400 bad body, 422 EA refused, 502 EA not reachable. Never echoes the cookies. The only route that writes a secret over the network |
 | `GET /ea-signin` | none (no data) | Where the report's Settings "Sign in to EA" button points. The phone app's report screen catches it and opens its EA sign-in screen; a browser gets a page saying to use the phone app or `tools/auth-ea.swift` |
+| `POST /v1/sign-in` | none (same-origin only; the home server only, a 404 on the SHIELD) | The home server's sign-in page (`Html.signIn`, `sign-in.ts`; WP15 step 4): `{"code":"ABCD-EFGH"}`, a code from `playd setup-code` (`core/setup/SignInCode.kt`; `Content-Length` required, at most 1 KB). A right code answers 200 with the report's cookie, as the token link sets it, and `{"first":true,"token":<receiver token>}` the first time ever (for the Mac agent), `{"first":false}` after. Wrong, expired, used or never made: the same 403. 503 before there is a receiver token. On the home server a browser without the cookie gets this sign-in page where the SHIELD shows its access-link page |
 | `POST /v1/report-session` | Phone bearer token only (the receiver token gets 401) | The phone app's report screen signs in: no body read; answers `{"cookie":"pt_session","session":<value>,"max_age":2592000}`, the value the report link's cookie holds (derived from the receiver token, never the token). 401 before there is a receiver token. WP14 "Report screen in the phone app" |
 | `POST /v1/android-icon/<package>` | Phone bearer token | One 144×144 PNG up to 96 KiB for a known Android game |
 | `GET /v1/android-icon/<package>` | Report session cookie | Cached PNG, private for one hour |
@@ -1056,7 +1058,7 @@ WP16 Rust rewrite: after WP15, only when the user asks
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
-| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82). Step 3b (`:server`) built, tested and run on the Mac against the SHIELD's observations; 4 to 6 open |
+| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82). Step 3b (`:server`) built, tested and run on the Mac against the SHIELD's observations (PR #85). Step 4 (sign-in codes, secrets CLI) built and tested on the Mac; 5 and 6 open |
 | WP16 Rust rewrite | Later, only on request (decision 10) |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
@@ -2880,3 +2882,78 @@ using the Keychain token through `tools/keychain.swift`) and went into the serve
   - An exported row posted back to restore answered `{"stored":0,"duplicates":1}`.
 - **Resources (macOS, not the container).** Idle: 0.0 % CPU (0.02 s in 20 s), resident memory 133 MB with `-Xmx64m`. That is a little over the
   128 MB idle target, and the target is for the Linux container. Step 5 measures it there, with `docker stats`, before changing anything.
+
+### WP15 · Step 4: secrets, token and CLI; first-run sign-in (2026-12-22)
+
+**The commands** (`server/Cli.kt`; the launcher is now `playd`, run in the container with `docker exec`). What they print goes to that terminal only,
+never to the log:
+- `playd secret set <key>`: the value comes from stdin (`docker exec -i playd playd secret set steam.apikey < file`) or, in a terminal, a prompt that
+  does not echo; never from the command line, where `ps` and the shell history would see it. The value rules are `tools/push-secret`'s (UTF-8, one
+  trailing newline dropped, at most 16 KiB).
+  - A key Settings knows gets Settings' own check and clears what Settings clears (a new NPSSO removes the PSN refresh token).
+  - `receiver.token` and `phone.token` must be 64 hex characters, so either can be replaced, as on the SHIELD.
+  - Any other valid key name is stored with a note to check the name.
+  - Playd's own keys (`signin.*`) are refused.
+  - Errors name the field and its shape, never the value.
+- `playd secret list` (names only) and `playd secret delete <key>`. The two tokens cannot be deleted, since that would lock the Mac agent or the
+  phone out.
+- `playd token`, from step 3b.
+- `playd setup-code`, below.
+- `secret set` does not book an early run, as Settings does (the command runs in another process). The next hourly run uses the value, and the
+  message says so.
+
+**First-run sign-in without a Mac or adb** (the "for other people" design, built now rather than only designed):
+- `playd setup-code` prints a one-time code: 8 characters from an alphabet without I, L, O, 0 or 1, shown as `ABCD-EFGH` (about 2^39 codes).
+  `core/setup/SignInCode.kt` keeps only a SHA-256 hash in the secrets store, so it is encrypted too, with its expiry (15 minutes) and the
+  wrong tries so far. After 5 wrong tries the code is gone. A new code replaces the old one, and a used code is removed.
+- On the home server, a browser without the cookie gets a sign-in page instead of the SHIELD's access-link page. This applies to `/`, game pages
+  and `/replay`, and the page holds no data. Its form (`sign-in.ts`) posts the code to `POST /v1/sign-in` (4.4): same-origin only, at most 1 KB,
+  and case, spaces and dashes are ignored. A right code sets the same cookie as the token link.
+- The first code ever used also returns the receiver token, which the page shows once for the Mac agent, with a link to Settings. After that
+  (marked by `signin.owner`) a code only signs a new browser in.
+- Every refusal (wrong, expired, used, never made) is the same 403. The log says "code accepted" or "code refused" and the address, never the code.
+- `Host.signInByCode` turns this on (true on `ServerHost`), and `ReceiverServer` passes the hook. The SHIELD passes nothing, so it is unchanged:
+  its access-link page stays, and `/v1/sign-in` is a 404 there.
+
+**Tests.**
+- `:core` (+9, `SignInCodeTest`):
+  - the code's format and hash-only storage;
+  - one use, forgiving input;
+  - the first sign-in flag;
+  - five wrong tries;
+  - expiry and replacement;
+  - the SHIELD unchanged without the hook;
+  - the sign-in page on `/`, a game page and `/replay`, with no data in it;
+  - the cookie and the token first time only;
+  - a cross-site or origin-less request, a bad body, a missing or oversized length, all refused;
+  - 503 before a token exists.
+- `:server` (+7, `CliTest`):
+  - Settings' checks, without echoing the value;
+  - the NPSSO clearing the PSN refresh token;
+  - token shape and off-limits keys;
+  - empty or too big values;
+  - other keys with the note;
+  - delete and list;
+  - a `setup-code` code the receiver accepts;
+  - stdin read just past the limit.
+
+**On the Mac** (`installDist`, a fresh data directory, port 18474):
+- **Sign-in.**
+  - `GET /` without the cookie: 401 and the sign-in page.
+  - A wrong code: 403.
+  - The right code, typed in lower case without the dash: 200 with the cookie and the token, the same one `playd token` prints.
+  - With the cookie the report loads (Settings included).
+  - The used code again: 403.
+  - A second code: `{"first":false}`.
+  - The log has four "sign-in:" lines and no code.
+- **The secret commands.**
+  - `secret set tailscale.host` from stdin: stored.
+  - A bad host: refused with the field's shape.
+  - A short `receiver.token`: refused.
+  - `secret list` showed names only.
+  - `secret delete` removed the value and refused the token.
+  - A key file inside the data directory: refused.
+  - Nothing reached the server's log.
+
+**Still to do in step 6.** Settings still says "SHIELD's MagicDNS name" and similar; its wording, the status page and `PLAYD_URL` for links belong
+there.

@@ -56,6 +56,10 @@ class FileSecrets(private val dir: File, private val aes: SecretKey) : SecretSto
 
     override fun has(key: String): Boolean = Inbox.isValidKey(key) && file(key).isFile
 
+    /** The names of the stored secrets, sorted (`playd secret list`); never their values. */
+    fun keys(): List<String> =
+        dir.list()?.filter { it.endsWith(".enc") }?.map { it.removeSuffix(".enc") }?.filter(Inbox::isValidKey)?.sorted().orEmpty()
+
     @Synchronized
     override fun remove(key: String) {
         if (Inbox.isValidKey(key)) file(key).delete()
