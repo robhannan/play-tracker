@@ -8,6 +8,8 @@ import io.github.robhannan.playtracker.core.ach.TrophyCounts
 import io.github.robhannan.playtracker.core.ach.TrophyTitle
 import io.github.robhannan.playtracker.core.ach.XboxAch
 import io.github.robhannan.playtracker.core.ach.XboxAchievement
+import io.github.robhannan.playtracker.core.ach.AchItem
+import io.github.robhannan.playtracker.core.report.AchView
 import io.github.robhannan.playtracker.core.report.ArtRef
 import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.GameDetail
@@ -88,8 +90,12 @@ class AchSampleTest {
             now, games[i], totals.filter { it.gameId == i + 1 }, days.filter { it.gameId == i + 1 },
             listOf(ReportSession(i + 1, plat[0], "2026-12-14T19:05:00Z", "2026-12-14T21:05:00Z", "exact")), 1,
             games[i].keys.map { ReportFact(it.source, it.sourceGameId, plat[0], games[i].name, "2026-12-16T11:00:00Z", 500, "2026-12-14T21:00:00Z", null, null, null, null) },
-            art[i + 1], rows,
+            art[i + 1], rows, achievementItems = if (i == 0) listOf(
+                AchItem("steam", "900001", "1", "First light", "Reach the observatory.", true, "2026-12-09T19:12:00Z", 48.2, false),
+                AchItem("steam", "900001", "2", "Star chart", "Map every constellation.", false, null, 7.5, false),
+            ) else emptyList(),
         )
+        File(dir, "achievements.html").writeText(AchView.page(detail(0, ach.getValue(1), listOf("ps5"))))
         File(dir, "game-ach-1.html").writeText(GamePage.render(detail(0, ach.getValue(1), listOf("ps5")), "sample-csrf"))
         File(dir, "game-ach-2.html").writeText(GamePage.render(detail(1, ach.getValue(2), listOf("xbox")), "sample-csrf"))
 

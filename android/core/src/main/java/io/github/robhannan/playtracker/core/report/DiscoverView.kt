@@ -264,9 +264,9 @@ span.pick-cover{background:linear-gradient(145deg,#7153c1,#36256b)}
 .discover-chart .pick-cover{flex:none;font-size:.82rem;width:var(--thumb-width);margin:0;border-radius:var(--thumb-radius)}
 .discover-chart small{margin-left:auto;color:var(--ok);white-space:nowrap}
 #pick-dialog{color:var(--text);background:var(--surface);border:0;border-radius:22px;width:min(94%,540px);padding:0;overflow:hidden;box-shadow:0 24px 90px #0007}
-#pick-dialog::backdrop{background:#090616b8;backdrop-filter:blur(6px)}
+#pick-dialog::backdrop{background:#090616a6;backdrop-filter:blur(5px)}
 #pick-dialog form{position:absolute;top:12px;right:12px;z-index:2}
-#pick-dialog form button{width:40px;height:40px;display:grid;place-items:center;background:#090817b8;color:white;border:1px solid #ffffff40;border-radius:50%;padding:0}
+#pick-dialog form button{width:40px;height:40px;display:grid;place-items:center;background:var(--raised);color:var(--text);border:1px solid var(--border);border-radius:50%;padding:0}
 #pick-dialog>div{display:flex;flex-direction:column;max-height:88vh;max-height:88dvh}
 .pick-scroll{overflow:auto;overscroll-behavior:contain}
 .pick-art{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at top left,#57448c,#151027 80%);color:white}

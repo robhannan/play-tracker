@@ -95,7 +95,7 @@ object StoryView {
             // An anthology's row runs as tall as its episode list: its picture and status stay at the top, level with its name
             sb.append(if (endings.size > 1) """<li class="eps"><span class="an">""" else """<li><span class="an">""")
             // The DLC's box art, whole at 3:4 and greyed until finished; with none, the ending's icon, or else the Playd DLC mark (green once finished)
-            if (cover != null) sb.append("""<img class="ai dcov${if (r.finished) "" else " lk"}" src="${esc(coverUrl(cover))}" width="30" height="40" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">""")
+            if (cover != null) sb.append("""<img class="ai dcov${if (r.finished) "" else " lk"}" src="${esc(coverUrl(cover))}" width="30" height="40" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="${AchIcon.ON_ERROR}">""")
             else if (one != null) AchIcon.img(sb, one.second.icon, one.second.iconLocked, one.second.earned)
             else sb.append("""<span class="ai dlcai${if (r.finished) " ok" else ""}" aria-hidden="true">${Overview.DLC}</span>""")
             // The open circle takes the Playd tick's width, so the names line up
