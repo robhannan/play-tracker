@@ -1034,7 +1034,7 @@ WP16 Rust rewrite: after WP15, only when the user asks
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
-| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and tested, not yet installed on the SHIELD; steps 2 to 6 open |
+| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done, tested and running on the SHIELD (PR #78); steps 2 to 6 open |
 | WP16 Rust rewrite | Later, only on request (decision 10) |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
@@ -2673,4 +2673,12 @@ checks yet that core keeps to JDK APIs Android 9 has, because core no longer com
 **Verified.** Before, on `main`'s code in this worktree: `:app:testDebugUnitTest` 773 tests, 11 skipped, 0 failures. After, on Java 17:
 `./gradlew --console=plain -q :core:test :app:testDebugUnitTest :app:assembleDebug :phone:testDebugUnitTest` passes. `:core` 647 tests (10 skipped), `:app`
 126 (1 skipped), so the same 773 and 11, and `:phone` 43. `apkanalyzer dex packages --defined-only` on the debug APK: `core`, `core.report` (with `Brand` and
-`WebScripts`) and `android` are there and `org.json` is not (it comes from Android). The report resources are in the APK. **Not yet installed on the SHIELD.**
+`WebScripts`) and `android` are there and `org.json` is not (it comes from Android). The report resources are in the APK.
+
+**Installed on the SHIELD (2026-12-22, 11:06, after PR #78 was opened).** `main` had not moved. The device's `play.db` was at version 19, the same as
+`Db.VERSION`, and the build's `STEAM_ID` was set (the install command checked it). `adb install -r` succeeded. The receiver restarted on
+`MY_PACKAGE_REPLACED` (the three `BOOT_COMPLETED` lines after it also appear after the earlier installs that day, so they are not new), and
+`/v1/health` answered `{"ok":true}`. The manifest and app icon, now class-path resources of `:core`, are served (200). Signed in with the receiver
+token from a 0600 curl config file (never on a command line): `/` 200 (1.06 MB, 2.8 s) with the generated logo in the header, the Replay link's icon
+and both colour schemes (`--bg:#f1eff4`, `#151418`). The page script is there. A game page (200, with the header crumbs) and `/replay` (200) also load.
+The collect job (id 1) is still scheduled. No exceptions from the app in logcat.
