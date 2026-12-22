@@ -55,12 +55,12 @@ object GoalView {
             else -> sb.append("<span class=\"muted\">to do</span>")
         }
         sb.append("</b></summary><div class=\"edit gform\" data-game=\"").append(esc(Html.keyStr(key))).append("\" data-goal=\"").append(esc(d.id)).append("\">")
-        sb.append("<label>Found <input type=\"number\" name=\"count\" min=\"0\" max=\"100000\" inputmode=\"numeric\" value=\"").append(g.count?.toString() ?: "")
-            .append("\"> of <input type=\"number\" name=\"total\" min=\"1\" max=\"100000\" inputmode=\"numeric\" value=\"").append(g.total?.toString() ?: "").append("\"></label>")
-        sb.append("<label class=\"gck\"><input type=\"checkbox\" name=\"done\"").append(if (g.done) " checked" else "").append("> Done</label>")
-        sb.append("<label>Done at <input type=\"datetime-local\" name=\"at\" value=\"").append(local(g.at, zone)).append("\"></label>")
-        sb.append("<label class=\"gck\"><input type=\"checkbox\" name=\"unk\"").append(if (g.done && g.at == null) " checked" else "").append("> Time not known</label>")
-        sb.append("<button type=\"button\" data-act=\"goalsave\">Save</button><span class=\"msg\" role=\"status\"></span>")
+        sb.append("<div class=\"gfr\"><span class=\"gfk\">Found</span><input type=\"number\" name=\"count\" aria-label=\"Found\" min=\"0\" max=\"100000\" inputmode=\"numeric\" value=\"").append(g.count?.toString() ?: "")
+            .append("\"><span>of</span><input type=\"number\" name=\"total\" aria-label=\"Total\" min=\"1\" max=\"100000\" inputmode=\"numeric\" value=\"").append(g.total?.toString() ?: "").append("\"></div>")
+        sb.append("<div class=\"gfr\"><label class=\"gck\"><input type=\"checkbox\" name=\"done\"").append(if (g.done) " checked" else "").append("> Done</label>")
+        sb.append("<label class=\"gck\"><input type=\"checkbox\" name=\"unk\"").append(if (g.done && g.at == null) " checked" else "").append("> Time not known</label></div>")
+        sb.append("<div class=\"gfr\"><span class=\"gfk\">Done at</span><input type=\"datetime-local\" name=\"at\" value=\"").append(local(g.at, zone)).append("\" aria-label=\"Done at\"></div>")
+        sb.append("<div class=\"gfr\"><button type=\"button\" data-act=\"goalsave\">Save</button><span class=\"msg\" role=\"status\"></span></div>")
         if (d.group == GoalGroup.STORY) sb.append("<p class=\"muted small\">Done here also marks the story finished.</p>")
         sb.append("</div></details></li>")
     }
@@ -98,7 +98,14 @@ object GoalView {
 .gv{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;font-weight:650}
 .gv .ok{color:var(--ok)}.gv .gt{font-size:.78rem;font-weight:500;color:var(--muted)}
 .goal.done .gn{color:var(--text)}
-.gform{padding:0 0 10px 36px}.gform input[type=number]{width:6.5em}.gform label{display:inline-flex;gap:6px;align-items:center}.gform p{flex-basis:100%;margin:0}
+.edit.gform{display:grid;gap:10px;margin:2px 0 0;padding:0 0 14px 36px}
+.gfr{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:.88rem}
+.gfk{flex:none;min-width:4.6em;color:var(--muted)}
+.gform input[type=number]{flex:0 0 5.5em;width:5.5em}
+.gform input[type=datetime-local]{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--r);height:var(--control);padding:8px 12px;min-width:0;max-width:100%;flex:0 1 15em}
+.edit.gform .gck{display:inline-flex;align-items:center;gap:8px;padding:0;min-height:32px;font-size:.88rem}
+.gform input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--btn)}
+.gform button{min-height:40px}.gform .msg:empty{display:none}.gform p{margin:0}
 .glctl{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.glctl textarea{width:100%;max-width:560px;font:.88rem ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:8px}
 """
 }
