@@ -2391,7 +2391,7 @@ for the SteamGridDB link under the `played` key, so every played game showed as 
 - The Library card shows a picked poster (`savedPosters`). The link-gap check uses the `start` key.
 
 Merging a game added by hand (same day; Final Fantasy VII added for PS1 should join the tracked 2013 Steam release). "Merge two games by hand"
-listed only tracked games: a played entry has no source keys to alias. It now lists games added by hand too, marked "(added by hand)". Merging one
+listed only tracked games: a played entry has no source keys to alias. It now lists games added by hand too, by name like the rest. Merging one
 into a tracked game (`POST /v1/resolve` `merge` with a `played` key on one side, handled by `Db.attachPlayed` instead of an alias) folds it in.
 It is one transaction of decisions the game page can already make:
 - The entry's platforms join the "played on" set of the tracked game's most-played platform, or what that platform shows as by default (Steam as PC). Its time stays combined: "PC + PS1".
