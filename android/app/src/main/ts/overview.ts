@@ -18,13 +18,13 @@
   toggle.hidden = false;
   select(location.hash === "#last-week" ? "last-week" : "this-week");
 
-  const spotlights = document.getElementById("spotlights");
-  if (spotlights) {
-    const slides = Array.from(spotlights.querySelectorAll<HTMLElement>(".library-spotlight"));
+  // A hero carousel (Hero.library, DiscoverView): one slide shows; swipe, tap a dot or use the arrow keys to move. [first] opens another slide.
+  function carousel(spotlights: HTMLElement, first = 0): void {
+    const slides = Array.from(spotlights.firstElementChild!.children) as HTMLElement[];
     const dots = spotlights.querySelector<HTMLElement>(".spotlight-dots")!;
     const buttons = dots.querySelectorAll("button");
     let current = 0;
-    function move(step: number): void {
+    function move(step: number, animate = true): void {
       const next = (current + step + slides.length) % slides.length;
       if (next === current) return;
       const restoreFocus = slides[current].contains(document.activeElement);
@@ -34,13 +34,14 @@
       const slide = slides[next];
       slide.hidden = false;
       buttons[next].setAttribute("aria-pressed", "true");
-      if (restoreFocus) (slide.querySelector("a") || buttons[next]).focus({ preventScroll: true });
-      if (slide.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (restoreFocus) (slide.querySelector<HTMLElement>("a,button") || buttons[next]).focus({ preventScroll: true });
+      if (animate && slide.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
         slide.animate({ transform: [step > 0 ? "translateX(12%)" : "translateX(-12%)", "none"], opacity: [0.45, 1] },
           { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
       }
     }
     dots.hidden = false;
+    if (first > 0 && first < slides.length) move(first, false);
     buttons.forEach((button, i) => button.addEventListener("click", () => move(i - current)));
     spotlights.addEventListener("keydown", e => {
       if (e.altKey || e.metaKey || e.ctrlKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
@@ -69,6 +70,8 @@
       dragged = false;
     }, true);
   }
+  const spotlights = document.getElementById("spotlights");
+  if (spotlights) carousel(spotlights);
 
   function openSources(): void {
     const sources = document.getElementById("sources");
@@ -101,7 +104,11 @@
         section.open = !!discover.querySelector('[data-list="' + section.dataset.list + '"][open]');
       });
       const list = next.content.querySelector<HTMLDetailsElement>(selector);
+      // Keep the hero on the same slide after a reload, so a decision about one shelf doesn't jump the carousel back.
+      const slide = Array.from(discover.querySelector(".spotlights")?.firstElementChild?.children ?? []).findIndex(el => !(el as HTMLElement).hidden);
       discover.replaceChildren(next.content);
+      const hero = discover.querySelector<HTMLElement>(".spotlights");
+      if (hero) carousel(hero, Math.max(slide, 0));
       if (action[undo] && report.dataset.view === "discover") {
         if (list && top !== undefined) {
           const remaining = list.querySelectorAll<HTMLButtonElement>("[data-" + undo + "]");

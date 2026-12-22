@@ -20,8 +20,15 @@ internal object DiscoverView {
         val chartDay = cache.optJSONObject("history")?.keys()?.asSequence()?.maxOrNull()?.let(LocalDate::parse)
         val current = chartDay?.let { Discover.ranks(cache, it) }.orEmpty()
         val popular = games.filter { it.id in current }.sortedBy { current[it.id] }
-        val pick = ranked.firstOrNull { it.reason != null && it.points > 0 }
-        val hero = pick?.game ?: popular.firstOrNull() ?: ranked.firstOrNull()?.game
+        val dated = games.filter { it.info.releaseDate != null }.sortedBy { it.info.releaseDate }
+        val newReleases = dated.filter { it.info.releaseDate!! in today.minusDays(29)..today }.reversed()
+        val comingSoon = dated.filter { it.info.releaseDate!! in today.plusDays(1)..today.plusDays(180) }
+        val gems = games.filter { (it.info.userScore ?: 0) >= 80 && (it.info.userCount ?: 0) in 10..99 }.sortedByDescending { it.info.userScore }
+        val liked = tastes.filter { it.weight > 0 }.sortedByDescending { it.weight }
+        val developers = liked.flatMap { it.info.developers }.toSet()
+        val fromDevelopers = ranked.map { it.game }.filter { it.info.developers.any(developers::contains) }
+        val slides = slides(ranked, popular, current, newReleases, comingSoon, gems, fromDevelopers, developers)
+        val hero = slides.firstOrNull()?.game
         if (hero == null) {
             val message = when {
                 !configured -> "Connect IGDB on the SHIELD to get new releases and recommendations."
@@ -30,15 +37,27 @@ internal object DiscoverView {
             }
             append("""<p class="muted">$message</p>""")
         } else {
-            used[hero.id] = hero
-            val image = hero.banner() ?: hero.choice.cover?.src
-            append("""<article class="spotlight">""")
-            if (image != null) append("""<img src="${esc(image)}" alt="">""")
-            append("""<div><strong>✦ ${if (pick == null) "Featured game" else "Top pick for you"}</strong><h3>${esc(hero.info.name)}</h3>""")
-            pick?.reason?.let { append("<p>Because you loved ${esc(it.label())}</p>") }
-            hero.info.summary?.let { append("""<p class="synopsis">${esc(it)}</p>""") }
-            append("""<div class="edit"><button data-act="want" data-choice="${esc(hero.choice.payload().toString())}">+ Start Playing</button>
-                <button data-open="${hero.id}">Details</button><span class="msg" role="status"></span></div></div></article>""")
+            if (slides.size > 1) append("""<div class="spotlights" role="group" aria-label="Discover spotlights"><div aria-live="polite" aria-atomic="true">""")
+            slides.forEachIndexed { i, slide ->
+                val game = slide.game
+                used[game.id] = game
+                val image = game.banner() ?: game.choice.cover?.src
+                append("""<article class="spotlight"${if (i != 0) " hidden" else ""}>""")
+                if (image != null) append("""<img src="${esc(image)}" alt=""${if (i != 0) " loading=\"lazy\"" else ""}>""")
+                append("""<div><strong>✦ ${esc(slide.title)}</strong><h3>${esc(game.info.name)}</h3>""")
+                slide.reason?.let { append("<p>${esc(it)}</p>") }
+                game.info.summary?.let { append("""<p class="synopsis">${esc(it)}</p>""") }
+                append("""<div class="edit"><button data-act="want" data-choice="${esc(game.choice.payload().toString())}">+ Start Playing</button>
+                    <button data-open="${game.id}">Details</button><span class="msg" role="status"></span></div></div></article>""")
+            }
+            if (slides.size > 1) {
+                append("""</div><div class="spotlight-dots" hidden>""")
+                slides.forEachIndexed { i, slide ->
+                    val label = esc("${i + 1} of ${slides.size} · ${slide.title}")
+                    append("""<button type="button" aria-label="$label" title="$label" aria-pressed="${i == 0}"></button>""")
+                }
+                append("</div></div>")
+            }
             if (tastes.none { it.weight > 0 }) append("""<p class="muted">Rate games four or five stars or mark favourites to personalise your picks.</p>""")
         }
 
@@ -52,8 +71,7 @@ internal object DiscoverView {
             }
             append("</div>")
         }
-        val dated = games.filter { it.info.releaseDate != null }.sortedBy { it.info.releaseDate }
-        shelf("New releases", dated.filter { it.info.releaseDate!! in today.minusDays(29)..today }.reversed()) { date.format(it.info.releaseDate) }
+        shelf("New releases", newReleases) { date.format(it.info.releaseDate) }
         if (popular.isNotEmpty() && chartDay != null) {
             val periods = listOf(7L, 30L).associateWith { Discover.ranks(cache, chartDay.minusDays(it)) }.filterValues { it.isNotEmpty() }
             append("<h3>Trending games")
@@ -84,7 +102,6 @@ internal object DiscoverView {
         }
         val picks = ranked.filter { it.reason != null && it.points > 0 && it.game != hero }.take(8)
         shelf("More for you", picks.map { it.game }) { g -> "Because you loved " + picks.first { it.game == g }.reason!!.label() }
-        val liked = tastes.filter { it.weight > 0 }.sortedByDescending { it.weight }
         val seeds = liked.filter { taste -> taste.info.similar.any { s -> games.any { it.id == s.id && it != hero } } }
         if (seeds.isNotEmpty()) {
             val seed = seeds[(today.toEpochDay() % seeds.size).toInt()]
@@ -92,11 +109,9 @@ internal object DiscoverView {
                 it.info.genres.firstOrNull().orEmpty()
             }
         }
-        shelf("Coming soon", dated.filter { it.info.releaseDate!! in today.plusDays(1)..today.plusDays(180) }) { date.format(it.info.releaseDate) }
-        shelf("Hidden gems", games.filter { (it.info.userScore ?: 0) >= 80 && (it.info.userCount ?: 0) in 10..99 }
-            .sortedByDescending { it.info.userScore }) { "${it.info.userScore}/100 · ${it.info.userCount} ratings" }
-        val developers = liked.flatMap { it.info.developers }.toSet()
-        shelf("From developers you love", ranked.map { it.game }.filter { it.info.developers.any(developers::contains) }) {
+        shelf("Coming soon", comingSoon) { date.format(it.info.releaseDate) }
+        shelf("Hidden gems", gems) { "${it.info.userScore}/100 · ${it.info.userCount} ratings" }
+        shelf("From developers you love", fromDevelopers) {
             it.info.developers.first(developers::contains)
         }
         fun decisions(label: String, entries: Map<String, String>, action: String, undo: String) {
@@ -118,6 +133,33 @@ internal object DiscoverView {
             val similar = liked.filter { taste -> taste.info.similar.any { it.id == game.id } }
             detail(game, similar)
         }
+    }
+
+    /** One hero slide: a category's leading game and why it is there. */
+    data class Slide(val title: String, val game: Discovery, val reason: String?)
+
+    /**
+     * The hero carousel: the leading game of each category, in a fixed order, each game at most once. The top personal pick opens it; without
+     * any category the best-ranked game is the single featured slide.
+     */
+    private fun slides(
+        ranked: List<Suggestion>, popular: List<Discovery>, ranks: Map<Long, Int>, newReleases: List<Discovery>, comingSoon: List<Discovery>,
+        gems: List<Discovery>, fromDevelopers: List<Discovery>, developers: Set<String>,
+    ): List<Slide> {
+        val slides = mutableListOf<Slide>()
+        fun add(title: String, entries: List<Discovery>, reason: (Discovery) -> String?) {
+            val game = entries.firstOrNull { g -> slides.none { it.game.id == g.id } } ?: return
+            slides.add(Slide(title, game, reason(game)))
+        }
+        val picks = ranked.filter { it.reason != null && it.points > 0 }
+        add("Top pick for you", picks.map { it.game }) { g -> "Because you loved " + picks.first { it.game == g }.reason!!.label() }
+        add("Trending now", popular) { "#${ranks[it.id]} on IGDB right now" }
+        add("New release", newReleases) { "Released ${date.format(it.info.releaseDate)}" }
+        add("Coming soon", comingSoon) { "Out ${date.format(it.info.releaseDate)}" }
+        add("Hidden gem", gems) { "${it.info.userScore}/100 from ${it.info.userCount} player ratings" }
+        add("From developers you love", fromDevelopers) { g -> "By " + g.info.developers.first(developers::contains) }
+        if (slides.isEmpty()) add("Featured game", ranked.map { it.game }) { null }
+        return slides
     }
 
     fun search(hits: List<Discovery>, library: Map<Long, KeyRef>, unmatched: Map<String, List<KeyRef>>) = buildString {
@@ -191,6 +233,11 @@ internal object DiscoverView {
 #discover .discover-strip button{min-width:0;overflow-wrap:anywhere}
 #discover h3{font-size:1.2rem;margin:24px 0 12px;justify-content:space-between;flex-wrap:wrap}
 #discover .spotlight{position:relative;isolation:isolate;overflow:hidden;border-radius:18px;color:white;background:#17132b}
+/* Every slide shares one grid cell, so the carousel keeps the tallest slide's height while browsing. */
+#discover .spotlights{position:relative;user-select:none;-webkit-user-select:none}
+.spotlights>div:first-child{display:grid}
+#discover .spotlights .spotlight{grid-area:1/1;touch-action:pan-y pinch-zoom}
+#discover .spotlights .spotlight[hidden]{display:block!important;visibility:hidden}
 .spotlight>img,.spotlight:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
 .spotlight:before{content:"";background:linear-gradient(90deg,#0c0918f5,#0c0918b8 52%,#0c091822);z-index:-1}
 .spotlight>div{padding:clamp(20px,4vw,44px);max-width:620px}
