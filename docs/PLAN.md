@@ -1038,7 +1038,7 @@ WP16 Rust rewrite: after WP15, only when the user asks
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
-| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and tested, not yet installed; steps 3 to 6 open |
+| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81); steps 3 to 6 open |
 | WP16 Rust rewrite | Later, only on request (decision 10) |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
@@ -2719,4 +2719,15 @@ The collect job (id 1) is still scheduled. No exceptions from the app in logcat.
 
 **Verified.** Java 17, `./gradlew --console=plain -q :core:test :app:testDebugUnitTest :app:assembleDebug :phone:testDebugUnitTest` passes: `:core` 748
 tests (11 skipped), `:app` 25, so the same 773 and 11; `:phone` 43. Nothing here ran against a real SQLite on the Mac (that needs the JDBC `SqlDb` of
-step 3). **Not yet installed on the SHIELD**; a PR comes first.
+step 3).
+
+**Installed on the SHIELD (2026-12-22, 11:19, after PR #81 was opened).** `main` had not moved, the device's `play.db` and `Db.VERSION` were both 19, and
+the build's `STEAM_ID` was set (checked in the install command). Checked, without changing any data by hand:
+- **Reads.** Before installing, the report, three game pages (Steam, Xbox, Android) and `/replay` were fetched signed in; after installing the same five
+  pages were fetched again. All five are byte-for-byte identical (report 1,055,890 bytes), so `ReportQueries`, `Db`'s static reads, `DbStoryStore` and
+  `PhoneIconRows` answer exactly as before on the real database.
+- **The insert path.** One row from `GET /v1/export?since=0&limit=1` posted back to `POST /v1/restore` answered `{"stored":0,"duplicates":1}`.
+- **A full collect run**, booked with the TV's nudge (`POST /v1/refresh {"console":"xbox"}`, an early run 3 minutes on; not a forced periodic run):
+  every source ran (Xbox stored 1 new observation through the compiled INSERT OR IGNORE), derive rebuilt all tables (392 games, 730 play days, 425
+  lifetime, 20 sessions; write 131 ms, so `replaceDerived` with `Sql.quote` worked), story classified the 1 stale game and wrote it, and SteamGridDB and
+  IGDB committed. The report's Sources section then showed each source's 11:22/11:23 run, so `recordRun` wrote. No crash in logcat.
