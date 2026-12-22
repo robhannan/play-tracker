@@ -198,6 +198,9 @@ play-tracker/
   docs/PLAN.md              this file
   README.md  CLAUDE.md      install guide and usage; rules for agents
   brand/                    Playd logo and report SVGs (inlined into :core's Brand at build time)
+  Dockerfile                the home server image (WP15 step 5): builds :server only (-Pplayd.serverOnly=true), jlink runtime on Alpine, user 10001
+  compose.yaml              playd (volumes data and keys, port 8473, mem_limit 256m) and an optional Caddy proxy (profile https, docker/Caddyfile)
+  .github/workflows/        server-image.yml: :core and :server tests, then the amd64 and arm64 image, published to GHCR from main and tags
   android/                  the Kotlin build (Gradle 9.9.1 wrapper, AGP 9.5.1, Kotlin 2.4.21; no libraries): modules :core, :app, :phone
     core/                   :core, plain Kotlin JVM module shared by the SHIELD app and the home server (WP15); `./gradlew :core:test`
       package.json tsconfig.json src/main/ts/   the report's page scripts (section 3), compiled into WebScripts
@@ -1058,7 +1061,7 @@ WP16 Rust rewrite: after WP15, only when the user asks
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
-| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82). Step 3b (`:server`) built, tested and run on the Mac against the SHIELD's observations (PR #85). Step 4 (sign-in codes, secrets CLI) built and tested on the Mac; 5 and 6 open |
+| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82). Step 3b (`:server`) built, tested and run on the Mac against the SHIELD's observations (PR #85). Step 4 (sign-in codes, secrets CLI) built and tested on the Mac (PR #86). Step 5 (image, compose file, CI, README) built and run in Docker on the Mac against the SHIELD's observations, inside the server budget; 6 open |
 | WP16 Rust rewrite | Later, only on request (decision 10) |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
@@ -2957,3 +2960,73 @@ never to the log:
 
 **Still to do in step 6.** Settings still says "SHIELD's MagicDNS name" and similar; its wording, the status page and `PLAYD_URL` for links belong
 there.
+
+### WP15 · Step 5: image, compose file and docs (2026-12-22)
+
+**The image** (`Dockerfile`, `.dockerignore`):
+- Built in stages so the result holds only a Java runtime and the app:
+  - `build`: Temurin 17 JDK (Ubuntu) plus Node 22 copied from `node:22-bookworm-slim`, both on the build machine's own architecture
+    (`--platform=$BUILDPLATFORM`); the output is plain JVM bytecode, so one build serves amd64 and arm64. It runs
+    `./gradlew -Pplayd.serverOnly=true :server:installDist`.
+  - `jre`: Alpine's `openjdk17-jdk` and `jmods` with `jlink` down to `java.base, java.desktop` (ImageIO for the icon check), `java.sql`,
+    `jdk.management` (process CPU) and `jdk.crypto.ec`, without debug symbols, man pages or headers. `jlink --strip-debug` needs `objcopy`, so
+    this stage adds `binutils`.
+  - final: `alpine:3.25` with that runtime in `/opt/java` and the launcher in `/opt/playd`. It runs as `playd` (uid and gid 10001, no shell or
+    home) with volumes `/data` and `/keys` (mode 700), port 8473, `ENTRYPOINT ["playd"]` and `CMD ["serve"]`, so `docker exec playd playd …`
+    runs the other commands. sqlite-jdbc carries its own native library for musl on both architectures.
+- `-Pplayd.serverOnly=true` (new in `settings.gradle.kts`) leaves `:app` and `:phone` out of the build, so the image needs no Android SDK. Without it
+  every module is built as before.
+- `.dockerignore` lets in only `android/` and `brand/` (the report's logo), without build outputs, `node_modules` or `local.properties`, which can
+  hold a Steam ID. Nothing personal and no secret is in the image.
+- Two things learned building it:
+  - On a 2 GB machine the first build was killed for memory, because `gradle.properties` asks for a 2 GB Gradle heap and the Kotlin daemon is a
+    second JVM. The Dockerfile sets `-Xmx1g` and compiles Kotlin inside Gradle (`kotlin.compiler.execution.strategy=in-process`), which fits.
+  - On a Debian slim base the image was 181 MB, over the 150 MB budget. Temurin's Alpine images are amd64 only, so the runtime comes from
+    Alpine's own OpenJDK 17, which has both. The image is now **78 MB** (Alpine 9 MB, runtime 52 MB, app 17 MB).
+- The JVM honours `TZ` with no `tzdata` package, because the time zone rules are inside `java.base`. Without `TZ` the server runs in UTC.
+
+**`compose.yaml`**:
+- The service `playd` uses image `ghcr.io/robhannan/playd:latest` (or `build: .`) with `restart: unless-stopped`, port 8473, named volumes `data`
+  and `keys`, and `mem_limit: 256m`. A commented `TZ` and a commented `secrets: [playd_key]` (with its top-level `secrets:` file block) are there
+  for people who want them. No secret is in the file.
+- `caddy` (profile `https`, so only when asked for) proxies port 443 to `playd:8473` with `docker/Caddyfile`: `{$PLAYD_HOST}` with
+  `tls internal`, so a home name gets a certificate from Caddy's own authority. With a real domain, the `tls` line is deleted and Caddy gets a
+  public certificate. No TLS in the app.
+
+**CI** (`.github/workflows/server-image.yml`): on a pull request or a push to main that touches `android/`, `brand/` or the image files, on a
+`v*` tag or by hand:
+- `test` runs `:core:test :server:test` in server-only mode.
+- `image` builds `linux/amd64,linux/arm64` with Buildx and QEMU. A pull request only builds. A push to main publishes
+  `ghcr.io/<owner>/playd:latest` and `sha-<short>`, and a tag publishes its version. It logs in with the workflow's own `GITHUB_TOKEN`
+  (`packages: write`), so no stored secret is needed.
+
+**The README** has a new "Run it on a home server (Docker)" section: start, the sign-in code, keys (Settings or `secret set` from stdin), a
+supplied key, the Mac agent's token over a pipe, HTTPS by Tailscale Serve or Caddy, Docker Desktop on Windows (WSL 2, start at sign-in, the
+firewall prompt, no sleep), NAS bind mounts (`chown 10001`), updating and backup. It names no device or account of the user's.
+
+**Checked on the Mac** (Docker 24 in colima's Linux VM, arm64, 2 CPUs and 2 GB; Docker Desktop is not installed, so the VM's own Docker was
+driven through `limactl shell`):
+- **Start.** `docker compose up -d --build` made both volumes. The log said the secrets key was made at `/keys/playd.key`, both tokens were made
+  and the first run was booked. `/v1/health` answered 200 about **1 s** after start. The process runs as uid 10001.
+- **Same report.** The SHIELD's 1976 observations went in through `/v1/restore` (1976 stored, none duplicate). The first run had no keys, so
+  every source said "not set". The derive gave the SHIELD's numbers: 392 games, 730 play days, 425 lifetime rows, 20 sessions (read 41 ms,
+  derive 37 ms, write 10 ms, CPU 180 ms), and the story step classified 392. The Library had 473 tiles against the SHIELD's 475 (the 2 are on
+  the SHIELD only), and all 473 have the same text. Against step 3b's JVM-on-Mac report, only 18 lines differ, all of them times.
+- **HTTPS profile.** With `PLAYD_HOST` set, Caddy served `/v1/health` over HTTPS with a certificate from "Caddy Local Authority". `/` without
+  the cookie gave 401 and the sign-in page. A same-origin `POST /v1/sign-in` reached Playd and was refused as a wrong code (the log shows "code
+  refused" and Caddy's address, no code). A cross-site one gave 403.
+- **Budget** (`docker stats` and `/proc` in the container):
+
+  | Measure | Limit | Measured |
+  |---|---|---|
+  | Receiver idle, CPU | 0 % | 0.05 % (the 10 s sample includes Docker's own probe) |
+  | Memory idle after a run | ≤ 128 MB | 63 MiB container; JVM RSS 97 MB |
+  | Memory peak | ≤ 192 MB | 76 MiB container during 5 rounds of report, game page and replay; JVM high-water RSS 103 MB |
+  | Start-up | ≤ 10 s on a Pi 4 | about 1 s on the Mac's VM; not measured on a Pi |
+  | Image | ≤ 150 MB | 78 MB |
+
+  The container numbers (`docker stats`, which counts memory the kernel can reclaim differently from RSS) are well inside the limits and so is
+  the JVM's own RSS, so no limit changes and GraalVM is not needed. The run's CPU and wall time are the SHIELD's or less, since it is the same
+  code on a faster CPU.
+- **Not checked.** An amd64 build (CI builds both), a Raspberry Pi, Docker Desktop on Windows, and a collect run with keys, which needs the
+  user's keys in the container. The SHIELD is untouched: `:app` still builds and passes its tests without the server-only flag.

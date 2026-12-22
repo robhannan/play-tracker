@@ -9,7 +9,8 @@ A personal diary of video game play across PS5 and PS4, Switch and Switch 2, Xbo
 the Mac, built from each platform's own records, plus exact session times where a device can tell. It runs on an NVIDIA
 SHIELD (a small Kotlin app with no third-party libraries) and serves a report web page on your home network; a Swift agent
 on the Mac records Mac sessions and keeps a backup. Everything is read-only against your accounts and stays on your own
-devices.
+devices. It also runs in Docker on any always-on home machine; see
+[Run it on a home server](#run-it-on-a-home-server-docker).
 
 The design, contracts and a log of what was built and verified are in [docs/PLAN.md](docs/PLAN.md).
 
@@ -67,6 +68,96 @@ The design, contracts and a log of what was built and verified are in [docs/PLAN
 
 Not built: the TV console-on watcher (WP6) and the console sessions that depend on it (WP8); see
 [docs/PLAN.md](docs/PLAN.md) section 6.
+
+## Run it on a home server (Docker)
+
+Instead of a SHIELD, Playd can run in Docker on any machine that stays on: a NAS, a Raspberry Pi 4 or newer (64-bit OS),
+a small Linux server, or a Windows PC with Docker Desktop. The image (`ghcr.io/robhannan/playd`, for `amd64` and `arm64`)
+is the same collector, report and receiver as the SHIELD app, about 80 MB, and uses about 65 MB of memory when idle.
+The [installation guide](#installation-guide) below is for the SHIELD; the Mac agent and the API keys work the same way
+for both.
+
+### Start it
+
+Copy [compose.yaml](compose.yaml) (and the [docker](docker) folder if you want HTTPS) to the machine, then:
+
+    docker compose up -d
+
+The report is on port 8473 (`http://<server-ip>:8473`). Two named volumes hold the state: `data` (the database, icons
+and the encrypted secrets) and `keys` (the key that encrypts the secrets, kept apart so a copy of `data` alone gives
+away no secrets). The container runs as user 10001 and is limited to 256 MB of memory. To set the time zone used for
+"today" and the hourly run, uncomment the `environment` and `TZ` lines in `compose.yaml`.
+
+### Sign in
+
+Browsers need a sign-in before they see the report. Make a one-time code and type it on the sign-in page:
+
+    docker exec playd playd setup-code
+
+The code is good for 15 minutes and one sign-in, and only its hash is stored. Run it again for each new browser.
+`docker exec playd playd token` prints the token the Mac agent and the tools use.
+
+### Keys
+
+Set them in the report's **Settings → Accounts and keys**, as on the SHIELD (the [secrets table](#6-secrets) says where
+each one comes from), or from the server's shell, with the value on stdin so it never appears on a command line:
+
+    docker exec -it playd playd secret set steam.apikey           # asks for the value without echoing it
+    docker exec -i playd playd secret set psn.npsso < npsso.txt   # or from a file or a pipe
+    docker exec playd playd secret list                           # names only, never values
+
+Keys: `steam.id`, `steam.apikey`, `psn.npsso`, `xbox.openxbl`, `igdb.clientid`, `igdb.secret`, `steamgriddb.apikey`.
+Nintendo and EA sign in from Settings. `playd help` lists every command.
+
+To supply the encryption key yourself (for example from a password manager), save it as `playd_key` next to `compose.yaml`
+(`openssl rand -base64 32 > playd_key`, readable by user 10001) and uncomment the two `secrets` blocks in `compose.yaml`; Playd then uses `/run/secrets/playd_key` instead
+of making `/keys/playd.key`. Never put a key in an environment variable: `docker inspect` shows those.
+
+### Mac agent
+
+Install the agent as in [step 9](#9-mac-agent-exact-sessions-for-mac-games-and-the-backup), point `receiver_url` in
+`~/Library/Application Support/play-tracker/config.json` at `http://<server-ip>:8473`, and give it the token over a pipe:
+
+    ssh <server> docker exec playd playd token \
+      | "$HOME/Library/Application Support/play-tracker/bin/play-tracker-agent" --store-token
+
+The tools in `tools/` take the server's address from `PLAY_TRACKER_RECEIVER`.
+
+### HTTPS (to install the report as an app)
+
+Browsers install the report as an app only over HTTPS. Two ways, neither of which changes Playd:
+
+- **Tailscale** (simplest): with Tailscale on the server, `tailscale serve --bg 8473` serves the report at
+  `https://<machine>.<tailnet>.ts.net` with a real certificate, reachable from your own devices anywhere.
+- **Caddy**: `PLAYD_HOST=playd.example.com docker compose --profile https up -d` adds a Caddy proxy on port 443 using
+  [docker/Caddyfile](docker/Caddyfile). With a name only your home network knows, Caddy makes its own certificate
+  authority; copy its root certificate out and trust it on each device:
+
+      docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt playd-root.crt
+
+  With a real domain pointing at the server, delete the `tls internal` line and Caddy gets a public certificate.
+
+### Windows (Docker Desktop)
+
+Install Docker Desktop with the WSL 2 backend, then run `docker compose up -d` in the folder with `compose.yaml`. In
+Docker Desktop's settings turn on **Start Docker Desktop when you sign in**, and allow the firewall prompt for private
+networks so phones can reach port 8473. Set Windows not to sleep while plugged in, or the hourly run stops.
+
+### NAS and bind mounts
+
+If your NAS prefers folders to named volumes, replace `data:/data` and `keys:/keys` with two folders and give them to
+the container's user first: `chown -R 10001:10001 /path/to/playd-data /path/to/playd-keys`.
+
+### Update and back up
+
+    docker compose pull && docker compose up -d
+
+The database lives in the `data` volume. Back it up with the Mac agent (as on the SHIELD), or copy the volume:
+
+    docker run --rm -v playd_data:/data -v "$PWD":/backup alpine tar czf /backup/playd-data.tgz -C /data .
+
+Losing `keys` loses only the stored secrets (set them again); losing `data` loses the database (restore it with
+`tools/restore`).
 
 ## Installation guide
 

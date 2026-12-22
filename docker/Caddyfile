@@ -1,0 +1,7 @@
+# HTTPS in front of Playd (compose profile "https"; Playd itself has no TLS). PLAYD_HOST is the name you open the report at.
+# "tls internal": Caddy's own certificate authority, so each device must trust Caddy's root certificate once (see the README). With a real
+# domain that points here, delete the tls line and Caddy gets a public certificate by itself.
+{$PLAYD_HOST} {
+	tls internal
+	reverse_proxy playd:8473
+}
