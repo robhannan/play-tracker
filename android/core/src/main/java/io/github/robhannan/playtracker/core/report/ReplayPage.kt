@@ -1,6 +1,5 @@
 package io.github.robhannan.playtracker.core.report
 
-import io.github.robhannan.playtracker.BuildConfig
 import io.github.robhannan.playtracker.core.derive.Totals
 import java.time.ZoneId
 
@@ -133,8 +132,8 @@ object ReplayPage {
 
     private fun intro(sb: StringBuilder, s: ReplayStats, zone: ZoneId) {
         open(sb, "t0", "Introduction")
-        emblem(sb, BuildConfig.PLAYD_REPLAY, "#c4abff")
-        sb.append("<div class=\"logo").append(rv(0)).append("\">").append(BuildConfig.PLAYD_LOGO).append("</div>")
+        emblem(sb, Brand.PLAYD_REPLAY, "#c4abff")
+        sb.append("<div class=\"logo").append(rv(0)).append("\">").append(Brand.PLAYD_LOGO).append("</div>")
         sb.append("<h1 class=\"yr").append(rv(1)).append("\">").append(s.year).append("</h1>")
         sb.append("<p class=\"rp").append(rv(2)).append("\">Replay</p>")
         line(sb, if (s.partial) "Your year in games, so far." else "Your year in games.", 3)
@@ -163,7 +162,7 @@ object ReplayPage {
 
     private fun library(sb: StringBuilder, s: ReplayStats, art: Map<Int, GameArt>) {
         open(sb, "t2", "Games played")
-        illustration(sb, BuildConfig.PLAYD_COLLECTION)
+        illustration(sb, Brand.PLAYD_COLLECTION)
         kicker(sb, "You picked up")
         big(sb, "${s.games.size}", if (s.games.size == 1) "game" else "games")
         val plats = s.platforms.size
@@ -337,7 +336,7 @@ object ReplayPage {
 
     private fun newGames(sb: StringBuilder, s: ReplayStats, art: Map<Int, GameArt>) {
         open(sb, "t9", "New games")
-        illustration(sb, BuildConfig.PLAYD_DLC)
+        illustration(sb, Brand.PLAYD_DLC)
         kicker(sb, "New to you this year")
         big(sb, "${s.newGames.size}", if (s.newGames.size == 1) "new game" else "new games")
         val best = s.newGames.first()
@@ -350,7 +349,7 @@ object ReplayPage {
 
     private fun achievements(sb: StringBuilder, s: ReplayStats, art: Map<Int, GameArt>) {
         open(sb, "t10", "Achievements")
-        illustration(sb, BuildConfig.PLAYD_TROPHY)
+        illustration(sb, Brand.PLAYD_TROPHY)
         kicker(sb, "Achievements and trophies")
         big(sb, "${s.unlocks}", "unlocked")
         line(sb, "across ${plural(s.unlockGames, "game")}.", 2)
@@ -374,7 +373,7 @@ object ReplayPage {
 
     private fun finished(sb: StringBuilder, s: ReplayStats, art: Map<Int, GameArt>) {
         open(sb, "t11", "Finished")
-        illustration(sb, BuildConfig.PLAYD_COMPLETED)
+        illustration(sb, Brand.PLAYD_COMPLETED)
         kicker(sb, "You saw it through")
         val n = s.finished.size
         if (n > 0) big(sb, "$n", if (n == 1) "story finished" else "stories finished") else big(sb, "${s.completed.size}", "at 100%")
@@ -406,7 +405,7 @@ object ReplayPage {
     private fun summary(sb: StringBuilder, s: ReplayStats, input: ReplayInput, art: Map<Int, GameArt>, zone: ZoneId) {
         open(sb, "t13", "Summary")
         sb.append("<div class=\"card").append(rv(0)).append("\">")
-        sb.append("<div class=\"ch\"><span class=\"logo sm\">").append(BuildConfig.PLAYD_LOGO).append("</span><b>").append(BuildConfig.PLAYD_REPLAY).append(s.year).append(" Replay</b>")
+        sb.append("<div class=\"ch\"><span class=\"logo sm\">").append(Brand.PLAYD_LOGO).append("</span><b>").append(Brand.PLAYD_REPLAY).append(s.year).append(" Replay</b>")
         sb.append("""<button class="save" type="button" data-year="${s.year}" aria-label="Download Replay card as PNG" title="Download Replay card as PNG">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></button></div>""")
@@ -457,8 +456,8 @@ object ReplayPage {
 
     private fun empty(sb: StringBuilder, s: ReplayStats, input: ReplayInput) {
         open(sb, "t0", "Nothing yet")
-        emblem(sb, BuildConfig.PLAYD_REPLAY, "#c4abff")
-        sb.append("<div class=\"logo").append(rv(0)).append("\">").append(BuildConfig.PLAYD_LOGO).append("</div>")
+        emblem(sb, Brand.PLAYD_REPLAY, "#c4abff")
+        sb.append("<div class=\"logo").append(rv(0)).append("\">").append(Brand.PLAYD_LOGO).append("</div>")
         sb.append("<h1 class=\"yr").append(rv(1)).append("\">").append(s.year).append("</h1>")
         line(sb, "Nothing recorded for ${s.year}${if (s.partial) " yet" else ""}.", 2)
         years(sb, s.year, input.years)

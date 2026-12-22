@@ -1,6 +1,5 @@
 package io.github.robhannan.playtracker.core.report
 
-import io.github.robhannan.playtracker.BuildConfig
 import io.github.robhannan.playtracker.core.art.ArtRole
 import io.github.robhannan.playtracker.core.art.SgdbId
 import io.github.robhannan.playtracker.core.igdb.IgdbId
@@ -89,13 +88,13 @@ object Html {
         val updated = data.sources.mapNotNull { it.lastOk?.let(::parseInstant) }.maxOrNull()
         val updatedHtml = if (updated == null) "No data collected yet" else
             "Updated <time id=\"upd\" datetime=\"" + esc(updated.toString()) + "\" title=\"" + esc(Fmt.dateTime(updated, zone) + " (" + zone.id + ")") + "\">" + esc(Fmt.ago(updated, data.now)) + "</time>"
-        val title = "<div><h1>${BuildConfig.PLAYD_LOGO}</h1></div>"
+        val title = "<div><h1>${Brand.PLAYD_LOGO}</h1></div>"
         val status = when {
             attention > 0 -> "warning"
             updated == null -> "waiting"
             else -> "ready"
         }
-        val nav = """<nav aria-label="Sections"><a href="#overview">Overview</a><a href="#continue">Continue Playing</a><a href="#want">Start Playing</a><a href="#activity">Activity</a><a href="${ReplayPage.PATH}" class="replay">${BuildConfig.PLAYD_REPLAY}${Replay.defaultYear(data.now, zone)} Replay</a>
+        val nav = """<nav aria-label="Sections"><a href="#overview">Overview</a><a href="#continue">Continue Playing</a><a href="#want">Start Playing</a><a href="#activity">Activity</a><a href="${ReplayPage.PATH}" class="replay">${Brand.PLAYD_REPLAY}${Replay.defaultYear(data.now, zone)} Replay</a>
             <a href="#sources" class="sync $status" aria-label="Sources" title="Sources"><span>$updatedHtml</span></a></nav>"""
         val lastPlayed = Hero.lastPlayed(data, zone)
         Hero.header(sb, data, lastPlayed, today, both, title, nav)
@@ -826,8 +825,8 @@ object Html {
     // Nintendo red and switch #FF3C28 is the Switch's neon red Joy-Con; xbox #107C10 is Xbox green and pc #52B043 the lighter
     // Xbox-brand green (the Xbox PC app); ea is magenta (EA's red would sit on top of the two Nintendo reds; 8.7:1 dark, 6.8:1 light); android leans towards mint to distinguish it from both Xbox greens; px is neutral for unknown ids. a platform is always also named in text, so colour is never the only cue.
     internal const val CSS = PlayedPlatforms.CSS + """
-:root{--bg:${BuildConfig.LIGHT_BG};--surface:#fcfbfe;--raised:#f6f4f9;--text:${BuildConfig.LIGHT_TEXT};--muted:#5c5961;--border:#dddbe2;--accent:${BuildConfig.LIGHT_ACCENT};--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:${BuildConfig.LIGHT_BTNFG};--ok:#0d6f4a;--ok-bg:#e3faed;--gold:#8a6100;--gold-bg:#fdf3d4;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
-@media (prefers-color-scheme:dark){:root{--bg:${BuildConfig.DARK_BG};--surface:#0f0e11;--raised:#1b1a1f;--text:${BuildConfig.DARK_TEXT};--muted:#a3a1a9;--border:#2f2d33;--accent:${BuildConfig.DARK_ACCENT};--accent-bg:#241a4a;--btn:#a08efe;--btnfg:${BuildConfig.DARK_BTNFG};--ok:#64c094;--ok-bg:#0f2a1e;--gold:#f2c14e;--gold-bg:#2e2410;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
+:root{--bg:${Brand.LIGHT_BG};--surface:#fcfbfe;--raised:#f6f4f9;--text:${Brand.LIGHT_TEXT};--muted:#5c5961;--border:#dddbe2;--accent:${Brand.LIGHT_ACCENT};--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:${Brand.LIGHT_BTNFG};--ok:#0d6f4a;--ok-bg:#e3faed;--gold:#8a6100;--gold-bg:#fdf3d4;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
+@media (prefers-color-scheme:dark){:root{--bg:${Brand.DARK_BG};--surface:#0f0e11;--raised:#1b1a1f;--text:${Brand.DARK_TEXT};--muted:#a3a1a9;--border:#2f2d33;--accent:${Brand.DARK_ACCENT};--accent-bg:#241a4a;--btn:#a08efe;--btnfg:${Brand.DARK_BTNFG};--ok:#64c094;--ok-bg:#0f2a1e;--gold:#f2c14e;--gold-bg:#2e2410;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Roboto,system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;overflow-wrap:anywhere}

@@ -1,6 +1,5 @@
 package io.github.robhannan.playtracker.core.report
 
-import io.github.robhannan.playtracker.BuildConfig
 import io.github.robhannan.playtracker.core.ach.StoryState
 
 /** Report-only layout. The detailed day rows remain available with or without JavaScript. */
@@ -11,10 +10,10 @@ internal object Overview {
 
     // The dialog owns the single inline animation. Widgets reference its artwork with <use>.
     const val LOADER = """<svg class="widget-loader" viewBox="0 0 100 100" role="img" aria-label="Loading"><use href="#playd-loading"/></svg>"""
-    val reload = """<dialog id="reload" aria-label="Reloading Playd">${BuildConfig.PLAYD_LOADING}</dialog>"""
+    val reload = """<dialog id="reload" aria-label="Reloading Playd">${Brand.PLAYD_LOADING}</dialog>"""
 
     val marks = """<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
-        ${symbol("finished", BuildConfig.PLAYD_COMPLETED)}${symbol("collection-complete", BuildConfig.PLAYD_COLLECTION)}${symbol("perfect", BuildConfig.PLAYD_TROPHY)}${symbol("dlc-mark", BuildConfig.PLAYD_DLC)}
+        ${symbol("finished", Brand.PLAYD_COMPLETED)}${symbol("collection-complete", Brand.PLAYD_COLLECTION)}${symbol("perfect", Brand.PLAYD_TROPHY)}${symbol("dlc-mark", Brand.PLAYD_DLC)}
         </defs></svg>"""
     const val COLLECTION = """<svg aria-hidden="true"><use href="#collection-complete"/></svg>"""
     const val FINISHED = """<svg aria-hidden="true"><use href="#finished"/></svg>"""
@@ -48,7 +47,7 @@ internal object Overview {
         val settings = icon("""<path d="M10 2h4l.5 2.3 1.6.7 2-1.3 2.2 2.2-1.3 2 .7 1.6L22 10v4l-2.3.5-.7 1.6 1.3 2-2.2 2.2-2-1.3-1.6.7L14 22h-4l-.5-2.3-1.6-.7-2 1.3-2.2-2.2 1.3-2-.7-1.6L2 14v-4l2.3-.5.7-1.6-1.3-2 2.2-2.2 2 1.3 1.6-.7Z"/><circle cx="12" cy="12" r="3.5"/>""")
         val search = icon("""<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>""")
         return """<nav class="dock" aria-label="Report">
-            <div>${link("overview", "Home", home)}${link("discover", "Discover", discover)}${link("games", "Library", BuildConfig.PLAYD_GAMES)}${link("settings", "Settings", settings)}</div>
+            <div>${link("overview", "Home", home)}${link("discover", "Discover", discover)}${link("games", "Library", Brand.PLAYD_GAMES)}${link("settings", "Settings", settings)}</div>
             <button id="search-toggle" aria-label="Search IGDB" title="Search IGDB" aria-expanded="false" aria-controls="dock-search" hidden>$search</button>
             <form id="dock-search" role="search" hidden>
               <input type="search" aria-label="Search IGDB" placeholder="Search IGDB" autocomplete="off" enterkeyhint="search" maxlength="${WantToPlay.MAX_TITLE}" required>

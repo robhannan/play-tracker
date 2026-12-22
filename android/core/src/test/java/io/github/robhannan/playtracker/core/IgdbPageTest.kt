@@ -280,11 +280,11 @@ class IgdbPageTest {
 
     @Test fun theCardAttributesCostNoMoreThanALookupPerGame() {
         // The list reads genres and dates from two columns (one query, no JSON parsing); the page code only does a map lookup per card.
-        val db = File("src/main/java/io/github/robhannan/playtracker/android/Db.kt").readText()
+        val db = sourceText("android/Db.kt")
         assertEquals(1, Regex("FROM igdb_game g JOIN igdb_meta m ON m.id = g.igdb_id").findAll(db).count())
-        val q = File("src/main/java/io/github/robhannan/playtracker/android/ReportQueries.kt").readText()
+        val q = sourceText("android/ReportQueries.kt")
         assertTrue(q.contains("Db.igdbBriefs(db)") && Regex("igdbBriefs").findAll(q).count() == 1)
-        assertFalse(File("src/main/java/io/github/robhannan/playtracker/core/report/Html.kt").readText().contains("IgdbMeta.parse"))
+        assertFalse(sourceText("core/report/Html.kt").contains("IgdbMeta.parse"))
     }
 
     // ---- pins as observations ----
@@ -378,7 +378,7 @@ class IgdbPageTest {
 
     // ---- storage and wiring (source checks: the Android classes cannot run here) ----
 
-    private fun src(path: String) = File("src/main/java/io/github/robhannan/playtracker/$path").readText()
+    private fun src(path: String) = sourceText(path)
 
     @Test fun theSchemaIsVersion12WithTheTwoTablesAndReplayCoversPins() {
         val db = src("android/Db.kt")
@@ -388,7 +388,7 @@ class IgdbPageTest {
         for (col in listOf("CREATE TABLE IF NOT EXISTS igdb_game", "igdb_id INTEGER, name TEXT, how TEXT", "CREATE TABLE IF NOT EXISTS igdb_meta", "id INTEGER PRIMARY KEY, json TEXT NOT NULL, fetched_at TEXT NOT NULL", "genres TEXT, released TEXT"))
             assertTrue(col, db.contains(col))
         assertTrue("replay also applies pins, with its own marker", db.contains("IgdbPins.parse(o)") && db.contains("IGDB_APPLIED") && db.contains("pinIgdb(listOf(p.key), p.ref)"))
-        assertTrue("a pin goes through the art route and is stored as observations", db.contains("IgdbPins.toObservations(choice.keys, choice.igdb, start)"))
+        assertTrue("a pin goes through the art route and is stored as observations", db.contains("IgdbPins.toObservations(choice.keys, igdb, start)"))
         assertTrue("an automatic match never overwrites the user's", db.contains("if (oldHow == \"user\" && w.how != \"user\") continue"))
         val receiver = src("android/Receiver.kt")
         assertTrue(receiver.contains("Kind.ART }) db.replayArt()"))

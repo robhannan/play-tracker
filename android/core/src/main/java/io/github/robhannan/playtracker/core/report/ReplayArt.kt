@@ -1,6 +1,5 @@
 package io.github.robhannan.playtracker.core.report
 
-import io.github.robhannan.playtracker.BuildConfig
 
 /** Decorative artwork. The slide text supplies the actual numbers and accessible labels. */
 internal object ReplayArt {
@@ -28,12 +27,12 @@ internal object ReplayArt {
             <path d="M35 46H35.2M65 46H65.2M44 63L50 70L56 63"/>""")
         "lark" -> sun
         "devotee" -> icon("""<path d="M50 87 15 52C-6 24 29 1 50 28 71 1 106 24 85 52Z"/><path d="M34 38V52M27 45H41M62 49H62.1M72 40H72.1"/>""")
-        "finisher" -> BuildConfig.PLAYD_COMPLETED
+        "finisher" -> Brand.PLAYD_COMPLETED
         "explorer" -> icon("""<circle cx="50" cy="50" r="42"/><path d="M71 29 57 57 29 71 43 43Z"/><path fill="currentColor" d="M71 29 57 57 43 43Z"/>""")
         "weekender" -> icon("""<path d="M8 61H92M21 74H79M37 87H63M24 61A26 26 0 0 1 76 61M50 10V20M15 25L22 32M85 25L78 32"/>""")
         "streaker" -> icon("""<path d="M56 6 16 58H45L39 94 84 40H54Z"/>""")
-        "sampler" -> BuildConfig.PLAYD_COLLECTION
-        "loyal" -> PlatformIcons.use(platform.orEmpty()).ifEmpty { BuildConfig.PLAYD_REPLAY }
-        else -> BuildConfig.PLAYD_REPLAY
+        "sampler" -> Brand.PLAYD_COLLECTION
+        "loyal" -> PlatformIcons.use(platform.orEmpty()).ifEmpty { Brand.PLAYD_REPLAY }
+        else -> Brand.PLAYD_REPLAY
     }
 }

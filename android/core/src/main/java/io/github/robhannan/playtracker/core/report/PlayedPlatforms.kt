@@ -4,7 +4,7 @@ import io.github.robhannan.playtracker.core.igdb.IgdbPlatforms
 import io.github.robhannan.playtracker.core.report.Html.esc
 
 /** Manual choices never contribute measured playtime. Keep exact console generations on the saved entry. */
-internal object PlayedPlatforms {
+object PlayedPlatforms {
     // Persisted local IDs stay separate from positive IGDB platform IDs.
     private const val STEAM = -1
     private const val DECK = -2

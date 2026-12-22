@@ -1,6 +1,5 @@
 package io.github.robhannan.playtracker.core.report
 
-import io.github.robhannan.playtracker.BuildConfig
 import io.github.robhannan.playtracker.core.ach.StoryState
 import io.github.robhannan.playtracker.core.prefs.GamePrefs
 import io.github.robhannan.playtracker.core.prefs.Pref
@@ -39,14 +38,14 @@ internal object GameHeader {
             sb.append("""<img class="bdimg" src="${esc(bd.src)}" width="${bd.width}" height="${bd.height}" alt="" aria-hidden="true"""")
                 .append(Html.imgAttrs(Html.ON_ERROR_DROP)).append(">")
         }
-        sb.append("""<nav class="crumbs" aria-label="Game">${Html.BACK}${BuildConfig.PLAYD_LOGO}<button id="share" aria-label="Share game">$share<span>Share</span></button></nav>""")
+        sb.append("""<nav class="crumbs" aria-label="Game">${Html.BACK}${Brand.PLAYD_LOGO}<button id="share" aria-label="Share game">$share<span>Share</span></button></nav>""")
         sb.append("<section class=\"band ").append(Html.pcls(platform)).append(if (bd != null || logo != null) " hasbd" else "").append("\">")
         sb.append("""<div class="poster">""")
         Html.tile(sb, g.name, platform, big = true, art = art?.tile, attention = art?.attention)
         if (g.manualPerfect) {
-            sb.append("""<a class="seal perfect" href="#perfectctl" title="Marked by hand">${BuildConfig.PLAYD_TROPHY}100%</a>""")
+            sb.append("""<a class="seal perfect" href="#perfectctl" title="Marked by hand">${Brand.PLAYD_TROPHY}100%</a>""")
         } else if (all.any { it.completed }) {
-            sb.append("""<a class="seal perfect" href="${if (lists.any { it.completed }) "#achievements" else "#goals"}">${BuildConfig.PLAYD_TROPHY}100%</a>""")
+            sb.append("""<a class="seal perfect" href="${if (lists.any { it.completed }) "#achievements" else "#goals"}">${Brand.PLAYD_TROPHY}100%</a>""")
         } else if (d.story?.result?.state == StoryState.FINISHED) {
             val icon = if (d.story.isCollection) Overview.COLLECTION else Overview.FINISHED
             sb.append("""<a class="seal" href="${if (goals?.story.isNullOrEmpty()) "#story" else "#goals"}">${icon}Completed</a>""")

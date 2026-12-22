@@ -1,4 +1,4 @@
-# Versions for the Android build, pinned exactly.
+# Versions for the Kotlin build (Android app, phone app, :core), pinned exactly.
 [versions]
 # Android Gradle Plugin. It builds Kotlin itself (AGP 9's built-in Kotlin).
 agp = "9.5.1"
@@ -16,3 +16,5 @@ json = { module = "org.json:json", version.ref = "json" }
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+# Plain Kotlin JVM for :core (shared by the app and, later, the home server).
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
