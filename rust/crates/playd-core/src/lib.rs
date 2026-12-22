@@ -10,7 +10,9 @@
 //! - [`text`]: Kotlin's string meanings (order, trim, case, character classes), name folding, and Java-regex-like patterns.
 
 pub mod derive;
+pub mod http;
 pub mod json;
 pub mod model;
+pub mod sources;
 pub mod text;
 pub mod zone;
