@@ -5,11 +5,11 @@
 //! The patterns are Kotlin's (`java.util.regex`) run by [`super::jregex`], which gives JDK 17's meanings.
 
 use super::dlc::earliest;
-use super::igdb_lite;
 use super::items::AchItem;
 use super::jregex::{self, Regex};
 use super::story_override::{AchRef, StoryAction, StoryOverride};
 use super::{eq_ignore_case, kt_len};
+use crate::igdb::meta;
 use crate::text::{cmp_utf16, kt_trim, lowercase};
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
@@ -145,11 +145,11 @@ pub struct StoryIgdb {
 impl StoryIgdb {
     /// `StoryIgdb.from`: the stored `igdb_meta` JSON; `None` when it has no game.
     pub fn from_json(json: Option<&str>) -> Option<StoryIgdb> {
-        let i = igdb_lite::parse(json)?;
+        let i = meta::parse(json)?;
         Some(StoryIgdb {
             modes: i.modes,
             genres: i.genres,
-            ttb_normally: i.ttb_normally,
+            ttb_normally: i.ttb.and_then(|t| t.normally),
             has_details: true,
         })
     }

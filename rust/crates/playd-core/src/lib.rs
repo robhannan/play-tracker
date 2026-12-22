@@ -17,3 +17,11 @@ pub mod model;
 pub mod sources;
 pub mod text;
 pub mod zone;
+
+// R2d: goals, prefs, art, IGDB and setup.
+pub mod art;
+pub mod goals;
+pub mod igdb;
+pub mod kt;
+pub mod prefs;
+pub mod setup;

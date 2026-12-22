@@ -2,8 +2,8 @@
 //! ([`merge`]), the service name, and `PsnItemsAuth.plan`. The fetch loop (`PsnItems.run`) and the token refresh
 //! (`PsnItemsAuth.fetch`, `blockedReason`) are R5's.
 
-use super::icon;
 use super::items::{self, AchItem, ItemCand};
+use crate::art::urls;
 use crate::json::{JsonObject, OrgJson};
 use crate::zone::Instant;
 use serde_json::Value;
@@ -98,7 +98,7 @@ pub fn merge(
             AchItem {
                 group: grp,
                 fetched_at: at.clone(),
-                icon: icon::icon(icon_url.as_deref(), None),
+                icon: urls::icon(icon_url.as_deref(), None),
                 ..AchItem::new(
                     "psn",
                     title_id,

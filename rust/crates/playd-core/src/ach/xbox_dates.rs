@@ -2,9 +2,9 @@
 //! the same answers' achievements (`ach_items`), which titles to ask about ([`plan`]) and the summary ([`summarize`]). The
 //! fetch loop (`XboxDates.run`) and `XboxHandoff` are R5's.
 
-use super::icon as art;
 use super::items::{self, AchItem};
 use super::{eq_ignore_case, to_long, value_text};
+use crate::art::urls as art;
 use crate::json::{JsonObject, OrgJson};
 use crate::text::kt_trim;
 use crate::zone::{Instant, LocalDate, Zone};

@@ -6,12 +6,11 @@
 //! - [`steam`], [`psn`], [`items_psn`], [`xbox_dates`], [`gpg`]: each source's answers.
 //! - [`story`], [`story_override`], [`story_results`], [`dlc`], [`story_coverage`]: the story rules, the person's decisions,
 //!   the `story_result` rows and their signature, DLC campaigns, and `tools/story-coverage`'s report.
-//! - [`jregex`]: the Java regexes these rules are written in; [`icon`]: `ArtUrls.icon`, the achievement icon addresses.
+//! - [`jregex`]: the Java regexes these rules are written in. Icon addresses are `crate::art::urls::icon` and the stored
+//!   IGDB details `crate::igdb::meta` (R2d).
 
 pub mod dlc;
 pub mod gpg;
-pub mod icon;
-pub mod igdb_lite;
 pub mod items;
 pub mod items_psn;
 pub mod jregex;

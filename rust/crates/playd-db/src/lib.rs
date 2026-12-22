@@ -15,6 +15,7 @@
 //! The schema and its version are in [`schema`]. R1 holds only this layer; the queries of `Db.kt` and `ReportQueries.kt`
 //! are ported with their callers in R2 to R5.
 
+pub mod art;
 pub mod derive;
 mod row;
 pub mod schema;
