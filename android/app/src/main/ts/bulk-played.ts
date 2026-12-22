@@ -125,12 +125,17 @@
     set(card, on);
     update();
   });
+  function showTab(tab: HTMLElement): void {
+    dialog!.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach(t => {
+      t.setAttribute("aria-selected", String(t === tab));
+      $<HTMLElement>(t.getAttribute("aria-controls")!).hidden = t !== tab;
+    });
+    // The browse grid loads the first time it is shown (the dialog can open on Paste a list).
+    if (tab.id === "bulk-tab-browse" && !started) { started = true; void browse(true); }
+  }
   dialog.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach(tab => {
     tab.onclick = () => {
-      dialog.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach(t => {
-        t.setAttribute("aria-selected", String(t === tab));
-        $<HTMLElement>(t.getAttribute("aria-controls")!).hidden = t !== tab;
-      });
+      showTab(tab);
       if (tab.id === "bulk-tab-paste") text.focus();
     };
   });
@@ -154,11 +159,38 @@
   dialog.addEventListener("close", () => {
     if ((history.state as { bulkDialog?: boolean } | null)?.bulkDialog) history.back();
   });
-  open.onclick = () => {
-    dialog.showModal();
+  function openDialog(): void {
+    dialog!.showModal();
     try { history.pushState({ bulkDialog: true }, ""); } catch { /* history unavailable */ }
-    if (!started) { started = true; void browse(true); }
+  }
+  open.onclick = () => {
+    openDialog();
+    showTab($("bulk-tab-browse"));
   };
+  // "No games match" in the Library offers to add what was searched for: the dialog opens on Paste a list with the search as its one line,
+  // matched straight away on any platform, so the usual Matched / Pick the right game choices follow.
+  const find = document.getElementById("bulk-find") as HTMLButtonElement | null;
+  const search = document.getElementById("q") as HTMLInputElement | null;
+  if (find && search) {
+    const label = () => {
+      const q = search.value.trim();
+      find.hidden = !q;
+      find.textContent = "+ Add “" + (q.length > 40 ? q.slice(0, 39) + "…" : q) + "” as played";
+    };
+    search.addEventListener("input", label);
+    window.addEventListener("hashchange", () => setTimeout(label));
+    setTimeout(label);
+    find.onclick = () => {
+      const q = search.value.trim();
+      if (!q) return;
+      openDialog();
+      showTab($("bulk-tab-paste"));
+      text.value = q;
+      fallback.value = "";
+      // The text is already there, so go straight to the choices (on a phone they start below the box).
+      void match().then(() => { if (dialog.open && matches.firstElementChild) pasteMsg.scrollIntoView({ block: "start", behavior: "smooth" }); });
+    };
+  }
   // Saving shows the report's loading animation (#reload), as every other save does, and the page reloads under it.
   const loading = document.getElementById("reload") as HTMLDialogElement | null;
   function stopSaving(): void {

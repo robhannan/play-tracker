@@ -157,7 +157,7 @@ internal object Overview {
 .report .gm .pw{width:25px}
 /* Games and Discover share the page heading, disclosure rows and cover proportions. */
 :is(#discover,#games){--poster-ratio:calc(264 / 374);--poster-radius:10px;--poster-gap:14px;--thumb-width:48px;--thumb-radius:6px;--row-gap:12px;--row-pad:10px}
-:is(#discover,#games)>h2,.lib-head>h2{font-size:1.8rem}
+:is(#discover,#games)>h2{font-size:1.8rem}
 .dismissed summary span{background:var(--raised);color:var(--muted);font-size:.8rem;font-weight:600;padding:2px 8px;border-radius:20px;letter-spacing:0;font-variant-numeric:tabular-nums}
 .dismissed,#games>:is(.guide,.merge){margin:24px 0 16px;border-block:1px solid var(--border)}
 .dismissed summary,#games>:is(.guide,.merge)>summary{display:flex;align-items:center;gap:10px;list-style:none;color:var(--text);font-size:1rem;font-weight:600;min-height:56px}
@@ -178,7 +178,7 @@ internal object Overview {
 #totals .gl:before{content:"";position:absolute;top:var(--row-pad);left:0}
 #totals .gl:focus-visible:before{outline:2px solid var(--accent);outline-offset:2px}
 @media(hover:hover){#totals .gc:has(.gl:hover) .tile{box-shadow:0 0 0 2px var(--accent)}}
-#games:has(.library-stats) .lib-head>h2{margin-bottom:3px}
+#games:has(.library-stats)>h2{margin-bottom:3px}
 .library-stats{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;font-size:.85rem;margin:0 0 16px;font-variant-numeric:tabular-nums}
 .library-stats span+span:before{content:"·";margin-right:10px}
 #spotlights{position:relative;overflow:hidden;border-radius:18px;margin-bottom:20px}

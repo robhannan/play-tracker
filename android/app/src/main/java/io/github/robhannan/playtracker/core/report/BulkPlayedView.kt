@@ -10,8 +10,16 @@ internal object BulkPlayedView {
     /** Opens the dialog: a quiet text link at the right of the Library's heading. */
     private const val SEARCH = """<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg>"""
 
-    /** Opens the dialog: at the right of the Library's heading, Start Playing's "+ Add" pill in its outlined (quieter) form. */
-    const val ENTRY = """<button type="button" id="bulk-open" aria-haspopup="dialog">+ Add played games</button>"""
+    private const val PLUS = """<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>"""
+
+    /** Opens the dialog: a + after the Library's list/grid toggle, styled like it. */
+    const val ENTRY = """<button type="button" id="bulk-open" class="bulk-entry" aria-haspopup="dialog" aria-label="Add played games" title="Add played games">$PLUS</button>"""
+
+    /** The same, with words, for an empty Library (which has no toolbar). */
+    const val ENTRY_TEXT = """<button type="button" id="bulk-open" class="quiet" aria-haspopup="dialog">+ Add played games</button>"""
+
+    /** In the Library's "No games match": add what was searched for (the script names it and shows it only for a search). */
+    const val FIND = """<button type="button" id="bulk-find" aria-haspopup="dialog" hidden></button>"""
 
     fun dialog() = buildString {
         append("""<dialog id="bulk-dialog" aria-labelledby="bulk-title"><div class="bulk-frame">
@@ -97,10 +105,11 @@ internal object BulkPlayedView {
     }
 
     const val CSS = """
-.lib-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
-#bulk-open{flex:none;border:1px solid var(--border);background:none;color:var(--accent);border-radius:22px;padding:7px 15px;font-size:.82rem}
-#bulk-open:hover{border-color:var(--accent)}
-.bulk-close svg,.bulk-search svg,.bulk-tick svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bulk-entry{display:grid;place-items:center;flex:none;width:46px;height:42px;padding:0;border:0;border-radius:12px;background:var(--raised);color:var(--accent)}
+.bulk-entry svg{width:20px;height:20px}
+#bulk-find{display:block;margin:14px auto 0;border-radius:22px;padding:9px 18px;font-size:.85rem;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bulk-find[hidden]{display:none}
+.bulk-entry svg,.bulk-close svg,.bulk-search svg,.bulk-tick svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #bulk-dialog{--poster-ratio:calc(264 / 374);--poster-radius:10px;padding:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:22px;width:min(94%,760px);max-height:90vh;max-height:90dvh;overflow:hidden;box-shadow:0 20px 64px #0006}
 #bulk-dialog::backdrop{background:#090616a6;backdrop-filter:blur(5px)}
 .bulk-frame{display:flex;flex-direction:column;max-height:88vh;max-height:88dvh}

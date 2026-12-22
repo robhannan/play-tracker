@@ -503,10 +503,11 @@ object Html {
 
     private fun gamesSection(sb: StringBuilder, data: ReportData, today: LocalDate, both: Set<Int>, zone: ZoneId, rows: List<Row>, historical: List<PlayedChoice>, completed: Int, spotlight: List<LibrarySpotlight.Pick>) {
         val count = rows.size + historical.size
-        sb.append("""<section id="games"><div class="lib-head"><h2>Library</h2>${BulkPlayedView.ENTRY}</div>""")
+        sb.append("""<section id="games"><h2>Library</h2>""")
         if (count == 0) {
             if (data.hiddenGames.isEmpty()) sb.append("""<p class="muted">No games yet. They appear after the first collection run.</p>""")
             else hiddenGames(sb, data)
+            sb.append("""<p>${BulkPlayedView.ENTRY_TEXT}</p>""")
             sb.append("</section>")
             return
         }

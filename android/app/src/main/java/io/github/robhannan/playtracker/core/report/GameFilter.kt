@@ -104,7 +104,7 @@ internal object GameFilter {
             <div class="layouts" role="group" aria-label="Games layout">
             <button type="button" data-layout="list" aria-label="List view" title="List view" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/></svg></button>
             <button type="button" data-layout="grid" aria-label="Cover grid" title="Cover grid" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button>
-            </div></div>
+            </div>${BulkPlayedView.ENTRY}</div>
             <div class="shortcuts" role="group" aria-label="Quick filters">
             <button type="button" data-shortcut="fav" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.7 12.7C-2 7 5.8-.5 11 5l1 1 1-1c5.2-5.5 13 2 7.3 7.7Z"/></svg>Favourites</button>
             <button type="button" data-shortcut="finished" aria-pressed="false" title="Completed story"${if (story) "" else " disabled"}>${Overview.FINISHED}Completed</button>
@@ -135,7 +135,7 @@ internal object GameFilter {
     }
 
     /** Shown by the script when nothing matches (outside the list so the cards stay its only children). */
-    const val EMPTY = "<p class=\"muted\" id=\"gempty\" hidden>No games match. <button type=\"button\" class=\"quiet link\" data-gr=\"1\">Reset filters</button></p>"
+    const val EMPTY = "<p class=\"muted\" id=\"gempty\" hidden>No games match. <button type=\"button\" class=\"quiet link\" data-gr=\"1\">Reset filters</button>${BulkPlayedView.FIND}</p>"
 
     const val CSS = """
 .fx{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;margin:0 0 18px}
