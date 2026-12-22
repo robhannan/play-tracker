@@ -1435,6 +1435,18 @@ class Db(private val opener: SqlOpener) : ExportSource {
             return out
         }
 
+        /** The given IGDB ids, in order, with no `igdb_meta` row at all (a `{}` row is a cached miss and counts as present). */
+        fun igdbMetaMissing(db: SqlDb, ids: Collection<Long>): List<Long> {
+            val wanted = ids.distinct()
+            val present = HashSet<Long>()
+            for (chunk in wanted.chunked(500)) {
+                db.rawQuery("SELECT id FROM igdb_meta WHERE id IN (${chunk.joinToString(",") { "?" }})", chunk.map { it.toString() }.toTypedArray()).use { c ->
+                    while (c.moveToNext()) present.add(c.getLong(0))
+                }
+            }
+            return wanted.filter { it !in present }
+        }
+
         /** SQL rank of an `igdb_game g` row's key, the order IgdbPick.select uses: every pick of a merged game's IGDB match must agree with the game page. */
         const val IGDB_SOURCE_RANK = "CASE g.source WHEN 'steam' THEN 0 WHEN 'psn' THEN 1 WHEN 'xbox' THEN 2 WHEN 'nintendo' THEN 3 ELSE 9 END"
 
