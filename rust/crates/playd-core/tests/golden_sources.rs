@@ -240,13 +240,28 @@ fn xbox_case(c: &mut Case) {
     c.set("stats_answers", Value::Array(asked));
     c.set("fetched", Value::Object(fetched_json));
     c.set("art_hints", hints(&xbox::art_hints(&titles)));
-    // `XboxAch.rows` is the achievements port's (R2c): a row per title with an `achievement` block. The fixture has none,
-    // so the rows are empty; a fixture with one needs that port here.
-    assert!(
-        titles.iter().all(|t| t.ach.is_none()),
-        "xbox ach_rows need XboxAch.rows (R2c)"
-    );
-    c.set("ach_rows", Value::Array(Vec::new()));
+    // `XboxAch.rows` (R2c): a row per title with an `achievement` block, reflected field by field (`detail` as its JSON).
+    let rows = playd_core::ach::row::xbox_rows(&titles, c.at())
+        .iter()
+        .map(|r| {
+            let n = |v: Option<i32>| v.map_or(Value::Null, Value::from);
+            object(vec![
+                ("source", s(&r.source)),
+                ("sourceGameId", s(&r.source_game_id)),
+                ("earned", r.earned.into()),
+                ("total", n(r.total)),
+                ("pointsEarned", n(r.points_earned)),
+                ("pointsTotal", n(r.points_total)),
+                ("lastUnlock", opt_s(&r.last_unlock)),
+                ("detail", r.detail.clone().map_or(Value::Null, Value::Object)),
+                ("fetchedAt", s(&r.fetched_at)),
+                ("status", s(&r.status)),
+                ("firstUnlock", opt_s(&r.first_unlock)),
+                ("unlockDays", n(r.unlock_days)),
+            ])
+        })
+        .collect();
+    c.set("ach_rows", Value::Array(rows));
 }
 
 fn nintendo_case(c: &mut Case, first: bool) {

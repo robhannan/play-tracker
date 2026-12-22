@@ -43,6 +43,15 @@ pub fn read_json(rel: &str) -> Value {
     serde_json::from_str(&read_text(rel)).unwrap_or_else(|e| panic!("golden file {rel} is not JSON: {e}"))
 }
 
+/// A Kotlin test fixture, read where the Kotlin tests read it (`android/core/src/testFixtures/resources/<rel>`, e.g.
+/// `"ach/steam_player.json"`), so the ported unit tests share the fixtures instead of copying them (added in R2c).
+pub fn read_fixture(rel: &str) -> String {
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../android/core/src/testFixtures/resources")
+        .join(rel);
+    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("fixture {}: {e}", p.display()))
+}
+
 /// A JSON Lines file: one object a line.
 pub fn read_jsonl(rel: &str) -> Vec<Row> {
     read_text(rel)
