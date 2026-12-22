@@ -120,7 +120,7 @@ SVGs are read from `android/app/src/main/res/values*/colors.xml` and `brand/` at
     adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Playd is a debug build on purpose: `tools/get-receiver-token` and `tools/open-report` rely on a debug-only export of the
-receiver token. Run the unit tests (on the Mac, no device) with `./gradlew --console=plain -q :core:test testDebugUnitTest`.
+receiver token. Run the unit tests (on the Mac, no device) with `./gradlew --console=plain -q :core:test :server:test testDebugUnitTest`.
 
 Open **Playd** once from the SHIELD's launcher (or `adb shell am start -n io.github.robhannan.playtracker/.android.MainActivity`).
 That starts the receiver (a foreground service) and schedules the hourly job. After a reboot or an update both start on

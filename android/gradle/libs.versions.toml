@@ -1,4 +1,4 @@
-# Versions for the Kotlin build (Android app, phone app, :core), pinned exactly.
+# Versions for the Kotlin build (Android app, phone app, :core, :server), pinned exactly.
 [versions]
 # Android Gradle Plugin. It builds Kotlin itself (AGP 9's built-in Kotlin).
 agp = "9.5.1"
@@ -6,12 +6,15 @@ agp = "9.5.1"
 kotlin = "2.4.21"
 # Local unit tests only: the app itself has no dependencies.
 junit = "4.13.2"
-# org.json for unit tests (android.jar's copy is a stub off the device).
+# org.json: unit tests (android.jar's copy is a stub off the device) and :server at run time (Android has its own).
 json = "20240303"
+# :server only (WP15): SQLite over JDBC, with native SQLite for amd64 and arm64 bundled. No runtime dependencies (slf4j is optional).
+sqlite-jdbc = "3.55.0.0"
 
 [libraries]
 junit = { module = "junit:junit", version.ref = "junit" }
 json = { module = "org.json:json", version.ref = "json" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
