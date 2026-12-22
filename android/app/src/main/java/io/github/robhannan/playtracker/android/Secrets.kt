@@ -15,13 +15,14 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import io.github.robhannan.playtracker.core.host.Journal
 
 /**
  * Keystore-backed secrets (4.5): an AES-256-GCM key (alias play-tracker, non-exportable) encrypts each value into
  * files/secrets/<key>.enc as IV + ciphertext. The key name is bound in as associated data so files can't be swapped.
  * Values and token never go to the Journal.
  */
-class KeystoreSecrets private constructor(context: Context) : Secrets {
+class KeystoreSecrets private constructor(context: Context) : io.github.robhannan.playtracker.core.host.SecretStore {
     private val root = context.applicationContext.filesDir
     private val secretsDir = File(root, "secrets")
     private val inboxDir = File(root, "inbox")
@@ -74,11 +75,11 @@ class KeystoreSecrets private constructor(context: Context) : Secrets {
         }
     }
 
-    fun has(key: String): Boolean = file(key).isFile
+    override fun has(key: String): Boolean = file(key).isFile
 
     /** Deletes a stored secret (a token a new setting makes stale). */
     @Synchronized
-    fun remove(key: String) {
+    override fun remove(key: String) {
         if (Inbox.isValidKey(key)) file(key).delete()
     }
 
@@ -155,8 +156,8 @@ class KeystoreSecrets private constructor(context: Context) : Secrets {
 
     companion object {
         const val ALIAS = "play-tracker"
-        const val RECEIVER_TOKEN = "receiver.token"
-        const val PHONE_TOKEN = "phone.token"
+        const val RECEIVER_TOKEN = io.github.robhannan.playtracker.core.host.SecretStore.RECEIVER_TOKEN
+        const val PHONE_TOKEN = io.github.robhannan.playtracker.core.host.SecretStore.PHONE_TOKEN
         private const val TRANSFORM = "AES/GCM/NoPadding"
         private const val IV_BYTES = 12
         @Volatile private var instance: KeystoreSecrets? = null

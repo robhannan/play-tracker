@@ -1,6 +1,6 @@
 package io.github.robhannan.playtracker.core
 
-import io.github.robhannan.playtracker.android.sources.SteamSource
+import io.github.robhannan.playtracker.core.sources.SteamSource
 import io.github.robhannan.playtracker.core.sources.SteamGame
 import io.github.robhannan.playtracker.core.sources.SteamParse
 import org.json.JSONObject

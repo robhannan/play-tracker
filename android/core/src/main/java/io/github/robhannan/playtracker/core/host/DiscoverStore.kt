@@ -1,4 +1,4 @@
-package io.github.robhannan.playtracker.android
+package io.github.robhannan.playtracker.core.host
 
 import io.github.robhannan.playtracker.core.db.SqlDb
 import io.github.robhannan.playtracker.core.db.ReportQueries
@@ -68,9 +68,9 @@ internal object DiscoverStore {
     }
 
     /** `POST /v1/played/bulk`: `browse` a platform's page, `match` pasted lines from `start` ([BulkPlayed.CHUNK] at a time), or `save` the ticked games. */
-    fun bulk(c: android.content.Context, body: String): String {
+    fun bulk(c: Host, body: String): String {
         val request = runCatching { JSONObject(body) }.getOrNull() ?: throw InvalidObservation("Invalid request")
-        val db = Db.get(c)
+        val db = c.db
         when {
             request.has("browse") -> {
                 val platform = request.optInt("browse", -1)

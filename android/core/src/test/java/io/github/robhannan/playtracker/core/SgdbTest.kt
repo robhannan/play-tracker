@@ -491,16 +491,16 @@ class SgdbTest {
     private fun source(rel: String): String = sourceText(rel)
 
     @Test fun withoutAKeyThePhaseDoesNothingAtAll() {
-        val phase = source("android/SgdbPhase.kt").substringAfter("private fun collect(")
+        val phase = source("core/host/SgdbPhase.kt").substringAfter("private fun collect(")
         val keyCheck = phase.indexOf("secrets.get(\"steamgriddb.apikey\")")
         assertTrue(keyCheck > 0)
         assertTrue("returns before any database read, request or run row", phase.indexOf("if (key.isEmpty()) return") in keyCheck..keyCheck + 120)
-        assertTrue(phase.indexOf("if (key.isEmpty()) return") < phase.indexOf("Db.get(c)") && phase.indexOf("if (key.isEmpty()) return") < phase.indexOf("recordRun"))
+        assertTrue(phase.indexOf("if (key.isEmpty()) return") < phase.indexOf("c.db") && phase.indexOf("if (key.isEmpty()) return") < phase.indexOf("recordRun"))
         assertTrue("a block (bad key, rate limit) is honoured before planning", phase.indexOf("blockedUntil(db)") in 1 until phase.indexOf("SgdbPlanner.plan"))
     }
 
     @Test fun theJobRunsSteamGridDbAfterDeriveAndTheKeyIsOnlyAnAuthorizationHeader() {
-        val job = source("android/CollectJob.kt")
+        val job = source("core/host/Collect.kt")
         assertTrue(job.indexOf("DeriveRunner.runNow(") in 1 until job.indexOf("SgdbPhase.run("))
         assertTrue(job.indexOf("AchPhase.run(") < job.indexOf("SgdbPhase.run("))
         val core = source("core/art/Sgdb.kt")

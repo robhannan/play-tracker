@@ -403,7 +403,7 @@ class AchTest {
     }
 
     @Test fun theJobRunsAchievementsBeforeSteamGridDb() {
-        val f = sourceFile("android/CollectJob.kt")
+        val f = sourceFile("core/host/Collect.kt")
         assertNotNull(f)
         val text = f!!.readText()
         val a = text.indexOf("AchPhase.run("); val d = text.indexOf("DeriveRunner.runNow("); val art = text.indexOf("SgdbPhase.run(")

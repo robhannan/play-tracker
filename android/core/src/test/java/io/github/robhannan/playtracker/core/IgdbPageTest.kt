@@ -390,17 +390,17 @@ class IgdbPageTest {
         assertTrue("replay also applies pins, with its own marker", db.contains("IgdbPins.parse(o)") && db.contains("IGDB_APPLIED") && db.contains("pinIgdb(listOf(p.key), p.ref)"))
         assertTrue("a pin goes through the art route and is stored as observations", db.contains("IgdbPins.toObservations(choice.keys, igdb, start)"))
         assertTrue("an automatic match never overwrites the user's", db.contains("if (oldHow == \"user\" && w.how != \"user\") continue"))
-        val receiver = src("android/Receiver.kt")
+        val receiver = src("core/host/ReceiverServer.kt")
         assertTrue(receiver.contains("Kind.ART }) db.replayArt()"))
     }
 
     @Test fun theJobRunsIgdbAfterSteamGridDbAndTheKeysStayInTheSecretStore() {
-        val job = src("android/CollectJob.kt")
+        val job = src("core/host/Collect.kt")
         assertTrue(job.indexOf("SgdbPhase.run(") in 1 until job.indexOf("IgdbPhase.run("))
-        assertTrue("details still due book the 10-minute catch-up run", job.contains("""onSuccess { due -> if (due > 0) catchUp(c, due, jobId, "igdb details:"""))
-        val phase = src("android/IgdbPhase.kt")
+        assertTrue("details still due book the 10-minute catch-up run", job.contains("""onSuccess { due -> if (due > 0) catchUp(due, "igdb details:"""))
+        val phase = src("core/host/IgdbPhase.kt")
         assertTrue(phase.contains("secrets.get(\"igdb.clientid\")") && phase.contains("secrets.get(\"igdb.secret\")"))
-        assertTrue("without keys: no database read, no request, no run row", phase.indexOf("if (id.isEmpty() || secret.isEmpty()) return") < phase.indexOf("Db.get(c)"))
+        assertTrue("without keys: no database read, no request, no run row", phase.indexOf("if (id.isEmpty() || secret.isEmpty()) return") < phase.indexOf("c.db"))
         assertTrue(phase.contains("STATE = \"igdb\"") && phase.contains("block_until") && phase.contains("IgdbLimits.bytesFor(rxSoFar)"))
         val logged = Regex("Journal\\.log\\(([^\\n]*)").findAll(phase).map { it.groupValues[1] }.joinToString("\n")
         assertFalse("nothing secret reaches the journal", Regex("secret|token|\\bid\\b|creds").containsMatchIn(logged.replace("igdb:", "")))

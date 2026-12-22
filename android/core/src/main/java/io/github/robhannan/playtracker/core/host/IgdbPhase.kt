@@ -1,14 +1,10 @@
-package io.github.robhannan.playtracker.android
+package io.github.robhannan.playtracker.core.host
 
 import io.github.robhannan.playtracker.core.db.Db
-import android.content.Context
 import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.igdb.Discover
 import io.github.robhannan.playtracker.core.igdb.IgdbParse
 import java.util.concurrent.locks.ReentrantLock
-import android.net.TrafficStats
-import android.os.Process
-import android.os.SystemClock
 import io.github.robhannan.playtracker.core.Http
 import io.github.robhannan.playtracker.core.Secrets
 import io.github.robhannan.playtracker.core.byteDelta
@@ -44,25 +40,25 @@ object IgdbPhase {
         return IgdbCreds(id, secret)
     }
 
-    fun configured(c: Context) = credentials(KeystoreSecrets.get(c)) != null
+    fun configured(c: Host) = credentials(c.secrets) != null
 
-    fun search(c: Context, title: String) = search(c, title, false, IgdbParse::search)
+    fun search(c: Host, title: String) = search(c, title, false, IgdbParse::search)
 
-    fun toolbarSearch(c: Context, title: String) = search(c, title, true, Discover::searchResults)
+    fun toolbarSearch(c: Host, title: String) = search(c, title, true, Discover::searchResults)
 
-    private fun <T> search(c: Context, title: String, details: Boolean, parse: (String) -> List<T>?): List<T> =
+    private fun <T> search(c: Host, title: String, details: Boolean, parse: (String) -> List<T>?): List<T> =
         ask(c) { secrets, creds, now -> IgdbRun.search(searchHttp, secrets, creds, title, now, details, parse) }
 
     /** One request the person asked for in the report, e.g. a page of a platform's games or a multiquery ("Add played games"). */
-    fun <T> ask(c: Context, endpoint: String, query: String, parse: (String) -> T?): T =
+    fun <T> ask(c: Host, endpoint: String, query: String, parse: (String) -> T?): T =
         ask(c) { secrets, creds, now -> IgdbRun.ask(searchHttp, secrets, creds, now, endpoint, query, parse) }
 
-    private fun <T> ask(c: Context, call: (Secrets, IgdbCreds, Instant) -> IgdbRun.SearchResult<T>): T {
+    private fun <T> ask(c: Host, call: (Secrets, IgdbCreds, Instant) -> IgdbRun.SearchResult<T>): T {
         if (!lock.tryLock()) throw InvalidObservation("IGDB is busy. Try again shortly.")
         try {
-            val secrets = KeystoreSecrets.get(c)
+            val secrets = c.secrets
             val creds = credentials(secrets) ?: throw InvalidObservation("IGDB isn’t configured on the SHIELD.")
-            val db = Db.get(c)
+            val db = c.db
             val now = Instant.now()
             if (blockedUntil(db)?.isAfter(now) == true) throw InvalidObservation("IGDB requests are paused. Try again later.")
             val result = call(secrets, creds, now)
@@ -74,9 +70,9 @@ object IgdbPhase {
     }
 
     /** Fill a missing Start Playing page immediately. The regular job handles later refreshes. */
-    fun savedDetail(c: Context, id: Long): IgdbDetail {
+    fun savedDetail(c: Host, id: Long): IgdbDetail {
         fetchSaved(c, listOf(id), IgdbLimits(maxRequests = 4, maxMs = 8_000))
-        return Db.savedIgdbDetail(Db.get(c).readableDatabase, id)
+        return Db.savedIgdbDetail(c.db.readableDatabase, id)
     }
 
     /**
@@ -84,18 +80,18 @@ object IgdbPhase {
      * and genre straight away. Batches of 50 (one `games` and one time-to-beat request each), so 200 games take 8 requests; what the caps leave out
      * the hourly job fetches, as it does for every played game.
      */
-    fun savedDetails(c: Context, ids: Collection<Long>) =
+    fun savedDetails(c: Host, ids: Collection<Long>) =
         fetchSaved(c, ids, IgdbLimits(maxRequests = 12, maxBytes = 1_500_000, maxMs = 15_000), batch = 50)
 
     /** Details for saved IGDB ids with no `igdb_meta` row yet. A `{}` row is a cached miss that keeps its regular retry. Busy, blocked or unconfigured: nothing. */
-    private fun fetchSaved(c: Context, ids: Collection<Long>, limits: IgdbLimits, batch: Int = IgdbRun.BATCH) {
+    private fun fetchSaved(c: Host, ids: Collection<Long>, limits: IgdbLimits, batch: Int = IgdbRun.BATCH) {
         if (!lock.tryLock()) return
         try {
-            val db = Db.get(c)
+            val db = c.db
             val missing = Db.igdbMetaMissing(db.readableDatabase, ids)
             val now = Instant.now()
             if (missing.isEmpty() || blockedUntil(db)?.isAfter(now) == true) return
-            val secrets = KeystoreSecrets.get(c)
+            val secrets = c.secrets
             val creds = credentials(secrets) ?: return
             val plan = IgdbPlanner.plan(emptyList(), now, missing.associateWith { null })
             val result = IgdbRun.run(searchHttp, secrets, creds, plan, now, limits, batch)
@@ -113,7 +109,7 @@ object IgdbPhase {
      * (missing, from an older [io.github.robhannan.playtracker.core.igdb.IgdbMeta.VERSION], or past the refresh), so the job books 10-minute catch-up
      * runs until they are in; 0 when IGDB can't be asked (no keys, blocked). Searches for unmatched games never keep the catch-up going.
      */
-    fun run(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()): Int {
+    fun run(c: Host, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()): Int {
         if (!lock.tryLock()) return 0
         try {
             return collect(c, http, secrets, rxSoFar, wallLeftMs, now)
@@ -122,9 +118,9 @@ object IgdbPhase {
         }
     }
 
-    private fun collect(c: Context, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant): Int {
+    private fun collect(c: Host, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant): Int {
         val creds = credentials(secrets) ?: return 0
-        val db = Db.get(c)
+        val db = c.db
         runCatching { db.replayArt() }  // IGDB pins restored from a backup, if any, before the plan reads igdb_game
         val blocked = blockedUntil(db)
         if (blocked != null && blocked.isAfter(now)) return 0
@@ -135,13 +131,11 @@ object IgdbPhase {
         val day = now.atZone(java.time.ZoneOffset.UTC).toLocalDate()
         val discover = bytes >= Discover.RESERVE_BYTES && DiscoverStore.due(db, day)
         if (plan.isEmpty && !discover) return 0
-
-        val uid = Process.myUid()
         val startedAt = Instant.now()
-        val cpu0 = Process.getElapsedCpuTime()
-        val rx0 = TrafficStats.getUidRxBytes(uid)
-        val tx0 = TrafficStats.getUidTxBytes(uid)
-        val limits = IgdbLimits(maxBytes = bytes, maxMs = minOf(20_000L, wallLeftMs - 6_000L), clock = { SystemClock.elapsedRealtime() })
+        val cpu0 = Platform.cpuMs()
+        val rx0 = Platform.rxBytes()
+        val tx0 = Platform.txBytes()
+        val limits = IgdbLimits(maxBytes = bytes, maxMs = minOf(20_000L, wallLeftMs - 6_000L), clock = { Platform.elapsedMs() })
         try {
             val out = IgdbRun.run(http, secrets, creds, plan, now, limits, discover = if (!discover) null else { ask ->
                 DiscoverStore.refresh(db, day, ask)
@@ -154,12 +148,12 @@ object IgdbPhase {
                     (out.error?.let { ", stopped: $it" } ?: "") + (if (out.notes.isEmpty()) "" else " (" + out.notes.joinToString("; ") + ")"),
             )
             db.recordRun(
-                STATE, startedAt.iso(), Instant.now().iso(), out.error == null, out.error, out.matched + out.details, Process.getElapsedCpuTime() - cpu0,
-                byteDelta(rx0, TrafficStats.getUidRxBytes(uid)), byteDelta(tx0, TrafficStats.getUidTxBytes(uid)),
+                STATE, startedAt.iso(), Instant.now().iso(), out.error == null, out.error, out.matched + out.details, Platform.cpuMs() - cpu0,
+                byteDelta(rx0, Platform.rxBytes()), byteDelta(tx0, Platform.txBytes()),
             )
         } catch (e: Exception) {
             val what = "igdb: ${e.javaClass.simpleName}"
-            db.recordRun(STATE, startedAt.iso(), Instant.now().iso(), false, what, 0, Process.getElapsedCpuTime() - cpu0, byteDelta(rx0, TrafficStats.getUidRxBytes(uid)), byteDelta(tx0, TrafficStats.getUidTxBytes(uid)))
+            db.recordRun(STATE, startedAt.iso(), Instant.now().iso(), false, what, 0, Platform.cpuMs() - cpu0, byteDelta(rx0, Platform.rxBytes()), byteDelta(tx0, Platform.txBytes()))
             Journal.log(what)
             return 0
         }

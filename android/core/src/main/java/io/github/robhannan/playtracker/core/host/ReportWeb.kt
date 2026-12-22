@@ -1,7 +1,6 @@
-package io.github.robhannan.playtracker.android
+package io.github.robhannan.playtracker.core.host
 
 import io.github.robhannan.playtracker.core.db.DbStoryStore
-import android.content.Context
 import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.WebHooks
 import io.github.robhannan.playtracker.core.ach.Story
@@ -23,15 +22,15 @@ object ReportWeb {
     private val resolveLock = Any()
 
     /** What Settings may show for each setup key ([io.github.robhannan.playtracker.core.setup.Setup.shown]); the Steam ID falls back to the build's. */
-    private fun setupShown(c: Context, secrets: KeystoreSecrets): Map<String, String?> =
+    private fun setupShown(c: Host, secrets: SecretStore): Map<String, String?> =
         io.github.robhannan.playtracker.core.setup.Setup.SHOWN_KEYS.associateWith { key ->
             if (key == io.github.robhannan.playtracker.core.setup.Setup.STEAM_ID) Sources.steamId(c).ifEmpty { null }
             else io.github.robhannan.playtracker.core.setup.Setup.shown(key, secrets.get(key))
         }
 
-    fun hooks(c: Context): WebHooks {
-        val app = c.applicationContext
-        val secrets = KeystoreSecrets.get(app)
+    fun hooks(c: Host): WebHooks {
+        val app = c
+        val secrets = app.secrets
         val setup = io.github.robhannan.playtracker.core.setup.SetupActions(
             object : io.github.robhannan.playtracker.core.setup.SetupStore {
                 override fun get(key: String) = secrets.get(key)
@@ -42,31 +41,31 @@ object ReportWeb {
             changed = { key ->
                 // The key name only, never the value.
                 Journal.log("settings: $key saved")
-                if (key != "tailscale.host") runCatching { CollectJob.bookSoon(app, "settings: $key saved") }
+                if (key != "tailscale.host") runCatching { app.bookSoon("settings: $key saved") }
             },
         )
         return WebHooks(
             page = { csrf ->
-                Html.render(ReportQueries.load(Db.get(app).readableDatabase, Instant.now(), Sources.enabled(app).map { it.name } + "derive"), csrf, setup = setupShown(app, secrets))
+                Html.render(ReportQueries.load(app.db.readableDatabase, Instant.now(), Sources.enabled(app).map { it.name } + "derive"), csrf, setup = setupShown(app, secrets))
             },
             setup = { body -> setup.save(body) },
             nintendoSignIn = { body -> setup.nintendo(body) },
-            readIcon = { io.github.robhannan.playtracker.core.db.PhoneIconRows.read(Db.get(app).readableDatabase, it) },
-            storeIcon = { pkg, bytes -> PhoneIcons.store(Db.get(app).writableDatabase, pkg, bytes) },
+            readIcon = { io.github.robhannan.playtracker.core.db.PhoneIconRows.read(app.db.readableDatabase, it) },
+            storeIcon = { pkg, bytes -> PhoneIcons.store(app, pkg, bytes) },
             resolve = { actions -> resolve(app, actions) },
             replayCover = { id ->
-                val art = ReportQueries.loadArt(Db.get(app).readableDatabase, id)[id]
+                val art = ReportQueries.loadArt(app.db.readableDatabase, id)[id]
                 ReplayCover.get((art?.poster ?: art?.backdrop)?.src)
             },
             replay = { year ->
                 val now = Instant.now()
                 val y = year ?: Replay.defaultYear(now)
-                val input = ReportQueries.loadReplay(Db.get(app).readableDatabase, now, y)
+                val input = ReportQueries.loadReplay(app.db.readableDatabase, now, y)
                 ReplayPage.render(Replay.compute(input), input)
             },
-            achievements = { key -> ReportQueries.loadGame(Db.get(app).readableDatabase, Instant.now(), key)?.let { AchView.page(it) } },
+            achievements = { key -> ReportQueries.loadGame(app.db.readableDatabase, Instant.now(), key)?.let { AchView.page(it) } },
             game = { key, csrf ->
-                val db = Db.get(app).readableDatabase
+                val db = app.db.readableDatabase
                 val detail = if (key.source == WantToPlay.PAGE_SOURCE) {
                     // Only look up an id from an active saved entry, never an arbitrary URL parameter.
                     Db.wantedGames(db).singleOrNull { it.pageKey == key }?.let { entry ->
@@ -86,32 +85,32 @@ object ReportWeb {
                 detail?.let { GamePage.render(it, csrf) }
             },
             artChoice = { c ->
-                Db.get(app).storeArtChoice(c).also {
+                app.db.storeArtChoice(c).also {
                     Journal.log(if (c.imageChoice != null) "art: ${c.imageChoice?.role?.wire} updated for $it key(s)" else if (c.igdb != null) "art: IGDB game ${(c.igdb as? io.github.robhannan.playtracker.core.igdb.IgdbRef.Id)?.id ?: "by address"} set by the user for $it key(s)" else if (c.sgdbId != null) "art: SteamGridDB game ${c.sgdbId} set by the user for $it key(s)" else "art: ${if (c.usePlatform) "platform" else "SteamGridDB"} chosen for $it key(s)")
                 }
             },
             artOptions = { id, role -> SgdbPhase.artOptions(app, id, role) },
-            discover = { DiscoverStore.report(Db.get(app), it, IgdbPhase.configured(app)) },
+            discover = { DiscoverStore.report(app.db, it, IgdbPhase.configured(app)) },
             bulkPlayed = { DiscoverStore.bulk(app, it) },
-            gameSearch = { DiscoverStore.search(Db.get(app).readableDatabase, IgdbPhase.toolbarSearch(app, it)) },
+            gameSearch = { DiscoverStore.search(app.db.readableDatabase, IgdbPhase.toolbarSearch(app, it)) },
             wantSearch = { IgdbPhase.search(app, it) },
-            continueChoice = { Db.get(app).storeContinue(it) },
-            wantMove = { Db.get(app).moveWant(it) },
-            wantChoice = { Db.get(app).storeWant(it) },
+            continueChoice = { app.db.storeContinue(it) },
+            wantMove = { app.db.moveWant(it) },
+            wantChoice = { app.db.storeWant(it) },
             goalChoice = { d ->
                 synchronized(resolveLock) {
-                    val (gameId, story) = Db.get(app).storeGoal(d)
+                    val (gameId, story) = app.db.storeGoal(d)
                     Journal.log("goals: ${d.javaClass.simpleName.lowercase()} set by the user for a game" + if (story) ", story updated" else "")
                     if (story) StoryRunner.forGame(app, gameId)
                 }
             },
             prefChoice = { d ->
-                Db.get(app).storePref(d)
+                app.db.storePref(d)
                 Journal.log("prefs: ${d.pref.wire} set by the user for a game")
             },
             storyChoice = { o ->
                 synchronized(resolveLock) {
-                    val db = Db.get(app)
+                    val db = app.db
                     if (o.game.source == PlayedChoice.PAGE_SOURCE) {
                         db.storePlayedCompletion(o)
                     } else {
@@ -129,8 +128,8 @@ object ReportWeb {
      * (the once-a-minute debounce is for the stream of Mac and TV posts, not for a person clicking). Requests are serialised.
      * Decisions are stamped one second apart starting after every stored decision, so their order is the order they were made in.
      */
-    private fun resolve(c: Context, all: List<io.github.robhannan.playtracker.core.report.ResolveAction>): Int = synchronized(resolveLock) {
-        val db = Db.get(c)
+    private fun resolve(c: Host, all: List<io.github.robhannan.playtracker.core.report.ResolveAction>): Int = synchronized(resolveLock) {
+        val db = c.db
         // A merge with a game added by hand on one side folds that entry into the tracked game (Db.attachPlayed); it has no keys to alias.
         val (attach, actions) = all.partition {
             it is io.github.robhannan.playtracker.core.report.ResolveAction.Merge && (it.a.source == PlayedChoice.PAGE_SOURCE || it.b.source == PlayedChoice.PAGE_SOURCE)

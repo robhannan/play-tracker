@@ -1,8 +1,5 @@
-package io.github.robhannan.playtracker.android
+package io.github.robhannan.playtracker.core.host
 
-import android.content.Context
-import android.os.Process
-import android.os.SystemClock
 import io.github.robhannan.playtracker.core.ach.StoryResult
 import io.github.robhannan.playtracker.core.ach.StoryResults
 import io.github.robhannan.playtracker.core.ach.StoryStats
@@ -23,13 +20,13 @@ object StoryRunner {
     const val JOB_BUDGET_MS = 2_500L
     private val lock = Any()
 
-    fun run(c: Context, budgetMs: Long? = JOB_BUDGET_MS, only: Int? = null): StoryStats? = synchronized(lock) {
-        val db = Db.get(c).writableDatabase
-        val cpu0 = Process.getElapsedCpuTime()
+    fun run(c: Host, budgetMs: Long? = JOB_BUDGET_MS, only: Int? = null): StoryStats? = synchronized(lock) {
+        val db = c.db.writableDatabase
+        val cpu0 = Platform.cpuMs()
         try {
-            val s = StoryResults.recompute(DbStoryStore(db), { SystemClock.elapsedRealtime() }, budgetMs, only)
+            val s = StoryResults.recompute(DbStoryStore(db), { Platform.elapsedMs() }, budgetMs, only)
             if (s.stale > 0 || s.removed > 0) {
-                val cpu = Process.getElapsedCpuTime() - cpu0
+                val cpu = Platform.cpuMs() - cpu0
                 Journal.log("story: ${s.computed} of ${s.stale} stale game(s) classified (${s.games} games${if (s.deferred > 0) ", ${s.deferred} deferred to the next run" else ""}), ${s.ms} ms, cpu $cpu ms")
             }
             s
@@ -40,5 +37,5 @@ object StoryRunner {
     }
 
     /** After a decision is stored: just that game, no time limit (it is one game). */
-    fun forGame(c: Context, gameId: Int) { run(c, null, gameId) }
+    fun forGame(c: Host, gameId: Int) { run(c, null, gameId) }
 }

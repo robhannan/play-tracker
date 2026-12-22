@@ -1,10 +1,7 @@
-package io.github.robhannan.playtracker.android
+package io.github.robhannan.playtracker.core.host
 
 import io.github.robhannan.playtracker.core.db.SqlDb
 import io.github.robhannan.playtracker.core.db.Db
-import android.content.Context
-import android.os.Process
-import android.os.SystemClock
 import io.github.robhannan.playtracker.core.derive.Debounce
 import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.iso
@@ -33,25 +30,25 @@ object DeriveRunner {
      * details and story decisions do not touch derive's signature, so this is the one place after the achievement phase and after the receiver's writes that
      * keeps them current. Cheap when nothing changed.
      */
-    fun runNow(c: Context, force: Boolean = false): Stats? = synchronized(runLock) {
+    fun runNow(c: Host, force: Boolean = false): Stats? = synchronized(runLock) {
         val s = deriveNow(c, force)
         runCatching { StoryRunner.run(c) }
         s
     }
 
-    private fun deriveNow(c: Context, force: Boolean): Stats? {
-        debounce.started(SystemClock.elapsedRealtime())
-        val db = Db.get(c)
+    private fun deriveNow(c: Host, force: Boolean): Stats? {
+        debounce.started(Platform.elapsedMs())
+        val db = c.db
         val started = Instant.now()
-        val cpu0 = Process.getElapsedCpuTime()
+        val cpu0 = Platform.cpuMs()
         return try {
             val s = rebuild(db.writableDatabase, force) ?: return null
-            val cpu = Process.getElapsedCpuTime() - cpu0
+            val cpu = Platform.cpuMs() - cpu0
             db.recordRun("derive", started.iso(), Instant.now().iso(), true, null, s.playDays, cpu)
             Journal.log("derive: ${s.games} games, ${s.playDays} play days, ${s.lifetime} lifetime, ${s.sessions} sessions (read ${s.readMs}, derive ${s.deriveMs}, write ${s.writeMs} ms), cpu $cpu ms")
             s
         } catch (e: Exception) {
-            val cpu = Process.getElapsedCpuTime() - cpu0
+            val cpu = Platform.cpuMs() - cpu0
             db.recordRun("derive", started.iso(), Instant.now().iso(), false, e.javaClass.simpleName, null, cpu)
             Journal.log("derive failed: ${e.javaClass.simpleName}")
             null
@@ -62,19 +59,19 @@ object DeriveRunner {
     fun rebuild(db: SqlDb, force: Boolean = false): Stats? {
         val sig = Db.signature(db)
         if (!force && Db.derivedSignature(db) == sig) return null
-        val t0 = SystemClock.elapsedRealtime()
+        val t0 = Platform.elapsedMs()
         val obs = Db.readDeriveInput(db)
-        val t1 = SystemClock.elapsedRealtime()
+        val t1 = Platform.elapsedMs()
         val r = Derive.run(obs, { Journal.log("derive: $it") })
-        val t2 = SystemClock.elapsedRealtime()
+        val t2 = Platform.elapsedMs()
         Db.replaceDerived(db, r, sig)
-        val t3 = SystemClock.elapsedRealtime()
+        val t3 = Platform.elapsedMs()
         return Stats(r.games.size, r.playDays.size, r.lifetime.size, r.sessions.size, t1 - t0, t2 - t1, t3 - t2)
     }
 
-    fun request(c: Context) {
-        val delay = debounce.request(SystemClock.elapsedRealtime()) ?: return
-        val app = c.applicationContext
+    fun request(c: Host) {
+        val delay = debounce.request(Platform.elapsedMs()) ?: return
+        val app = c
         Thread({
             try {
                 if (delay > 0) Thread.sleep(delay)

@@ -311,7 +311,7 @@ class XboxUnknownTest {
         val db = source("core/db/Db.kt")
         assertTrue(db.contains("const val VERSION = 19") && db.contains("8 to { db -> MIGRATION_V8_SQL.forEach(db::execSQL) }"))
         // not observations, not play days: the phase and the table never touch them
-        val phase = source("android/AchPhase.kt")
+        val phase = source("core/host/AchPhase.kt")
         assertFalse(phase.contains("insertObservations") || phase.contains("play_days"))
         assertNotNull(Db.MIGRATIONS[8])
     }
