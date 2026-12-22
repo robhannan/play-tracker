@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -15,10 +14,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import io.github.robhannan.playtracker.phone.core.EaSignIn
 
 /**
@@ -32,10 +28,7 @@ import io.github.robhannan.playtracker.phone.core.EaSignIn
 class EaSignInActivity : Activity() {
     private var web: WebView? = null
     private lateinit var root: FrameLayout
-    private lateinit var panel: View
-    private lateinit var title: TextView
-    private lateinit var note: TextView
-    private lateinit var action: Button
+    private lateinit var panel: StatusPanel
     private var captured = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,7 +36,7 @@ class EaSignInActivity : Activity() {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         // Before any WebView in this process: a data directory of its own. It throws if one was already made, which only happens on a re-create.
         if (!suffixSet) { runCatching { WebView.setDataDirectorySuffix("ea") }; suffixSet = true }
-        panel = panel()
+        panel = StatusPanel(this)
         root = FrameLayout(this).apply {
             addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             if (Build.VERSION.SDK_INT >= 30) setOnApplyWindowInsetsListener { v, insets ->
@@ -131,28 +124,8 @@ class EaSignInActivity : Activity() {
     }
 
     private fun showPanel(heading: String, text: String, button: String?, onClick: (() -> Unit)?) {
-        title.text = heading
-        note.text = text
-        action.text = button ?: ""
-        action.visibility = if (button == null) View.GONE else View.VISIBLE
-        action.setOnClickListener { onClick?.invoke() }
+        panel.show(heading, text, button, onClick)
         web?.visibility = View.INVISIBLE
-        panel.visibility = View.VISIBLE
-    }
-
-    private fun panel(): View {
-        val pad = (24 * resources.displayMetrics.density).toInt()
-        title = TextView(this).apply { textSize = 24f }
-        note = TextView(this).apply { textSize = 15f; setPadding(0, pad / 2, 0, pad / 2) }
-        action = Button(this)
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(pad, pad, pad, pad)
-            addView(title)
-            addView(note)
-            addView(action)
-        }
     }
 
     private inner class Client : WebViewClient() {

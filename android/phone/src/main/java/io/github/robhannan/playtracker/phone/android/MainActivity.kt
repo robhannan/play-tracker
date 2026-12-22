@@ -3,6 +3,7 @@ package io.github.robhannan.playtracker.phone.android
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -16,6 +17,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import io.github.robhannan.playtracker.phone.R
 import io.github.robhannan.playtracker.phone.core.GameRules
 import io.github.robhannan.playtracker.phone.core.PairLink
 import io.github.robhannan.playtracker.phone.core.Pairing
@@ -43,7 +45,12 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pad = (16 * resources.displayMetrics.density).toInt()
-        status = TextView(this).apply { textSize = 15f; setTextIsSelectable(true) }
+        status = TextView(this).apply {
+            textSize = 15f
+            setTextColor(context.getColor(R.color.ink))
+            setLineSpacing(0f, 1.2f)
+            setTextIsSelectable(true)
+        }
         access = Button(this).apply {
             text = "Open Usage access settings"
             setOnClickListener {
@@ -54,7 +61,7 @@ class MainActivity : Activity() {
         val runNow = Button(this).apply { text = "Read and send now"; setOnClickListener { PhoneJob.runSoon(context); note("A run starts in a few seconds.") } }
         allow = list("Allow list: package names that are games (one per line)")
         deny = list("Deny list: package names that are never games")
-        listsNote = TextView(this).apply { textSize = 13f }
+        listsNote = TextView(this).apply { textSize = 13f; visibility = View.GONE }
         val saveLists = Button(this).apply { text = "Save lists"; setOnClickListener { saveLists() } }
         paste = EditText(this).apply {
             hint = "Or paste the pairing link here"
@@ -72,27 +79,35 @@ class MainActivity : Activity() {
         }
         val unpair = Button(this).apply {
             text = "Forget the receiver"
+            backgroundTintList = ColorStateList.valueOf(context.getColor(R.color.danger_surface))
+            setTextColor(context.getColor(R.color.danger))
             setOnClickListener {
                 AlertDialog.Builder(context).setMessage("Forget the receiver and its token? Sessions keep waiting on the phone until it is paired again.")
                     .setPositiveButton("Forget") { _, _ -> SecretStore.forget(context); Log.add(context, "pairing forgotten"); refresh() }
                     .setNegativeButton("Cancel", null).show()
             }
         }
-        logView = TextView(this).apply { textSize = 12f; typeface = android.graphics.Typeface.MONOSPACE }
+        logView = TextView(this).apply { textSize = 12f; setTextColor(context.getColor(R.color.muted)); typeface = android.graphics.Typeface.MONOSPACE }
+        val instructions = TextView(this).apply {
+            textSize = 15f
+            setTextColor(context.getColor(R.color.muted))
+            text = "On the TV, open Playd and choose Pair Android phone. Scan the code with the camera and open the link with Playd."
+        }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            addView(TextView(context).apply { text = "Phone tracking"; textSize = 22f })
-            addView(status)
-            addView(access); addView(runNow)
-            addView(heading("Games")); addView(allow); addView(deny); addView(saveLists); addView(listsNote)
-            addView(heading("Pairing"))
-            addView(TextView(context).apply { textSize = 13f; text = "On the TV, open Playd and choose Pair Android phone. Scan the code with the camera and open the link with Playd." })
-            addView(paste); addView(pair); addView(unpair)
-            addView(heading("Log")); addView(logView)
+            addView(brand())
+            addView(heading("Phone tracking", 28f))
+            addView(card(status, access, runNow))
+            addView(card(heading("Games"), allow, deny, saveLists, listsNote))
+            addView(card(heading("Pairing"), instructions, paste, pair, unpair))
+            addView(card(heading("Log"), logView))
+            for (i in 1 until childCount) (getChildAt(i).layoutParams as LinearLayout.LayoutParams).topMargin = pad
         }
-        col.children().forEach { (it.layoutParams as? LinearLayout.LayoutParams)?.topMargin = pad / 2 }
-        setContentView(ScrollView(this).apply { addView(col, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        setContentView(ScrollView(this).apply {
+            fitsSystemWindows = true
+            addView(col, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        })
         val rules = Store.rules(this)
         allow.setText(rules.allow.joinToString("\n"))
         deny.setText(rules.deny.joinToString("\n"))
@@ -111,17 +126,13 @@ class MainActivity : Activity() {
         checkInBackground()
     }
 
-    private fun LinearLayout.children(): List<View> = (0 until childCount).map { getChildAt(it) }
-
-    private fun heading(t: String) = TextView(this).apply { text = t; textSize = 18f; setPadding(0, (12 * resources.displayMetrics.density).toInt(), 0, 0) }
-
     private fun list(h: String) = EditText(this).apply {
         hint = h
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         minLines = 2
     }
 
-    private fun note(t: String) { listsNote.text = t }
+    private fun note(t: String) { listsNote.text = t; listsNote.visibility = View.VISIBLE }
 
     private fun saveLists() {
         val (a, badA) = GameRules.parseList(allow.text.toString())
@@ -188,7 +199,7 @@ class MainActivity : Activity() {
         val p = SecretStore.pairing(this)
         val sb = StringBuilder()
         sb.append("Usage access: ").append(if (granted) "on" else "OFF — turn it on so play can be read").append('\n')
-        sb.append("Receiver: ").append(p?.describe() ?: "not paired").append(" — ").append(reachable).append('\n')
+        sb.append("Receiver: ").append(if (p == null) "not paired" else p.describe() + " — " + reachable).append('\n')
         sb.append("Sessions waiting: ").append(state.spool.size)
         state.spool.firstOrNull()?.let { sb.append(" (oldest ").append(fmt(it.startMs)).append(')') }
         sb.append('\n')
@@ -207,7 +218,7 @@ class MainActivity : Activity() {
             sb.append("Gaps (play in these times is lost):\n")
             state.gaps.takeLast(5).asReversed().forEach { g -> sb.append("  ").append(fmt(g.fromMs)).append(" to ").append(fmt(g.toMs)).append('\n') }
         }
-        status.text = sb
+        status.text = sb.trimEnd()
         logView.text = Log.lines(this).takeLast(30).asReversed().joinToString("\n")
     }
 }
