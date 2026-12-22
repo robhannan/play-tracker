@@ -65,3 +65,37 @@ if (nintendoStart && nintendoFinish) {
     setupMsg(top, "Signed in to Nintendo (" + (r.j.shown || "saved") + "). The next hourly run uses it.", false);
   });
 }
+
+// The home server's "This server" card (core/report/ServerPanel.kt): a sign-in code for another browser, or the phone app's pairing code, each shown
+// as a QR code for two minutes. The address the browser used goes along, for when PLAYD_URL is not set (POST /v1/server).
+const serverButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-server-action]")];
+if (serverButtons.length > 0) {
+  const box = document.querySelector<HTMLElement>("[data-server-qr]")!;
+  const qr = box.querySelector<HTMLElement>("[data-qr]")!;
+  const note = box.querySelector<HTMLElement>("[data-server-note]")!;
+  const msg = document.querySelector("[data-server-msg]");
+  let hideTimer = 0;
+  const hide = () => { box.hidden = true; qr.replaceChildren(); note.textContent = ""; };
+  for (const b of serverButtons) {
+    b.addEventListener("click", async () => {
+      window.clearTimeout(hideTimer);
+      hide();
+      serverButtons.forEach((x) => { x.disabled = true; });
+      setupMsg(msg, "", false);
+      try {
+        const action = b.dataset.serverAction;
+        const r = await post({ action, origin: location.origin }, "/v1/server");
+        if (!r.ok) { setupMsg(msg, r.j.error || "Not available", true); return; }
+        // The SVG is made by Playd from the QR's modules alone (ServerPanel.svg), never from text a user typed.
+        if (typeof r.j.svg === "string" && r.j.svg.startsWith("<svg")) qr.innerHTML = r.j.svg;
+        note.textContent = action === "pair"
+          ? "On the phone, install Playd and open it once, then scan this with the camera and open the link in Playd. It pairs with " + r.j.address + "."
+          : "Scan with the other device's camera, or open " + r.j.link + " there. Or enter the code " + r.j.code + " on its sign-in page. It works once, for " + r.j.minutes + " minutes.";
+        box.hidden = false;
+        hideTimer = window.setTimeout(hide, 120000);
+      } finally {
+        serverButtons.forEach((x) => { x.disabled = false; });
+      }
+    });
+  }
+}

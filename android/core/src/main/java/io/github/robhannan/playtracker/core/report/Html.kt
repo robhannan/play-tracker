@@ -49,7 +49,7 @@ object Html {
      * [setup]: what Settings may show for each [io.github.robhannan.playtracker.core.setup.Setup.SHOWN_KEYS] key (plain values in full, secrets masked, null
      * when unset); null leaves the setup cards out (the bench and most tests).
      */
-    fun render(data: ReportData, csrf: String, zone: ZoneId = Totals.LONDON, setup: Map<String, String?>? = null): String {
+    fun render(data: ReportData, csrf: String, zone: ZoneId = Totals.LONDON, setup: Map<String, String?>? = null, server: ServerStatus? = null): String {
         val gamesById = data.games.associateBy { it.id }
         val today = Weeks.today(data.now, zone)
         val thisMonday = Weeks.monday(today)
@@ -148,13 +148,14 @@ object Html {
         sb.append("""<section id="settings"><h2>Settings</h2><h3>Sources</h3>""")
         sourceStatus(sb, data, zone, attention)
         accounts(sb, data, setup)
+        if (server != null) ServerPanel.render(sb, server, data.now, zone)
         sb.append("</section>")
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
         sb.append("</main>").append(Overview.toolbar())
         sb.append("""<dialog id="pick-dialog" aria-labelledby="pick-name"><form method="dialog"><button aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 15 15M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form><div></div></dialog>""")
         sb.append(BulkPlayedView.dialog())
-        sb.append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(WebScripts.BULK_PLAYED).append(if (prompts.isEmpty()) "" else WebScripts.PREFERENCE_CONTROLS + WebScripts.RATING_PROMPT).append(Motion.JS).append(if (setup == null) "" else WebScripts.SETTINGS).append("</script></body></html>")
+        sb.append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(WebScripts.BULK_PLAYED).append(if (prompts.isEmpty()) "" else WebScripts.PREFERENCE_CONTROLS + WebScripts.RATING_PROMPT).append(Motion.JS).append(if (setup == null && server == null) "" else WebScripts.SETTINGS).append("</script></body></html>")
         return sb.toString()
     }
 

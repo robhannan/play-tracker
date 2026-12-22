@@ -35,6 +35,21 @@ interface Host {
      * The SHIELD signs them in with the QR link on its status screen instead.
      */
     val signInByCode: Boolean get() = false
+
+    /** The home server's part of Settings ([ServerInfo], WP15 step 6); null on the SHIELD, whose status screen shows the same on the TV. */
+    val server: ServerInfo? get() = null
+}
+
+/** What the home server tells Settings about itself ([io.github.robhannan.playtracker.core.report.ServerPanel]). */
+interface ServerInfo {
+    /** `PLAYD_URL`'s addresses, normalised; empty when it is not set. */
+    val urls: List<String>
+    fun lastRun(): Instant?
+    fun nextRun(): Instant?
+    /** The database's size on disk, its WAL included. */
+    fun dbBytes(): Long
+    /** The recent log lines, oldest first. */
+    fun log(): List<String>
 }
 
 /** The secrets store (4.5): the SHIELD's Keystore-encrypted files, the home server's key-file-encrypted ones. */

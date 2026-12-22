@@ -407,15 +407,15 @@ class HtmlTest {
         )
         assertTrue(html.contains("1 source needs attention"))
         assertTrue(html.contains("PSN needs a new NPSSO"))
-        assertTrue(html.contains("tools/push-secret psn.npsso"))
+        assertTrue(html.contains("get a new NPSSO, then save it in Settings, Accounts and keys."))
         assertTrue(html.contains("Last good run: Mon 14 Dec 10:00"))
         assertTrue(html.contains("not run yet"))
         assertTrue(html.contains("Last good run: <span class=\"muted\">never</span>"))
     }
 
     @Test fun fixesForKnownErrors() {
-        assertTrue(Fixes.forError("steam", "steam.apikey not set")!!.contains("tools/push-secret steam.apikey"))
-        assertTrue(Fixes.forError("xbox", "xbox.openxbl not set")!!.contains("tools/push-secret xbox.openxbl"))
+        assertTrue(Fixes.forError("steam", "steam.apikey not set")!!.contains("Settings, Accounts and keys (steam.apikey)"))
+        assertTrue(Fixes.forError("xbox", "xbox.openxbl not set")!!.contains("Settings, Accounts and keys (xbox.openxbl)"))
         assertTrue(Fixes.forError("psn", "PSN needs a new NPSSO")!!.contains("playstation.com"))
         assertTrue(Fixes.forError("psn", "psn rate limited (429)")!!.contains("temporary"))
         assertNull(Fixes.forError("steam", "SomethingOdd"))

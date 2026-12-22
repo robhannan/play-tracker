@@ -13,6 +13,14 @@
     msg.classList.toggle("bad", bad);
   }
 
+  // A link from Settings' "Sign in another device" carries the code: fill it in, take it out of the address (and the history), and sign in.
+  const fromLink = new URLSearchParams(location.search).get("code");
+  if (fromLink) {
+    history.replaceState(null, "", location.pathname);
+    input.value = fromLink;
+    queueMicrotask(() => form.requestSubmit());
+  }
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const code = input.value.trim();

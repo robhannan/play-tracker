@@ -137,7 +137,7 @@ class XboxParseTest {
 
     @Test fun fixes() {
         assertTrue(Fixes.forError("xbox", "OpenXBL key rejected: create a new key at xbl.io and run tools/push-secret xbox.openxbl")!!.contains("xbl.io"))
-        assertTrue(Fixes.forError("xbox", "xbox.openxbl not set")!!.contains("push-secret xbox.openxbl"))
+        assertTrue(Fixes.forError("xbox", "xbox.openxbl not set")!!.contains("Settings, Accounts and keys (xbox.openxbl)"))
     }
 
     // ---- the source, with a scripted Http ----

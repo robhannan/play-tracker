@@ -5,6 +5,7 @@ import io.github.robhannan.playtracker.core.host.DeriveRunner
 import io.github.robhannan.playtracker.core.host.Journal
 import io.github.robhannan.playtracker.core.host.ReceiverServer
 import io.github.robhannan.playtracker.core.host.SecretStore
+import io.github.robhannan.playtracker.core.report.ServerPanel
 import java.io.File
 import kotlin.system.exitProcess
 
@@ -14,6 +15,8 @@ import kotlin.system.exitProcess
  * - `PLAYD_KEY_FILE`: the secrets key; default `/run/secrets/playd_key` if present, else `/keys/playd.key` (made on first start). Never inside the data.
  * - `PLAYD_PORT`: the receiver's port; default 8473.
  * - `PLAYD_DEBUG=1`: read the debug flag files in the data directory, as the SHIELD's debug build does.
+ * - `PLAYD_URL`: the address (or addresses, separated by spaces or commas) people open the report at, like `http://192.168.1.20:8473`, for Settings'
+ *   sign-in and phone pairing codes. Inside a container the app can't see the host's address; without it those use the address the browser used.
  *
  * Commands ([USAGE]); everything but `serve` prints to this terminal only, never to the log ([Cli]).
  */
@@ -70,6 +73,7 @@ private class Config(env: Map<String, String>) {
     val keyFile = FileSecrets.keyFile(env["PLAYD_KEY_FILE"], data)
     val port = env["PLAYD_PORT"]?.toIntOrNull() ?: ReceiverServer.PORT
     val debug = env["PLAYD_DEBUG"] == "1"
+    val urls = ServerPanel.baseUrls(env["PLAYD_URL"])
 
     /** Only the server's own default key is made; a key the user named or supplied must exist. */
     val makeKey = env["PLAYD_KEY_FILE"].isNullOrBlank() && keyFile.path == File(FileSecrets.MADE_KEY).absolutePath
@@ -87,7 +91,7 @@ private fun serve() {
     secrets.ensureToken(SecretStore.PHONE_TOKEN)
 
     lateinit var scheduler: Scheduler
-    val host = ServerHost(config.data, secrets, config.debug) { scheduler }
+    val host = ServerHost(config.data, secrets, config.debug, { scheduler }, config.urls)
     scheduler = Scheduler(File(config.data, "collect.json"), { psn, catchUp -> Collect.run(host, psn, catchUp) })
 
     // As the SHIELD's service: open the database first (a migration runs here), then bring the derived tables up to date in the background.
@@ -102,7 +106,7 @@ private fun serve() {
         receiver.stop()
         scheduler.stop()
     })
-    Journal.log("Playd server running: data ${config.data}, port ${config.port}")
+    Journal.log("Playd server running: data ${config.data}, port ${config.port}" + (if (config.urls.isEmpty()) "" else ", address ${config.urls.joinToString(" ")}"))
 }
 
 private fun token() {

@@ -225,7 +225,8 @@ play-tracker/
         host/               what used to be Android glue (WP15 step 3a), on any platform through Host (db, SecretStore, files dir, build flags, booking runs,
                             icon re-encoding), Platform (clock, CPU, network bytes) and Journal (the log's sink)
           Collect.kt        one collect run: sources, derive, then the phases below (the SHIELD's CollectJob schedules it)
-          ReceiverServer.kt the LAN HTTP server (4.4): accept thread, a thread per request, the routes' storage; ReportWeb.kt the report hooks
+          ReceiverServer.kt the LAN HTTP server (4.4): accept thread, a thread per request, the routes' storage; ReportWeb.kt the report hooks;
+                            ServerActions.kt the home server's Settings: its status and POST /v1/server (WP15 step 6; report/ServerPanel.kt renders it)
           Sources.kt Http.kt (UrlHttp)   which sources are enabled; HttpURLConnection client
           AchPhase.kt SgdbPhase.kt IgdbPhase.kt StoryRunner.kt DeriveRunner.kt   enrichment phases and the derive/story runners
           DiscoverStore.kt ReplayCover.kt PhoneIcons.kt   Discover's rows, Replay's cover, phone icons (the check, then PhoneIconRows)
@@ -243,7 +244,7 @@ play-tracker/
     server/                 :server, Playd on a home server (WP15 step 3b; sqlite-jdbc and org.json, pinned): `./gradlew :server:installDist`, then
                             build/install/playd/bin/playd [serve | setup-code | token | secret set|list|delete]; `./gradlew :server:test`
       src/main/java/io/github/robhannan/playtracker/server/
-        Main.kt             main: PLAYD_DATA, PLAYD_KEY_FILE, PLAYD_PORT, PLAYD_DEBUG; the commands
+        Main.kt             main: PLAYD_DATA, PLAYD_KEY_FILE, PLAYD_PORT, PLAYD_DEBUG, PLAYD_URL; the commands
         Cli.kt              setup-code, secret set (stdin or a hidden prompt; Settings' checks), secret delete, reading the value
         JdbcSql.kt          core's SqlDb over JDBC with Android's meanings (one writer, WAL readers, nested transactions), JdbcOpener (user_version)
         FileSecrets.kt      the key-file-encrypted secrets store (same file format as the SHIELD's), key file choice and making
@@ -470,6 +471,7 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | `POST /v1/ea-session` | Phone bearer token only (the receiver token and a cookie get 401) | The phone app's EA sign-in (`core/sources/EaSignIn.kt`): a JSON object of the accounts.ea.com cookies `sid`, `remid`, `_nx_mpcid` (strings; `sid` or `remid` required; nothing else; at most 4 KiB, `Content-Length` required). The receiver tries them once at EA's token endpoint and stores them in the Keystore store (`ea.session`, with any cookie EA rotated) only if EA gave a token, records a good `ea` run and books a catch-up run. Answers `{"stored":1}`; 400 bad body, 422 EA refused, 502 EA not reachable. Never echoes the cookies. The only route that writes a secret over the network |
 | `GET /ea-signin` | none (no data) | Where the report's Settings "Sign in to EA" button points. The phone app's report screen catches it and opens its EA sign-in screen; a browser gets a page saying to use the phone app or `tools/auth-ea.swift` |
 | `POST /v1/sign-in` | none (same-origin only; the home server only, a 404 on the SHIELD) | The home server's sign-in page (`Html.signIn`, `sign-in.ts`; WP15 step 4): `{"code":"ABCD-EFGH"}`, a code from `playd setup-code` (`core/setup/SignInCode.kt`; `Content-Length` required, at most 1 KB). A right code answers 200 with the report's cookie, as the token link sets it, and `{"first":true,"token":<receiver token>}` the first time ever (for the Mac agent), `{"first":false}` after. Wrong, expired, used or never made: the same 403. 503 before there is a receiver token. On the home server a browser without the cookie gets this sign-in page where the SHIELD shows its access-link page |
+| `POST /v1/server` | the report cookie, same-origin and `X-CSRF`, as every report action (the home server only, a 404 on the SHIELD) | Settings' "This server" buttons (`ServerActions`, `settings.ts`; WP15 step 6): `{"action":"sign-in"\|"pair","origin":<the address the browser used>}`. `sign-in` makes a new one-time code ([SignInCode], replacing any other) and answers `{"code","link","svg","minutes"}`: the link opens the sign-in page with the code filled in (`/?code=…`; `sign-in.ts` takes it out of the address and signs in), at `PLAYD_URL`'s first address, else the browser's; `svg` is that link as a QR code. `pair` answers `{"svg","address"}`: the phone app's pairing code (`PhonePair`, the phone token) for the first `http://<private IPv4>:<port>` among `PLAYD_URL`'s addresses and the browser's. 400 with a message when no address fits, or the phone token is not made yet. The log says which was made, never a code or token |
 | `POST /v1/report-session` | Phone bearer token only (the receiver token gets 401) | The phone app's report screen signs in: no body read; answers `{"cookie":"pt_session","session":<value>,"max_age":2592000}`, the value the report link's cookie holds (derived from the receiver token, never the token). 401 before there is a receiver token. WP14 "Report screen in the phone app" |
 | `POST /v1/android-icon/<package>` | Phone bearer token | One 144×144 PNG up to 96 KiB for a known Android game |
 | `GET /v1/android-icon/<package>` | Report session cookie | Cached PNG, private for one hour |
@@ -1061,7 +1063,7 @@ WP16 Rust rewrite: after WP15, only when the user asks
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
-| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82). Step 3b (`:server`) built, tested and run on the Mac against the SHIELD's observations (PR #85). Step 4 (sign-in codes, secrets CLI) built and tested on the Mac (PR #86). Step 5 (image, compose file, CI, README) built and run in Docker on the Mac against the SHIELD's observations, inside the server budget; 6 open |
+| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82). Step 3b (`:server`) built, tested and run on the Mac against the SHIELD's observations (PR #85). Step 4 (sign-in codes, secrets CLI) built and tested on the Mac (PR #86). Step 5 (image, compose file, CI, README) built and run in Docker on the Mac against the SHIELD's observations, inside the server budget (PR #87). Step 6 (Settings "This server", sign-in and pairing codes, `PLAYD_URL`, neutral wording) built and tested on the Mac. Still open in WP15: the time zone setting, and checking the phone app and the Mac agent against a server |
 | WP16 Rust rewrite | Later, only on request (decision 10) |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
@@ -3030,3 +3032,63 @@ driven through `limactl shell`):
   code on a faster CPU.
 - **Not checked.** An amd64 build (CI builds both), a Raspberry Pi, Docker Desktop on Windows, and a collect run with keys, which needs the
   user's keys in the container. The SHIELD is untouched: `:app` still builds and passes its tests without the server-only flag.
+
+### WP15 · Step 6: Settings for the home server, `PLAYD_URL`, sign-in and pairing codes (2026-12-22)
+
+**What the TV screen shows, in the report.** On the home server Settings has a "This server" part (`report/ServerPanel.kt`, from
+`ServerActions.status`), after "Accounts and keys". The source cards and the week were already in the report, so it adds what only the TV had:
+- **Address:** `PLAYD_URL`, or a note that it is not set.
+- **Collect runs:** when the last run started (collect.json) and the soonest booked run (hourly, catch-up or early; `Scheduler.nextRun`).
+- **Storage:** observations stored, and the database's size with its WAL.
+- **Devices:** two buttons (below).
+- **Log:** the last 40 lines, newest first, in a closed `details` (`StdoutJournal` keeps them; the log never holds a secret).
+`Host.server` is null on the SHIELD, so its report is unchanged: it has the TV screen.
+
+**`PLAYD_URL`** (`Main.kt`, `ServerPanel.baseUrls`): one or more addresses, separated by spaces or commas. Each must be exactly
+`http(s)://host[:port]` (host name or IPv4; no user, path, query or fragment), or the server refuses to start and names the bad one. Inside a container
+the app sees the container's own address (a private 172.x one, which would pass the phone's checks and be wrong), so it never guesses. Without
+`PLAYD_URL` the codes use the address the browser opened Settings at, which `settings.ts` sends (`location.origin`, checked the same way).
+
+**The two buttons** (`POST /v1/server`, 4.4; the cookie, same-origin and CSRF checks of every report action). Each shows a QR code for two minutes:
+- **Sign in another device** replaces "Show phone link" and "Show Tailscale link", which put the receiver token in a QR code. It makes a one-time
+  code ([SignInCode], step 4) and shows it, with a QR code of `<address>/?code=<code>`. That opens the sign-in page, which takes the code out of the
+  address and the history and signs in. So after the first sign-in, nobody needs `docker exec`, and the token never appears in a link.
+- **Pair a phone** shows the phone app's pairing code (`PhonePair`, with the phone-only token and the Tailscale name when set). The phone app talks plain
+  HTTP to a private IPv4 address (`phone/core/PairLink.kt`), so the code uses the first such address among `PLAYD_URL`'s and the browser's. When
+  there is none (only HTTPS or a host name), it says to open Settings at the home network address or add it to `PLAYD_URL`. The phone app is unchanged.
+
+**Wording.** User-facing text that named the SHIELD is neutral now, on both:
+- "IGDB isn't set up: add its client ID and secret in Settings."
+- "Playd could not reach Nintendo".
+- "Connect IGDB in Settings…".
+- "Playd didn't answer."
+- The Settings field "SHIELD's MagicDNS name" is now "Tailscale name", with the example `playd.tail1234.ts.net`.
+- The source fixes no longer add "(or run tools/push-secret …)" or the Nintendo tool. Settings is the way on both, and the Mac tools stay in the README.
+- The SHIELD's own pages (the access-link page, the TV screen) keep their wording.
+
+**Tests.**
+- `:core` (+7, `ServerPanelTest`):
+  - the address rules and `PLAYD_URL` errors;
+  - pairing only to a private address over plain HTTP, identical to `PhonePair`'s;
+  - the SVG has exactly the QR code's dark modules;
+  - a sign-in code that redeems, `PLAYD_URL` before the browser's address, and log lines with no code;
+  - pairing with the first usable address, and never the receiver token;
+  - the route needs the cookie, CSRF and same origin, and is a 404 on the SHIELD;
+  - the panel only on the server, with the log escaped and no token in the page.
+- `:server` (+2): `Scheduler.lastRun` and `nextRun`; the log keeps its last 40 lines.
+- Changed: the fix texts' tests in `HtmlTest`, `TvStatusTest`, `XboxParseTest` and `NintendoParseTest`.
+
+**On the Mac** (`installDist`, a fresh data directory, port 18475, `PLAYD_URL=http://192.168.1.20:18475`):
+- A bad `PLAYD_URL` stopped start-up with `PLAYD_URL: "nope" is not an address like …`.
+- Signed in with a `setup-code` code. Settings showed the address, "not yet" and the next run a minute on, 0 observations, 0.2 MB, and the log.
+- `pair` answered the pairing code for `192.168.1.20:18475`.
+- `sign-in` answered a code with the link `http://192.168.1.20:18475/?code=…`. That address without the cookie served the sign-in page, and the
+  code signed a second client in (`{"first":false}`).
+- The log said "phone pairing code shown" and "sign-in code made", with no code or token.
+
+**Not checked:**
+- A phone pairing with a server, and the Mac agent sending to one (both only need the address; they need the user's devices).
+- Docker on Windows.
+
+**Still open in WP15:** the time zone setting ("For other people" above). Dates are London's in derive, the heatmap and the sources. A server
+should take its `TZ`, and changing it later needs a derive rebuild.

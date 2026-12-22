@@ -63,8 +63,8 @@ object Setup {
             Field("steamgriddb.apikey", "API key", true, "steamgriddb.com/profile/preferences/api. Without it artwork comes from the platforms only.", re("""[A-Za-z0-9]{16,128}"""), "16 to 128 letters and digits"),
         )),
         Integration("tailscale", "Tailscale", null, listOf(
-            Field("tailscale.host", "SHIELD's MagicDNS name", false, "The full name from the Tailscale admin console, like shield.tail1234.ts.net. Used for Show Tailscale link.",
-                { ReportLink.tailscaleHost(it) }, "a name like shield.tail1234.ts.net"),
+            Field("tailscale.host", "Tailscale name", false, "The full MagicDNS name of the machine Playd runs on, from the Tailscale admin console, like playd.tail1234.ts.net. Used for the Tailscale link and phone pairing.",
+                { ReportLink.tailscaleHost(it) }, "a name like playd.tail1234.ts.net"),
         )),
     )
 

@@ -116,6 +116,8 @@ class WebHooks(
     val setup: ((String) -> String)? = null,
     /** `POST /v1/setup/nintendo`: Settings' Nintendo sign-in, start and finish ([io.github.robhannan.playtracker.core.setup.SetupActions.nintendo]). */
     val nintendoSignIn: ((String) -> String)? = null,
+    /** `POST /v1/server`: the home server's Settings buttons, a sign-in code or the phone pairing code ([io.github.robhannan.playtracker.core.host.ServerActions]); null on the SHIELD. */
+    val server: ((String) -> String)? = null,
 )
 
 /** The receiver's request handling (4.4), on plain streams so it is tested on the Mac. */
@@ -646,6 +648,7 @@ object ReceiverLogic {
         }
         if (web?.setup != null && head.method == "POST" && head.path == "/v1/setup") return reportAction(head, input, token(), web.setup)
         if (web?.nintendoSignIn != null && head.method == "POST" && head.path == "/v1/setup/nintendo") return reportAction(head, input, token(), web.nintendoSignIn)
+        if (web?.server != null && head.method == "POST" && head.path == io.github.robhannan.playtracker.core.report.ServerPanel.PATH) return reportAction(head, input, token(), web.server)
         if (web?.wantChoice != null && head.method == "POST" && head.path == "/v1/want") return reportAction(head, input, token()) {
             web.wantChoice.invoke(WantToPlay.parseBody(it))
             """{"stored":1}"""

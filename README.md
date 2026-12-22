@@ -86,7 +86,10 @@ Copy [compose.yaml](compose.yaml) (and the [docker](docker) folder if you want H
 The report is on port 8473 (`http://<server-ip>:8473`). Two named volumes hold the state: `data` (the database, icons
 and the encrypted secrets) and `keys` (the key that encrypts the secrets, kept apart so a copy of `data` alone gives
 away no secrets). The container runs as user 10001 and is limited to 256 MB of memory. To set the time zone used for
-"today" and the hourly run, uncomment the `environment` and `TZ` lines in `compose.yaml`.
+"today" and the hourly run, uncomment the `environment` and `TZ` lines in `compose.yaml`. Set `PLAYD_URL` there too, to the address
+people open the report at (like `http://192.168.1.20:8473`; several, separated by spaces, if you also use an HTTPS one):
+inside a container Playd can't see the machine's own address, so without it the codes in Settings use the address
+your browser opened Settings at.
 
 ### Sign in
 
@@ -94,8 +97,12 @@ Browsers need a sign-in before they see the report. Make a one-time code and typ
 
     docker exec playd playd setup-code
 
-The code is good for 15 minutes and one sign-in, and only its hash is stored. Run it again for each new browser.
-`docker exec playd playd token` prints the token the Mac agent and the tools use.
+The code is good for 15 minutes and one sign-in, and only its hash is stored. After the first sign-in, add other
+browsers from **Settings → This server → Sign in another device**: it shows a new code and a QR code that opens the
+sign-in page with the code filled in. `docker exec playd playd token` prints the token the Mac agent and the tools use.
+
+**Settings → This server** also shows the address, the last and next collect run, the database's size and the recent
+log, which is what the SHIELD shows on the TV.
 
 ### Keys
 
@@ -122,6 +129,13 @@ Install the agent as in [step 9](#9-mac-agent-exact-sessions-for-mac-games-and-t
       | "$HOME/Library/Application Support/play-tracker/bin/play-tracker-agent" --store-token
 
 The tools in `tools/` take the server's address from `PLAY_TRACKER_RECEIVER`.
+
+### Phone app
+
+Install the Playd phone app and open it once, then choose **Settings → This server → Pair a phone** in the report
+and scan the QR code with the phone's camera. The phone app talks plain HTTP to a home network address, so the
+code uses the first `http://<private address>:<port>` in `PLAYD_URL` (or the address the browser used) and, when
+the Tailscale name is set in Settings, that name too. It holds the phone's own token, not the receiver token.
 
 ### HTTPS (to install the report as an app)
 

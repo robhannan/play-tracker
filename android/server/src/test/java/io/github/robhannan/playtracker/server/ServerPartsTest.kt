@@ -116,6 +116,37 @@ class ServerPartsTest {
         assertTrue("three nudges, none run yet (3 minutes on)", runs.isEmpty())
     }
 
+    @Test fun settingsSeesTheLastAndNextRun() {
+        val now = Instant.parse("2026-12-22T12:00:00Z")
+        val state = File(dir, "collect.json")
+        state.writeText(org.json.JSONObject().put("last_start", now.minus(Duration.ofMinutes(20)).toEpochMilli()).toString())
+        val s = Scheduler(state, { _, _ -> }, { now })
+        try {
+            assertNull("nothing booked before start", s.nextRun())
+            assertEquals(now.minus(Duration.ofMinutes(20)), s.lastRun())
+            s.start()
+            val next = s.nextRun()!!
+            assertTrue("about 40 minutes on: $next", Duration.between(now.plus(Duration.ofMinutes(39)), next) in Duration.ZERO..Duration.ofMinutes(1))
+            s.bookRefresh(io.github.robhannan.playtracker.core.Refresh.Console.XBOX)
+            assertTrue("the early run is sooner", s.nextRun()!! <= now.plus(io.github.robhannan.playtracker.core.Refresh.DELAY))
+        } finally {
+            s.stop()
+        }
+    }
+
+    @Test fun theLogKeepsItsRecentLinesForSettings() {
+        val out = System.out
+        System.setOut(java.io.PrintStream(java.io.ByteArrayOutputStream()))
+        try {
+            repeat(StdoutJournal.KEEP + 5) { StdoutJournal.log("line $it") }
+        } finally {
+            System.setOut(out)
+        }
+        val recent = StdoutJournal.recent()
+        assertEquals(StdoutJournal.KEEP, recent.size)
+        assertTrue(recent.first().endsWith(" line 5") && recent.last().endsWith(" line ${StdoutJournal.KEEP + 4}"))
+    }
+
     // ---- phone icons ----
 
     private fun png(w: Int, h: Int, format: String = "png"): ByteArray =

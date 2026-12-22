@@ -75,8 +75,8 @@ class NintendoParseTest {
     @Test fun errorMappingAndFixes() {
         assertTrue(NintendoParse.isUpdateRequired("""{"errorCode":"update_required","title":"UpdateRequiredException"}"""))
         assertTrue(!NintendoParse.isUpdateRequired("""{"errorCode":"other"}""")); assertTrue(!NintendoParse.isUpdateRequired(null))
-        assertTrue(Fixes.forError("nintendo", "Nintendo needs a new sign-in: run tools/auth-nintendo.ts start/finish")!!.contains("auth-nintendo.ts start"))
-        assertTrue(Fixes.forError("nintendo", "nintendo.session not set")!!.contains("auth-nintendo.ts start"))
+        assertTrue(Fixes.forError("nintendo", "Nintendo needs a new sign-in: run tools/auth-nintendo.ts start/finish")!!.contains("Start Nintendo sign-in in Settings"))
+        assertTrue(Fixes.forError("nintendo", "nintendo.session not set")!!.contains("Start Nintendo sign-in in Settings"))
         assertTrue(Fixes.forError("nintendo", "Nintendo needs a newer Parental Controls app version (update the version/build constants)")!!.contains("APP_VERSION"))
         assertTrue(Fixes.forError("nintendo", "nintendo rate limited (429)")!!.contains("temporary"))
         assertNull(Fixes.forError("nintendo", "nintendo daily summaries response not understood"))
