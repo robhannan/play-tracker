@@ -135,6 +135,19 @@ object StoryOverrides {
     fun latestStoredFor(all: List<StoredStoryOverride>, keys: Set<KeyRef>): StoredStoryOverride? =
         all.filter { !it.override.action.isTrophy && it.override.dlc == null && it.override.game in keys }.maxWithOrNull(order)
 
+    /**
+     * The endings picked by hand on [keys] other than the one [latest] names: each key's own latest story decision, when that is a plain pick (not a
+     * collection). Before a merge each edition had its own pick; after it only the latest applies, so these let the classifier keep an earlier pick of the
+     * same ending on another edition ([StoryGame.otherPicks]).
+     */
+    fun otherKeyPicks(all: List<StoredStoryOverride>, keys: Set<KeyRef>, latest: StoryOverride?): List<AchRef> {
+        if (latest?.action != StoryAction.STORY_ACH || latest.needAll || latest.campaigns.isNotEmpty()) return emptyList()
+        return all.filter { !it.override.action.isTrophy && it.override.dlc == null && it.override.game in keys && it.override.game != latest.game }
+            .groupBy { it.override.game }.values.mapNotNull { it.maxWithOrNull(order)?.override }
+            .filter { it.action == StoryAction.STORY_ACH && !it.needAll && it.campaigns.isEmpty() }
+            .flatMap { listOfNotNull(it.ach) + it.also }
+    }
+
     /** The decision that applies to a game with these [keys]: the latest among the stored ones that name one of them. Null when none (or when it is a reset). */
     fun latestFor(all: List<StoredStoryOverride>, keys: Set<KeyRef>): StoryOverride? =
         latestStoredFor(all, keys)?.override?.takeIf { it.action != StoryAction.RESET }

@@ -47,7 +47,8 @@ object Games {
     )
     private val pcSuffix = Regex("""(?:$PC)[)\]]?$""", RegexOption.IGNORE_CASE)
 
-    private fun genericTitle(title: String): String {
+    /** [title] without a recognised trailing platform tag: the name a merged game shows. */
+    fun genericTitle(title: String): String {
         val base = platformSuffix.replace(title, "").trimEnd()
         return base.takeIf { it.any(Char::isLetterOrDigit) } ?: title
     }
@@ -113,9 +114,11 @@ object Games {
      * An `alias` observation's payload: `{"action": "merge"|"split", "a": {"source", "source_game_id"}, "b": {...}}`.
      * `merge` needs a and b (join their games; confirming a name merge is a merge of the two keys); `split` needs a only (detach
      * a from every automatic and earlier user link; it becomes a game of its own). `reset` (added in WP9) needs a only: forget every
-     * earlier user decision about a (merges and splits), so the automatic rules apply to it again. Null when it isn't one of these.
+     * earlier user decision about a (merges, splits and primary), so the automatic rules apply to it again. `primary` needs a only:
+     * the game a belongs to takes its name from a instead of from its earliest-seen key; it changes no grouping, and among the keys
+     * of one game the latest primary decision wins. Null when it isn't one of these.
      */
-    class Decision(val merge: Boolean, val a: GameKey, val b: GameKey?, val reset: Boolean = false)
+    class Decision(val merge: Boolean, val a: GameKey, val b: GameKey?, val reset: Boolean = false, val primary: Boolean = false)
 
     fun parseDecision(p: JSONObject): Decision? {
         fun key(o: Any?): GameKey? {
@@ -129,6 +132,7 @@ object Games {
             "merge" -> key(p.opt("b"))?.takeIf { it != a }?.let { Decision(true, a, it) }
             "split" -> Decision(false, a, null)
             "reset" -> Decision(false, a, null, reset = true)
+            "primary" -> Decision(false, a, null, primary = true)
             else -> null
         }
     }
@@ -150,15 +154,17 @@ object Games {
         // User decisions in time order (ties by payload text so the result never depends on input order).
         val edges = LinkedHashSet<Pair<Int, Int>>()
         val detached = HashSet<Int>()
+        val primaryAt = HashMap<Int, Int>()   // key index -> position of its latest primary decision
         val decisions = aliasObservations.sortedWith(compareBy({ it.observedAt }, { it.payload.toString() }))
-        for (o in decisions) {
+        for ((n, o) in decisions.withIndex()) {
             val d = parseDecision(o.payload)
             if (d == null) { log("alias ignored: unrecognised payload"); continue }
             val a = index[d.a]
             val b = d.b?.let { index[it] }
             if (a == null || (d.merge && b == null)) { log("alias ignored: unknown game"); continue }
             if (d.merge) edges.add(minOf(a, b!!) to maxOf(a, b))
-            else if (d.reset) { edges.removeAll { it.first == a || it.second == a }; detached.remove(a) }
+            else if (d.primary) primaryAt[a] = n
+            else if (d.reset) { edges.removeAll { it.first == a || it.second == a }; detached.remove(a); primaryAt.remove(a) }
             else { edges.removeAll { it.first == a || it.second == a }; detached.add(a) }
         }
         val userKeys = HashSet<Int>().apply { edges.forEach { add(it.first); add(it.second) }; addAll(detached) }
@@ -184,10 +190,19 @@ object Games {
             gameIds[i] = id
         }
         val names = arrayOfNulls<String>(firstOfGroup.size + 1)
+        fun nameOf(i: Int) = sorted[i].name?.trim()?.let { if (i in detached) it else genericTitle(it) }?.ifEmpty { null }
         for (i in sorted.indices) {
-            val n = sorted[i].name?.trim()?.let { if (i in detached) it else genericTitle(it) }
-            if (names[gameIds[i]] == null && !n.isNullOrEmpty()) names[gameIds[i]] = n
+            val n = nameOf(i)
+            if (names[gameIds[i]] == null && n != null) names[gameIds[i]] = n
         }
+        // A primary decision names its game: the latest one among the game's keys whose key has a name.
+        val primaryOf = HashMap<Int, Pair<Int, String>>()
+        for ((i, at) in primaryAt) {
+            val n = nameOf(i) ?: continue
+            val g = gameIds[i]
+            if ((primaryOf[g]?.first ?: -1) < at) primaryOf[g] = at to n
+        }
+        for ((g, p) in primaryOf) names[g] = p.second
         val games = firstOfGroup.mapIndexed { n, first -> GameRow(n + 1, names[n + 1] ?: sorted[first].key.sourceGameId) }
         val aliases = sorted.mapIndexed { i, g ->
             val first = firstOfGroup[gameIds[i] - 1]

@@ -35,7 +35,10 @@ sealed class ResolveAction {
      */
     data class Split(val keys: List<KeyRef>, val together: Boolean) : ResolveAction()
 
-    /** Forget the user's earlier merges and splits of [keys]; the automatic rules apply again (this is the undo). */
+    /** The game [a] belongs to takes its name from [a] (the "primary" key of a merged game). Reset on [a] forgets it. */
+    data class Primary(val a: KeyRef) : ResolveAction()
+
+    /** Forget the user's earlier merges, splits and primary choices of [keys]; the automatic rules apply again (this is the undo). */
     data class Reset(val keys: List<KeyRef>) : ResolveAction()
 
     data class Visibility(val keys: List<KeyRef>, val hidden: Boolean) : ResolveAction()
@@ -50,6 +53,7 @@ sealed class ResolveAction {
  * Body: one JSON object, or an array of up to [MAX_ACTIONS], each with an `action`:
  *  - `{"action":"merge","a":KEY,"b":KEY}`
  *  - `{"action":"split","keys":[KEY,...],"together":true}` (or `"a":KEY` for one key)
+ *  - `{"action":"primary","a":KEY}`
  *  - `{"action":"reset","keys":[KEY,...]}`
  *  - `{"action":"hide"|"restore","keys":[KEY,...]}`
  *  - `{"action":"assign","interval":{"device":"PS5","start":"...Z"},"game":KEY}`
@@ -84,6 +88,7 @@ object Resolve {
             ResolveAction.Merge(a, b)
         }
         "split" -> ResolveAction.Split(keys(o), o.opt("together") != false)
+        "primary" -> ResolveAction.Primary(key(o.opt("a"), "a"))
         "reset" -> ResolveAction.Reset(keys(o))
         "hide", "restore" -> ResolveAction.Visibility(keys(o), o.getString("action") == "hide")
         "assign" -> {
@@ -94,7 +99,7 @@ object Resolve {
             try { Instant.parse(start) } catch (e: DateTimeParseException) { throw InvalidObservation("interval.start must be an ISO-8601 UTC time") }
             ResolveAction.Assign(device, start, key(o.opt("game"), "game"))
         }
-        else -> throw InvalidObservation("action must be merge, split, reset, hide, restore or assign")
+        else -> throw InvalidObservation("action must be merge, split, primary, reset, hide, restore or assign")
     }
 
     /**
@@ -183,6 +188,10 @@ object Resolve {
                 a.keys.forEach(::known)
                 a.keys.forEach { add(Kind.ALIAS, JSONObject().put("action", "split").put("a", it.toJson())) }
                 if (a.together) a.keys.drop(1).forEach { add(Kind.ALIAS, JSONObject().put("action", "merge").put("a", a.keys[0].toJson()).put("b", it.toJson())) }
+            }
+            is ResolveAction.Primary -> {
+                known(a.a)
+                add(Kind.ALIAS, JSONObject().put("action", "primary").put("a", a.a.toJson()))
             }
             is ResolveAction.Reset -> {
                 a.keys.forEach(::known)

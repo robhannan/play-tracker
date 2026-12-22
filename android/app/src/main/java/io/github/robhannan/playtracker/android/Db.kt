@@ -1316,7 +1316,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                     "JOIN game_aliases a ON a.source = g.source AND a.source_game_id = g.source_game_id WHERE g.status = 'ok' " +
                     "ORDER BY a.game_id, CASE WHEN g.how = 'user' THEN 0 ELSE 1 END, " +
                     // the same match as the game page (IgdbPick.select), so the card's date and genres are the ones the page shows
-                    "CASE g.source WHEN 'steam' THEN 0 WHEN 'psn' THEN 1 WHEN 'xbox' THEN 2 WHEN 'nintendo' THEN 3 ELSE 9 END, g.source, g.source_game_id",
+                    "$IGDB_SOURCE_RANK, g.source, g.source_game_id",
                 null,
             ).use { c ->
                 while (c.moveToNext()) {
@@ -1337,6 +1337,9 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             }
             return out
         }
+
+        /** SQL rank of an `igdb_game g` row's key, the order IgdbPick.select uses: every pick of a merged game's IGDB match must agree with the game page. */
+        const val IGDB_SOURCE_RANK = "CASE g.source WHEN 'steam' THEN 0 WHEN 'psn' THEN 1 WHEN 'xbox' THEN 2 WHEN 'nintendo' THEN 3 ELSE 9 END"
 
         /** One game's IGDB data for its page: the match in use, its details, and which similar games and DLC are in the library (null when nothing is stored for the game). */
         fun igdbDetail(db: SQLiteDatabase, gameId: Int): IgdbDetail? {

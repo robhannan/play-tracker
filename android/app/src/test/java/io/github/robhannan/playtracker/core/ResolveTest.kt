@@ -161,4 +161,18 @@ class ResolveTest {
         assertEquals(Derive.run(cluster()), Derive.run(cluster() + a))
         assertFalse(Derive.KINDS.contains(Kind.ASSIGN))
     }
+
+    @Test fun makingAKeyPrimaryRenamesTheMergedGame() {
+        val base = cluster()
+        val merge = obs(Resolve.parse("""{"action":"merge","a":{"source":"steam","source_game_id":"553850"},"b":{"source":"steam","source_game_id":"999"}}"""))
+        val primary = obs(Resolve.parse("""{"action":"primary","a":{"source":"steam","source_game_id":"999"}}"""), at = Instant.parse("2026-12-17T10:00:00Z"))
+        assertEquals(ResolveAction.Primary(KeyRef("steam", "999")), Resolve.parse("""{"action":"primary","a":{"source":"steam","source_game_id":"999"}}""").single())
+        assertEquals("primary", primary.single().payload.getString("action"))
+        assertEquals(Kind.ALIAS, primary.single().kind)
+        assertEquals(listOf("HELLDIVERS"), Derive.run(base + merge).games.map { it.name })
+        assertEquals(listOf("Other"), Derive.run(base + merge + primary).games.map { it.name })
+        assertEquals(how(base + merge), how(base + merge + primary))
+        bad("""{"action":"primary"}""")
+        try { obs(Resolve.parse("""{"action":"primary","a":$k1}"""), known = { false }); fail("unknown key accepted") } catch (e: InvalidObservation) { /* expected */ }
+    }
 }

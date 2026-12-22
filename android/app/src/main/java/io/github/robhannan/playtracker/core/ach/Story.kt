@@ -47,8 +47,12 @@ data class StoryIgdb(val modes: List<String>, val genres: List<String>, val ttbN
     }
 }
 
-/** A game for the classifier: all the items of all its source keys, IGDB's view, and the person's latest decision, if any. */
-class StoryGame(val name: String, val items: List<AchItem>, val igdb: StoryIgdb? = null, val override: StoryOverride? = null)
+/**
+ * A game for the classifier: all the items of all its source keys, IGDB's view, and the person's latest decision, if any. [otherPicks]: the endings picked by
+ * hand on the game's other keys (each key's own latest decision, see [StoryOverrides.otherKeyPicks]), so a merge of two editions that each had the same
+ * ending picked keeps both: the latest pick also counts as finished by an ending of the same name on another key.
+ */
+class StoryGame(val name: String, val items: List<AchItem>, val igdb: StoryIgdb? = null, val override: StoryOverride? = null, val otherPicks: List<AchRef> = emptyList())
 
 object Story {
     /** A group larger than this is not a set of endings (a roguelike's ten) and stays unknown. */
@@ -380,8 +384,20 @@ object Story {
                     return StoryOutcome.Story(null, done, date, Confidence.HIGH, "collection", true, members = members, allOf = true)
                 }
                 val i = find(r) ?: return StoryOutcome.Unknown("the achievement chosen by hand is not in the fetched data yet")
-                if (o.also.isEmpty()) return StoryOutcome.Story(ref(i), i.earned, i.earnedAt, Confidence.HIGH, "chosen by hand", true)
-                val all = (listOf(i) + o.also.mapNotNull(::find)).distinctBy { Triple(it.source, it.sourceGameId, it.achId) }
+                // The same ending picked on another key of a merged game (another edition): an extra "any of" member. Matched by name, never by id
+                // (PSN trophy ids repeat across every game), and only for a plain pick, never a collection.
+                val names = (listOf(i) + o.also.mapNotNull(::find)).mapTo(HashSet()) { it.name.trim().lowercase() }
+                val editions = if (o.needAll) emptyList() else g.otherPicks.mapNotNull(::find).filter { it.name.trim().lowercase() in names }
+                    .filter { e -> e.source != i.source || e.sourceGameId != i.sourceGameId }
+                if (o.also.isEmpty() && editions.isEmpty()) return StoryOutcome.Story(ref(i), i.earned, i.earnedAt, Confidence.HIGH, "chosen by hand", true)
+                if (o.also.isEmpty() && !o.needAll) {
+                    val all = (listOf(i) + editions).distinctBy { Triple(it.source, it.sourceGameId, it.achId) }
+                    val earned = all.filter { it.earned }
+                    val rep = earned.minByOrNull { it.earnedAt ?: "9999" } ?: i
+                    return StoryOutcome.Story(ref(rep), earned.isNotEmpty(), earned.mapNotNull { it.earnedAt }.minOrNull(), Confidence.HIGH,
+                        "chosen by hand (the same ending on ${all.size} merged keys)", true)
+                }
+                val all = (listOf(i) + o.also.mapNotNull(::find) + editions).distinctBy { Triple(it.source, it.sourceGameId, it.achId) }
                 val earned = all.filter { it.earned }
                 val ms = all.map { StoryMember(ref(it), it.earned, if (it.earned) it.earnedAt else null) }
                 if (o.needAll) {

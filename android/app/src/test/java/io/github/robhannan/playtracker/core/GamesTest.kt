@@ -162,4 +162,33 @@ class GamesTest {
         assertEquals("an EA-only game keeps its tag", "Dead Space (2008)", names[game["only-ea"]])
         assertEquals("name", r.aliases.single { it.sourceGameId == "mass-effect-2" }.how)
     }
+
+    @Test fun aPrimaryDecisionNamesTheMergedGameWithoutRegrouping() {
+        fun g(src: String, id: String, name: String?, seen: String) = GameInfo(GameKey(src, id), name, seen, null)
+        fun alias(at: String, json: String) = Observation("manual", Kind.ALIAS, at, null, null, null, JSONObject(json), "a$at")
+        fun k(src: String, id: String) = """{"source":"$src","source_game_id":"$id"}"""
+        val infos = listOf(
+            g("xbox", "X", "Halo MCC (PC)", "2026-01-01T00:00:00Z"),
+            g("steam", "1", "Halo: The Master Chief Collection", "2026-01-02T00:00:00Z"),
+            g("psn", "P", null, "2026-01-03T00:00:00Z"),
+        )
+        val merge = listOf(alias("2026-02-01T00:00:00Z", """{"action":"merge","a":${k("xbox", "X")},"b":${k("steam", "1")}}"""))
+        val merged = Games.resolve(infos, merge)
+        assertEquals("the earliest-seen key names it", "Halo MCC", merged.games.single { it.id == merged.gameOf[GameKey("xbox", "X")] }.name)
+
+        val toSteam = merge + alias("2026-02-02T00:00:00Z", """{"action":"primary","a":${k("steam", "1")}}""")
+        val swapped = Games.resolve(infos, toSteam)
+        assertEquals(merged.gameOf, swapped.gameOf)
+        assertEquals(merged.aliases, swapped.aliases)
+        assertEquals("Halo: The Master Chief Collection", swapped.games.single { it.id == swapped.gameOf[GameKey("xbox", "X")] }.name)
+        assertEquals("order of input does not matter", swapped.games, Games.resolve(infos.reversed(), toSteam.reversed()).games)
+
+        val back = toSteam + alias("2026-02-03T00:00:00Z", """{"action":"primary","a":${k("xbox", "X")}}""")
+        assertEquals("the latest primary wins", merged.games, Games.resolve(infos, back).games)
+        val reset = toSteam + alias("2026-02-03T00:00:00Z", """{"action":"reset","a":${k("steam", "1")}}""")
+        assertEquals("reset forgets it (and the merge)", Games.resolve(infos, emptyList()).games.map { it.name }.sorted(), Games.resolve(infos, reset).games.map { it.name }.sorted())
+        val nameless = merge + alias("2026-02-02T00:00:00Z", """{"action":"primary","a":${k("psn", "P")}}""")
+        assertEquals("a key with no name changes nothing", Games.resolve(infos, merge).games, Games.resolve(infos, nameless).games)
+        assertEquals(true, Games.parseDecision(JSONObject("""{"action":"primary","a":${k("psn", "P")}}"""))!!.primary)
+    }
 }

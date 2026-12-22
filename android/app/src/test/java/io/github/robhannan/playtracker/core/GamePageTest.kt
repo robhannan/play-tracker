@@ -38,6 +38,17 @@ class GamePageTest {
     private fun fact(src: String, id: String, plat: String, minutes: Int?, lp: String? = null, title: String? = null, category: String? = null, plays: Int? = null, concept: Long? = null) =
         ReportFact(src, id, plat, title, "2026-12-16T10:00:00Z", minutes, lp, null, category, plays, concept)
 
+    @Test fun aMergedGameWithTwoNamesOffersMakePrimaryOnTheOtherKey() {
+        val keys = listOf(key("steam", "1", "user"), key("xbox", "X", "user"))
+        val facts = listOf(fact("steam", "1", "steam", 60, title = "Halo: The Master Chief Collection"), fact("xbox", "X", "xbox", 30, title = "Halo MCC (PC)"))
+        val html = page(detail(name = "Halo MCC", keys = keys, facts = facts))
+        assertTrue(html.contains("data-act=\"primary\" data-k=\"steam|1\""))
+        assertFalse(html.contains("data-k=\"xbox|X\""))
+        assertTrue(html.contains("<span class=\"pill\">primary</span>"))
+        val same = page(detail(name = "Halo", keys = keys, facts = facts.map { it.copy(title = "Halo") }))
+        assertFalse("nothing to swap when the names agree", same.contains("data-act=\"primary\""))
+    }
+
     @Test fun posterBadgeAcceptsAnyCompletedListAndNeverJustPlaytime() {
         val steam = AchRow("steam", "1", 10, 10)
         val xbox = AchRow("xbox", "2", 1, null)

@@ -84,7 +84,7 @@ class StoryStats(val games: Int, val stale: Int, val computed: Int, val deferred
 
 object StoryResults {
     /** Bump when the classifier or this mapping changes meaning: every stored result is then recomputed once. */
-    const val VERSION = 7
+    const val VERSION = 8
 
     /**
      * The outcome for one merged game, assembled the way `tools/story-coverage` does: the items of all its keys, IGDB's modes and time to beat, and the latest
@@ -92,7 +92,9 @@ object StoryResults {
      */
     fun outcomeFor(name: String, keys: List<KeyRef>, byKey: Map<Pair<String, String>, List<AchItem>>, igdbJson: String?, overrides: List<StoredStoryOverride>): StoryOutcome {
         val items = keys.flatMap { byKey[it.source to it.sourceGameId].orEmpty() }
-        return Story.classify(StoryGame(name, items, StoryIgdb.from(igdbJson), StoryOverrides.latestFor(overrides, keys.toSet())))
+        val ks = keys.toSet()
+        val latest = StoryOverrides.latestFor(overrides, ks)
+        return Story.classify(StoryGame(name, items, StoryIgdb.from(igdbJson), latest, StoryOverrides.otherKeyPicks(overrides, ks, latest)))
     }
 
     private fun rows(o: StoryOutcome.Story): List<StoryMemberRow> =

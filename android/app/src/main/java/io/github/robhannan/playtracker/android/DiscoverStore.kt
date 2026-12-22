@@ -85,7 +85,7 @@ internal object DiscoverStore {
         sql.rawQuery(
             "SELECT a.game_id, m.json FROM game_aliases a JOIN igdb_game g ON g.source=a.source AND g.source_game_id=a.source_game_id " +
                 "JOIN igdb_meta m ON m.id=g.igdb_id WHERE g.status='ok' AND a.game_id IN (${ratings.keys.joinToString(",")}) " +
-                "ORDER BY a.game_id, CASE WHEN g.how='user' THEN 0 ELSE 1 END, g.source, g.source_game_id", null,
+                "ORDER BY a.game_id, CASE WHEN g.how='user' THEN 0 ELSE 1 END, ${Db.IGDB_SOURCE_RANK}, g.source, g.source_game_id", null,
         ).use {
             while (it.moveToNext()) {
                 val id = it.getInt(0)
