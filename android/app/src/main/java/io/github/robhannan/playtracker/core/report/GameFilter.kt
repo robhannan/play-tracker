@@ -185,7 +185,7 @@ internal object GameFilter {
 .layouts button{display:grid;place-items:center;background:none;border:0;color:var(--muted);width:40px;height:36px;padding:0;border-radius:9px}
 .layouts [aria-pressed=true]{color:var(--btnfg);background:var(--btn)}
 #gempty{text-align:center;padding:36px 12px;background:var(--raised);border-radius:var(--r)}
-@media(max-width:540px){
+@media(max-width:660px){
  .frow{grid-template-columns:repeat(2,minmax(0,1fr))}
  .fl select{font-size:.8rem}
  .fx{gap:8px}
@@ -195,6 +195,18 @@ internal object GameFilter {
  #gfd:not([open])>summary{font-size:0;gap:0;width:38px;min-height:38px;justify-content:center;border-radius:50%;background:var(--accent-bg)}
  #gfd:not([open])>summary:after{display:none}
  #gfd:not([open]) #gfn:not(:empty):before{content:"";display:block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin:-16px -6px 0 0}
+}
+@media(max-width:660px){
+ .quick{grid-area:3/1/4/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}
+ .sort-pair{grid-column:1/-1;margin-right:46px}
+ .quick .fl,.quick select{min-width:0;width:100%;max-width:none}
+ .quick>.fl:only-of-type{grid-column:1/-1}
+ #gfd:not([open]){align-self:start;grid-row:3}
+ .fx:has(#gfd[open]) .sort-pair{margin:0}
+}
+@media(max-width:380px){
+ .search-row{flex-wrap:wrap;justify-content:space-between}
+ .fx .search{flex-basis:100%}
 }
 @media(forced-colors:active){.fl:after{display:none}.fl select{appearance:auto}}
 .pfs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}

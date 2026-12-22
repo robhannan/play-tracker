@@ -130,7 +130,7 @@ object Hero {
 @media(hover:hover){.report nav a.replay:hover{color:#fff;filter:brightness(1.12)}}
 .sync{display:flex;align-items:center;gap:9px;margin-left:auto}
 .sync:before{content:"";background:#73dbb8;width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 4px #73dbb820}
-.sync.warning:before{background:#ff9568}.sync.waiting:before{background:#aaa}
+.sync.warning:before{background:var(--bad)}.sync.waiting:before{background:#aaa}
 .hbcap{display:flex;align-items:flex-start;flex-direction:column;gap:14px;width:fit-content;max-width:70%;padding:3% 4% 5%;text-decoration:none;color:white;text-shadow:0 2px 8px #0009}
 .hbl{color:#ded0ff;letter-spacing:1.2px;text-transform:uppercase;font-size:.71rem;font-weight:700}
 .hbn{font-size:clamp(1.6rem,4vw,3rem);line-height:1.1;font-weight:700;max-width:100%}
@@ -147,5 +147,6 @@ object Hero {
  .hbcap{padding:20px 4% 32px;max-width:82%}.hblogo{max-width:45vw;max-height:90px}
  .game-link{min-height:36px;padding:0 14px}
 }
+@media(max-width:360px){.report nav{gap:6px}.report nav a.replay{padding:5px 8px}.report nav a.replay svg{display:none}}
 """
 }

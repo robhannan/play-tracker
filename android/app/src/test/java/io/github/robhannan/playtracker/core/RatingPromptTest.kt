@@ -44,6 +44,7 @@ class RatingPromptTest {
             mapOf(3 to StoryBrief(StoryState.FINISHED, "2026-12-19")))
         assertEquals(listOf("completed-2026-12-19", "100h", "10h"), prompts(data).map { it.milestone })
         val html = Html.render(data, "csrf")
+        assertTrue(html.substringBefore("</main>").contains("""<aside class="rating-prompt" """))
         val toast = html.substringAfter("""<aside class="rating-prompt" """).substringBefore("</aside>")
         assertTrue(toast.contains("Game &amp; 3") && toast.contains("Still 4 stars?"))
         assertEquals(4, Regex("""aria-pressed="true"""").findAll(toast).count())

@@ -43,7 +43,7 @@ internal object DiscoverView {
                 used[game.id] = game
                 val image = game.banner() ?: game.choice.cover?.src
                 append("""<article class="spotlight"${if (i != 0) " hidden" else ""}>""")
-                if (image != null) append("""<img src="${esc(image)}" alt=""${if (i != 0) " loading=\"lazy\"" else ""}>""")
+                if (image != null) append("""<img src="${esc(image)}" alt="" onerror="${Html.ON_ERROR_DROP}"${if (i != 0) " loading=\"lazy\"" else ""}>""")
                 append("""<div><strong>✦ ${esc(slide.title)}</strong><h3>${esc(game.info.name)}</h3>""")
                 slide.reason?.let { append("<p>${esc(it)}</p>") }
                 game.info.summary?.let { append("""<p class="synopsis">${esc(it)}</p>""") }
@@ -184,9 +184,9 @@ internal object DiscoverView {
         val info = game.info
         val banner = game.banner()
         append("""<template id="$prefix-${game.id}"><div class="pick-scroll"><div class="pick-art">""")
-        banner?.let { append("""<img src="${esc(it)}" alt="">""") }
+        banner?.let { append("""<img src="${esc(it)}" alt="" onerror="${Html.ON_ERROR_DROP}">""") }
         append("""<div class="pick-heading">""")
-        game.choice.cover?.let { append("""<img src="${esc(it.src)}" alt="">""") }
+        append(poster(game))
         append("<div>")
         info.developers.firstOrNull()?.let { append("""<small>${esc(it)}</small>""") }
         append("""<h3 id="pick-name">${esc(info.name)}</h3>""")
@@ -220,7 +220,11 @@ internal object DiscoverView {
         append("""<button class="quiet" data-dismiss="${game.id}">Not interested</button></div></template>""")
     }
 
-    private fun poster(game: Discovery) = game.choice.cover?.let { """<img loading="lazy" src="${esc(it.src)}" alt="">""" } ?: "<span></span>"
+    private fun poster(game: Discovery) = buildString {
+        append("""<span class="pick-cover" aria-hidden="true">""").append(esc(Html.monogram(game.info.name)))
+        game.choice.cover?.let { append("""<img src="${esc(it.src)}" alt=""${Html.imgAttrs(Html.ON_ERROR_DROP)}>""") }
+        append("</span>")
+    }
 
     const val CSS = """
 .dismissed summary svg{margin-left:auto;color:var(--muted)}
@@ -232,7 +236,7 @@ internal object DiscoverView {
 #discover button[data-open]:hover b{color:var(--accent)}
 #discover .discover-strip button{min-width:0;overflow-wrap:anywhere}
 #discover h3{font-size:1.2rem;margin:24px 0 12px;justify-content:space-between;flex-wrap:wrap}
-#discover .spotlight{position:relative;isolation:isolate;overflow:hidden;border-radius:18px;color:white;background:#17132b}
+#discover .spotlight{position:relative;isolation:isolate;overflow:hidden;border-radius:18px;color:white;background:linear-gradient(135deg,#5e4998,#17132b)}
 /* Every slide shares one grid cell, so the carousel keeps the tallest slide's height while browsing. */
 #discover .spotlights{position:relative;user-select:none;-webkit-user-select:none}
 .spotlights>div:first-child{display:grid}
@@ -249,12 +253,15 @@ internal object DiscoverView {
 .discover-strip{display:flex;gap:var(--poster-gap);overflow-x:auto;scroll-snap-type:x proximity;padding:4px}
 #discover button[data-open]:not(.spotlight button){color:inherit;background:none;border:0;text-align:left;padding:0}
 .discover-strip button{flex:0 0 clamp(116px,30vw,158px);scroll-snap-align:start;display:flex;flex-direction:column;gap:4px}
-.discover-strip img,.discover-strip span,.discover-chart img{width:100%;aspect-ratio:var(--poster-ratio);object-fit:cover;border-radius:var(--poster-radius);background:var(--raised);margin-bottom:4px}
+.pick-cover{display:grid;place-items:center;position:relative;overflow:hidden;color:white;font-size:1.6rem;font-weight:700}
+span.pick-cover{background:linear-gradient(145deg,#7153c1,#36256b)}
+.pick-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.discover-strip .pick-cover,.discover-chart .pick-cover{width:100%;aspect-ratio:var(--poster-ratio);border-radius:var(--poster-radius);margin-bottom:4px}
 .discover-strip small{color:var(--muted);font-weight:400;font-size:.8rem}
 .discover-chart:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 24px;margin-top:8px}
 #discover .discover-chart button[data-open]{display:flex;align-items:center;gap:var(--row-gap);padding:var(--row-pad) 0;border-top:1px solid var(--border)}
 .discover-chart em{color:var(--accent);font-size:1.1rem;min-width:40px}
-.discover-chart img{width:var(--thumb-width);margin:0;border-radius:var(--thumb-radius)}
+.discover-chart .pick-cover{flex:none;font-size:.82rem;width:var(--thumb-width);margin:0;border-radius:var(--thumb-radius)}
 .discover-chart small{margin-left:auto;color:var(--ok);white-space:nowrap}
 #pick-dialog{color:var(--text);background:var(--surface);border:0;border-radius:22px;width:min(94%,540px);padding:0;overflow:hidden;box-shadow:0 24px 90px #0007}
 #pick-dialog::backdrop{background:#090616b8;backdrop-filter:blur(6px)}
@@ -267,9 +274,9 @@ internal object DiscoverView {
 .pick-art:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 12%,#09071385 44%,#090713f7);z-index:-1}
 .pick-heading{display:flex;gap:16px;align-items:flex-end;padding:68px 20px 20px}
 .pick-art>img+.pick-heading{padding-top:clamp(94px,24vw,136px)}
-.pick-heading>img{width:23%;aspect-ratio:264/374;object-fit:cover;border-radius:9px;box-shadow:0 3px 14px #0006;outline:1px solid #ffffff38;flex:none}
+.pick-heading>.pick-cover{width:23%;aspect-ratio:264/374;object-fit:cover;border-radius:9px;box-shadow:0 3px 14px #0006;outline:1px solid #ffffff38;flex:none}
 #pick-dialog h3{display:block;font-size:clamp(1.35rem,5.6vw,1.9rem);line-height:1.09;letter-spacing:-.55px;margin:5px 0 7px;text-shadow:0 1px 6px #0008}
-.pick-heading small,.pick-heading span{font-size:.81rem;line-height:1.4;display:block;text-shadow:0 1px 5px #000}
+.pick-heading small,.pick-heading div>span{font-size:.81rem;line-height:1.4;display:block;text-shadow:0 1px 5px #000}
 .pick-heading small{font-weight:650;color:#e0d8ff}
 .pick-body{padding:18px 20px;line-height:1.55}
 .pick-body p{margin:16px 0 0}

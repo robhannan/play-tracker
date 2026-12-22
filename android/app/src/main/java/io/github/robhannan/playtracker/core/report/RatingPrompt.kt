@@ -77,7 +77,7 @@ internal object RatingPrompt {
     }
 
     const val CSS = GameHeader.PREFERENCE_CSS + """
-.rating-prompt{position:fixed;z-index:20;bottom:calc(84px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(92%,420px);padding:12px 14px 7px;border-radius:21px;background:var(--raised);border:1px solid var(--border);box-shadow:0 5px 20px #0003;text-align:center}
+.rating-prompt{margin:20px var(--pad);padding:12px 14px 7px;border-radius:21px;background:var(--raised);border:1px solid var(--border);box-shadow:var(--shadow);text-align:center}
 .prompt-title,.prompt-actions,.rating-prompt button{display:flex;align-items:center;justify-content:center;gap:8px}
 .prompt-title>div,.prompt-actions button{flex:1;min-width:0}
 .prompt-title strong{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:16px}
@@ -101,6 +101,6 @@ internal object RatingPrompt {
 .prompt-actions [aria-pressed=true] svg{fill:currentColor}
 @media(hover:hover){.prompt-actions button:hover{background:var(--accent-bg)}}
 @media print{.rating-prompt{display:none}}
-body:has(input:focus,textarea:focus,select:focus) .rating-prompt{display:none}
+@media(min-width:680px){.rating-prompt:not([hidden]){display:grid;grid-template-columns:1fr 1fr;align-items:center;padding:12px;gap:24px}.prompt-actions{margin:0;padding:0;border:0;border-left:1px solid var(--border)}}
 """
 }

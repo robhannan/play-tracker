@@ -127,6 +127,8 @@ object Html {
             .sortedWith(compareByDescending<Row> { it.sortLast ?: "" }.thenByDescending { it.lifetime + it.tracked }.thenBy { it.game.name.lowercase() })
         val recent = ContinuePlaying.recent(data, zone)
         continueSection(sb, data, rows, today, ContinuePlaying.active(data, recent))
+        val prompts = RatingPrompt.candidates(data, recent, historical, zone, totalsByGame)
+        prompts.forEach { RatingPrompt.render(sb, it) }
         sb.append("""<details class="breakdown"><summary class="play-week">${GameHeader.calendarCheck}""")
         PlayShelves.weekSummary(sb, thisMonday, today, daysByDate)
         PlayShelves.weekSummary(sb, lastMonday, today, daysByDate)
@@ -153,8 +155,6 @@ object Html {
         sb.append("</main>").append(Overview.toolbar())
         sb.append("""<dialog id="pick-dialog" aria-labelledby="pick-name"><form method="dialog"><button aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 15 15M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form><div></div></dialog>""")
         sb.append(BulkPlayedView.dialog())
-        val prompts = RatingPrompt.candidates(data, recent, historical, zone, totalsByGame)
-        prompts.forEach { RatingPrompt.render(sb, it) }
         sb.append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(WebScripts.BULK_PLAYED).append(if (prompts.isEmpty()) "" else WebScripts.PREFERENCE_CONTROLS + WebScripts.RATING_PROMPT).append(Motion.JS).append(if (setup == null) "" else WebScripts.SETTINGS).append("</script></body></html>")
         return sb.toString()
     }
@@ -880,8 +880,8 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .platform-chips{display:inline-flex;flex-wrap:wrap;gap:4px 8px}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
 .chip .ci{width:1.1em;height:1.1em;vertical-align:-.2em;margin:0 4px 0 -2px;fill:currentColor}.chip .ci.pw{width:2em}
-.steam{--pf:#af92ff;--pt:#0f1115}.deck{--pf:#ffb879;--pt:#0f1115}.mac{--pf:#80baff;--pt:#0f1115}.ps5{--pf:#70deeb;--pt:#0f1115}.ps4{--pf:#919cff;--pt:#0f1115}
-.switch2{--pf:#ff8193;--pt:#0f1115}.switch{--pf:#ffa183;--pt:#0f1115}.xbox{--pf:#b2dc75;--pt:#0f1115}.pc{--pf:#71d6a0;--pt:#0f1115}.ea{--pf:#ff86d6;--pt:#0f1115}.android{--pf:#40e6ba;--pt:#0f1115}.px{--pf:#b3afbe;--pt:#0f1115}
+.play-time .steam,.steam{--pf:#af92ff;--pt:#0f1115}.play-time .deck,.deck{--pf:#ffb879;--pt:#0f1115}.play-time .mac,.mac{--pf:#80baff;--pt:#0f1115}.play-time .ps5,.ps5{--pf:#70deeb;--pt:#0f1115}.play-time .ps4,.ps4{--pf:#919cff;--pt:#0f1115}
+.play-time .switch2,.switch2{--pf:#ff8193;--pt:#0f1115}.play-time .switch,.switch{--pf:#ffa183;--pt:#0f1115}.play-time .xbox,.xbox{--pf:#b2dc75;--pt:#0f1115}.play-time .pc,.pc{--pf:#71d6a0;--pt:#0f1115}.play-time .ea,.ea{--pf:#ff86d6;--pt:#0f1115}.play-time .android,.android{--pf:#40e6ba;--pt:#0f1115}.play-time .px,.px{--pf:#b3afbe;--pt:#0f1115}
 @media(prefers-color-scheme:light){
 .steam{--pf:#6843bd;--pt:#fff}.deck{--pf:#a65417;--pt:#fff}.mac{--pf:#206cab;--pt:#fff}.ps5{--pf:#007180;--pt:#fff}.ps4{--pf:#434db0;--pt:#fff}
 .switch2{--pf:#bc294b;--pt:#fff}.switch{--pf:#b34120;--pt:#fff}.xbox{--pf:#51751c;--pt:#fff}.pc{--pf:#198045;--pt:#fff}.ea{--pf:#a3237f;--pt:#fff}.android{--pf:#00765b;--pt:#fff}.px{--pf:#586069;--pt:#fff}
