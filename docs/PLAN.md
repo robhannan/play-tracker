@@ -2353,7 +2353,7 @@ offers **+ Add "<search>" as played**, which opens Paste a list with the search 
 2026-12-22: the heading pill, the toolbar, a panel after the last game, and the empty search. The toolbar and the empty search were chosen together.)
 It opens a dialog with two ways in that share one selection and one Save:
 
-- **Browse a platform.** Pick an IGDB platform (the picker's brand groups without the local Steam/EA/Deck ids; PS2 first) and page through its games,
+- **Browse a platform.** Pick an IGDB platform (the picker's brand groups without the local Steam/EA/Deck ids; it opens on the first, NES) and page through its games,
   40 at a time, most rated first (`sort total_rating_count desc`, main games, remakes, remasters and ports only, editions and coverless entries left
   out). A name filter (run as typing pauses) searches within the platform instead (IGDB orders a search by relevance). Recognising covers finds far more than remembering
   titles. Ticked games are saved with that platform.
