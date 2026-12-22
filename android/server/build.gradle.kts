@@ -45,3 +45,10 @@ tasks.register<JavaExec>("golden") {
     jvmArgs("-Duser.timezone=Europe/London", "-Duser.language=en", "-Duser.country=GB", "-Dfile.encoding=UTF-8")
     workingDir = rootDir
 }
+
+// The API script launches the test JVM directly so it owns the process and its lifetime.
+tasks.register("apiClasspath") {
+    val runtime = sourceSets["test"].runtimeClasspath
+    dependsOn(runtime)
+    doLast { println(runtime.asPath) }
+}

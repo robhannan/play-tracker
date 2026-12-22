@@ -99,26 +99,34 @@ object Golden {
         (db.writableDatabase as AutoCloseable).close()
     }
 
-    private fun handmade(dir: File, pages: File, tmp: File, fixtures: File) {
-        val obs = GoldenData.observations()
+    internal fun status(db: Db) = ServerStatus(
+        listOf("http://192.168.1.20:8473"), Instant.parse("2026-12-18T20:00:00Z"), Instant.parse("2026-12-18T21:00:00Z"),
+        db.observationCount(), 1_048_576L, listOf("2026-12-18 20:00:17 derive: 13 games", "2026-12-18 20:00:18 collect run done"), ZONE, false, ZONE,
+    )
+
+    internal fun shown() = Setup.SHOWN_KEYS.sorted().associateWith { Setup.shown(it, STORED[it]) }
+
+    internal fun handmadeDb(file: File, obs: List<Observation>, fixtures: File): Db {
         val steam = SteamAch.parse(200, File(fixtures, "ach/steam_player.json").readText(), "480", SEED_AT) as SteamAch.Reply.Ok
-        val db = build(File(tmp, "handmade.db"), obs) { db ->
+        return build(file, obs) { db ->
             db.commitAch(GoldenData.achievements(steam.items))
             db.commitAchItems(steam.items + GoldenData.paperCrownItems())
             db.upsertArtHints(GoldenData.artHints())
             for (r in GoldenData.RUNS) db.recordRun(r[0] as String, r[1] as String, r[2] as String, r[3] as Boolean, r[4] as String?, r[5] as Int?, r[6] as Long)
         }
+    }
+
+    private fun handmade(dir: File, pages: File, tmp: File, fixtures: File) {
+        val obs = GoldenData.observations()
+        val db = handmadeDb(File(tmp, "handmade.db"), obs, fixtures)
         val sql = db.writableDatabase
         writeSet(dir, obs, sql)
         for (t in listOf("achievements", "ach_items", "art", "runs")) writeText(File(dir, "seed/$t.jsonl"), GoldenJson.lines(rows(sql, t)))
 
         val csrf = ReceiverLogic.csrfValue(TOKEN)
-        val setup = Setup.SHOWN_KEYS.sorted().associateWith { Setup.shown(it, STORED[it]) }
+        val setup = shown()
         val data = ReportQueries.load(sql, NOW, listOf("steam", "psn", "xbox", "nintendo", "derive"))
-        val server = ServerStatus(
-            listOf("http://192.168.1.20:8473"), Instant.parse("2026-12-18T20:00:00Z"), Instant.parse("2026-12-18T21:00:00Z"),
-            db.observationCount(), 1_048_576L, listOf("2026-12-18 20:00:17 derive: 13 games", "2026-12-18 20:00:18 collect run done"), ZONE, false, ZONE,
-        )
+        val server = status(db)
         writeText(File(pages, "report.html"), Html.render(data, csrf, ZONE, setup, null))
         writeText(File(pages, "report-server.html"), Html.render(data, csrf, ZONE, setup, server))
         for ((name, key) in GAME_PAGES) {

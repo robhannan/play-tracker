@@ -1,15 +1,19 @@
 package io.github.robhannan.playtracker.core.host
 
-import io.github.robhannan.playtracker.core.db.DbStoryStore
 import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.WebHooks
 import io.github.robhannan.playtracker.core.ach.Story
 import io.github.robhannan.playtracker.core.db.Db
+import io.github.robhannan.playtracker.core.db.DbStoryStore
 import io.github.robhannan.playtracker.core.db.ReportQueries
+import io.github.robhannan.playtracker.core.db.SqlDb
 import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.report.AchView
+import io.github.robhannan.playtracker.core.report.GameArt
 import io.github.robhannan.playtracker.core.report.GamePage
 import io.github.robhannan.playtracker.core.report.Html
+import io.github.robhannan.playtracker.core.report.IgdbDetail
+import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.PlayedChoice
 import io.github.robhannan.playtracker.core.report.Replay
 import io.github.robhannan.playtracker.core.report.ReplayPage
@@ -27,6 +31,30 @@ object ReportWeb {
             if (key == io.github.robhannan.playtracker.core.setup.Setup.STEAM_ID) Sources.steamId(c).ifEmpty { null }
             else io.github.robhannan.playtracker.core.setup.Setup.shown(key, secrets.get(key))
         }
+
+    /** The API suite supplies the fixed clock and cached-only lookups here. */
+    fun gamePage(
+        db: SqlDb, key: KeyRef, csrf: String, now: () -> Instant,
+        metadataFor: (Long) -> IgdbDetail, artFor: (WantToPlay, String?) -> GameArt,
+    ): String? {
+        val detail = if (key.source == WantToPlay.PAGE_SOURCE) {
+            // Only look up an id from an active saved entry, never an arbitrary URL parameter.
+            Db.wantedGames(db).singleOrNull { it.pageKey == key }?.let { entry ->
+                val metadata = entry.igdbId?.let { metadataFor(it) }
+                val art = artFor(entry, metadata?.info?.steamUrl)
+                entry.detail(now(), metadata, ReportQueries.imageChoices(db).applyTo(art))
+            }
+        } else if (key.source == PlayedChoice.PAGE_SOURCE) {
+            Db.playedGames(db).values.singleOrNull { it.pageKey == key }?.let { entry ->
+                val metadata = metadataFor(entry.igdbId)
+                // Opening the page is a request: fetch missing SteamGridDB art now (a few requests at most), as Start Playing pages do.
+                val art = artFor(entry.artworkEntry, metadata?.info?.steamUrl)
+                entry.detail(now(), metadata, ReportQueries.loadPrefs(db, listOf(key)),
+                    DbStoryStore(db).playedCompletions()[key], ReportQueries.imageChoices(db).applyTo(art))
+            }
+        } else ReportQueries.loadGame(db, now(), key)
+        return detail?.let { GamePage.render(it, csrf) }
+    }
 
     fun hooks(c: Host): WebHooks {
         val app = c
@@ -67,24 +95,8 @@ object ReportWeb {
             },
             achievements = { key -> ReportQueries.loadGame(app.db.readableDatabase, Instant.now(), key)?.let { AchView.page(it) } },
             game = { key, csrf ->
-                val db = app.db.readableDatabase
-                val detail = if (key.source == WantToPlay.PAGE_SOURCE) {
-                    // Only look up an id from an active saved entry, never an arbitrary URL parameter.
-                    Db.wantedGames(db).singleOrNull { it.pageKey == key }?.let { entry ->
-                        val metadata = entry.igdbId?.let { IgdbPhase.savedDetail(app, it) }
-                        val art = SgdbPhase.savedArt(app, entry, metadata?.info?.steamUrl)
-                        entry.detail(Instant.now(), metadata, ReportQueries.imageChoices(db).applyTo(art))
-                    }
-                } else if (key.source == PlayedChoice.PAGE_SOURCE) {
-                    Db.playedGames(db).values.singleOrNull { it.pageKey == key }?.let { entry ->
-                        val metadata = IgdbPhase.savedDetail(app, entry.igdbId)
-                        // Opening the page is a request: fetch missing SteamGridDB art now (a few requests at most), as Start Playing pages do.
-                        val art = SgdbPhase.savedArt(app, entry.artworkEntry, metadata?.info?.steamUrl)
-                        entry.detail(Instant.now(), metadata, ReportQueries.loadPrefs(db, listOf(key)),
-                            DbStoryStore(db).playedCompletions()[key], ReportQueries.imageChoices(db).applyTo(art))
-                    }
-                } else ReportQueries.loadGame(db, Instant.now(), key)
-                detail?.let { GamePage.render(it, csrf) }
+                gamePage(app.db.readableDatabase, key, csrf, { Instant.now() },
+                    { IgdbPhase.savedDetail(app, it) }, { entry, url -> SgdbPhase.savedArt(app, entry, url) })
             },
             artChoice = { c ->
                 app.db.storeArtChoice(c).also {

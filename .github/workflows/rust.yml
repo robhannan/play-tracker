@@ -7,10 +7,10 @@ on:
     paths:
       - rust/**
       - .github/workflows/rust.yml
-      - android/core/src/main/ts/**
-      - android/core/src/main/resources/**
-      - android/core/package*.json
-      - android/core/tsconfig.json
+      - android/core/**
+      - android/server/**
+      - android/gradle/**
+      - android/*.gradle.kts
       - android/app/src/main/res/values*/colors.xml
       - brand/**
   push:
@@ -18,10 +18,10 @@ on:
     paths:
       - rust/**
       - .github/workflows/rust.yml
-      - android/core/src/main/ts/**
-      - android/core/src/main/resources/**
-      - android/core/package*.json
-      - android/core/tsconfig.json
+      - android/core/**
+      - android/server/**
+      - android/gradle/**
+      - android/*.gradle.kts
       - android/app/src/main/res/values*/colors.xml
       - brand/**
   workflow_dispatch:
@@ -50,6 +50,10 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Tests
         run: cargo test --locked
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Kotlin and Rust receiver parity
+        run: python3 golden/api/run.py
       - name: cargo deny
         uses: EmbarkStudios/cargo-deny-action@v2
         with:

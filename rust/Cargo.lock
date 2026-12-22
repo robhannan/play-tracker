@@ -231,6 +231,12 @@ dependencies = [
 [[package]]
 name = "playd-host"
 version = "0.1.0"
+dependencies = [
+ "playd-core",
+ "playd-db",
+ "playd-golden",
+ "serde_json",
+]
 
 [[package]]
 name = "portable-atomic"

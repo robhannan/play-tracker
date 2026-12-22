@@ -118,6 +118,7 @@ class WebHooks(
     val nintendoSignIn: ((String) -> String)? = null,
     /** `POST /v1/server`: the home server's Settings buttons, a sign-in code or the phone pairing code ([io.github.robhannan.playtracker.core.host.ServerActions]); null on the SHIELD. */
     val server: ((String) -> String)? = null,
+    val now: () -> java.time.Instant = { java.time.Instant.now() },
 )
 
 /** The receiver's request handling (4.4), on plain streams so it is tested on the Mac. */
@@ -293,7 +294,7 @@ object ReceiverLogic {
             return web.replayCover?.invoke(id) ?: Response(404, "{}")
         }
         val hook = web.replay ?: return Response(404, "{}")
-        return Response(200, hook(ReplayPage.yearParam(head.target, java.time.Instant.now())), "text/html; charset=utf-8", HTML_HEADERS)
+        return Response(200, hook(ReplayPage.yearParam(head.target, web.now())), "text/html; charset=utf-8", HTML_HEADERS)
     }
 
     /** Reads a body of [length] bytes (already checked against the limit); null on a short or failed read, with [fail] set. */
