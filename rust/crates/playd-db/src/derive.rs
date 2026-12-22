@@ -31,7 +31,7 @@ pub fn visibility_decisions(conn: &Connection) -> Result<Vec<Observation>> {
     read_kinds(conn, "'visibility'")
 }
 
-fn read_kinds(conn: &Connection, kinds_sql: &str) -> Result<Vec<Observation>> {
+pub(crate) fn read_kinds(conn: &Connection, kinds_sql: &str) -> Result<Vec<Observation>> {
     let sql = format!(
         "SELECT source||char(31)||kind||char(31)||observed_at||char(31)||ifnull(source_game_id,'')||char(31)||ifnull(title,'')||char(31)||ifnull(platform,'')||char(31)||payload \
          FROM observations WHERE kind IN ({kinds_sql}) ORDER BY id"

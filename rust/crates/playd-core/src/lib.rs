@@ -24,4 +24,5 @@ pub mod goals;
 pub mod igdb;
 pub mod kt;
 pub mod prefs;
+pub mod report;
 pub mod setup;

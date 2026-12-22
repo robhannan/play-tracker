@@ -12,8 +12,7 @@ use crate::prefs::GamePrefs;
 use crate::text::{cmp_utf16, kt_is_blank};
 use crate::zone::LocalDate;
 
-/// `WantToPlay.MAX_TITLE`.
-pub const MAX_TITLE: usize = 512;
+use crate::report::want_to_play::MAX_TITLE;
 pub const RESERVE_BYTES: i64 = 90_000;
 pub const FIELDS: &str = "name,cover.image_id,screenshots.image_id,first_release_date,platforms,release_dates.platform,release_dates.date,genres.name,themes.name,\
 involved_companies.company.name,involved_companies.developer,franchises.name,collections.name,rating,rating_count,aggregated_rating,summary,url";

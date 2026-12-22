@@ -8,6 +8,7 @@ use playd_core::ach::items::AchItem;
 use playd_core::ach::story_override::{self, StoredStoryOverride, StoryAction};
 use playd_core::ach::story_results::{IgdbMark, KeyStat, StoryGameRef, StoryResult, StoryState, StoryStore};
 use playd_core::model::GameKey;
+use playd_core::report::played_choice;
 use rusqlite::{Connection, params};
 use serde_json::Value;
 
@@ -17,30 +18,26 @@ use crate::{Error, Result, query};
 pub const IGDB_SOURCE_RANK: &str =
     "CASE g.source WHEN 'steam' THEN 0 WHEN 'psn' THEN 1 WHEN 'xbox' THEN 2 WHEN 'nintendo' THEN 3 ELSE 9 END";
 
-/// `PlayedChoice.PAGE_SOURCE`: the key source of a game marked played by hand (its id is the IGDB id).
-pub const PLAYED_SOURCE: &str = "played";
-
 /// `DbStoryStore`, on the writer's transaction (the recompute's write joins it).
 ///
-/// `played` is the IGDB ids of the games currently marked played (`Db.playedGames(db).keys`): a hand "finished" on such
-/// a game's page carries over to the library games matched to that IGDB id. Working that set out needs
-/// `PlayedChoice.entries` and its platform list, which come with the report's port; until then the caller passes it
-/// ([`DbStoryStore::with_played`]), and without it nothing carries over.
+/// A hand "finished" on a played game's page carries over to the library games matched to the same IGDB id: `new` reads
+/// the games marked played (`Db.playedGames`) when the recompute asks for the decisions; [`DbStoryStore::with_played`]
+/// fixes the set for tests.
 pub struct DbStoryStore<'a> {
     conn: &'a Connection,
-    played: BTreeSet<i64>,
+    played: Option<BTreeSet<i64>>,
 }
 
 impl<'a> DbStoryStore<'a> {
     pub fn new(conn: &'a Connection) -> DbStoryStore<'a> {
-        DbStoryStore {
-            conn,
-            played: BTreeSet::new(),
-        }
+        DbStoryStore { conn, played: None }
     }
 
     pub fn with_played(conn: &'a Connection, played: BTreeSet<i64>) -> DbStoryStore<'a> {
-        DbStoryStore { conn, played }
+        DbStoryStore {
+            conn,
+            played: Some(played),
+        }
     }
 
     /// `readDecisions`: every stored story decision, oldest first; rows that don't parse are skipped.
@@ -71,6 +68,13 @@ impl<'a> DbStoryStore<'a> {
             .collect())
     }
 
+    /// `playedCompletions`: the story result each current played-page finish makes.
+    pub fn played_completions(&self) -> Result<Vec<(GameKey, StoryResult)>> {
+        Ok(played_choice::completions(
+            &self.decisions(" AND payload LIKE '%played%'", &[])?,
+        ))
+    }
+
     /// `recentManualFinishes`: undated hand "finished" decisions since `since` (ISO), by key, the latest time each.
     pub fn recent_manual_finishes(&self, since: &str) -> Result<HashMap<GameKey, String>> {
         Ok(self
@@ -80,23 +84,6 @@ impl<'a> DbStoryStore<'a> {
             .map(|o| (o.decision.game, o.observed_at))
             .collect())
     }
-}
-
-/// `PlayedChoice.finishes`: per played-page key, its latest decision when that is a "finished".
-pub fn played_finishes(rows: &[StoredStoryOverride]) -> Vec<(GameKey, StoredStoryOverride)> {
-    let mut keys: Vec<&GameKey> = Vec::new();
-    for r in rows.iter().filter(|r| r.decision.game.source == PLAYED_SOURCE) {
-        if !keys.contains(&&r.decision.game) {
-            keys.push(&r.decision.game);
-        }
-    }
-    keys.into_iter()
-        .filter_map(|k| {
-            let mine: Vec<StoredStoryOverride> = rows.iter().filter(|r| &r.decision.game == k).cloned().collect();
-            let last = story_override::latest_stored_for(&mine, std::slice::from_ref(k))?;
-            (last.decision.action == StoryAction::Finished).then(|| (k.clone(), last.clone()))
-        })
-        .collect()
 }
 
 impl StoryStore for DbStoryStore<'_> {
@@ -164,9 +151,18 @@ impl StoryStore for DbStoryStore<'_> {
 
     fn overrides(&mut self) -> Result<Vec<StoredStoryOverride>> {
         let mut rows = self.decisions("", &[])?;
-        let finishes = played_finishes(&rows);
-        let active: Vec<i64> = self
-            .played
+        let finishes = played_choice::finishes(&rows);
+        if finishes.is_empty() {
+            return Ok(rows);
+        }
+        let played = match &self.played {
+            Some(p) => p.clone(),
+            None => crate::report_queries::played_games(self.conn)?
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect(),
+        };
+        let active: Vec<i64> = played
             .iter()
             .copied()
             .filter(|id| finishes.iter().any(|(k, _)| k.source_game_id == id.to_string()))

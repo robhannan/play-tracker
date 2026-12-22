@@ -1904,6 +1904,20 @@ fn a_hidden_key_leaves_derive_and_the_latest_decision_wins() {
     };
     let g = t.total("steam", "1", "Demo", "steam", "2026-12-10T10:00:00Z", Some(5), None);
     let other = t.total("steam", "2", "Other", "steam", "2026-12-10T10:00:00Z", Some(5), None);
+    let mut second = vis("2026-12-12T00:00:00Z", true);
+    second.payload = obj(json!({"hidden":true,"keys":[{"source":"steam","source_game_id":"2"}]}));
+    let mut decisions = vec![
+        vis("2026-12-11T00:00:00Z", true),
+        second,
+        vis("2026-12-13T00:00:00Z", true),
+    ];
+    let ordered = derive::hidden_games_in_order(&decisions);
+    assert_eq!(ordered[0].0.source_game_id, "1");
+    assert_eq!(ordered[0].1.observed_at, decisions[2].observed_at);
+    decisions.extend([vis("2026-12-14T00:00:00Z", false), vis("2026-12-15T00:00:00Z", true)]);
+    let ordered = derive::hidden_games_in_order(&decisions);
+    assert_eq!(ordered[0].0.source_game_id, "2");
+    assert_eq!(ordered[1].0.source_game_id, "1");
     let hidden = derive::hidden_games(&[vis("2026-12-11T00:00:00Z", true)]);
     assert_eq!(
         hidden.keys().map(|k| k.source_game_id.as_str()).collect::<Vec<_>>(),

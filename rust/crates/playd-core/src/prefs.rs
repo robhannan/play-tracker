@@ -4,18 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::art::decision::key_json;
-use crate::igdb::platforms::played_ids;
 use crate::json::{JNum, JsonObject, OrgJson, Value, utf16_len};
 use crate::model::{GameKey, InvalidObservation, Kind, Observation};
+use crate::report::played_platforms::ids as played_ids;
 use crate::text::{cmp_utf16, kt_trim};
 use crate::zone::Instant;
 
 const MAX_PART: usize = 256;
-
-/// `report.PlatformIcons.IDS`: the tracked platforms a correction may name (R3's report owns the icons).
-pub const PLATFORM_ICON_IDS: [&str; 11] = [
-    "ps5", "ps4", "switch2", "switch", "xbox", "steam", "ea", "pc", "deck", "mac", "android",
-];
 
 fn invalid(m: &str) -> InvalidObservation {
     InvalidObservation(m.into())
@@ -168,7 +163,7 @@ fn parse_strict(o: &JsonObject) -> Result<PrefDecision, InvalidObservation> {
     let game = GameKey::new(s, g);
     if pref == Pref::Platform {
         let platform = o.opt_string("trackedPlatform");
-        if !PLATFORM_ICON_IDS.contains(&platform.as_str()) {
+        if !crate::report::platform_icons::ids().contains(&platform.as_str()) {
             return Err(invalid("unknown tracked platform"));
         }
         let allowed = played_ids();

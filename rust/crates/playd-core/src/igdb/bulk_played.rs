@@ -3,11 +3,11 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use super::platforms::played_ids;
 use super::{IgdbCandidate, IgdbConfidence, api, igdb_id, igdb_match, parse};
 use crate::json::{JNum, JsonObject, OrgJson, Value, utf16_len};
 use crate::kt;
 use crate::model::InvalidObservation;
+use crate::report::played_platforms::ids as played_ids;
 use crate::text::{kt_trim, lowercase, pat::is_java_space};
 
 pub const PAGE: i32 = 40;

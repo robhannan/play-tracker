@@ -425,16 +425,6 @@ pub mod platforms {
     pub fn ids() -> impl Iterator<Item = i32> {
         NAMES.iter().map(|(i, _)| *i)
     }
-
-    /// `report.PlayedPlatforms.ids` (R3's report owns the rest of it): IGDB's named platforms and the local ids Steam
-    /// (-1), Steam Deck (-2), Xbox PC (-3) and EA app (-5). `storedIds` also has the legacy Xbox id (-4).
-    pub fn played_ids() -> BTreeSet<i32> {
-        ids().chain([-1, -2, -3, -5]).collect()
-    }
-
-    pub fn played_stored_ids() -> BTreeSet<i32> {
-        ids().chain([-1, -2, -3, -4, -5]).collect()
-    }
 }
 
 /// `IgdbConfidence`.

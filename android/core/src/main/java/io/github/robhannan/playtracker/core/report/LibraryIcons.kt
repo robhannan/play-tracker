@@ -1,3 +1,4 @@
+// Frozen for the Rust port (WP16, decision 11): change only with the matching Rust change.
 package io.github.robhannan.playtracker.core.report
 
 /** Traced from the matching platform artwork in docs/PLATFORM-LOGOS.md.
