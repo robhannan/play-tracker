@@ -24,9 +24,9 @@ data class PlayedChoice(val igdbId: Long, val title: String, val played: Boolean
     val artworkEntry get() = WantToPlay(title, igdbId = igdbId, coverId = coverId)
 
     fun detail(now: Instant, metadata: IgdbDetail?, prefs: GamePrefs = GamePrefs(), completion: StoryResult? = null, art: GameArt = GameArt()): GameDetail {
-        val cover = coverId?.takeIf(IgdbMeta.imageId::matches)?.let(IgdbCover::ref)
+        val shown = art(coverId, art) ?: GameArt()
         return GameDetail(now, ReportGame(0, title, emptyList()), emptyList(), emptyList(), emptyList(), 0, emptyList(),
-            art = GameArt(poster = cover ?: art.poster, backdrop = art.backdrop ?: cover, logo = art.logo, igdbId = igdbId), igdb = metadata, historical = this, prefs = prefs,
+            art = shown.copy(backdrop = shown.backdrop ?: shown.poster, igdbId = igdbId), igdb = metadata, historical = this, prefs = prefs,
             story = completion?.let { StoryDetail(it, emptyList()) })
     }
 
@@ -35,6 +35,17 @@ data class PlayedChoice(val igdbId: Long, val title: String, val played: Boolean
             .put("platforms", JSONArray(platforms.toList())), "played:${UUID.randomUUID()}")
 
     companion object {
+        /**
+         * A played game's pictures: its SteamGridDB art ([sgdb], with the user's choices applied) and the IGDB cover as the poster, unless the user chose
+         * a poster. Null when there is no picture at all.
+         */
+        fun art(coverId: String?, sgdb: GameArt?): GameArt? {
+            val cover = coverId?.takeIf(IgdbMeta.imageId::matches)?.let(IgdbCover::ref)
+            val a = sgdb ?: GameArt()
+            val poster = a.poster?.takeIf { io.github.robhannan.playtracker.core.art.ArtRole.POSTER in a.customRoles } ?: cover ?: a.poster
+            return a.copy(poster = poster).takeIf { poster != null || a.backdrop != null || a.logo != null }
+        }
+
         const val PAGE_SOURCE = "played"
 
         fun platforms(request: JSONObject): Set<Int> = platforms(request, PlayedPlatforms.ids)

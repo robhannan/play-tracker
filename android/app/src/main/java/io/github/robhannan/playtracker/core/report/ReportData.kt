@@ -190,6 +190,8 @@ class ReportData(
     val playedCompletions: Map<KeyRef, StoryBrief> = emptyMap(),
     /** Keys of [playedGames] (and Start Playing picks) linked to SteamGridDB; a played game's card without one is marked as missing it. */
     val pageSgdbLinked: Set<KeyRef> = emptySet(),
+    /** SteamGridDB art (with the user's image choices) of played-only games, by their page key, for the Library carousel. */
+    val playedArt: Map<KeyRef, GameArt> = emptyMap(),
     val playedPrefs: Map<KeyRef, io.github.robhannan.playtracker.core.prefs.GamePrefs> = emptyMap(),
     val recentManualFinishes: Map<KeyRef, String> = emptyMap(),
     /** Latest play per game on this month and day before the heatmap window. */

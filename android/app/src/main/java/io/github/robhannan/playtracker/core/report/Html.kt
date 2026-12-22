@@ -526,7 +526,7 @@ object Html {
         val genres = briefs.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
         val links = rows.associate { it.game.id to GameFilter.missing(data.art[it.game.id]) }
         // A played game always has its IGDB match; only SteamGridDB can be missing.
-        val historicalLinks = historical.associate { it.pageKey to listOfNotNull("s".takeIf { _ -> it.pageKey !in data.pageSgdbLinked }) }
+        val historicalLinks = historical.associate { it.pageKey to listOfNotNull("s".takeIf { _ -> it.artworkEntry.pageKey !in data.pageSgdbLinked }) }
         val platforms = rows.flatMap { it.filters }.toSet() + historical.flatMap { PlayedPlatforms.filters(it.platforms) }
         GameFilter.controls(sb, platforms, genres, briefs.any { it.released != null }, data.story.isNotEmpty() || historical.isNotEmpty(), (links.values + historicalLinks.values).flatten().toSet())
         sb.append("<div class=\"glist\" id=\"totals\"")
@@ -604,7 +604,7 @@ object Html {
             GameFilter.attrs(sb, emptyList(), null, null, data.playedIgdb[entry.igdbId], story = story, zone = zone)
             historicalLinks[entry.pageKey]?.takeIf { it.isNotEmpty() }?.let { sb.append(" data-o=\"").append(it.joinToString(" ")).append('"') }
             sb.append('>')
-            tile(sb, entry.title, "", art = entry.coverId?.let(IgdbCover::ref))
+            tile(sb, entry.title, "", art = data.savedPosters[entry.artworkEntry.pageKey] ?: entry.coverId?.let(IgdbCover::ref))
             sb.append("""<div class="gb"><div class="gh"><span class="gname">""")
             nameLink(sb, null, entry.title, entry.pageKey)
             sb.append("""</span>

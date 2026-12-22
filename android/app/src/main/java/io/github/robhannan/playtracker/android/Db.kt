@@ -1349,6 +1349,35 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             return out
         }
 
+        /**
+         * SteamGridDB art for saved-page keys (Start Playing and played games share the `start` key by IGDB id), in two queries for the whole set,
+         * picked as [savedArt] picks one game's. Keys with no match row are left out.
+         */
+        fun savedArtAll(db: SQLiteDatabase, keys: Collection<KeyRef>): Map<KeyRef, GameArt> {
+            val wanted = keys.toHashSet()
+            if (wanted.isEmpty()) return emptyMap()
+            val source = WantToPlay.PAGE_SOURCE
+            val infos = HashMap<KeyRef, SgdbMatchInfo>()
+            db.rawQuery("SELECT source_game_id, status, sgdb_id, name, how FROM sgdb_game WHERE source = ?", arrayOf(source)).use { c ->
+                while (c.moveToNext()) {
+                    val key = KeyRef(source, c.getString(0))
+                    if (key in wanted) infos[key] = SgdbMatchInfo(source, key.sourceGameId, ArtStatus.parse(c.getString(1)), if (c.isNull(2)) null else c.getLong(2), c.getString(3), c.getString(4))
+                }
+            }
+            if (infos.isEmpty()) return emptyMap()
+            val rows = HashMap<KeyRef, MutableList<ArtRow>>()
+            db.rawQuery("SELECT source_game_id, role, url, shape, w, h, full_url FROM art WHERE source = ? AND origin = 'sgdb' AND status = 'ok'", arrayOf(source)).use { c ->
+                while (c.moveToNext()) {
+                    val key = KeyRef(source, c.getString(0))
+                    if (key !in infos) continue
+                    val role = ArtRole.parse(c.getString(1)) ?: continue
+                    val shape = ArtShape.parse(c.getString(3)) ?: continue
+                    rows.getOrPut(key) { ArrayList() }.add(ArtRow(source, key.sourceGameId, role, ArtOrigin.SGDB, c.getString(2), shape, c.getInt(4), c.getInt(5), c.getString(6)?.ifEmpty { null }))
+                }
+            }
+            return infos.mapValues { (key, info) -> ArtPick.choose(rows[key].orEmpty(), listOf(info)) }
+        }
+
         /** Genres and first release date by IGDB id, for the given ids that have stored details (games marked as played from IGDB). */
         fun playedBriefs(db: SQLiteDatabase, ids: Collection<Long>): Map<Long, IgdbBrief> {
             val out = HashMap<Long, IgdbBrief>()

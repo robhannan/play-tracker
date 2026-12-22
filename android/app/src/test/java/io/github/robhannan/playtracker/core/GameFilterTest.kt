@@ -106,7 +106,7 @@ class GameFilterTest {
         assertTrue("the release sort is offered even when only a historical game has a date", html.contains("Release date"))
         assertTrue("no SteamGridDB link: marked for the Metadata error filter", c.contains(" data-o=\"s\""))
         val linked = Html.render(ReportData(now, games, emptyList(), emptyList(), listOf(t(1, "ps5", 60, 0, null)), emptyList(), emptyList(),
-            playedGames = listOf(historical), pageSgdbLinked = setOf(historical.pageKey)), "c")
+            playedGames = listOf(historical), pageSgdbLinked = setOf(historical.artworkEntry.pageKey)), "c")
         assertFalse(card(linked, "historical").contains(" data-o="))
     }
 

@@ -2380,6 +2380,16 @@ story decision as the game page's Completed control, so those games count as com
 "Just completed · How was it?" rating prompt, because the prompt shows one game at a time. The browser's Back button or gesture closes the dialog. Opening it adds a history entry; Back pops it.
 After a save, that entry is popped before the reload, so Back afterwards doesn't land on the same page again.
 
+Played-game artwork (same day, after Pokémon Blue showed in the Library carousel with no backdrop). Played games already had SteamGridDB matching
+in the hourly job: the shared `start` key by IGDB id, `HISTORICAL` scope, logo and backdrop, at the lowest priority. But three places ignored it.
+The carousel built a played game's art from its IGDB cover alone. The game page had no Artwork controls. The Library cards' link-gap check looked
+for the SteamGridDB link under the `played` key, so every played game showed as unlinked. Now:
+- The report loads played games' SteamGridDB art for all of them in two queries (`Db.savedArtAll`), with the user's image choices applied, as `ReportData.playedArt`.
+- The carousel and the game page use it through `PlayedChoice.art`: the IGDB cover stays the poster unless the user picked one; the backdrop and logo come from SteamGridDB.
+- A played game's page, like a Start Playing page, has **Advanced: artwork**. It offers the poster, backdrop and logo choosers when the game is matched, and always the "SteamGridDB game" field to set or fix the match by hand. These are the tracked page's controls, for the saved `start` key.
+- Opening a played game's page fetches its missing SteamGridDB art (`SgdbPhase.savedArt`, a few requests at most), as Start Playing pages already did.
+- The Library card shows a picked poster (`savedPosters`). The link-gap check uses the `start` key.
+
 Not done: Played entries still carry no date, so bulk-added games never reach Replay or year stats. An optional rough year ("played around 2003")
 would be a small payload addition if wanted.
 

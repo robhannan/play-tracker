@@ -78,11 +78,13 @@ object ReportQueries {
         val picks = imageChoices(db)
         val wanted = Db.wantedGames(db)
         val played = Db.playedGames(db).values.toList()
+        val playedSgdb = Db.savedArtAll(db, played.map { it.artworkEntry.pageKey })
         return ReportData(
             now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db, picks = picks), withGoals(loadAch(db), loadGoals(db)),
             heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
             loadSeenAt(db, since), wantedGames = wanted, savedPosters = savedPosters(db, picks), droppedKeys = Db.droppedKeys(db), gamePrefs = gamePrefs,
-            wantReleases = wantReleases(db, wanted), playedGames = played, playedIgdb = Db.playedBriefs(db, played.map { it.igdbId }), pageSgdbLinked = pageSgdbLinked(db), olderPlayDates = heat.olderPlayDates,
+            wantReleases = wantReleases(db, wanted), playedGames = played, playedIgdb = Db.playedBriefs(db, played.map { it.igdbId }), pageSgdbLinked = pageSgdbLinked(db),
+            playedArt = played.mapNotNull { p -> playedSgdb[p.artworkEntry.pageKey]?.let { p.pageKey to picks.applyTo(it) } }.toMap(), olderPlayDates = heat.olderPlayDates,
             recentManualFinishes = DbStoryStore(db).recentManualFinishes(today.minusDays(1).atStartOfDay(Totals.LONDON).toInstant()),
             playedPrefs = played.associate { it.pageKey to io.github.robhannan.playtracker.core.prefs.Prefs.current(prefsByKey[it.pageKey].orEmpty()) },
             playedCompletions = if (played.isEmpty()) emptyMap() else DbStoryStore(db).playedCompletions().mapValues { (_, r) ->
@@ -668,7 +670,8 @@ object ReportWeb {
                 } else if (key.source == PlayedChoice.PAGE_SOURCE) {
                     Db.playedGames(db).values.singleOrNull { it.pageKey == key }?.let { entry ->
                         val metadata = IgdbPhase.savedDetail(app, entry.igdbId)
-                        val art = Db.get(app).savedArt(entry.artworkEntry, metadata?.info?.steamUrl).second
+                        // Opening the page is a request: fetch missing SteamGridDB art now (a few requests at most), as Start Playing pages do.
+                        val art = SgdbPhase.savedArt(app, entry.artworkEntry, metadata?.info?.steamUrl)
                         entry.detail(Instant.now(), metadata, ReportQueries.loadPrefs(db, listOf(key)),
                             DbStoryStore(db).playedCompletions()[key], ReportQueries.imageChoices(db).applyTo(art))
                     }
