@@ -17,7 +17,7 @@ services:
       - data:/data     # the database and the encrypted secrets
       - keys:/keys     # the key that decrypts them, kept apart from the data
     # environment:
-    #   TZ: Europe/London
+    #   TZ: Europe/London                      # days and weeks, until a time zone is chosen in Settings (UTC without either)
     #   PLAYD_URL: http://192.168.1.20:8473   # this machine's address on your network, for Settings' sign-in and phone pairing codes
     mem_limit: 256m
     # To supply your own secrets key instead of the one Playd makes in the keys volume, uncomment this and the secrets block below.

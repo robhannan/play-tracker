@@ -85,7 +85,7 @@ data class ReportFact(
 ) {
     companion object {
         /** The overview only needs this one field from each latest total. */
-        fun lastPlayedDay(payload: String, zone: ZoneId = Totals.LONDON): LocalDate? {
+        fun lastPlayedDay(payload: String, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): LocalDate? {
             if (!payload.contains("\"last_played\"")) return null
             val iso = try { org.json.JSONObject(payload).optString("last_played") } catch (_: org.json.JSONException) { return null }
             return Fmt.localDate(iso, zone)
@@ -166,7 +166,7 @@ class ReportData(
     val igdb: Map<Int, io.github.robhannan.playtracker.core.igdb.IgdbBrief> = emptyMap(),
     /** Per game and local day for the heatmap window (tracked and imported play): the breakdown in a day's text. Null: derive it from [days]. */
     val dayGames: Map<java.time.LocalDate, List<HeatPlay>>? = null,
-    /** Per local day (Europe/London) the games played that day with unknown time: earned achievements (`ach_items`) or a reported last-played time; the heatmap hatches such days that have no play. */
+    /** Per local day ([io.github.robhannan.playtracker.core.LocalZone]) the games played that day with unknown time: earned achievements (`ach_items`) or a reported last-played time; the heatmap hatches such days that have no play. */
     val unknownDays: Map<java.time.LocalDate, List<HeatUnk>> = emptyMap(),
     /** The stored story answer by game id (`story_result`): the finished chip on a card, the Story filter and the sort by finish date. A game without one has none of these. */
     val story: Map<Int, StoryBrief> = emptyMap(),
@@ -198,9 +198,9 @@ class ReportData(
     val olderPlayDates: Map<Int, LocalDate> = emptyMap(),
 )
 
-/** Weeks run Monday to Sunday on the local calendar (Europe/London). */
+/** Weeks run Monday to Sunday on the local calendar ([io.github.robhannan.playtracker.core.LocalZone]). */
 object Weeks {
-    fun today(now: Instant, zone: ZoneId = Totals.LONDON): LocalDate = now.atZone(zone).toLocalDate()
+    fun today(now: Instant, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): LocalDate = now.atZone(zone).toLocalDate()
     fun monday(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
     /** The date strings of the week beginning [monday], Monday first. */

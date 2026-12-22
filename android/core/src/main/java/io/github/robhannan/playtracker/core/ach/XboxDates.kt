@@ -20,7 +20,7 @@ import java.time.format.DateTimeParseException
 /**
  * Rough "when was this played" for Xbox titles whose play time is unknown (no `MinutesPlayed`: mostly Xbox 360 era), from the unlock times of the
  * achievements the account earned (no `android.*`). Stored per title in the `ach_dates` table (schema v8): first unlock, last unlock and the number of
- * distinct unlock days (Europe/London). **Never** observations, play days, streaks, weeks or totals: it only decorates cards and the detail page.
+ * distinct unlock days (local, [io.github.robhannan.playtracker.core.LocalZone]). **Never** observations, play days, streaks, weeks or totals: it only decorates cards and the detail page.
  *
  * Endpoints (OpenXBL, public OpenAPI at https://api.xbl.io/docs/json; the response bodies are not specified there, see "Xbox: unknown time and 360
  * dates" in docs/PLAN.md section 8 for what was verified and what must be checked on the device):
@@ -151,8 +151,8 @@ object XboxDates {
         return i.truncatedTo(java.time.temporal.ChronoUnit.SECONDS).takeIf { it.epochSecond >= MIN_VALID_EPOCH }
     }
 
-    /** First, last and the number of distinct local days (Europe/London, so a DST change moves nothing) of [unlocks]; null when there are none. */
-    fun summarize(unlocks: List<Instant>, now: Instant, zone: ZoneId = Totals.LONDON): Triple<String, String, Int>? {
+    /** First, last and the number of distinct local days ([io.github.robhannan.playtracker.core.LocalZone], so a DST change moves nothing) of [unlocks]; null when there are none. */
+    fun summarize(unlocks: List<Instant>, now: Instant, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): Triple<String, String, Int>? {
         if (unlocks.isEmpty()) return null
         val days = unlocks.map { it.atZone(zone).toLocalDate() }.toSet().size
         return Triple(unlocks.min().iso(), unlocks.max().iso(), days)

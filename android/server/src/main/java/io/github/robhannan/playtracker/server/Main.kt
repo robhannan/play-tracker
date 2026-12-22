@@ -4,7 +4,9 @@ import io.github.robhannan.playtracker.core.host.Collect
 import io.github.robhannan.playtracker.core.host.DeriveRunner
 import io.github.robhannan.playtracker.core.host.Journal
 import io.github.robhannan.playtracker.core.host.ReceiverServer
+import io.github.robhannan.playtracker.core.LocalZone
 import io.github.robhannan.playtracker.core.host.SecretStore
+import io.github.robhannan.playtracker.core.host.ServerActions
 import io.github.robhannan.playtracker.core.report.ServerPanel
 import java.io.File
 import kotlin.system.exitProcess
@@ -93,6 +95,10 @@ private fun serve() {
     lateinit var scheduler: Scheduler
     val host = ServerHost(config.data, secrets, config.debug, { scheduler }, config.urls)
     scheduler = Scheduler(File(config.data, "collect.json"), { psn, catchUp -> Collect.run(host, psn, catchUp) })
+
+    // "A date" is local to the Settings zone, else TZ; set before the start-up derive, which rebuilds when the zone changed since the last one.
+    LocalZone.current = ServerActions.startZone(host, host.server)
+    Journal.log("time zone: ${LocalZone.current.id}")
 
     // As the SHIELD's service: open the database first (a migration runs here), then bring the derived tables up to date in the background.
     try { host.db.writableDatabase } catch (e: Exception) { fail("cannot open ${File(config.data, "play.db")}: ${e.message}") }

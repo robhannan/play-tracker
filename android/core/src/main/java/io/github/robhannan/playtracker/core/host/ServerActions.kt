@@ -1,6 +1,7 @@
 package io.github.robhannan.playtracker.core.host
 
 import io.github.robhannan.playtracker.core.InvalidObservation
+import io.github.robhannan.playtracker.core.LocalZone
 import io.github.robhannan.playtracker.core.report.Qr
 import io.github.robhannan.playtracker.core.report.ServerPanel
 import io.github.robhannan.playtracker.core.report.ServerStatus
@@ -15,11 +16,16 @@ import java.time.Instant
  *   that link as a QR code. The address is `PLAYD_URL`'s first, else the browser's.
  * - `pair` answers the phone app's pairing code ([io.github.robhannan.playtracker.core.report.PhonePair]) for the first address the phone can use
  *   (`PLAYD_URL`'s, then the browser's): plain HTTP to a private IPv4 address. It holds the phone-only token, never the receiver token.
+ * - `time-zone` (`{"zone":"Europe/Paris"}`, or empty for the machine's) sets [LocalZone] and keeps it in Settings, then rebuilds the derived tables in it.
  * The log says which was made, never a code or token.
  */
 object ServerActions {
     fun status(c: Host, info: ServerInfo): ServerStatus =
-        ServerStatus(info.urls, info.lastRun(), info.nextRun(), c.db.observationCount(), info.dbBytes(), info.log())
+        ServerStatus(info.urls, info.lastRun(), info.nextRun(), c.db.observationCount(), info.dbBytes(), info.log(),
+            LocalZone.current, LocalZone.parse(c.secrets.get(LocalZone.KEY)) != null, info.defaultZone)
+
+    /** The zone at start: Settings' value when there is a valid one, else [ServerInfo.defaultZone] (the machine's `TZ`). */
+    fun startZone(c: Host, info: ServerInfo) = LocalZone.parse(c.secrets.get(LocalZone.KEY)) ?: info.defaultZone
 
     fun handle(c: Host, info: ServerInfo, body: String, now: Instant): String {
         val o = try { JSONObject(body) } catch (e: Exception) { throw InvalidObservation("bad request") }
@@ -43,6 +49,18 @@ object ServerActions {
                     )
                 Journal.log("settings: phone pairing code shown")
                 JSONObject().put("svg", ServerPanel.svg(qr)).put("address", ServerPanel.hostPort(base)).toString()
+            }
+            "time-zone" -> {
+                val given = o.optString("zone").trim()
+                val zone = if (given.isEmpty()) info.defaultZone
+                    else LocalZone.parse(given) ?: throw InvalidObservation("Not a time zone name. Use one like Europe/Paris or America/New_York.")
+                if (given.isEmpty()) c.secrets.remove(LocalZone.KEY) else c.secrets.put(LocalZone.KEY, zone.id)
+                val changed = zone != LocalZone.current
+                LocalZone.current = zone
+                Journal.log("settings: time zone ${zone.id}" + (if (given.isEmpty()) " (the machine's)" else ""))
+                // The derive signature carries the zone, so this rebuilds the play days in it (and does nothing when it did not change).
+                val s = if (changed) DeriveRunner.runNow(c) else null
+                JSONObject().put("zone", zone.id).put("rebuilt", s != null).toString()
             }
             else -> throw InvalidObservation("unknown action")
         }

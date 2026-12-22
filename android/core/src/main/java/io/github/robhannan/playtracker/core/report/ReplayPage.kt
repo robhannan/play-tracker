@@ -17,7 +17,7 @@ object ReplayPage {
     fun href(year: Int): String = "$PATH?y=$year"
 
     /** The year asked for in [target] (`?y=2025`), or null for the default; only a four-digit year from 1990 to next year is accepted. */
-    fun yearParam(target: String, now: java.time.Instant, zone: ZoneId = Totals.LONDON): Int? {
+    fun yearParam(target: String, now: java.time.Instant, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): Int? {
         val q = target.substringAfter('?', "")
         val y = q.split('&').firstOrNull { it.startsWith("y=") }?.removePrefix("y=") ?: return null
         if (y.length != 4 || !y.all { it.isDigit() }) return null
@@ -35,7 +35,7 @@ object ReplayPage {
 
     private val SHORT_MONTHS = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")
 
-    fun render(s: ReplayStats, input: ReplayInput, zone: ZoneId = Totals.LONDON): String {
+    fun render(s: ReplayStats, input: ReplayInput, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): String {
         val sb = StringBuilder(48 * 1024)
         sb.append("<!DOCTYPE html>\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\">")
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">")

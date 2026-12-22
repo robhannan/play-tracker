@@ -42,14 +42,15 @@ class TotalsResult(val days: List<DayEntry>, val lifetime: List<LifetimeEntry>, 
  * figure is a lower bound, or null = "played, how long unknown") is carried to the lifetime entry.
  */
 object Totals {
-    val LONDON: ZoneId = ZoneId.of("Europe/London")
+    /** The SHIELD's zone ([io.github.robhannan.playtracker.core.LocalZone.LONDON]). */
+    val LONDON: ZoneId = io.github.robhannan.playtracker.core.LocalZone.LONDON
 
     private const val NONE = Long.MIN_VALUE
 
     /** Times are epoch seconds ([NONE] = absent): parsing ISO text with java.time is slow on the SHIELD, so [Clock] does it by hand. */
     private class Snap(val at: Long, val observedIso: String, val minutes: Int?, val lastPlayed: Long, val firstPlayed: String?, val atLeast: Boolean = false)
 
-    fun compute(observations: List<Observation>, log: (String) -> Unit = {}, zone: ZoneId = LONDON): TotalsResult {
+    fun compute(observations: List<Observation>, log: (String) -> Unit = {}, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): TotalsResult {
         val days = ArrayList<DayEntry>()
         val lifetime = ArrayList<LifetimeEntry>()
         val clock = Clock(zone)
@@ -146,7 +147,7 @@ object Totals {
         return TotalsResult(days, lifetime, closed)
     }
 
-    fun date(i: Instant, zone: ZoneId = LONDON): String = Clock(zone).date(i.epochSecond)
+    fun date(i: Instant, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): String = Clock(zone).date(i.epochSecond)
 
     private fun intOrNull(o: JSONObject, k: String): Int? = (o.opt(k) as? Number)?.toInt()
 }

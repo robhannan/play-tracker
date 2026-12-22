@@ -13,6 +13,10 @@ class ServerStatus(
     val dbBytes: Long,
     /** The recent log, oldest first. It never holds a secret (Journal's rule). */
     val log: List<String>,
+    /** The local zone in use ([io.github.robhannan.playtracker.core.LocalZone.current]), whether Settings chose it, and the `TZ` one used without. */
+    val zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.LONDON,
+    val zoneFromSettings: Boolean = false,
+    val defaultZone: ZoneId = zone,
 )
 
 /**
@@ -98,6 +102,16 @@ object ServerPanel {
         sb.append("<div class=\"card\"><h3>Storage</h3><p>Observations stored: ").append(String.format(java.util.Locale.UK, "%,d", s.observations))
             .append("</p><p>Database: ").append(esc(megabytes(s.dbBytes))).append("</p><p class=\"muted small\">Back up the data volume, or let the Mac agent keep a copy.</p></div>")
 
+        sb.append("<div class=\"card\" id=\"server-zone\"><h3>Time zone</h3><p>Days and weeks are counted in <strong>").append(esc(s.zone.id)).append("</strong>")
+            .append(if (s.zoneFromSettings) " (chosen here)." else " (the machine's <code>TZ</code>).").append("</p>")
+            .append("<form class=\"setup\" data-server-zone><label class=\"setup-field\"><span>Time zone</span><input name=\"zone\" list=\"zone-ids\" autocomplete=\"off\" ")
+            .append("autocapitalize=\"off\" spellcheck=\"false\" placeholder=\"").append(esc(s.defaultZone.id)).append("\" value=\"").append(if (s.zoneFromSettings) esc(s.zone.id) else "").append("\"></label>")
+            .append("<datalist id=\"zone-ids\">")
+        for (id in zoneIds) sb.append("<option value=\"").append(id).append("\">")
+        sb.append("</datalist><p class=\"muted small\">A name like Europe/Paris or America/New_York. Leave it empty to use the machine's (")
+            .append(esc(s.defaultZone.id)).append("). Saving rebuilds every play day from the stored observations; Nintendo's days stay as Nintendo dated them.</p>")
+            .append("<p><button type=\"submit\" class=\"signin-btn\">Save</button> <span class=\"setup-msg\" role=\"status\"></span></p></form></div>")
+
         sb.append("<div class=\"card\" id=\"server-devices\"><h3>Devices</h3><p>Sign another browser in, or pair the Playd phone app.</p>")
             .append("<p><button type=\"button\" class=\"signin-btn\" data-server-action=\"sign-in\">Sign in another device</button> ")
             .append("<button type=\"button\" class=\"signin-btn\" data-server-action=\"pair\">Pair a phone</button></p>")
@@ -108,6 +122,12 @@ object ServerPanel {
         sb.append("<details class=\"diagnostic\"><summary>Log</summary><pre class=\"server-log\">")
         sb.append(if (s.log.isEmpty()) "Nothing logged yet" else esc(s.log.asReversed().joinToString("\n")))
         sb.append("</pre><p class=\"muted small\">Newest first. <code>docker logs playd</code> has all of it.</p></details>")
+    }
+
+    /** The region ids offered in Settings (the tz database's areas and UTC), sorted. */
+    private val zoneIds: List<String> by lazy {
+        val areas = setOf("Africa", "America", "Antarctica", "Asia", "Atlantic", "Australia", "Europe", "Indian", "Pacific")
+        (ZoneId.getAvailableZoneIds().filter { it.substringBefore('/') in areas && it.contains('/') } + "UTC").sorted()
     }
 
     internal fun megabytes(bytes: Long): String = String.format(java.util.Locale.UK, "%.1f MB", bytes / 1_000_000.0)

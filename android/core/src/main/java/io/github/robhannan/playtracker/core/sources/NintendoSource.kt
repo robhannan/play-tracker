@@ -73,7 +73,7 @@ class NintendoSource : RemoteSource {
             "X-Moon-Os" to "ANDROID",
             "X-Moon-Os-Version" to "34",
             "X-Moon-Model" to "Pixel 4 XL",
-            "X-Moon-TimeZone" to "Europe/London",
+            "X-Moon-TimeZone" to io.github.robhannan.playtracker.core.LocalZone.current.id,
             "X-Moon-Os-Language" to "en-GB",
             "X-Moon-App-Language" to "en-GB",
             "X-Moon-App-Display-Version" to version,

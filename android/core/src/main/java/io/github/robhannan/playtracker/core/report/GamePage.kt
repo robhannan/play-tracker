@@ -19,7 +19,7 @@ object GamePage {
     private const val WEEKS = 26
     private const val OPEN_MONTHS = 2
 
-    fun render(d: GameDetail, csrf: String, zone: ZoneId = Totals.LONDON): String {
+    fun render(d: GameDetail, csrf: String, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): String {
         val g = d.game
         val today = Weeks.today(d.now, zone)
         val platforms = (d.totals.map { it.platform } + d.days.map { it.platform } + d.facts.map { it.platform }).filter { it.isNotEmpty() }.toSet()

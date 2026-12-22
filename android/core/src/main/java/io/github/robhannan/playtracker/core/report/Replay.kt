@@ -9,7 +9,7 @@ import java.time.ZoneId
 data class ReplayUnlock(val gameId: Int, val name: String, val earnedAt: String, val rarity: Double?, val icon: String?, val source: String)
 
 /**
- * What a year's Replay is built from, already cut to that year by the loader (`ReportQueries.loadReplay`). Local dates are Europe/London.
+ * What a year's Replay is built from, already cut to that year by the loader (`ReportQueries.loadReplay`). Local dates are in [io.github.robhannan.playtracker.core.LocalZone].
  * [days] are `play_days` rows dated in the year, tracked and imported alike (basis `import` = Sony's data report: approximate, but play); [sessions] the exact
  * sessions that started in the year; [evidence] the days a game was played with no time for it (achievements earned, a platform's reported last played);
  * [firstSeen] each game's earliest known play ever (any year: play day, first-played date, first unlock), which tells a new game from a returning one;
@@ -95,7 +95,7 @@ object Replay {
     fun weekdayName(d: Int): String = WEEKDAYS[d - 1]
 
     /** The year a Replay opens on: this year, except in the first weeks of January, when last year's is the one worth seeing. */
-    fun defaultYear(now: Instant, zone: ZoneId = Totals.LONDON): Int {
+    fun defaultYear(now: Instant, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): Int {
         val d = now.atZone(zone).toLocalDate()
         return if (d.monthValue == 1 && d.dayOfMonth <= 14) d.year - 1 else d.year
     }
@@ -108,7 +108,7 @@ object Replay {
         val plat = HashMap<String, Int>()
     }
 
-    fun compute(input: ReplayInput, zone: ZoneId = Totals.LONDON): ReplayStats {
+    fun compute(input: ReplayInput, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): ReplayStats {
         val year = input.year
         val start = LocalDate.of(year, 1, 1)
         val end = LocalDate.of(year, 12, 31)

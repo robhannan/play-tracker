@@ -267,8 +267,10 @@ play-tracker/
 v4 `lifetime_totals.at_least`; v6 `achievements`; v7 `art` rebuilt as links, `sgdb_game`; v8 `ach_dates`; v9 and v10 data fixes; v11 `art` observations (art
 choices survive a restore); v12 `igdb_game`, `igdb_meta`; v13 `ach_items`; v14 `story_result`; v15 `ach_items.icon`, `icon_locked`; v16 no schema change, one forced derive rebuild so the `exact` rows of `sessions` appear. v17 adds `igdb_meta.cover_id` and rechecks automatic Android matches. v18 adds the local Android icon cache.
 
-All times are stored as UTC ISO-8601 strings. A "date" is the local calendar date in `Europe/London`, computed when
-deriving (a session after midnight belongs to the day it started).
+All times are stored as UTC ISO-8601 strings. A "date" is the local calendar date in the local zone (`core/LocalZone.kt`), computed when
+deriving (a session after midnight belongs to the day it started). The local zone is `Europe/London` on the SHIELD. On the home server it is
+Settings' time zone, else the machine's `TZ` (WP15). The derived tables are rebuilt when it changes; `daily` observations keep the dates their
+source gave.
 
 ```sql
 -- what a source reported, trimmed to these fields, append-only: the only source of truth
@@ -1005,6 +1007,7 @@ build working.
       once for the Mac agent, and leads to Settings, "Accounts and keys", which already takes every key. Design it in step 4.
     - **Time zone.** "A date" is the local day in `Europe/London` (4.2), hard-coded in `Totals.LONDON`, the heatmap, Nintendo and Xbox dates. It
       becomes a setting (default: the container's `TZ`), with the SHIELD keeping London. Changing it later needs a derive rebuild; say so in Settings.
+      Done 2026-12-22 (`LocalZone`, see "WP15 · Time zone" in section 8).
     - **Published image.** Built by CI and pushed to GHCR as a multi-arch image, so people run `docker compose up` without a JDK, Gradle or Node.
     - **README** with Docker first: compose file, Windows (Docker Desktop), NAS and Raspberry Pi notes, HTTPS with Caddy or Tailscale, and each
       account key. Nothing in it may name the user's devices or accounts.
@@ -1063,7 +1066,7 @@ WP16 Rust rewrite: after WP15, only when the user asks
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
-| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82). Step 3b (`:server`) built, tested and run on the Mac against the SHIELD's observations (PR #85). Step 4 (sign-in codes, secrets CLI) built and tested on the Mac (PR #86). Step 5 (image, compose file, CI, README) built and run in Docker on the Mac against the SHIELD's observations, inside the server budget (PR #87). Step 6 (Settings "This server", sign-in and pairing codes, `PLAYD_URL`, neutral wording) built and tested on the Mac. Still open in WP15: the time zone setting, and checking the phone app and the Mac agent against a server |
+| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82). Step 3b (`:server`) built, tested and run on the Mac against the SHIELD's observations (PR #85). Step 4 (sign-in codes, secrets CLI) built and tested on the Mac (PR #86). Step 5 (image, compose file, CI, README) built and run in Docker on the Mac against the SHIELD's observations, inside the server budget (PR #87). Step 6 (Settings "This server", sign-in and pairing codes, `PLAYD_URL`, neutral wording) built and tested on the Mac. Step 6 merged (PR #88). The time zone setting built and tested on the Mac. Still open: checking the phone app and the Mac agent against a server |
 | WP16 Rust rewrite | Later, only on request (decision 10) |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
@@ -3092,3 +3095,48 @@ the app sees the container's own address (a private 172.x one, which would pass 
 
 **Still open in WP15:** the time zone setting ("For other people" above). Dates are London's in derive, the heatmap and the sources. A server
 should take its `TZ`, and changing it later needs a derive rebuild.
+
+### WP15 · Time zone (2026-12-22)
+
+**`core/LocalZone.kt`** is the zone "a date" means (4.2), process-wide. It is `Europe/London` on the SHIELD, which never changes it, so the SHIELD
+behaves exactly as before. Every `zone` parameter in core that defaulted to `Totals.LONDON` now defaults to `LocalZone.current`. A Kotlin default
+is read at each call, so all of these follow it with no call site changed:
+- derive and `Totals.date`, weeks and "today";
+- the report, game pages, Replay, the heatmap's hour-to-day conversion;
+- goals, Xbox unlock days, and the report queries' local dates.
+Nintendo is asked to count its days in the same zone (`X-Moon-TimeZone`). `Totals.LONDON` remains as an alias. The fixed clock-text uses
+(`ZoneId.systemDefault()` in log lines) and the UTC uses (IGDB release dates, SteamGridDB, cut-offs) are unchanged.
+
+**Rebuilds.** Derive's signature (`source_state` "derive") gets `|tz=<id>` when the zone is not London (`LocalZone.signature`). So:
+- the derived tables are rebuilt whenever the zone differs from the one they were built in: a Settings change, or a restart with a new `TZ`;
+- the SHIELD's stored signature is unchanged, so the SHIELD does no extra rebuild.
+
+`daily` observations (Nintendo, imports) keep the dates their source gave. Only the days derive dates itself move.
+
+**On the home server:**
+- The zone is Settings' value (`time.zone` in the settings store), else the machine's `TZ` (the JVM default; UTC in a container without `TZ`).
+  It is set before the start-up derive and logged ("time zone: …").
+- Settings, "This server", has a **Time zone** card: the zone in use and where it comes from, and a field with the tz database's region names offered
+  (about 430). An empty field goes back to `TZ`.
+- Saving is `POST /v1/server` `{"action":"time-zone","zone":…}`. It checks the name (`LocalZone.parse`: a region id or `UTC`; fixed offsets
+  like `+02:00` are refused, because they miss clock changes), stores it, sets the zone, and rebuilds at once when it changed. The page then reloads.
+- The 4.2 contract text now says this.
+- One approximation: the heatmap's time-unknown evidence is grouped by UTC hour, so in a zone with a half-hour offset (India, parts of Australia)
+  an unlock in the half hour around midnight can land on the neighbouring day. This affects only the hatching, never play days.
+
+**Tests.**
+- `:core` (+2):
+  - zone names, and the signature (London's unchanged);
+  - a default parameter following the current zone (20:00 UTC is the next day in Tokyo, for both `Totals.date` and `Weeks.today`);
+  - the action stores, refuses an offset, and goes back to the machine's zone;
+  - the card and the footer.
+- `:server` (+1): on the JDBC database, a late London session moves to the next day after "Asia/Tokyo" and back after a different start zone;
+  then nothing to do.
+- Full suite: core 791 (11 skipped), server 28, phone 43, plus the SHIELD app.
+
+**On the Mac** (`installDist`, one session 20:00–21:00 UTC):
+- `TZ=UTC`: Tue 22 Dec. Settings set to Asia/Tokyo: rebuilt, Wed 23 Dec, footer "Days are local (Asia/Tokyo)".
+- A restart with `TZ=America/Los_Angeles` kept Tokyo (from Settings) with no rebuild.
+- A bad name was refused.
+- Clearing the field went back to Los Angeles and rebuilt: Tue 22 Dec.
+- Earlier, a start with a new `TZ` and no Settings value rebuilt at start-up on its own.

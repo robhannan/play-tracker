@@ -26,7 +26,7 @@ data class NintendoDevicePlays(val platform: String, val plays: List<NintendoPla
  * "playingTime": n, "miscTime": n, "exceededTime", "disabledTime", "players": [ { "profile": {…}, "playingTime": n,
  * "playedGames": [ { "meta": { "applicationId": "…", "title": "…", … }, "playingTime": n } ] } ] } ], … }`. The older API called
  * `players` `devicePlayers` and `playedGames` `playedApps` with `applicationId`/`title` flat; both are accepted. Dates are local dates in
- * the X-Moon-TimeZone sent (Europe/London) and used as given. Games are summed across players (one console, one game, one day).
+ * the X-Moon-TimeZone sent ([io.github.robhannan.playtracker.core.LocalZone]) and used as given. Games are summed across players (one console, one game, one day).
  * Time that belongs to no listed game (`miscTime`, a day's entry without games) is not play of a game and is ignored.
  *
  * Unit: minutes, as pynintendoparental (the maintained library) documents; the user's decision 2026-12-15, until a real session

@@ -74,7 +74,7 @@ object ReportQueries {
             loadSeenAt(db, since), wantedGames = wanted, savedPosters = savedPosters(db, picks), droppedKeys = Db.droppedKeys(db), gamePrefs = gamePrefs,
             wantReleases = wantReleases(db, wanted), playedGames = played, playedIgdb = Db.playedBriefs(db, played.map { it.igdbId }), pageSgdbLinked = pageSgdbLinked(db),
             playedArt = played.mapNotNull { p -> playedSgdb[p.artworkEntry.pageKey]?.let { p.pageKey to picks.applyTo(it) } }.toMap(), olderPlayDates = heat.olderPlayDates,
-            recentManualFinishes = DbStoryStore(db).recentManualFinishes(today.minusDays(1).atStartOfDay(Totals.LONDON).toInstant()),
+            recentManualFinishes = DbStoryStore(db).recentManualFinishes(today.minusDays(1).atStartOfDay(io.github.robhannan.playtracker.core.LocalZone.current).toInstant()),
             playedPrefs = played.associate { it.pageKey to io.github.robhannan.playtracker.core.prefs.Prefs.current(prefsByKey[it.pageKey].orEmpty()) },
             playedCompletions = if (played.isEmpty()) emptyMap() else DbStoryStore(db).playedCompletions().mapValues { (_, r) ->
                 StoryBrief(r.state, r.finishedAt, manual = true)
@@ -161,10 +161,10 @@ object ReportQueries {
      * `android` key: `ach_items`, earned with a time) and the last-played times the platforms reported (every distinct `last_played` of the stored `total` snapshots
      * of Steam, PSN, Xbox and `android`, the last one from Google Play Games, not just the latest). A day with the phone's sessions already has play, so it is not listed.
      * Two aggregate queries by game and UTC hour (some hundreds of rows, not one per item or snapshot, and no JSON function: the hour is cut out of the payload
-     * text); [Heatmap.unknownDays] converts each hour to its Europe/London day.
+     * text); [Heatmap.unknownDays] converts each hour to its local day ([io.github.robhannan.playtracker.core.LocalZone]).
      */
     private fun loadUnknownDays(db: SqlDb, today: java.time.LocalDate): Map<java.time.LocalDate, List<HeatUnk>> {
-        val since = today.minusDays(Heatmap.WINDOW_DAYS.toLong()).toString()   // a day earlier than the window: UTC against London
+        val since = today.minusDays(Heatmap.WINDOW_DAYS.toLong()).toString()   // a day earlier than the window: UTC against the local zone (at most 14 h apart)
         val ach = ArrayList<Heatmap.HourRow>()
         db.rawQuery(
             "SELECT g.game_id, substr(a.earned_at, 1, 13), COUNT(*) FROM ach_items a JOIN game_aliases g ON g.source = a.source AND g.source_game_id = a.source_game_id " +
@@ -220,7 +220,7 @@ object ReportQueries {
     /** The local date of the first run of any source: tracking began then, even if the first play came later. Null when nothing has run. */
     private fun loadTrackedSince(db: SqlDb): String? =
         db.rawQuery("SELECT MIN(started_at) FROM runs", null).use { c ->
-            if (c.moveToFirst() && !c.isNull(0)) runCatching { Instant.parse(c.getString(0)).atZone(Totals.LONDON).toLocalDate().toString() }.getOrNull() else null
+            if (c.moveToFirst() && !c.isNull(0)) runCatching { Instant.parse(c.getString(0)).atZone(io.github.robhannan.playtracker.core.LocalZone.current).toLocalDate().toString() }.getOrNull() else null
         }
 
     /**
@@ -278,14 +278,14 @@ object ReportQueries {
         db.rawQuery("SELECT game_id, MIN(date) FROM play_days GROUP BY game_id", null).use { c -> while (c.moveToNext()) put(c.getInt(0), Fmt.parseDate(c.getString(1))) }
         db.rawQuery("SELECT game_id, first_played, minutes, at_least FROM lifetime_totals", null).use { c ->
             while (c.moveToNext()) {
-                val first = if (c.isNull(1)) null else Fmt.localDate(c.getString(1), Totals.LONDON)
+                val first = if (c.isNull(1)) null else Fmt.localDate(c.getString(1), io.github.robhannan.playtracker.core.LocalZone.current)
                 val playedBefore = c.isNull(2) || c.getInt(2) > 0 || c.getInt(3) == 1
                 put(c.getInt(0), first ?: if (playedBefore) java.time.LocalDate.of(1970, 1, 1) else null)
             }
         }
         db.rawQuery(
             "SELECT g.game_id, MIN(i.earned_at) FROM ach_items i JOIN game_aliases g ON g.source = i.source AND g.source_game_id = i.source_game_id WHERE i.earned = 1 AND i.earned_at IS NOT NULL GROUP BY g.game_id", null,
-        ).use { c -> while (c.moveToNext()) put(c.getInt(0), Fmt.localDate(c.getString(1), Totals.LONDON)) }
+        ).use { c -> while (c.moveToNext()) put(c.getInt(0), Fmt.localDate(c.getString(1), io.github.robhannan.playtracker.core.LocalZone.current)) }
         return out
     }
 
@@ -293,7 +293,7 @@ object ReportQueries {
     private fun loadFinished(db: SqlDb, year: Int): Map<Int, java.time.LocalDate> {
         val out = HashMap<Int, java.time.LocalDate>()
         db.rawQuery("SELECT game_id, finished_at FROM story_result WHERE state = 'finished' AND finished_at IS NOT NULL", null).use { c ->
-            while (c.moveToNext()) Fmt.localDate(c.getString(1), Totals.LONDON)?.takeIf { it.year == year }?.let { out[c.getInt(0)] = it }
+            while (c.moveToNext()) Fmt.localDate(c.getString(1), io.github.robhannan.playtracker.core.LocalZone.current)?.takeIf { it.year == year }?.let { out[c.getInt(0)] = it }
         }
         return out
     }
@@ -305,7 +305,7 @@ object ReportQueries {
                 "WHERE a.status = 'ok' AND a.completed = 1 AND a.last_unlock >= ? AND a.last_unlock < ?", arrayOf(utcFrom, utcTo),
         ).use { c ->
             val out = HashSet<Int>()
-            while (c.moveToNext()) if (Fmt.localDate(c.getString(1), Totals.LONDON)?.year == year) out.add(c.getInt(0))
+            while (c.moveToNext()) if (Fmt.localDate(c.getString(1), io.github.robhannan.playtracker.core.LocalZone.current)?.year == year) out.add(c.getInt(0))
             out
         }
 

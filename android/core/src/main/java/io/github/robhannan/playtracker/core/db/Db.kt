@@ -1250,7 +1250,7 @@ class Db(private val opener: SqlOpener) : ExportSource {
 
         /**
          * Version 8: `ach_dates`, rough "when played" dates for Xbox titles of unknown play time, from the unlock times of their earned achievements (one fetch
-         * per title, see core/ach/XboxDates.kt): first and last unlock (ISO UTC), the number of distinct unlock days (Europe/London), the earned count at the
+         * per title, see core/ach/XboxDates.kt): first and last unlock (ISO UTC), the number of distinct unlock days (local, LocalZone), the earned count at the
          * fetch (a refetch happens only when it rises), and `status` ok | none (answered, no dated unlock) | failed. Not observations, not exported, not derived,
          * never play days. Additive.
          */

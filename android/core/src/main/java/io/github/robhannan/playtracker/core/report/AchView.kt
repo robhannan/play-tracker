@@ -43,14 +43,14 @@ object AchView {
 
     /**
      * A rough "when played" for a game whose play time is unknown: the earliest first and latest last unlock over its rows that have unlock dates
-     * (Xbox, `ach_dates`), as London dates, and the unlock days added up. Null when no row has dates. Never a play day (see `XboxDates`).
+     * (Xbox, `ach_dates`), as local dates ([io.github.robhannan.playtracker.core.LocalZone]), and the unlock days added up. Null when no row has dates. Never a play day (see `XboxDates`).
      */
     data class Span(val first: LocalDate, val last: LocalDate, val days: Int) {
         /** "2010–2012", or "2011" when both are in one year. */
         val years: String get() = if (first.year == last.year) "${first.year}" else "${first.year}\u2013${last.year}"
     }
 
-    fun span(rows: List<AchRow>?, zone: ZoneId = io.github.robhannan.playtracker.core.derive.Totals.LONDON): Span? {
+    fun span(rows: List<AchRow>?, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): Span? {
         fun day(iso: String?) = iso?.let { Html.parseInstant(it) }?.atZone(zone)?.toLocalDate()
         val with = rows.orEmpty().filter { it.firstUnlock != null && it.lastUnlock != null }
         val firsts = with.mapNotNull { day(it.firstUnlock) }
@@ -117,7 +117,7 @@ object AchView {
         sb.append("</div></section>")
     }
 
-    fun page(d: GameDetail, zone: ZoneId = Totals.LONDON): String = buildString {
+    fun page(d: GameDetail, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current): String = buildString {
         val today = Weeks.today(d.now, zone)
         val name = esc(d.game.name)
         append("""<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">""")

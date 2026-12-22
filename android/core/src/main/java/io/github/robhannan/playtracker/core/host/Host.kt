@@ -50,6 +50,8 @@ interface ServerInfo {
     fun dbBytes(): Long
     /** The recent log lines, oldest first. */
     fun log(): List<String>
+    /** The zone used when Settings has none: the machine's `TZ`. */
+    val defaultZone: java.time.ZoneId
 }
 
 /** The secrets store (4.5): the SHIELD's Keystore-encrypted files, the home server's key-file-encrypted ones. */

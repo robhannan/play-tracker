@@ -49,7 +49,7 @@ object Html {
      * [setup]: what Settings may show for each [io.github.robhannan.playtracker.core.setup.Setup.SHOWN_KEYS] key (plain values in full, secrets masked, null
      * when unset); null leaves the setup cards out (the bench and most tests).
      */
-    fun render(data: ReportData, csrf: String, zone: ZoneId = Totals.LONDON, setup: Map<String, String?>? = null, server: ServerStatus? = null): String {
+    fun render(data: ReportData, csrf: String, zone: ZoneId = io.github.robhannan.playtracker.core.LocalZone.current, setup: Map<String, String?>? = null, server: ServerStatus? = null): String {
         val gamesById = data.games.associateBy { it.id }
         val today = Weeks.today(data.now, zone)
         val thisMonday = Weeks.monday(today)
