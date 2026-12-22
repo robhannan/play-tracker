@@ -133,7 +133,7 @@ class BulkPlayedTest {
         assertTrue(browse.contains("co7.jpg"))
         assertFalse(browse.contains("../bad"))
         assertFalse(browse.contains("""data-id="8""""))
-        assertTrue(browse.contains("2002 · Played"))
+        assertTrue(browse.contains("""<i class="bulk-badge">Played</i>"""))
 
         val matched = BulkPlayed.LineMatch(Line("Ico", 8), games, 7)
         val owned = BulkPlayed.LineMatch(Line("Owned"), games.reversed(), 8)
@@ -156,6 +156,6 @@ class BulkPlayedTest {
         val html = BulkPlayedView.dialog()
         assertTrue(html.contains("""<option value="8" selected>PS2</option>"""))
         assertFalse(html.contains("""value="-1""""))
-        assertTrue(html.contains("""<option value="">Lines without a platform: unknown</option>"""))
+        assertTrue(html.contains("""<option value="">Default platform: none</option>"""))
     }
 }

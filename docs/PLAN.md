@@ -2352,7 +2352,7 @@ moved the same day as too prominent for an occasional job), opening a dialog wit
 
 - **Browse a platform.** Pick an IGDB platform (the picker's brand groups without the local Steam/EA/Deck ids; PS2 first) and page through its games,
   40 at a time, most rated first (`sort total_rating_count desc`, main games, remakes, remasters and ports only, editions and coverless entries left
-  out). A name filter searches within the platform instead (IGDB orders a search by relevance). Recognising covers finds far more than remembering
+  out). A name filter (run as typing pauses) searches within the platform instead (IGDB orders a search by relevance). Recognising covers finds far more than remembering
   titles. Ticked games are saved with that platform.
 - **Paste a list.** One game a line, with an optional platform and year after a tab, `;` or `|`, in trailing brackets, or after ` - `: `Ico; PS2`,
   `Halo: Combat Evolved (Xbox, 2001)`, `Pikmin - GameCube`. A bracket or dash part counts only when every token in it is a platform alias or a year,
@@ -2361,7 +2361,13 @@ moved the same day as too prominent for an occasional job), opening a dialog wit
   search, so two subqueries a line). The library's never-guess rules pick (`IgdbMatch.choose`: exact or near name, narrowed by year, platform, main
   game, dated); an accepted match is pre-ticked, otherwise up to four candidates are shown to tap (one per line). Lines with nothing say No match.
 
-Games already marked Played or matched to a tracked library game show greyed with that label and cannot be ticked. Save writes one ordinary `played`
+Games already marked Played or matched to a tracked library game show dimmed with a Played / In library badge on the cover and cannot be ticked.
+
+Design pass (same day): the dialog reuses the report's own patterns rather than its first ad-hoc look. The played-platform picker's header, sizes
+and Cancel / Save footer; a pill toggle for the two tabs (like the week toggle); the Library's search box and chevron dropdowns (`.fl`). Cards
+match the Library's cover grid: no box, a ring and a tick on the cover when chosen, status as a dark badge. Line states are the usual `.pill`s
+(Matched, Pick the right game, No match). The count moved into the Save label ("Save 3 games"). The filter runs as you type, after a pause,
+instead of a Show button. The Library link is an accent action with a plus icon, like "More filters". Save writes one ordinary `played`
 observation per new game (`Db.storePlayedMany`, one transaction), with the platform when known, so backups, Games cards, ratings, completion and
 artwork treat them like a single Played choice; the page then reloads. Like the other report searches, the receiver asks IGDB only when the person
 asks (the IGDB lock, token and backoff of `IgdbPhase.ask`; one request per browse page or per 5 pasted lines); nothing runs in the hourly job.

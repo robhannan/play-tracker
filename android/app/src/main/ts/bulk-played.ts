@@ -1,4 +1,4 @@
-// "Add played games" in Discover (BulkPlayedView): browse a platform's games or paste a list, tick what you played, save them all as Played.
+// "Add played games" in the Library (BulkPlayedView): browse a platform's games or paste a list, tick what you played, save them all as Played.
 // The ticks live here until Save; the server only accepts games it showed (POST /v1/played/bulk). Uses api.ts.
 
 (function () {
@@ -14,7 +14,7 @@
   const matches = $<HTMLElement>("bulk-matches"), count = $<HTMLElement>("bulk-count"), save = $<HTMLButtonElement>("bulk-save");
   const browseMsg = $<HTMLElement>("bulk-browse").querySelector<HTMLElement>(".msg")!;
   const pasteMsg = $<HTMLElement>("bulk-paste").querySelector<HTMLElement>(".msg")!;
-  let offset = 0, browseRequest = 0, pasteRequest = 0, started = false, saving = false;
+  let offset = 0, browseRequest = 0, pasteRequest = 0, started = false, saving = false, typing = 0;
 
   function cards(id?: string): HTMLButtonElement[] {
     return Array.from(dialog!.querySelectorAll<HTMLButtonElement>(id ? '.bulk-card[data-id="' + id + '"]' : ".bulk-card[data-id]"));
@@ -24,9 +24,10 @@
   }
   function update(): void {
     const n = selected.size;
-    count.textContent = n ? n + (n === 1 ? " game selected" : " games selected") : "None selected";
+    count.textContent = "";
+    count.className = "msg";
     save.disabled = !n || saving;
-    save.textContent = n > 1 ? "Save " + n + " as played" : "Save as played";
+    save.textContent = n ? "Save " + n + (n === 1 ? " game" : " games") : "Save as played";
   }
   function set(card: HTMLButtonElement, on: boolean): void {
     const id = card.dataset.id!;
@@ -114,15 +115,17 @@
       if (tab.id === "bulk-tab-paste") text.focus();
     };
   });
-  browseForm.onsubmit = e => { e.preventDefault(); void browse(true); };
-  platform.onchange = () => { filter.value = ""; void browse(true); };
+  browseForm.onsubmit = e => { e.preventDefault(); clearTimeout(typing); void browse(true); };
+  // Filter as you type, once typing pauses: each search is one IGDB request.
+  filter.oninput = () => { clearTimeout(typing); typing = window.setTimeout(() => void browse(true), 450); };
+  platform.onchange = () => { clearTimeout(typing); filter.value = ""; void browse(true); };
   more.onclick = () => void browse(false);
   pasteForm.onsubmit = e => {
     e.preventDefault();
     if (!text.value.trim()) { pasteMsg.textContent = "Paste or type at least one game."; pasteMsg.className = "msg bad"; return; }
     void match();
   };
-  dialog.querySelector<HTMLButtonElement>(".bulk-close")!.onclick = () => dialog.close();
+  dialog.querySelectorAll<HTMLButtonElement>(".bulk-close,.bulk-cancel").forEach(b => { b.onclick = () => dialog.close(); });
   open.onclick = () => {
     dialog.showModal();
     if (!started) { started = true; void browse(true); }
@@ -131,18 +134,19 @@
     if (!selected.size || saving) return;
     saving = true;
     update();
-    count.textContent = "Saving…";
+    save.textContent = "Saving…";
     const games = Array.from(selected, ([id, platforms]) => ({ id: Number(id), platforms }));
     try {
       const { ok, j } = await post({ save: games }, "/v1/played/bulk");
       if (!ok) throw new Error(j.error || "Couldn’t save.");
       try { sessionStorage.setItem("playedGameChanged", "1"); } catch { /* storage blocked */ }
-      count.textContent = "Saved " + (j.stored ?? games.length) + ". Reloading…";
+      save.textContent = "Saved " + (j.stored ?? games.length) + ". Reloading…";
       location.reload();
     } catch (e) {
       saving = false;
       update();
       count.textContent = e instanceof Error && e.message !== "Failed to fetch" ? e.message : "Couldn’t save. Try again.";
+      count.className = "msg bad";
     }
   };
 })();
