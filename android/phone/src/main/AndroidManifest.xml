@@ -29,7 +29,7 @@
         android:roundIcon="@mipmap/report_icon"
         android:label="@string/app_name"
         android:usesCleartextTraffic="true"
-        android:theme="@android:style/Theme.DeviceDefault.DayNight">
+        android:theme="@style/Playd">
 
         <!-- Phone tracking: status, game lists and pairing. No launcher icon of its own: the Playd icon's long-press shortcut
              (res/xml/shortcuts.xml), the report screen's pair button, and the pairing link from the SHIELD's QR code (it asks before saving it). -->

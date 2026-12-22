@@ -4,12 +4,9 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
-import android.content.res.Configuration
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.Gravity
 import android.view.View
 import android.view.Window
 import android.view.ViewGroup
@@ -20,11 +17,9 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.window.OnBackInvokedDispatcher
-import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import io.github.robhannan.playtracker.phone.core.EaSignIn
+import io.github.robhannan.playtracker.phone.R
 import io.github.robhannan.playtracker.phone.core.ReportSession
 
 /**
@@ -41,10 +36,7 @@ import io.github.robhannan.playtracker.phone.core.ReportSession
  */
 class ReportActivity : Activity() {
     private lateinit var web: WebView
-    private lateinit var panel: View
-    private lateinit var title: TextView
-    private lateinit var note: TextView
-    private lateinit var action: Button
+    private lateinit var panel: StatusPanel
     private var origin: String? = null
     private var pausedAt = 0L
     /** One sign-in at a time; a 401 from the page gets one fresh sign-in before the panel shows. */
@@ -65,7 +57,7 @@ class ReportActivity : Activity() {
             settings.setSupportMultipleWindows(false)
             webViewClient = Client()
         }
-        panel = panel()
+        panel = StatusPanel(this)
         val root = FrameLayout(this).apply {
             setBackgroundColor(pageBackground)
             addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -175,29 +167,8 @@ class ReportActivity : Activity() {
     private fun showPage() { panel.visibility = View.GONE; web.visibility = View.VISIBLE }
 
     private fun showPanel(heading: String, text: String, button: String?, onClick: (() -> Unit)?) {
-        title.text = heading
-        note.text = text
-        action.text = button ?: ""
-        action.visibility = if (button == null) View.GONE else View.VISIBLE
-        action.setOnClickListener { onClick?.invoke() }
-        panel.visibility = View.VISIBLE
+        panel.show(heading, text, button, onClick)
         web.visibility = View.INVISIBLE
-    }
-
-    private fun panel(): View {
-        val pad = (24 * resources.displayMetrics.density).toInt()
-        title = TextView(this).apply { textSize = 24f }
-        note = TextView(this).apply { textSize = 15f; setPadding(0, pad / 2, 0, pad / 2) }
-        action = Button(this)
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(pad, pad, pad, pad)
-            setBackgroundColor(pageBackground)
-            addView(title)
-            addView(note)
-            addView(action)
-        }
     }
 
     private inner class Client : WebViewClient() {
@@ -228,7 +199,7 @@ class ReportActivity : Activity() {
 
     /** The report's background (`report_bg` in the SHIELD app's colours) for the bars and before the page paints; the page itself follows the system's dark mode. */
     private val pageBackground: Int
-        get() = Color.parseColor(if (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) "#151418" else "#f1eff4")
+        get() = getColor(R.color.page)
 
     companion object {
         private const val RELOAD_AFTER_MS = 10 * 60 * 1000L

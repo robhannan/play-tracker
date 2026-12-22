@@ -1,0 +1,13 @@
+<resources>
+    <bool name="light_bars">false</bool>
+    <color name="page">#151418</color>
+    <color name="surface">#1b1a1f</color>
+    <color name="ink">#fcfbfe</color>
+    <color name="muted">#a3a1a9</color>
+    <color name="border">#45424c</color>
+    <color name="accent">#b59cff</color>
+    <color name="action">#a08efe</color>
+    <color name="on_action">#18171e</color>
+    <color name="danger">#f0877f</color>
+    <color name="danger_surface">#2a1213</color>
+</resources>
