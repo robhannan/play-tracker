@@ -158,7 +158,25 @@ internal object Overview {
 .report .gm .pw{width:25px}
 /* Games and Discover share the page heading, disclosure rows and cover proportions. */
 :is(#discover,#games){--poster-ratio:calc(264 / 374);--poster-radius:10px;--poster-gap:14px;--thumb-width:48px;--thumb-radius:6px;--row-gap:12px;--row-pad:10px}
-:is(#discover,#games)>h2{font-size:1.8rem}
+:is(#discover,#games,#settings)>h2{font-size:var(--page-title)}
+#settings>h3{margin:24px 0 8px;font-size:1.16rem;letter-spacing:-.3px}
+#settings .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,375px),1fr));gap:14px;align-items:start}
+#settings .card{background:var(--surface);border:0;border-radius:var(--panel);padding:18px}
+#settings .card h3{flex-wrap:wrap;align-items:center;font-size:1rem}
+#settings .pill{margin-left:auto}
+#settings .card p{color:var(--muted);line-height:1.55}
+#settings .card .err{color:var(--bad)}
+#settings .signin-btn{margin:10px 0}
+#settings .source-icon{float:left;display:grid;place-items:center;width:24px;height:24px;margin-right:8px}
+.source-icon svg{width:20px;height:20px;fill:var(--pf)}
+#sources{margin:0}
+#sources>.cards{gap:0;display:block;background:var(--surface);border-radius:var(--panel);padding:0 18px}
+#sources .cards>.card{border-radius:0;padding:16px 0;background:none}
+#sources .cards>.card+.card{border-top:1px solid var(--border)}
+#sources .cards>.card>p{font-size:.82rem}
+#settings .diagnostic summary{color:var(--bad);font-size:.86rem}
+#settings .diagnostic{margin-bottom:-8px}
+#settings .diagnostic[open]{margin-bottom:6px}
 .dismissed summary span{background:var(--raised);color:var(--muted);font-size:.8rem;font-weight:600;padding:2px 8px;border-radius:20px;letter-spacing:0;font-variant-numeric:tabular-nums}
 .dismissed,#games>:is(.guide,.merge){margin:24px 0 16px;border-block:1px solid var(--border)}
 .dismissed summary,#games>:is(.guide,.merge)>summary{display:flex;align-items:center;gap:10px;list-style:none;color:var(--text);font-size:1rem;font-weight:600;min-height:56px}

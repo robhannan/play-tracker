@@ -176,9 +176,12 @@ class SampleReportTest {
         )
         for (n in 1..20) story[extras[n - 1]] = when (n % 4) { 0 -> StoryBrief(StoryState.FINISHED, "2026-0${1 + n % 9}-1${n % 9}T12:00:00Z"); 1 -> StoryBrief(StoryState.NOT_FINISHED, null); 2 -> StoryBrief(StoryState.UNKNOWN, null); else -> StoryBrief(StoryState.NO_STORY, null) }
         val saved = WantToPlay("Outer Wilds", igdbId = 123, coverId = "co_sample", year = 2019)
-        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, art = art, ach = ach, daily = daily, trackedSince = "2026-03-10", importedDaily = imported, dayGames = dayGames, unknownDays = unknown, story = story, wantedGames = listOf(saved)), "sample-csrf")
+        val html = Html.render(ReportData(now, games, days, sessions, withDays, sources, items, art = art, ach = ach, daily = daily, trackedSince = "2026-03-10", importedDaily = imported, dayGames = dayGames, unknownDays = unknown, story = story, wantedGames = listOf(saved)), "sample-csrf", setup = emptyMap())
         File(out).apply { parentFile?.mkdirs(); writeText(html) }
         File(File(out).parentFile, "game-sample-start.html").writeText(GamePage.render(saved.detail(now, null), "sample-csrf"))
+        File(File(out).parentFile, "not-found.html").writeText(Html.notFound())
+        File(File(out).parentFile, "access.html").writeText(Html.unauthorized())
+        File(File(out).parentFile, "ea.html").writeText(Html.eaSignInHelp())
         writeGameSamples(File(out).parentFile ?: File("."), now)
     }
 

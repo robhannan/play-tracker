@@ -160,20 +160,27 @@ object Html {
     }
 
     /** The way back to the report: an SVG arrow (the `&larr;` glyph sat low in some fonts, e.g. on iOS) centred with the text. */
-    const val BACK = "<a class=\"back\" href=\"/\"><svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" aria-hidden=\"true\"><path d=\"M13 8H3M7.5 3.5 3 8l4.5 4.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Back to report</a>"
+    private const val BACK_ICON = "<svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" aria-hidden=\"true\"><path d=\"M13 8H3M7.5 3.5 3 8l4.5 4.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    const val BACK = "<a class=\"back\" href=\"/\">${BACK_ICON}Back to report</a>"
+
+    internal fun secondaryHeader(title: String, href: String? = null, label: String = "Back to report") = buildString {
+        append("""<header class="secondary">""")
+        if (href != null) append("""<a href="${esc(href)}">${BACK_ICON}${esc(label)}</a>""")
+        append(BuildConfig.PLAYD_LOGO).append("</header><h1>").append(esc(title)).append("</h1>")
+    }
 
     /** The page for a game that no longer exists, or an address that is not a game: no data, a way back. */
     fun notFound(): String =
         "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-            "<meta name=\"color-scheme\" content=\"light dark\">${Favicon.LINK}<title>Game not found - Playd</title><style>$CSS</style></head><body><main>" +
-            "<header><div><h1>Game not found</h1></div></header><p class=\"banner\">There is no game at this address. Games can be merged or split, so an old link can stop working.</p>" +
+            "<meta name=\"color-scheme\" content=\"light dark\">${Favicon.LINK}<title>Game not found - Playd</title><style>$CSS</style></head><body><main class=\"utility\">" +
+            secondaryHeader("Game not found") + "<p class=\"banner\">There is no game at this address. Games can be merged or split, so an old link can stop working.</p>" +
             "<p>$BACK</p></main></body></html>"
 
     /** The page for a request without a valid token: no data. */
     fun unauthorized(): String =
         "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-            "<meta name=\"color-scheme\" content=\"light dark\">${Favicon.LINK}<title>Playd</title><style>$CSS</style></head><body><main>" +
-            "<header><div><h1>Playd</h1></div></header><p class=\"banner bad\" role=\"alert\">This page needs an access link.</p>" +
+            "<meta name=\"color-scheme\" content=\"light dark\">${Favicon.LINK}<title>Playd</title><style>$CSS</style></head><body><main class=\"utility\">" +
+            secondaryHeader("Access link required") + "<p class=\"banner bad\" role=\"alert\">This page needs an access link.</p>" +
             "<p>Open Playd on the SHIELD and scan the code from <strong>Show phone link</strong> for local access " +
             "or <strong>Show Tailscale link</strong> with Tailscale connected. " +
             "On the Mac, run <code>tools/open-report</code>.</p></main></body></html>"
@@ -389,7 +396,7 @@ object Html {
             ${if (data.wantedGames.size > 1) """<button type="button" id="want-reorder" role="switch" aria-checked="false" hidden><span class="knob" aria-hidden="true"></span>Reorder</button>""" else ""}
             <button type="button" id="want-toggle" aria-expanded="${data.wantedGames.isEmpty()}" aria-controls="want-search">${if (data.wantedGames.isEmpty()) "Close" else "+ Add"}</button></h2>
             <div id="want-search"${if (data.wantedGames.isEmpty()) "" else " hidden"}>
-            <form class="edit" id="want-form"><input type="text" aria-label="Game title" placeholder="Game title" required maxlength="${WantToPlay.MAX_TITLE}">
+            <form class="edit" id="want-form"><input type="text" aria-label="Game title" placeholder="Search IGDB by title" required maxlength="${WantToPlay.MAX_TITLE}">
             <button type="submit">Search IGDB</button>
             <span class="msg" role="status"></span></form>
             <div id="want-loading" role="status" hidden>${Overview.LOADER}</div>
@@ -758,7 +765,7 @@ object Html {
         val (pill, cls, error) = setupState(data, i, setup)
         sb.append("<div class=\"card").append(if (cls == "bad") " bad" else "").append("\" id=\"setup-").append(i.id).append("\"><h3>").append(esc(i.name))
             .append(" <span class=\"pill ").append(cls).append("\">").append(pill).append("</span></h3>")
-        if (error != null) sb.append("<p class=\"err\">Last run: ").append(esc(error)).append("</p>")
+        if (error != null) sb.append("""<details class="diagnostic"><summary>Error details</summary><p class="err">Last run: ${esc(error)}</p></details>""")
         if (i.note != null) sb.append("<p>").append(esc(i.note)).append("</p>")
         if (i.fields.isEmpty()) {
             val shown = setup[io.github.robhannan.playtracker.core.setup.NintendoSignIn.KEY]
@@ -786,8 +793,8 @@ object Html {
     /** `GET /ea-signin` in a browser (no data): the EA sign-in needs the phone app, which reads EA's sign-in cookies that a web page cannot. */
     fun eaSignInHelp(): String =
         "<!DOCTYPE html><html lang=\"en-GB\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-            "<meta name=\"color-scheme\" content=\"light dark\">${Favicon.LINK}<title>Sign in to EA - Playd</title><style>$CSS</style></head><body><main>" +
-            "<header><div><h1>Sign in to EA</h1></div></header>" +
+            "<meta name=\"color-scheme\" content=\"light dark\">${Favicon.LINK}<title>Sign in to EA - Playd</title><style>$CSS</style></head><body><main class=\"utility\">" +
+            secondaryHeader("Sign in to EA") +
             "<p>EA's sign-in can't be read by a web page, so it is done in the <strong>Playd app on your phone</strong>: open the report there, go to " +
             "Settings and choose <strong>Sign in to EA</strong>.</p>" +
             "<p>On the Mac, run <code>swift tools/auth-ea.swift</code> instead.</p><p>$BACK</p></main></body></html>"
@@ -797,7 +804,15 @@ object Html {
         sb.append("<div class=\"cards\">")
         for (s in data.sources) {
             val bad = s.lastRunOk == false
-            sb.append("<div class=\"card").append(if (bad) " bad" else "").append("\"><h3>").append(esc(Fmt.source(s.name)))
+            val icon = when (s.name) {
+                "psn" -> "ps5"
+                "nintendo" -> "switch"
+                "gpg" -> "android"
+                else -> s.name
+            }
+            sb.append("<div class=\"card").append(if (bad) " bad" else "").append("\">")
+            if (icon in PlatformIcons.IDS) sb.append("""<span class="source-icon $icon">${PlatformIcons.use(icon)}</span>""")
+            sb.append("<h3>").append(esc(Fmt.source(s.name)))
                 .append(" <span class=\"pill ").append(if (bad) "bad" else if (s.lastRunOk == true) "ok" else "").append("\">")
                 .append(if (bad) "needs attention" else if (s.lastRunOk == true) "ok" else "not run yet").append("</span></h3>")
             // A source the receiver is sent to (the phone app; the Mac's Google Play Games push) has sends, not runs: each accepted batch is one runs row (Receiver.kt).
@@ -807,10 +822,12 @@ object Html {
             if (s.lastRunOk == true && s.lastCount != null) sb.append(" <span class=\"muted\">(").append(s.lastCount).append(" new)</span>")
             sb.append("</p>")
             if (bad) {
+                sb.append("<details class=\"diagnostic\"><summary>Error details</summary>")
                 val at = s.lastRunAt?.let(::parseInstant)
                 sb.append("<p class=\"err\">").append(if (at != null) "Failed " + esc(Fmt.dateTime(at, zone)) + ": " else "Failed: ").append(esc(s.error ?: "unknown error")).append("</p>")
                 val fix = Fixes.forError(s.name, s.error)
                 if (fix != null) sb.append("<p class=\"fix\"><strong>Fix:</strong> ").append(esc(fix)).append("</p>")
+                sb.append("</details>")
             }
             sb.append("</div>")
         }
@@ -826,7 +843,7 @@ object Html {
     // Nintendo red and switch #FF3C28 is the Switch's neon red Joy-Con; xbox #107C10 is Xbox green and pc #52B043 the lighter
     // Xbox-brand green (the Xbox PC app); ea is magenta (EA's red would sit on top of the two Nintendo reds; 8.7:1 dark, 6.8:1 light); android leans towards mint to distinguish it from both Xbox greens; px is neutral for unknown ids. a platform is always also named in text, so colour is never the only cue.
     internal const val CSS = PlayedPlatforms.CSS + """
-:root{--bg:${BuildConfig.LIGHT_BG};--surface:#fcfbfe;--raised:#f6f4f9;--text:${BuildConfig.LIGHT_TEXT};--muted:#5c5961;--border:#dddbe2;--accent:${BuildConfig.LIGHT_ACCENT};--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:${BuildConfig.LIGHT_BTNFG};--ok:#0d6f4a;--ok-bg:#e3faed;--gold:#8a6100;--gold-bg:#fdf3d4;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
+:root{--bg:${BuildConfig.LIGHT_BG};--surface:#fcfbfe;--raised:#f6f4f9;--text:${BuildConfig.LIGHT_TEXT};--muted:#5c5961;--border:#dddbe2;--accent:${BuildConfig.LIGHT_ACCENT};--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:${BuildConfig.LIGHT_BTNFG};--ok:#0d6f4a;--ok-bg:#e3faed;--gold:#8a6100;--gold-bg:#fdf3d4;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px;--page-title:1.8rem;--control:44px;--panel:20px}
 @media (prefers-color-scheme:dark){:root{--bg:${BuildConfig.DARK_BG};--surface:#0f0e11;--raised:#1b1a1f;--text:${BuildConfig.DARK_TEXT};--muted:#a3a1a9;--border:#2f2d33;--accent:${BuildConfig.DARK_ACCENT};--accent-bg:#241a4a;--btn:#a08efe;--btnfg:${BuildConfig.DARK_BTNFG};--ok:#64c094;--ok-bg:#0f2a1e;--gold:#f2c14e;--gold-bg:#2e2410;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%}
@@ -922,8 +939,9 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .lg{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .d{display:inline-block;width:8px;height:8px;border-radius:50%}
 .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
-select,input[type=search],input[type=text]{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-width:0;max-width:100%;flex:1 1 200px}
-button{font:inherit;font-size:.88rem;font-weight:600;color:var(--btnfg);background:var(--btn);border:1px solid var(--btn);border-radius:10px;padding:6px 14px;cursor:pointer}
+select,input[type=search],input[type=text],input[type=date],input[type=number]{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--r);height:var(--control);padding:8px 12px;min-width:0;max-width:100%;flex:1 1 200px}
+button{font:inherit;font-size:.88rem;font-weight:600;color:var(--btnfg);background:var(--btn);border:1px solid var(--btn);border-radius:24px;padding:8px 16px;cursor:pointer}
+.edit>button:not(.link){min-height:var(--control)}
 button.quiet{background:transparent;color:var(--accent);border-color:var(--border)}
 button:disabled{opacity:.6;cursor:default}
 /* The dialog blocks duplicate edits immediately. Fast requests never paint a loading state. */
@@ -951,10 +969,25 @@ details.merge{margin-top:14px}
 .card{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px}
 .signin-btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:24px;background:var(--btn);color:var(--btnfg);text-decoration:none;font-weight:600;border:0;font:inherit;font-weight:600;cursor:pointer}
 .setup-field{display:flex;flex-direction:column;gap:4px;margin:10px 0 2px;font-weight:500}
-.setup-field input{font:inherit;font-weight:400;padding:9px 10px;min-height:44px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);width:100%}
+.setup-field input{font:inherit;font-weight:400;padding:9px 10px;min-height:var(--control);border:1px solid var(--border);border-radius:var(--r);background:var(--surface);color:var(--text);width:100%}
 .setup-msg{font-size:.85rem}.setup-msg.bad{color:var(--bad)}.card.bad{border-color:var(--bad)}
 .card p{margin:4px 0 0;font-size:.88rem}.err{color:var(--bad)}
 .item{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin:8px 0}
+.secondary{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;margin:0 0 22px;min-height:44px}
+.secondary>svg{grid-column:2;width:90px;height:auto}
+.secondary a{display:block;line-height:44px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:none;border:none;padding:0;color:var(--text);text-decoration:none;font-weight:600}
+.secondary a svg{vertical-align:middle;margin-right:6px}
+.secondary a:hover{color:var(--accent)}
+.secondary+h1{font-size:var(--page-title);letter-spacing:-.5px;font-weight:700;margin-bottom:16px}
+main.utility{max-width:560px;padding:clamp(24px,8vw,68px) 20px}
+.utility .back:hover{background:var(--btn);color:var(--btnfg);text-decoration:underline}
+.utility .back{min-height:var(--control);background:var(--btn);color:var(--btnfg);border:none;padding-inline:18px}
+:is(.tracking,.adv,.diagnostic,.quietsrc)>summary{display:block;list-style:none;position:relative;min-height:var(--control);padding:12px 28px 12px 0;font-weight:600;color:var(--text)}
+:is(.tracking,.adv,.diagnostic,.quietsrc)>summary::-webkit-details-marker{display:none}
+:is(.tracking,.adv,.diagnostic,.quietsrc,.pl,.mon)>summary:after{content:"";display:block;width:7px;height:7px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);flex:none;margin:0 4px 3px}
+:is(.tracking,.adv,.diagnostic,.quietsrc)>summary:after{position:absolute;right:4px;top:18px}
+:is(.tracking,.adv,.diagnostic,.quietsrc,.pl,.mon)[open]>summary:after{transform:rotate(225deg);margin-bottom:-3px}
+button.quiet[data-act=hide],.play-actions .edit button:is([data-act=continue],[aria-label^="Drop from"]){color:var(--bad);border-color:var(--bad);background:var(--bad-bg)}
 footer{font-size:.82rem;margin-top:20px}
 code{font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--accent-bg);padding:1px 5px;border-radius:5px}
 @media (min-width:900px){
