@@ -8,11 +8,10 @@ import io.github.robhannan.playtracker.core.report.Html.esc
 /** "Add played games" in the Library: browse a platform or paste a list, tick what you played, save them all as Played (`bulk-played.ts`). */
 internal object BulkPlayedView {
     /** Opens the dialog: a quiet text link at the right of the Library's heading. */
-    private const val PLUS = """<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>"""
     private const val SEARCH = """<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg>"""
 
-    /** Opens the dialog: a quiet accent action at the right of the Library's heading, like "More filters". */
-    const val ENTRY = """<button type="button" id="bulk-open" aria-haspopup="dialog">$PLUS<span>Add played games</span></button>"""
+    /** Opens the dialog: at the right of the Library's heading, Start Playing's "+ Add" pill in its outlined (quieter) form. */
+    const val ENTRY = """<button type="button" id="bulk-open" aria-haspopup="dialog">+ Add played games</button>"""
 
     fun dialog() = buildString {
         append("""<dialog id="bulk-dialog" aria-labelledby="bulk-title"><div class="bulk-frame">
@@ -96,10 +95,10 @@ internal object BulkPlayedView {
     }
 
     const val CSS = """
-.lib-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-#bulk-open{flex:none;display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:0 2px;min-height:44px;color:var(--accent);font-size:.88rem}
-#bulk-open svg,.bulk-close svg,.bulk-search svg,.bulk-tick svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#bulk-open svg{width:16px;height:16px}
+.lib-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#bulk-open{flex:none;border:1px solid var(--border);background:none;color:var(--accent);border-radius:22px;padding:7px 15px;font-size:.82rem}
+#bulk-open:hover{border-color:var(--accent)}
+.bulk-close svg,.bulk-search svg,.bulk-tick svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #bulk-dialog{--poster-ratio:calc(264 / 374);--poster-radius:10px;padding:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:22px;width:min(94%,760px);max-height:90vh;max-height:90dvh;overflow:hidden;box-shadow:0 20px 64px #0006}
 #bulk-dialog::backdrop{background:#090616a6;backdrop-filter:blur(5px)}
 .bulk-frame{display:flex;flex-direction:column;max-height:88vh;max-height:88dvh}

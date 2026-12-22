@@ -130,21 +130,27 @@
     dialog.showModal();
     if (!started) { started = true; void browse(true); }
   };
+  // Saving shows the report's loading animation (#reload), as every other save does, and the page reloads under it.
+  const loading = document.getElementById("reload") as HTMLDialogElement | null;
+  function stopSaving(): void {
+    saving = false;
+    loading?.close();
+    update();
+  }
+  window.addEventListener("pageshow", event => { if (event.persisted && saving) stopSaving(); });
   save.onclick = async () => {
     if (!selected.size || saving) return;
     saving = true;
     update();
-    save.textContent = "Saving…";
+    loading?.showModal();
     const games = Array.from(selected, ([id, platforms]) => ({ id: Number(id), platforms }));
     try {
       const { ok, j } = await post({ save: games }, "/v1/played/bulk");
       if (!ok) throw new Error(j.error || "Couldn’t save.");
       try { sessionStorage.setItem("playedGameChanged", "1"); } catch { /* storage blocked */ }
-      save.textContent = "Saved " + (j.stored ?? games.length) + ". Reloading…";
       location.reload();
     } catch (e) {
-      saving = false;
-      update();
+      stopSaving();
       count.textContent = e instanceof Error && e.message !== "Failed to fetch" ? e.message : "Couldn’t save. Try again.";
       count.className = "msg bad";
     }

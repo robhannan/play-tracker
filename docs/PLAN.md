@@ -2347,7 +2347,7 @@ The catalogue uses first-release windows and the library's platforms, then displ
 ### WP9 · Add played games in bulk (2026-12-22)
 
 Games no source can trace (pre-360 consoles, discs, handhelds, other people's machines) were addable only one at a time through search. The Library
-now has a quiet **+ Add played games** link at the right of its heading (first placed as a button under Discover's heading,
+now has a quiet outlined **+ Add played games** pill at the right of its heading (first placed as a button under Discover's heading,
 moved the same day as too prominent for an occasional job), opening a dialog with two ways in that share one selection and one Save:
 
 - **Browse a platform.** Pick an IGDB platform (the picker's brand groups without the local Steam/EA/Deck ids; PS2 first) and page through its games,
@@ -2367,7 +2367,7 @@ Design pass (same day): the dialog reuses the report's own patterns rather than 
 and Cancel / Save footer; a pill toggle for the two tabs (like the week toggle); the Library's search box and chevron dropdowns (`.fl`). Cards
 match the Library's cover grid: no box, a ring and a tick on the cover when chosen, status as a dark badge. Line states are the usual `.pill`s
 (Matched, Pick the right game, No match). The count moved into the Save label ("Save 3 games"). The filter runs as you type, after a pause,
-instead of a Show button. The Library link is an accent action with a plus icon, like "More filters". Save writes one ordinary `played`
+instead of a Show button. The Library link is Start Playing's "+ Add" pill in an outlined form, quieter than that filled one. Save shows the report's loading animation (`#reload`) while it saves and reloads, as every other save does. Save writes one ordinary `played`
 observation per new game (`Db.storePlayedMany`, one transaction), with the platform when known, so backups, Games cards, ratings, completion and
 artwork treat them like a single Played choice; the page then reloads. Like the other report searches, the receiver asks IGDB only when the person
 asks (the IGDB lock, token and backoff of `IgdbPhase.ask`; one request per browse page or per 5 pasted lines); nothing runs in the hourly job.
