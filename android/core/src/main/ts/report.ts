@@ -310,7 +310,9 @@
       const f = b.closest<HTMLElement>(".gform")!;
       const done = f.querySelector<HTMLInputElement>("input[name=done]")!.checked;
       const gb: Body = { game: key(f.dataset.game || ""), action: "progress", goal: f.dataset.goal, done };
-      const gc = value(f, "input[name=count]"), gn = value(f, "input[name=total]"), ga = value(f, "input[name=at]");
+      // A story goal may have no count fields.
+      const opt = (sel: string) => f.querySelector<HTMLInputElement>(sel)?.value ?? "";
+      const gc = opt("input[name=count]"), gn = opt("input[name=total]"), ga = value(f, "input[name=at]");
       if (gc !== "") gb.count = parseInt(gc, 10);
       if (gn !== "") gb.total = parseInt(gn, 10);
       const gu = f.querySelector<HTMLInputElement>("input[name=unk]");
