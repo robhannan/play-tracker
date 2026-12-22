@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.core
 
+import io.github.robhannan.playtracker.core.igdb.IgdbBrief
 import io.github.robhannan.playtracker.core.ach.AchRow
 import io.github.robhannan.playtracker.core.ach.StoryState
 import io.github.robhannan.playtracker.core.prefs.GamePrefs
@@ -89,6 +90,21 @@ class GameFilterTest {
         assertFalse(card(html, "rated").contains(" data-fav"))
         for (key in listOf("fav", "finished", "prog", "done")) assertTrue(html.contains("""data-shortcut="$key" """))
         assertTrue(scriptHas(html, """a.push("fav=1")""") && scriptHas(html, """o.fav === "1""""))
+    }
+
+    @Test fun historicalGamesCarryTheirIgdbReleaseDateAndGenres() {
+        val historical = PlayedChoice(123, "Historical", true)
+        val games = listOf(g(1, "Tracked"))
+        val data = ReportData(now, games, emptyList(), emptyList(), listOf(t(1, "ps5", 60, 0, null)), emptyList(), emptyList(),
+            playedGames = listOf(historical), playedIgdb = mapOf(123L to IgdbBrief(listOf("Role-playing (RPG)"), "2022-01-28")))
+        val html = Html.render(data, "c")
+        val c = card(html, "historical")
+        assertTrue(c.contains(" data-r=\"2022-01-28\"") && c.contains(" data-g=\"role-playing-rpg\""))
+        assertTrue("the release sort is offered even when only a historical game has a date", html.contains("Release date"))
+        assertTrue("no SteamGridDB link: marked for the Metadata error filter", c.contains(" data-o=\"s\""))
+        val linked = Html.render(ReportData(now, games, emptyList(), emptyList(), listOf(t(1, "ps5", 60, 0, null)), emptyList(), emptyList(),
+            playedGames = listOf(historical), pageSgdbLinked = setOf(historical.pageKey)), "c")
+        assertFalse(card(linked, "historical").contains(" data-o="))
     }
 
     @Test fun cardsCarryShortDataAttributes() {

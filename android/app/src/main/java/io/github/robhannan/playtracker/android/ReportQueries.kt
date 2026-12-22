@@ -82,7 +82,7 @@ object ReportQueries {
             now, games, days, loadSessions(db, since), loadTotals(db), loadSources(db, expectedSources), loadItems(db), loadArt(db, picks = picks), withGoals(loadAch(db), loadGoals(db)),
             heat.daily, loadTrackedSince(db), heat.imported, Db.igdbBriefs(db), heat.games, loadUnknownDays(db, today), loadStory(db), loadReportedLast(db), hiddenGames(db),
             loadSeenAt(db, since), wantedGames = wanted, savedPosters = savedPosters(db, picks), droppedKeys = Db.droppedKeys(db), gamePrefs = gamePrefs,
-            wantReleases = wantReleases(db, wanted), playedGames = played, olderPlayDates = heat.olderPlayDates,
+            wantReleases = wantReleases(db, wanted), playedGames = played, playedIgdb = Db.playedBriefs(db, played.map { it.igdbId }), pageSgdbLinked = pageSgdbLinked(db), olderPlayDates = heat.olderPlayDates,
             recentManualFinishes = DbStoryStore(db).recentManualFinishes(today.minusDays(1).atStartOfDay(Totals.LONDON).toInstant()),
             playedPrefs = played.associate { it.pageKey to io.github.robhannan.playtracker.core.prefs.Prefs.current(prefsByKey[it.pageKey].orEmpty()) },
             playedCompletions = if (played.isEmpty()) emptyMap() else DbStoryStore(db).playedCompletions().mapValues { (_, r) ->
@@ -352,6 +352,13 @@ object ReportQueries {
             }
         }
         return out
+    }
+
+    /** Start Playing and played-game keys linked to SteamGridDB: a match in use, or the user chose the platform art (as [ArtPick.choose] counts it). */
+    private fun pageSgdbLinked(db: SQLiteDatabase): Set<KeyRef> = buildSet {
+        db.rawQuery("SELECT source_game_id FROM sgdb_game WHERE source = ? AND (status = 'cleared' OR (status = 'ok' AND sgdb_id IS NOT NULL))", arrayOf(WantToPlay.PAGE_SOURCE)).use { c ->
+            while (c.moveToNext()) add(KeyRef(WantToPlay.PAGE_SOURCE, c.getString(0)))
+        }
     }
 
     private fun savedPosters(db: SQLiteDatabase, picks: ImageChoices): Map<KeyRef, ArtRef> = buildMap {

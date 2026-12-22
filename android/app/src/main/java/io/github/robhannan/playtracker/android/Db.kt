@@ -663,7 +663,8 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             val m = matches[key]
             IgdbGameIn(key, g.name, steam, concept, xbox, g.platforms, g.last, m, m?.igdbId?.let { fetched[it] })
         }
-        val saved = wantedGames(db).mapNotNull { it.igdbId }.associateWith { fetched[it] }
+        // Start Playing picks and games marked as played from IGDB: their details give the Games list a release date and genres.
+        val saved = (wantedGames(db).mapNotNull { it.igdbId } + playedGames(db).keys).distinct().associateWith { fetched[it] }
         val upcoming = HashSet<Long>()
         db.rawQuery("SELECT id FROM igdb_meta WHERE json <> '{}' AND (released IS NULL OR released > ?)", arrayOf(now.atZone(java.time.ZoneOffset.UTC).toLocalDate().toString())).use { c ->
             while (c.moveToNext()) upcoming.add(c.getLong(0))
@@ -1313,12 +1314,25 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             db.rawQuery(
                 "SELECT a.game_id, m.genres, m.released FROM igdb_game g JOIN igdb_meta m ON m.id = g.igdb_id " +
                     "JOIN game_aliases a ON a.source = g.source AND a.source_game_id = g.source_game_id WHERE g.status = 'ok' " +
-                    "ORDER BY a.game_id, CASE WHEN g.how = 'user' THEN 0 ELSE 1 END, g.source, g.source_game_id",
+                    "ORDER BY a.game_id, CASE WHEN g.how = 'user' THEN 0 ELSE 1 END, " +
+                    // the same match as the game page (IgdbPick.select), so the card's date and genres are the ones the page shows
+                    "CASE g.source WHEN 'steam' THEN 0 WHEN 'psn' THEN 1 WHEN 'xbox' THEN 2 WHEN 'nintendo' THEN 3 ELSE 9 END, g.source, g.source_game_id",
                 null,
             ).use { c ->
                 while (c.moveToNext()) {
                     val id = c.getInt(0)
                     if (!out.containsKey(id)) out[id] = IgdbMeta.brief(c.getString(1), c.getString(2))
+                }
+            }
+            return out
+        }
+
+        /** Genres and first release date by IGDB id, for the given ids that have stored details (games marked as played from IGDB). */
+        fun playedBriefs(db: SQLiteDatabase, ids: Collection<Long>): Map<Long, IgdbBrief> {
+            val out = HashMap<Long, IgdbBrief>()
+            for (chunk in ids.distinct().chunked(500)) {
+                db.rawQuery("SELECT id, genres, released FROM igdb_meta WHERE id IN (${chunk.joinToString(",") { "?" }})", chunk.map { it.toString() }.toTypedArray()).use { c ->
+                    while (c.moveToNext()) out[c.getLong(0)] = IgdbMeta.brief(c.getString(1), c.getString(2))
                 }
             }
             return out
