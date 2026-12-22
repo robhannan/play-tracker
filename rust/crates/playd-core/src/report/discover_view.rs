@@ -1,4 +1,4 @@
-//! `report/DiscoverView.kt`, the part the main report uses: its CSS. The Discover content itself is R3c's.
+//! DiscoverView.kt. Cached recommendation shelves, charts and toolbar search.
 
 pub const CSS: &str = r#"
 .dismissed summary svg{margin-left:auto;color:var(--muted)}
@@ -76,3 +76,521 @@ span.pick-cover{background:linear-gradient(145deg,#7153c1,#36256b)}
 }
 @media print{#discover{display:none}}
 "#;
+
+use super::html::{Push, esc};
+use super::report_data::{KeyRef, fmt};
+use super::{game_key, html, jvm_json, played_choice, played_platforms, want_to_play};
+use crate::igdb::{
+    discover::{self, Discovery, Taste},
+    platforms,
+};
+use crate::json::{JsonObject, OrgJson, Value};
+use crate::zone::LocalDate;
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
+
+fn banner(g: &Discovery) -> Option<String> {
+    g.backdrop
+        .as_ref()
+        .map(|id| format!("https://images.igdb.com/igdb/image/upload/t_screenshot_big/{id}.jpg"))
+}
+
+fn poster(g: &Discovery) -> String {
+    let mut b = String::from(r#"<span class="pick-cover" aria-hidden="true">"#);
+    b.a(esc(&html::monogram(&g.info.name)));
+    if let Some(a) = g.choice().cover() {
+        b.a(format!(
+            r#"<img src="{}" alt=""{}>"#,
+            esc(&a.src),
+            html::img_attrs(html::ON_ERROR_DROP)
+        ));
+    }
+    b.a("</span>");
+    b
+}
+
+pub fn search(hits: &[Discovery], library: &HashMap<i64, KeyRef>, unmatched: &HashMap<String, Vec<KeyRef>>) -> String {
+    let mut b = String::new();
+    let mut editions = HashMap::<_, usize>::new();
+    for g in hits {
+        *editions.entry(want_to_play::key(&g.info.name)).or_default() += 1
+    }
+    for g in hits {
+        let name = want_to_play::key(&g.info.name);
+        let key = library.get(&g.id).or_else(|| match unmatched.get(&name)?.as_slice() {
+            [only] if editions[&name] == 1 => Some(only),
+            _ => None,
+        });
+        if let Some(k) = key {
+            b.a(format!(r#"<a class="search-hit" href="{}">"#, esc(&game_key::href(k))));
+        } else {
+            b.a(format!(
+                r#"<button type="button" class="search-hit" data-open="{}" aria-haspopup="dialog">"#,
+                g.id
+            ));
+        }
+        b.a(poster(g)).a("<b>").a(esc(&g.info.name)).a("</b>");
+        if let Some(y) = g.release_year() {
+            b.a(format!("<small>{y}</small>"));
+        }
+        if key.is_some() {
+            b.a("</a>");
+        } else {
+            b.a("</button>");
+            detail(&mut b, g, &[], "search-pick")
+        }
+    }
+    b
+}
+
+fn detail(b: &mut String, g: &Discovery, similar: &[&Taste], prefix: &str) {
+    let info = &g.info;
+    let id = g.id;
+    b.a(format!(
+        r#"<template id="{prefix}-{id}"><div class="pick-scroll"><div class="pick-art">"#
+    ));
+    if let Some(src) = banner(g) {
+        b.a(format!(
+            r#"<img src="{}" alt="" onerror="{}">"#,
+            esc(&src),
+            html::ON_ERROR_DROP
+        ));
+    }
+    b.a(r#"<div class="pick-heading">"#).a(poster(g)).a("<div>");
+    if let Some(dev) = info.developers.first() {
+        b.a("<small>").a(esc(dev)).a("</small>");
+    }
+    b.a(r#"<h3 id="pick-name">"#).a(esc(&info.name)).a("</h3>");
+    let facts = [info.release_date().map(date), info.genres.first().cloned()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
+    if !facts.is_empty() {
+        b.a("<span>").a(esc(&facts.join(" · "))).a("</span>");
+    }
+    b.a(r#"</div></div></div><div class="pick-body"><div class="pick-meta">"#);
+    if let Some(score) = g.score() {
+        let source = if info.critic_score.is_some() {
+            "Critics"
+        } else {
+            "Players"
+        };
+        b.a(format!(
+            r#"<span class="pick-score"><b style="--score:{score}%">{score}</b>{source}</span>"#
+        ));
+    }
+    for &p in &g.platforms {
+        if let Some(label) = platforms::name(p) {
+            b.a(format!(
+                r#"<span class="pick-platform">{}<span class="platform-name">{}</span></span>"#,
+                played_platforms::icon(p),
+                esc(label)
+            ));
+        }
+    }
+    b.a("</div>");
+    if !similar.is_empty() {
+        b.a(r#"<div class="pick-reason"><strong>✦ Similar to</strong>"#);
+        for t in similar.iter().take(3) {
+            let rating = if t.prefs.rating >= 4 {
+                format!("{} ★", t.prefs.rating)
+            } else {
+                "♥ Favourite".into()
+            };
+            b.a(format!("<div>{} <b>{rating}</b></div>", esc(&t.info.name)));
+        }
+        b.a("</div>");
+    }
+    if let Some(summary) = &info.summary {
+        b.a("<p>").a(esc(summary)).a("</p>");
+    }
+    if let Some(url) = &info.igdb_url {
+        b.a(format!(
+            r#"<a href="{}" target="_blank" rel="noopener noreferrer">View on IGDB ↗</a>"#,
+            esc(url)
+        ));
+    }
+    b.a(r#"</div></div><div class="pick-actions">"#);
+    html::want_button(b, &g.choice(), false);
+    let page = game_key::href(&KeyRef::new(played_choice::PAGE_SOURCE, id.to_string()));
+    b.a(format!(r#"<div class="edit"><button type="button" data-act="played" data-page="{page}" data-played="{id}">Played</button>
+            <span class="msg" role="status"></span></div><button class="quiet" data-dismiss="{id}">Not interested</button></div></template>"#));
+}
+
+// Locale.UK's abbreviated September differs from Fmt's fixed three-letter labels.
+fn date(d: LocalDate) -> String {
+    if d.month == 9 {
+        format!("{} Sept {}", d.day, d.year)
+    } else {
+        fmt::date_label(d)
+    }
+}
+
+fn reason(t: &Taste) -> String {
+    let rating = if t.prefs.rating >= 4 {
+        format!("{}★", t.prefs.rating)
+    } else {
+        "Favourite".into()
+    };
+    format!("Because you loved {} · {rating}", t.info.name)
+}
+
+struct Slide<'a> {
+    title: &'static str,
+    game: &'a Discovery,
+    reason: Option<String>,
+}
+
+fn slide<'a>(
+    slides: &mut Vec<Slide<'a>>,
+    title: &'static str,
+    entries: &[&'a Discovery],
+    caption: impl Fn(&Discovery) -> String,
+) {
+    if let Some(&game) = entries.iter().find(|g| !slides.iter().any(|s| s.game.id == g.id)) {
+        slides.push(Slide {
+            title,
+            game,
+            reason: Some(caption(game)),
+        })
+    }
+}
+
+fn spotlights(b: &mut String, slides: &[Slide], personal: bool) {
+    let multiple = slides.len() > 1;
+    if multiple {
+        b.a(r#"<div class="spotlights" role="group" aria-label="Discover spotlights"><div aria-live="polite" aria-atomic="true">"#);
+    }
+    for (i, s) in slides.iter().enumerate() {
+        let g = s.game;
+        let want = g.choice();
+        b.a(format!(
+            r#"<article class="spotlight"{}>"#,
+            if i == 0 { "" } else { " hidden" }
+        ));
+        if let Some(src) = banner(g).or_else(|| want.cover().map(|c| c.src)) {
+            b.a(format!(
+                r#"<img src="{}" alt="" onerror="{}"{}>"#,
+                esc(&src),
+                html::ON_ERROR_DROP,
+                if i == 0 { "" } else { r#" loading="lazy""# }
+            ));
+        }
+        b.a(format!(
+            "<div><strong>✦ {}</strong><h3>{}</h3>",
+            esc(s.title),
+            esc(&g.info.name)
+        ));
+        if let Some(why) = &s.reason {
+            b.a("<p>").a(esc(why)).a("</p>");
+        }
+        if let Some(summary) = &g.info.summary {
+            b.a(r#"<p class="synopsis">"#).a(esc(summary)).a("</p>");
+        }
+        b.a(format!(r#"<div class="edit"><button data-act="want" data-choice="{}">+ Start Playing</button>
+                    <button data-open="{}">Details</button><span class="msg" role="status"></span></div></div></article>"#, esc(&want.payload_text()), g.id));
+    }
+    if multiple {
+        b.a(r#"</div><div class="spotlight-dots" hidden>"#);
+        for (i, s) in slides.iter().enumerate() {
+            let label = esc(&format!("{} of {} · {}", i + 1, slides.len(), s.title));
+            b.a(format!(
+                r#"<button type="button" aria-label="{label}" title="{label}" aria-pressed="{}"></button>"#,
+                i == 0
+            ));
+        }
+        b.a("</div></div>");
+    }
+    if !personal {
+        b.a(r#"<p class="muted">Rate games four or five stars or mark favourites to personalise your picks.</p>"#);
+    }
+}
+
+// Preserve first appearance for the detail templates, including games used on multiple shelves.
+struct Shelves<'a> {
+    html: String,
+    hero: Option<i64>,
+    used: Vec<&'a Discovery>,
+}
+impl<'a> Shelves<'a> {
+    fn shelf(&mut self, title: &str, entries: &[&'a Discovery], caption: impl Fn(&Discovery) -> String) {
+        let mut cards = entries
+            .iter()
+            .copied()
+            .filter(|g| Some(g.id) != self.hero)
+            .take(12)
+            .peekable();
+        if cards.peek().is_none() {
+            return;
+        }
+        self.html
+            .a(format!(r#"<h3>{}</h3><div class="discover-strip">"#, esc(title)));
+        for g in cards {
+            self.used.push(g);
+            self.html.a(format!(
+                r#"<button data-open="{}">{}<b>{}</b><small>{}</small></button>"#,
+                g.id,
+                poster(g),
+                esc(&g.info.name),
+                esc(&caption(g))
+            ));
+        }
+        self.html.a("</div>");
+    }
+    fn chart(&mut self, cache: &JsonObject, day: LocalDate, popular: &[&'a Discovery], current: &HashMap<i64, i32>) {
+        let periods: Vec<_> = [7, 30]
+            .into_iter()
+            .map(|n| {
+                (
+                    n,
+                    discover::ranks(cache, day.plus_days(-n))
+                        .into_iter()
+                        .collect::<HashMap<_, _>>(),
+                )
+            })
+            .filter(|(_, v)| !v.is_empty())
+            .collect();
+        let b = &mut self.html;
+        b.a("<h3>Trending games");
+        if !periods.is_empty() {
+            b.a(r#" <select aria-label="Chart period" id="chart-period"><option value="0">Popular now</option>"#);
+            for (n, _) in &periods {
+                b.a(format!(r#"<option value="{n}">Rising · {n} days</option>"#));
+            }
+            b.a("</select>");
+        }
+        b.a(r#"</h3><small class="muted">Excludes games you’ve played or marked “Not interested”.<br>"#);
+        if periods.is_empty() {
+            b.a("Popular now · ");
+        }
+        b.a(format!("IGDB visits · Top 100 · {}</small>", date(day)));
+        for (n, before) in std::iter::once((0, HashMap::new())).chain(periods) {
+            let rise = |g: &Discovery| before.get(&g.id).copied().unwrap_or(101) - current[&g.id];
+            let mut rows = popular.to_vec();
+            if n != 0 {
+                rows.retain(|g| rise(g) > 0);
+                rows.sort_by_key(|g| Reverse(rise(g)))
+            }
+            b.a(format!(
+                r#"<div class="discover-chart" data-period="{n}" {}>"#,
+                if n == 0 { "" } else { "hidden" }
+            ));
+            if rows.is_empty() {
+                b.a("<p>No games climbed the chart in this period.</p>");
+            }
+            for g in rows.into_iter().take(6) {
+                self.used.push(g);
+                let change = if n == 0 {
+                    String::new()
+                } else if !before.contains_key(&g.id) {
+                    "New".into()
+                } else {
+                    format!("↑ {}", rise(g))
+                };
+                b.a(format!(
+                    r#"<button data-open="{}"><em>#{}</em>{}<b>{}</b><small>{change}</small></button>"#,
+                    g.id,
+                    current[&g.id],
+                    poster(g),
+                    esc(&g.info.name)
+                ));
+            }
+            b.a("</div>");
+        }
+    }
+}
+
+fn decisions(b: &mut String, label: &str, entries: &[(String, String)], action: &str, undo: &str) {
+    if entries.is_empty() {
+        return;
+    }
+    b.a(format!(r#"<details class="dismissed" data-list="{action}"><summary>{label} <span>{}</span>
+                <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>"#, entries.len()));
+    for (id, title) in entries {
+        let name = esc(title);
+        b.a(format!(
+            r#"<div><span>{name}</span><button data-{action}="{}" aria-label="{undo} {name}">{undo}</button></div>"#,
+            esc(id)
+        ));
+    }
+    b.a("</details>");
+}
+
+pub fn render(
+    cache: &JsonObject,
+    candidates: &[Discovery],
+    tastes: &[Taste],
+    hidden: &JsonObject,
+    today: LocalDate,
+    configured: bool,
+    played: &[(i64, String)],
+) -> String {
+    let played_ids: HashSet<_> = played.iter().map(|p| p.0).collect();
+    let games: Vec<_> = candidates
+        .iter()
+        .filter(|g| !played_ids.contains(&g.id))
+        .cloned()
+        .collect();
+    let ranked = discover::rank(&games, tastes);
+    let chart_day = cache
+        .opt_object("history")
+        .and_then(|o| o.keys().max())
+        .and_then(|s| LocalDate::parse(s));
+    let current: HashMap<_, _> = chart_day
+        .map(|d| discover::ranks(cache, d))
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    let mut popular: Vec<_> = games.iter().filter(|g| current.contains_key(&g.id)).collect();
+    popular.sort_by_key(|g| current[&g.id]);
+    let mut dated: Vec<_> = games.iter().filter_map(|g| Some((g.info.release_date()?, g))).collect();
+    dated.sort_by_key(|v| v.0);
+    let recent: Vec<_> = dated
+        .iter()
+        .rev()
+        .filter(|(d, _)| (today.plus_days(-29)..=today).contains(d))
+        .map(|v| v.1)
+        .collect();
+    let soon: Vec<_> = dated
+        .iter()
+        .filter(|(d, _)| (today.plus_days(1)..=today.plus_days(180)).contains(d))
+        .map(|v| v.1)
+        .collect();
+    let mut gems: Vec<_> = games
+        .iter()
+        .filter(|g| g.info.user_score.unwrap_or(0) >= 80 && matches!(g.info.user_count, Some(10..=99)))
+        .collect();
+    gems.sort_by_key(|g| Reverse(g.info.user_score));
+    let mut liked: Vec<_> = tastes.iter().filter(|t| t.weight() > 0).collect();
+    liked.sort_by_key(|t| Reverse(t.weight()));
+    let devs: HashSet<_> = liked.iter().flat_map(|t| &t.info.developers).collect();
+    let developer = |g: &Discovery| g.info.developers.iter().find(|v| devs.contains(v)).cloned();
+    let from_devs: Vec<_> = ranked
+        .iter()
+        .map(|s| &s.game)
+        .filter(|g| developer(g).is_some())
+        .collect();
+    let reasons: HashMap<_, _> = ranked
+        .iter()
+        .filter(|s| s.points > 0)
+        .filter_map(|s| Some((s.game.id, s.reason.as_ref()?)))
+        .collect();
+    let picks: Vec<_> = ranked
+        .iter()
+        .filter(|s| reasons.contains_key(&s.game.id))
+        .map(|s| &s.game)
+        .collect();
+    let why = |g: &Discovery| reason(reasons[&g.id]);
+    let released = |g: &Discovery| date(g.info.release_date().unwrap());
+    let mut slides = vec![];
+    slide(&mut slides, "Top pick for you", &picks, why);
+    slide(&mut slides, "Trending now", &popular, |g| {
+        format!("#{} on IGDB right now", current[&g.id])
+    });
+    slide(&mut slides, "New release", &recent, |g| {
+        format!("Released {}", released(g))
+    });
+    slide(&mut slides, "Coming soon", &soon, |g| format!("Out {}", released(g)));
+    slide(&mut slides, "Hidden gem", &gems, |g| {
+        format!(
+            "{}/100 from {} player ratings",
+            g.info.user_score.unwrap(),
+            g.info.user_count.unwrap()
+        )
+    });
+    slide(&mut slides, "From developers you love", &from_devs, |g| {
+        format!("By {}", developer(g).unwrap())
+    });
+    if slides.is_empty()
+        && let Some(s) = ranked.first()
+    {
+        slides.push(Slide {
+            title: "Featured game",
+            game: &s.game,
+            reason: None,
+        })
+    }
+    let hero = slides.first().map(|s| s.game.id);
+    let mut view = Shelves {
+        html: String::new(),
+        hero,
+        used: slides.iter().map(|s| s.game).collect(),
+    };
+    if hero.is_none() {
+        let message = if !configured {
+            "Connect IGDB in Settings to get new releases and recommendations."
+        } else if !cache.contains_key("feeds") {
+            "Discover will fill in after the next IGDB sync."
+        } else {
+            "No more games to show on your platforms. Check back after the next sync."
+        };
+        view.html.a(format!(r#"<p class="muted">{message}</p>"#));
+    } else {
+        spotlights(&mut view.html, &slides, !liked.is_empty())
+    }
+    view.shelf("New releases", &recent, released);
+    if !popular.is_empty()
+        && let Some(day) = chart_day
+    {
+        view.chart(cache, day, &popular, &current)
+    }
+    let more: Vec<_> = picks.into_iter().filter(|g| Some(g.id) != hero).take(8).collect();
+    view.shelf("More for you", &more, why);
+    let seeds: Vec<_> = liked
+        .iter()
+        .filter(|t| {
+            t.info
+                .similar
+                .iter()
+                .any(|s| Some(s.id) != hero && games.iter().any(|g| g.id == s.id))
+        })
+        .collect();
+    if !seeds.is_empty() {
+        let seed = seeds[today.epoch_day().rem_euclid(seeds.len() as i64) as usize];
+        let similar: Vec<_> = ranked
+            .iter()
+            .map(|s| &s.game)
+            .filter(|g| seed.info.similar.iter().any(|v| v.id == g.id))
+            .collect();
+        view.shelf(&format!("Because you loved {}", seed.info.name), &similar, |g| {
+            g.info.genres.first().cloned().unwrap_or_default()
+        });
+    }
+    view.shelf("Coming soon", &soon, released);
+    view.shelf("Hidden gems", &gems, |g| {
+        format!(
+            "{}/100 · {} ratings",
+            g.info.user_score.unwrap(),
+            g.info.user_count.unwrap()
+        )
+    });
+    view.shelf("From developers you love", &from_devs, |g| developer(g).unwrap());
+    let mut b = view.html;
+    let played: Vec<_> = played.iter().map(|(i, s)| (i.to_string(), s.clone())).collect();
+    decisions(&mut b, "Played", &played, "unplay", "Unmark");
+    let mut order = jvm_json::Obj::new();
+    for key in hidden.keys() {
+        order.put(key, Value::Null);
+    }
+    let dismissed: Vec<_> = order
+        .jvm_order()
+        .iter()
+        .map(|(k, _)| (k.clone(), hidden.opt_string(k)))
+        .collect();
+    decisions(&mut b, "Not interested", &dismissed, "restore", "Restore");
+    if hero.is_some() {
+        b.a(r#"<p class="small muted">Games and artwork from IGDB. Release dates may vary by region.</p>"#);
+    }
+    let mut seen = HashSet::new();
+    for g in view.used {
+        if seen.insert(g.id) {
+            let similar: Vec<_> = liked
+                .iter()
+                .copied()
+                .filter(|t| t.info.similar.iter().any(|s| s.id == g.id))
+                .collect();
+            detail(&mut b, g, &similar, "pick");
+        }
+    }
+    b
+}

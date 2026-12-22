@@ -3831,3 +3831,27 @@ $ cargo deny check                                     advisories ok, bans ok, l
     loadStatus and Db.savedArt. Cover views without saved HTML with their Kotlin tests.
   - **R4** owns Resolve's request parsing and writes, ReportWeb, routing, headers, and serving the embedded assets.
     Keep shared key and address helpers consistent with the pages. R5 owns network calls and ReplayCover.
+
+### WP16 · R3c · Replay, Discover and the remaining report views (2026-12-22)
+
+- `playd-db/tests/replay_page.rs` uses `tests/common` to rebuild the handmade database, recomputes stories, then calls
+  `report_queries::load_replay`, `replay::compute` and `replay_page::render` at the clock, year and zone in
+  `pages/context.json`. The result matches `pages/replay.html` byte for byte with the existing `assert_html`.
+  No golden files, comparison rules or dependencies changed. The page embeds R3a's compiled Replay and PNG download scripts.
+- The query reads local play days and a wider UTC window for sessions and unlocks. The local year decides which
+  timestamps count. An undated prior lifetime still gets the 1970 first-seen sentinel. Live and imported minutes
+  both count, with overlapping dates counted once in the source note. The TV query reads only recent tracked days,
+  their game names and sources. `saved_art` returns both the selected art and the retry and full-size poster state.
+- The Discover and bulk views use R2d's catalogue logic and R3a's page helpers. Temporary samples from Kotlin's
+  `REPORT_SAMPLE_OUT` matched the Rust HTML for Discover with chart history, toolbar search and pasted matches byte
+  for byte. The committed tests use the Kotlin cases directly. The QR tests check all ten versions against Kotlin's
+  mask and module-row checksum at capacity, read the payload back, check the error-correction blocks and reject
+  a flipped module. Pairing drops an oversized MagicDNS name and retains the private LAN address.
+- Added the decision 11 freeze comment to Replay, ReplayPage, ReplayArt, ReplayDownload, DiscoverView, BulkPlayedView,
+  TvStatus, PhonePair, Qr, ReportLink and ServerPanel. `Discovery::choice` completes and freezes `igdb/Discover.kt`.
+  ReportQueries still needs R3b's game reads on this branch. Freeze it once both parts land. Db still has writes
+  and host work. R4 owns routing, cookies, request validation and writes, including the Replay cover route.
+  R5 owns ReplayCover and network access. No device or live source was used.
+- Checks passed in `rust/` with `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
+  `cargo test --locked` and `cargo deny check` (advisories, bans, licenses and sources). In `android/`,
+  `./gradlew :core:test :server:test` passed with 780 core tests passed, 11 skipped and 31 server tests passed.

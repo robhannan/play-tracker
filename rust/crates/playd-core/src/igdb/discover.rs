@@ -2,6 +2,7 @@
 //! the offline ranking by the person's own ratings. The user's ratings stay local: only game ids and public developer
 //! names enter catalogue queries. `Discovery.choice` builds R3's `WantToPlay(info.name, true, id, cover, year)`.
 
+use crate::report::want_to_play::WantToPlay;
 use std::collections::BTreeSet;
 
 use super::meta::{self, IgdbInfo, is_image_id};
@@ -70,6 +71,16 @@ pub struct Discovery {
 }
 
 impl Discovery {
+    pub fn choice(&self) -> WantToPlay {
+        WantToPlay {
+            title: self.info.name.clone(),
+            add: true,
+            igdb_id: Some(self.id),
+            cover_id: self.cover.clone(),
+            year: self.release_year(),
+        }
+    }
+
     pub fn score(&self) -> Option<i32> {
         self.info.critic_score.or(self.info.user_score)
     }
