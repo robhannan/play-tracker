@@ -371,4 +371,26 @@ class DiscoverTest {
             dir.resolve("discover-response.json").writeText(JSONObject().put("html", html).toString())
         }
     }
+
+    @Test fun heroCarouselShowsOneDistinctGamePerCategoryWithTheTopPickFirst() {
+        val cache = cache()
+        val cards = Discover.games(cache, setOf(6))
+        val html = DiscoverView.render(cache, cards, listOf(liked), JSONObject(), day, true)
+        val hero = html.substringAfter("""<div class="spotlights"""").substringBefore("<h3>New releases")
+        val slides = hero.split("""<article class="spotlight"""").drop(1)
+        assertEquals(listOf("Top pick for you", "Trending now", "Coming soon"), slides.map { it.substringAfter("✦ ").substringBefore("</strong>") })
+        assertEquals(listOf("7", "9", "8"), slides.map { it.substringAfter("data-open=\"").substringBefore("\"") })
+        assertTrue(slides[0].startsWith(">"))
+        assertTrue(slides.drop(1).all { it.startsWith(" hidden>") })
+        assertTrue(slides[1].contains("#1 on IGDB right now"))
+        assertTrue(hero.contains("""aria-label="3 of 3 · Coming soon""""))
+        assertTrue(hero.contains("""<div class="spotlight-dots" hidden>"""))
+        // The opening slide stays off the shelves; the others keep their shelf spots.
+        val shelves = html.split("""<div class="discover-strip">""").drop(1).map { it.substringBefore("</div>") }
+        assertFalse(shelves.any { it.contains("""data-open="7"""") })
+        assertTrue(shelves.any { it.contains("""data-open="8"""") })
+        val single = DiscoverView.render(JSONObject(), cards.filter { it.id == 7L }, listOf(liked), JSONObject(), day, true)
+        assertFalse(single.contains("spotlights"))
+        assertTrue(single.contains("Top pick for you"))
+    }
 }
