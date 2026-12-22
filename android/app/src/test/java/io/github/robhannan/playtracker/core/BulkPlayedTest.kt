@@ -4,6 +4,7 @@ import io.github.robhannan.playtracker.core.igdb.BulkPlayed
 import io.github.robhannan.playtracker.core.igdb.BulkPlayed.Line
 import io.github.robhannan.playtracker.core.igdb.IgdbCandidate
 import io.github.robhannan.playtracker.core.report.BulkPlayedView
+import io.github.robhannan.playtracker.core.report.PlayedPlatforms
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -153,9 +154,13 @@ class BulkPlayedTest {
         }
     }
 
-    @Test fun dialogOffersOnlyIgdbPlatformsAndStartsOnPs2() {
+    @Test fun dialogOffersOnlyIgdbPlatformsAndStartsAtTheTop() {
         val html = BulkPlayedView.dialog()
-        assertTrue(html.contains("""<option value="8" selected>PS2</option>"""))
+        assertTrue(html.contains("""<option value="8">PS2</option>"""))
+        assertFalse("the browser opens on the first platform in the list", html.contains(" selected>"))
+        val first = html.substringAfter("""<select id="bulk-platform"""").substringAfter("<option value=\"").substringBefore('"')
+        assertEquals(PlayedPlatforms.browseGroups().values.first().first().toString(), first)
+        assertEquals("NES", PlayedPlatforms.name(first.toInt()))
         assertFalse(html.contains("""value="-1""""))
         assertTrue(html.contains("""<option value="">Default platform: none</option>"""))
     }

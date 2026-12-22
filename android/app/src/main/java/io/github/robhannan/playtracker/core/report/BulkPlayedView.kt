@@ -51,7 +51,7 @@ internal object BulkPlayedView {
         if (none != null) sb.append("""<option value="">${esc(none)}</option>""")
         for ((brand, ids) in PlayedPlatforms.browseGroups()) {
             sb.append("""<optgroup label="${esc(brand)}">""")
-            for (p in ids) sb.append("""<option value="$p"${if (none == null && p == 8) " selected" else ""}>${esc(PlayedPlatforms.name(p))}</option>""")
+            for (p in ids) sb.append("""<option value="$p">${esc(PlayedPlatforms.name(p))}</option>""")
             sb.append("</optgroup>")
         }
         sb.append("</select></span>")
