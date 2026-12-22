@@ -196,6 +196,16 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
 
     fun storePlayed(choice: PlayedChoice) = storeListDecision(Kind.PLAYED) { _, at -> listOf(choice.observation(at)) }
 
+    /** "Add played games": one transaction; games already marked played are left as they are. Returns how many were stored. */
+    fun storePlayedMany(choices: List<PlayedChoice>): Int {
+        var stored = 0
+        storeListDecision(Kind.PLAYED) { db, at ->
+            val played = playedGames(db).keys
+            choices.filter { it.played && it.igdbId !in played }.distinctBy { it.igdbId }.map { it.observation(at) }.also { stored = it.size }
+        }
+        return stored
+    }
+
     fun storeWant(choice: WantToPlay) = storeListDecision(Kind.WANT) { _, at -> listOf(choice.observation(at)) }
 
     fun moveWant(move: WantToPlay.Move) = storeListDecision(Kind.WANT) { db, at ->

@@ -49,7 +49,14 @@ object IgdbPhase {
 
     fun toolbarSearch(c: Context, title: String) = search(c, title, true, Discover::searchResults)
 
-    private fun <T> search(c: Context, title: String, details: Boolean, parse: (String) -> List<T>?): List<T> {
+    private fun <T> search(c: Context, title: String, details: Boolean, parse: (String) -> List<T>?): List<T> =
+        ask(c) { secrets, creds, now -> IgdbRun.search(searchHttp, secrets, creds, title, now, details, parse) }
+
+    /** One request the person asked for in the report, e.g. a page of a platform's games or a multiquery ("Add played games"). */
+    fun <T> ask(c: Context, endpoint: String, query: String, parse: (String) -> T?): T =
+        ask(c) { secrets, creds, now -> IgdbRun.ask(searchHttp, secrets, creds, now, endpoint, query, parse) }
+
+    private fun <T> ask(c: Context, call: (Secrets, IgdbCreds, Instant) -> IgdbRun.SearchResult<T>): T {
         if (!lock.tryLock()) throw InvalidObservation("IGDB is busy. Try again shortly.")
         try {
             val secrets = KeystoreSecrets.get(c)
@@ -57,7 +64,7 @@ object IgdbPhase {
             val db = Db.get(c)
             val now = Instant.now()
             if (blockedUntil(db)?.isAfter(now) == true) throw InvalidObservation("IGDB requests are paused. Try again later.")
-            val result = IgdbRun.search(searchHttp, secrets, creds, title, now, details, parse)
+            val result = call(secrets, creds, now)
             result.blockUntil?.let { db.putState(STATE, JSONObject().put("block_until", it)) }
             return result.games ?: throw InvalidObservation("IGDB is unavailable. Try again later.")
         } finally {

@@ -200,9 +200,9 @@ play-tracker/
         ach/                achievements and story: Ach, AchSteam, AchPsn, AchItems, AchItemsPsn, AchGpg (the Mac's Google Play Games push), XboxDates, Story, StoryResults, StoryOverride, StoryCoverage
         goals/              Goals (custom per-game goal lists and progress, kind `goal`), GoalText (the typed list format, templates), GoalIcons
         art/                Art (image-host allow-list, platform URLs), Sgdb (SteamGridDB), ArtDecision
-        igdb/               Igdb, IgdbMeta, IgdbPin, IgdbRun
+        igdb/               Igdb, IgdbMeta, IgdbPin, IgdbRun, Discover, BulkPlayed (paste parsing, browse and match queries)
         report/             Html (the report), GamePage, GameHeader, AchView, StoryView, GoalView, IgdbView, ArtView, Hero, Heatmap, PlatformCharts, GameFilter,
-                            Resolve (POST bodies), Qr, ReportLink, Favicon, TvStatus (the status screen's content), icons,
+                            Resolve (POST bodies), BulkPlayedView (Add played games), Qr, ReportLink, Favicon, TvStatus (the status screen's content), icons,
                             Replay (a year's stats), ReplayPage (the year-end Replay at /replay)
       android/              Android glue
         Db.kt               SQLiteOpenHelper, schema 4.2 (version 15) and migrations
@@ -447,6 +447,7 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | `POST /v1/continue` | same as `/v1/want` | A game page path in `game` and a boolean `drop`. The receiver resolves the path and records the choice for every linked source key in one transaction. |
 | `POST /v1/want/move` | same as `/v1/want` | Send `{"move":"14","before":"12"}` using saved page IDs, or set `before` to null to move to the end. Both IDs must be current and distinct. Records one manual `want` observation with that payload. |
 | `POST /v1/discover` | same as `/v1/want` | Send `{}` to read cached shelves or an IGDB id in `played`, `unplay`, `dismiss` or `restore` to update Discover preferences. The `played` action accepts an optional `platforms` array. Returns escaped markup in `html`. Send `editPlayed` with the IGDB id and `platforms` to replace the selection on an active Played entry, returning empty `html`. |
+| `POST /v1/played/bulk` | same as `/v1/want` | Add played games (Library). `{"browse":<IGDB platform id>,"offset":0,"filter":""}` answers a page of 40 of the platform's most-rated games as escaped markup (`{html, more}`); `{"match":"<pasted text>","platform":"<default id or empty>","start":0}` matches 5 of the pasted lines from `start` in one IGDB multiquery (`{html, total, next}`, `next` null at the end); `{"save":[{"id":7,"platforms":[8]}]}` (at most 200) stores one `played` observation per game not already played, in one transaction (`{stored}`). A save may name only games a browse or match answer showed (kept in memory, 2000 at most). 400 with a message for a bad body, an unknown platform, too many lines, or IGDB unavailable, busy or unconfigured. |
 | `POST /v1/want/search` | same as `/v1/want` | Send `{"title":"Outer Wilds"}` to search IGDB. Returns JSON containing escaped result markup in `html` for up to ten choices. No play or list writes. |
 | `POST /v1/want` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A `want` decision with a title of 1–512 characters and a boolean `add`. A selection may also include the IGDB fields above. Same body limits as goals. Returns `{"stored":1}` or 400 for invalid input. |
 | `POST /v1/goals` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/story`) | A goal decision (`Goals.parseBody`, 64 KB, `Content-Length` required): the payload of a `goal` observation (4.2), where a list may be sent as `"text"` (one goal per line, `GoalText`). `Db.storeGoal` requires a known game key and, for progress, a goal of the current list (400 otherwise); a new list, or progress on a story goal, also stores the `story` decision the list implies (`finished` on the day of the last story goal, else `not_finished`) when it differs from the one in force, then recomputes that game's story. Answers `{"stored":1}` |
@@ -2342,6 +2343,41 @@ The compass between Home and Games loads Discover on demand. The hourly IGDB pha
 
 The catalogue uses first-release windows and the library's platforms, then displays the earliest known release on a matching platform when available. Recommendations use local ratings and favourites across merged keys. IGDB receives platform ids, related game ids and studio names. Saved, played, hidden and dismissed titles are excluded. Not interested is reversible in Discover and stored separately in discover_hidden on the SHIELD. This local preference is outside observation backups. Start Playing uses the existing want observation.
 
+
+### WP9 · Add played games in bulk (2026-12-22)
+
+Games no source can trace (pre-360 consoles, discs, handhelds, other people's machines) were addable only one at a time through search. The Library
+now has a quiet **+ Add played games** link at the end of its stats line (first placed as a button under Discover's heading,
+moved the same day as too prominent for an occasional job), opening a dialog with two ways in that share one selection and one Save:
+
+- **Browse a platform.** Pick an IGDB platform (the picker's brand groups without the local Steam/EA/Deck ids; PS2 first) and page through its games,
+  40 at a time, most rated first (`sort total_rating_count desc`, main games, remakes, remasters and ports only, editions and coverless entries left
+  out). A name filter searches within the platform instead (IGDB orders a search by relevance). Recognising covers finds far more than remembering
+  titles. Ticked games are saved with that platform.
+- **Paste a list.** One game a line, with an optional platform and year after a tab, `;` or `|`, in trailing brackets, or after ` - `: `Ico; PS2`,
+  `Halo: Combat Evolved (Xbox, 2001)`, `Pikmin - GameCube`. A bracket or dash part counts only when every token in it is a platform alias or a year,
+  so `Shenmue (US)` and `Metal Gear Solid 2 - Sons of Liberty` stay whole. Bullets and numbering are dropped, repeats skipped, 200 lines at most; a
+  default platform fills lines without one. Lines are matched 5 at a time in one IGDB multiquery (a search within the line's platform plus an open
+  search, so two subqueries a line). The library's never-guess rules pick (`IgdbMatch.choose`: exact or near name, narrowed by year, platform, main
+  game, dated); an accepted match is pre-ticked, otherwise up to four candidates are shown to tap (one per line). Lines with nothing say No match.
+
+Games already marked Played or matched to a tracked library game show greyed with that label and cannot be ticked. Save writes one ordinary `played`
+observation per new game (`Db.storePlayedMany`, one transaction), with the platform when known, so backups, Games cards, ratings, completion and
+artwork treat them like a single Played choice; the page then reloads. Like the other report searches, the receiver asks IGDB only when the person
+asks (the IGDB lock, token and backoff of `IgdbPhase.ask`; one request per browse page or per 5 pasted lines); nothing runs in the hourly job.
+
+Not done: Played entries still carry no date, so bulk-added games never reach Replay or year stats. An optional rough year ("played around 2003")
+would be a small payload addition if wanted.
+
+**Later (noted 2026-12-22): fill in a series.** On a played game's page, list the other games in its IGDB franchise or collection (`franchises`,
+`collections`, already in the details query) with a one-tap Played each, e.g. GTA III → Vice City, San Andreas. Useful both after a bulk add and
+in normal use.
+
+**Verified.** `:app:testDebugUnitTest :app:assembleDebug` on Java 17 (770 passed, 11 skipped; `npm run check` clean). `BulkPlayedTest` covers every
+pasted shape, aliases, the line cap, browse and multiquery text, matching (exact pick, platform narrowing, DLC never offered, ambiguous keeps
+candidates without a pick), save validation and the card markup (escaping, owned, pre-ticked, per-line groups). `ReceiverWebTest` checks the route's
+cookie, CSRF and origin rules. The dialog was checked in headless Chrome on the sample report with stubbed answers at 390 and 1000 px (browse grid,
+paste results, selection count). Not yet installed on the SHIELD or run against IGDB.
 
 ### WP9 · Primary key of a merged game (2026-12-22)
 
