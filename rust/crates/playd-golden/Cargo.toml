@@ -1,0 +1,13 @@
+[package]
+name = "playd-golden"
+description = "Test-only: reads rust/golden/ (the Kotlin code's output) and compares by its README's rules, with readable diffs (WP16)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
