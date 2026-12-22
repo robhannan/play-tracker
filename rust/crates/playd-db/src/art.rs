@@ -296,7 +296,7 @@ pub fn artwork_game(conn: &Connection, id: i64) -> Result<Option<SgdbGameIn>> {
 }
 
 /// `Db.sgdbRoleRow`: an `ok` poster without a `full_url` needs its full-size address.
-fn sgdb_role_row(
+pub(crate) fn sgdb_role_row(
     role: ArtRole,
     status: ArtStatus,
     tries: i32,

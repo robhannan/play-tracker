@@ -1,5 +1,4 @@
-//! Ported from `DiscoverTest.kt` (refresh and ranking; the views and `WantToPlay` are R3's) and the URL and sink parts of
-//! `ArtTest.kt` (WP16 R2d). `ArtPick` and the pages are R3's.
+//! DiscoverTest.kt (cache, ranking, search and views) and ArtTest.kt (URLs and sink).
 
 use std::collections::BTreeSet;
 
@@ -261,4 +260,149 @@ fn sink_keeps_the_last_hint_per_key_and_role_and_drops_bad_urls() {
     assert_eq!(out.len(), 1);
     assert!(out[0].url.ends_with("b.jpg"));
     assert_eq!(s.size(), 0);
+}
+
+use playd_core::report::{discover_view, game_key, report_data::KeyRef, want_to_play::WantToPlay};
+use std::collections::HashMap;
+#[test]
+fn search_links_known_games_and_only_unambiguous_titles() {
+    let mut hits = discover::search_results(&games()).unwrap();
+    let tracked = KeyRef::new("steam", "12");
+    let saved = WantToPlay {
+        igdb_id: Some(10),
+        ..WantToPlay::new("Console only")
+    }
+    .page_key();
+    let library = HashMap::from([
+        (8, tracked.clone()),
+        (9, KeyRef::new("played", "9")),
+        (10, saved.clone()),
+    ]);
+    let html = discover_view::search(&hits, &library, &HashMap::new());
+    for part in [
+        "/game/steam%7C12",
+        "/game/played%7C9",
+        &game_key::href(&saved),
+        "id=\"search-pick-7\"",
+        "Test &lt;script&gt;",
+        "Test &amp; play",
+        "sc7.jpg",
+        r#"data-act="played" data-page="/game/played%7C7" data-played="7""#,
+    ] {
+        assert!(html.contains(part), "{part}")
+    }
+    assert!(!html.contains("search-pick-8") && !html.contains("../bad"));
+    let mut unmatched = HashMap::from([("next".into(), vec![tracked])]);
+    let linked = |hits: &[_], map: &_| discover_view::search(hits, &HashMap::new(), map).contains("/game/steam%7C12");
+    assert!(linked(&hits, &unmatched));
+    let mut other = hits[1].clone();
+    other.id = 11;
+    hits.push(other);
+    assert!(!linked(&hits, &unmatched));
+    hits.pop();
+    unmatched.get_mut("next").unwrap().push(KeyRef::new("steam", "13"));
+    assert!(!linked(&hits, &unmatched));
+}
+
+#[test]
+fn carousel_shelves_chart_and_actions() {
+    let mut cache = cache();
+    let cards = discover::games(&cache, &pc());
+    let render = |cache: &JsonObject, cards: &[_]| {
+        discover_view::render(cache, cards, &[liked(5)], &JsonObject::new(), day(), true, &[])
+    };
+    let first = render(&cache, &cards);
+    assert!(
+        first.contains("Popular now")
+            && first.contains("data-period=\"0\"")
+            && !first.contains("chart-period")
+            && !first.contains("Rising ·")
+    );
+    cache.get_mut("history").unwrap()[day().plus_days(-7).to_string()] = serde_json::json!([7, 8, 9]);
+    let html = render(&cache, &cards);
+    for part in [
+        "id=\"chart-period\"",
+        "Popular now</option>",
+        "Excludes games you’ve played",
+        "↑ 2",
+        "Rising · 7 days",
+        "Test &lt;script&gt;",
+        "Portal &lt;2&gt;",
+        "New releases",
+        "Coming soon",
+        "Hidden gems",
+        "From developers you love",
+        "sc7.jpg",
+        "data-act=\"want\"",
+        "data-dismiss=\"7\"",
+        "data-played=\"9\"",
+        "aria-label=\"3 of 3 · Coming soon\"",
+        "spotlight-dots\" hidden",
+        "onerror=\"this.remove()\"",
+    ] {
+        assert!(html.contains(part), "{part}")
+    }
+    assert!(!html.contains("<script>") && !html.contains("../bad"));
+    let hero = html.split("<h3>New releases").next().unwrap();
+    let slides: Vec<_> = hero.split("<article class=\"spotlight\"").skip(1).collect();
+    assert_eq!(slides.len(), 3);
+    for (i, (title, id)) in [("Top pick for you", 7), ("Trending now", 9), ("Coming soon", 8)]
+        .into_iter()
+        .enumerate()
+    {
+        assert!(slides[i].starts_with(if i == 0 { ">" } else { " hidden>" }));
+        assert!(slides[i].contains(title) && slides[i].contains(&format!("data-open=\"{id}\"")));
+    }
+    assert!(slides[1].contains("#1 on IGDB right now"));
+    let shelves: Vec<_> = html
+        .split("<div class=\"discover-strip\">")
+        .skip(1)
+        .map(|s| s.split("</div>").next().unwrap())
+        .collect();
+    assert!(shelves.iter().all(|s| !s.contains("data-open=\"7\"")));
+    assert!(shelves.iter().any(|s| s.contains("data-open=\"8\"")));
+    let single = render(
+        &JsonObject::new(),
+        std::slice::from_ref(cards.iter().find(|g| g.id == 7).unwrap()),
+    );
+    assert!(!single.contains("spotlights") && single.contains("Top pick for you"));
+}
+
+#[test]
+fn actions_remain_available_when_the_shelves_empty() {
+    let cache = cache();
+    let mut cards = discover::games(&cache, &pc());
+    cards.retain(|g| g.id != 8);
+    let mut hidden = JsonObject::new();
+    hidden.insert("8".into(), "Next".into());
+    for games in [&cards[..], &[]] {
+        let html = discover_view::render(
+            &cache,
+            games,
+            &[liked(5)],
+            &hidden,
+            day(),
+            true,
+            &[(7, "Test <script>".into())],
+        );
+        assert!(
+            html.contains("Played <span>1</span>")
+                && html.contains(r#"data-unplay="7" aria-label="Unmark Test &lt;script&gt;""#)
+        );
+        assert!(
+            html.contains("data-restore=\"8\"")
+                && !html.contains("data-open=\"7\"")
+                && !html.contains("id=\"pick-7\"")
+                && !html.contains("<script>")
+        );
+    }
+    hidden.insert("7".into(), "Test <script>".into());
+    let html = discover_view::render(&JsonObject::new(), &[], &[], &hidden, day(), true, &[]);
+    assert!(
+        html.contains("Not interested <span>2</span>")
+            && html.contains("Restore Test &lt;script&gt;")
+            && html.contains("Restore Next")
+    );
+    assert!(html.contains("next IGDB sync"));
+    assert!(discover_view::render(&cache, &[], &[], &hidden, day(), false, &[]).contains("Connect IGDB"));
 }

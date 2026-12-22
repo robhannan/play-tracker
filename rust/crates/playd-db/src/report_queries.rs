@@ -3,11 +3,14 @@
 //! `savedArtAll`) and `PhoneIconRows.packages`. Reads only.
 //!
 //! Left for the parts of R3 that use them: `loadGame`, `loadStoryDetail`, `loadItems(keys)` and `Db.igdbDetail` (R3b, the
-//! game page), `loadReplay` and its helpers, `loadStatus` and `Db.savedArt` (R3c).
+//! game page).
 //!
 //! Kotlin reads the local zone from `LocalZone.current`; here it is a parameter. Maps the pages walk keep the Kotlin
 //! order: `LinkedHashMap`s become ordered vectors, and the dense game-id `HashMap`s become `BTreeMap`s (see
 //! `report_data`'s note).
+
+mod replay;
+pub use replay::{load_replay, load_status, saved_art};
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -279,13 +282,23 @@ fn load_unknown_days(conn: &Connection, today: LocalDate, zone: &Zone) -> Result
         count: r.int(2),
     })
     .collect();
+    let last = last_hours(conn, &since, None)?;
+    Ok(heatmap::unknown_days(&ach, &last, zone))
+}
+
+fn last_hours(conn: &Connection, since: &str, until: Option<&str>) -> Result<Vec<HourRow>> {
     let tag = "\"last_played\":\"";
-    let sql = format!(
+    let mut sql = format!(
         "SELECT g.game_id, substr(o.payload, instr(o.payload, ?) + {}, 13) AS h FROM observations o JOIN game_aliases g ON g.source = o.source AND g.source_game_id = o.source_game_id \
          WHERE o.kind = 'total' AND o.source IN ('steam', 'psn', 'xbox', 'android') AND instr(o.payload, ?) > 0 GROUP BY g.game_id, h HAVING h >= ?",
         tag.len()
     );
-    let last: Vec<HourRow> = query(conn, &sql, &[tag, tag, &since])?
+    let mut args = vec![tag, tag, since];
+    if let Some(end) = until {
+        sql.push_str(" AND h < ?");
+        args.push(end);
+    }
+    let last: Vec<HourRow> = query(conn, &sql, &args)?
         .iter()
         .map(|r| HourRow {
             game_id: r.int(0),
@@ -293,7 +306,7 @@ fn load_unknown_days(conn: &Connection, today: LocalDate, zone: &Zone) -> Result
             count: 1,
         })
         .collect();
-    Ok(heatmap::unknown_days(&ach, &last, zone))
+    Ok(last)
 }
 
 /// `loadStory`: the stored story answer of every game; only collections and DLC need their members here.

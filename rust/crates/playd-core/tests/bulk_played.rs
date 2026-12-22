@@ -1,5 +1,4 @@
 //! Ported from `BulkPlayedTest.kt` (WP16 R2d): pasted lists, platform aliases, the IGDB queries, matching and saves.
-//! The cards and dialog are R3's.
 
 use playd_core::igdb::bulk_played::{self as bp, Line, Save};
 use playd_core::json::{JsonObject, Value};
@@ -166,4 +165,91 @@ fn saves_are_validated() {
     }
     let many: Vec<String> = (1..=bp::MAX_SAVE + 1).map(|i| format!(r#"{{"id":{i}}}"#)).collect();
     assert!(bp::saves(&obj(&format!(r#"{{"save":[{}]}}"#, many.join(",")))).is_err());
+}
+
+#[test]
+fn browse_and_paste_cards_escape_and_group_choices() {
+    use playd_core::{igdb::IgdbCandidate, report::bulk_played_view as view};
+    let games = vec![
+        IgdbCandidate {
+            id: 7,
+            name: "<b>Ico</b>".into(),
+            year: Some(2001),
+            platforms: vec![8],
+            type_: 0,
+            dated: true,
+            cover_id: Some("co7".into()),
+        },
+        IgdbCandidate {
+            id: 8,
+            name: "Owned".into(),
+            year: Some(2002),
+            platforms: vec![8],
+            type_: 0,
+            dated: true,
+            cover_id: Some("../bad".into()),
+        },
+    ];
+    let owned = [(8, "Played".into())].into();
+    let html = view::browse(&games, 8, &owned);
+    for part in [
+        r#"data-id="7" data-name="&lt;b&gt;Ico&lt;/b&gt;" data-platforms="8"><button type="button" class="bulk-pick" aria-pressed="false">"#,
+        r#"class="bulk-done" aria-pressed="false" aria-label="&lt;b&gt;Ico&lt;/b&gt;: completed""#,
+        "co7.jpg",
+        r#"<i class="bulk-badge">Played</i>"#,
+    ] {
+        assert!(html.contains(part), "{part}")
+    }
+    assert!(!html.contains("<b>Ico</b>") && !html.contains("../bad") && !html.contains("data-id=\"8\""));
+    let results = [
+        bp::LineMatch {
+            line: line("Ico", Some(8), None),
+            candidates: games.clone(),
+            pick: Some(7),
+        },
+        bp::LineMatch {
+            line: line("Owned", None, None),
+            candidates: games.into_iter().rev().collect(),
+            pick: Some(8),
+        },
+        bp::LineMatch {
+            line: line("Zzz", None, None),
+            candidates: vec![],
+            pick: None,
+        },
+    ];
+    let html = view::matches(&results, 5, &owned);
+    for part in [
+        r#"data-group="g5"><button type="button" class="bulk-pick" aria-pressed="true">"#,
+        r#"data-group="g6"><button type="button" class="bulk-pick" aria-pressed="false">"#,
+        "Matched",
+        "Already played",
+        "No match on IGDB",
+    ] {
+        assert!(html.contains(part), "{part}")
+    }
+}
+
+#[test]
+fn dialog_lists_igdb_platforms_starting_at_the_top() {
+    use playd_core::report::{bulk_played_view, played_platforms};
+    let html = bulk_played_view::dialog();
+    assert!(
+        html.contains(r#"<option value="8">PS2</option>"#)
+            && html.contains(r#"<option value="">Default platform: none</option>"#)
+    );
+    assert!(!html.contains(" selected>") && !html.contains("value=\"-1\""));
+    let first = html
+        .split("id=\"bulk-platform\"")
+        .nth(1)
+        .unwrap()
+        .split("option value=\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(played_platforms::name(first), "NES");
 }

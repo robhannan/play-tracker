@@ -1,5 +1,4 @@
-//! `report/BulkPlayedView.kt`, the parts the main report uses: the entry buttons, the dialog and the CSS. The dialog's
-//! cards (`browse`, `matches`) are R3c's.
+//! Add played games in bulk. The dialog and the browse and paste responses.
 
 use super::html::{Push, esc};
 use super::played_platforms;
@@ -131,3 +130,102 @@ pub const CSS: &str = r#"
 .bulk-foot .msg{margin:0 4px 10px;text-align:center}
 @media(max-width:540px){#bulk-dialog{width:100%;max-width:100%;max-height:100dvh;height:100dvh;border:0;border-radius:0}.bulk-frame{max-height:100dvh;height:100%}.bulk-scroll{padding:4px 16px 14px}.bulk-head{padding:18px 16px 12px}.bulk-close{top:12px;right:12px}}
 "#;
+
+use super::{art_view::igdb_cover, overview};
+use crate::igdb::{IgdbCandidate, bulk_played::LineMatch, meta::is_image_id};
+use std::collections::HashMap;
+fn card(
+    b: &mut String,
+    g: &IgdbCandidate,
+    platform: Option<i32>,
+    owned: Option<&String>,
+    pressed: bool,
+    group: Option<usize>,
+) {
+    let name = esc(&g.name);
+    let year = g.year.map(|y| y.to_string()).unwrap_or_default();
+    let mut cover = String::from(r#"<span class="bulk-cover">"#);
+    if let Some(id) = g.cover_id.as_deref().filter(|id| is_image_id(id)) {
+        cover.a(format!(
+            r#"<img loading="lazy" src="{}" alt="">"#,
+            esc(&igdb_cover::art_ref(id).src)
+        ));
+    }
+    if let Some(label) = owned {
+        b.a(r#"<div class="bulk-card owned">"#).a(cover).a(format!(
+            r#"<i class="bulk-badge">{}</i></span><b>{name}</b><small>{year}</small></div>"#,
+            esc(label)
+        ));
+        return;
+    }
+    cover.a(r#"<i class="bulk-tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i></span>"#);
+    b.a(format!(
+        r#"<div class="bulk-card" data-id="{}" data-name="{name}" data-platforms="{}""#,
+        g.id,
+        platform.map(|p| p.to_string()).unwrap_or_default()
+    ));
+    if let Some(i) = group {
+        b.a(format!(r#" data-group="g{i}""#));
+    }
+    b.a(format!(r#"><button type="button" class="bulk-pick" aria-pressed="{pressed}">{cover}<b>{name}</b><small>{year}</small></button>"#));
+    b.a(format!(r#"<span class="bulk-over"><button type="button" class="bulk-done" aria-pressed="false" aria-label="{name}: completed">{}Completed</button></span></div>"#, overview::FINISHED));
+}
+
+pub fn browse(games: &[IgdbCandidate], platform: i32, owned: &HashMap<i64, String>) -> String {
+    let mut b = String::new();
+    for g in games {
+        card(&mut b, g, Some(platform), owned.get(&g.id), false, None)
+    }
+    b
+}
+
+pub fn matches(results: &[LineMatch], start: usize, owned: &HashMap<i64, String>) -> String {
+    let mut b = String::new();
+    for (i, r) in results.iter().enumerate() {
+        let title = esc(&r.line.title);
+        let facts = [
+            r.line.platform.map(played_platforms::name),
+            r.line.year.map(|y| y.to_string()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
+        let pick = r.pick.filter(|id| !owned.contains_key(id));
+        let (class, state) = if r.candidates.is_empty() {
+            ("bad", "No match on IGDB".into())
+        } else if let Some(reason) = r.pick.and_then(|id| owned.get(&id)) {
+            ("", format!("Already {}", crate::text::lowercase(reason)))
+        } else if pick.is_some() {
+            ("ok", "Matched".into())
+        } else {
+            ("gold", "Pick the right game".into())
+        };
+        b.a(format!(
+            r#"<div class="bulk-line" role="group" aria-label="{title}"><p><b>{title}</b>"#
+        ));
+        if !facts.is_empty() {
+            b.a("<small>").a(esc(&facts)).a("</small>");
+        }
+        b.a(format!(
+            r#"<span class="pill bulk-state {class}">{}</span></p>"#,
+            esc(&state)
+        ));
+        if !r.candidates.is_empty() {
+            b.a(r#"<div class="bulk-grid">"#);
+            for g in &r.candidates {
+                card(
+                    &mut b,
+                    g,
+                    r.line.platform,
+                    owned.get(&g.id),
+                    Some(g.id) == pick,
+                    Some(start + i),
+                )
+            }
+            b.a("</div>");
+        }
+        b.a("</div>");
+    }
+    b
+}

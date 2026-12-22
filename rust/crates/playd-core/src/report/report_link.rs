@@ -1,4 +1,4 @@
-//! `report/ReportLink.kt`: the phone-link host checks. `qr` (the QR code) is R3c's, with `Qr`.
+//! `report/ReportLink.kt`: the phone-link host checks.
 
 use crate::text::{kt_trim, lowercase};
 
@@ -18,6 +18,11 @@ pub fn tailscale_host(value: Option<&str>) -> Option<String> {
     let host = lowercase(t.strip_suffix('.').unwrap_or(t));
     let parts: Vec<&str> = host.split('.').collect();
     (parts.len() == 4 && is_label(parts[0]) && is_label(parts[1]) && host.ends_with(".ts.net")).then_some(host)
+}
+
+/// The host is a local address or a validated MagicDNS name.
+pub fn qr(host: &str, port: i32, token: &str) -> Option<super::qr::Code> {
+    super::qr::encode(&format!("http://{host}:{port}/?t={token}"))
 }
 
 #[cfg(test)]

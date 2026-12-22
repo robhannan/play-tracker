@@ -1,5 +1,5 @@
 //! `report/ServerPanel.kt`: Settings' "This server" panel on the home server (address, collect runs, storage, time
-//! zone, devices, log) and the `PLAYD_URL` checks. The pairing QR code (`pairQr`, `svg`) is R3c's, with `Qr`.
+//! zone, devices, log) and the `PLAYD_URL` checks.
 
 use super::html::{Push, esc};
 use super::report_data::fmt;
@@ -75,6 +75,44 @@ pub fn base_urls(value: Option<&str>) -> Result<Vec<String>, String> {
         }
     }
     Ok(out)
+}
+
+pub fn pair_qr(base: &str, phone_token: &str, tailscale: Option<&str>) -> Option<super::qr::Code> {
+    let (scheme, host, port) = url_parts(base)?;
+    if scheme != "http" {
+        return None;
+    }
+    super::phone_pair::qr(
+        host,
+        if port.is_empty() { 80 } else { port.parse().ok()? },
+        phone_token,
+        tailscale,
+    )
+}
+
+/// One path segment per horizontal run, with a four-module quiet zone on every edge.
+pub fn svg(code: &super::qr::Code) -> String {
+    use std::fmt::Write;
+    let n = code.size + 8;
+    let mut path = String::new();
+    for y in 0..code.size {
+        let mut x = 0;
+        while x < code.size {
+            if !code.dark(x, y) {
+                x += 1;
+                continue;
+            }
+            let start = x;
+            while code.dark(x, y) {
+                x += 1
+            }
+            let len = x - start;
+            write!(path, "M{} {}h{len}v1h-{len}z", start + 4, y + 4).unwrap();
+        }
+    }
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="{n}" height="{n}" fill="#fff"/><path d="{path}" fill="#000"/></svg>"##
+    )
 }
 
 pub fn host_port(base: &str) -> &str {
