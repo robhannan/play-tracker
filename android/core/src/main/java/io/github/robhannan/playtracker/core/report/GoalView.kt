@@ -55,12 +55,17 @@ object GoalView {
             else -> sb.append("<span class=\"muted\">to do</span>")
         }
         sb.append("</b></summary><div class=\"edit gform\" data-game=\"").append(esc(Html.keyStr(key))).append("\" data-goal=\"").append(esc(d.id)).append("\">")
-        sb.append("<label>Found <input type=\"number\" name=\"count\" min=\"0\" max=\"100000\" inputmode=\"numeric\" value=\"").append(g.count?.toString() ?: "")
-            .append("\"> of <input type=\"number\" name=\"total\" min=\"1\" max=\"100000\" inputmode=\"numeric\" value=\"").append(g.total?.toString() ?: "").append("\"></label>")
-        sb.append("<label class=\"gck\"><input type=\"checkbox\" name=\"done\"").append(if (g.done) " checked" else "").append("> Done</label>")
-        sb.append("<label>Done at <input type=\"datetime-local\" name=\"at\" value=\"").append(local(g.at, zone)).append("\"></label>")
-        sb.append("<label class=\"gck\"><input type=\"checkbox\" name=\"unk\"").append(if (g.done && g.at == null) " checked" else "").append("> Time not known</label>")
-        sb.append("<button type=\"button\" data-act=\"goalsave\">Save</button><span class=\"msg\" role=\"status\"></span>")
+        // A story goal is done or not; its counts only show if it was given a total or a count.
+        if (d.group != GoalGroup.STORY || d.total != null || g.count != null) {
+            sb.append("<div class=\"gff\"><span class=\"gfl\" aria-hidden=\"true\">Found</span><div class=\"gfr\"><input type=\"number\" name=\"count\" aria-label=\"Found\" min=\"0\" max=\"100000\" inputmode=\"numeric\" value=\"").append(g.count?.toString() ?: "")
+                .append("\"><span>of</span><input type=\"number\" name=\"total\" aria-label=\"Total\" min=\"1\" max=\"100000\" inputmode=\"numeric\" value=\"").append(g.total?.toString() ?: "").append("\"></div></div>")
+        }
+        // "Done" heads the checkbox and its time; the label around the checkbox makes it a full-size tap target.
+        // A date field has no placeholder, so "Done at…" is laid over it while it is empty (`required` makes empty match :invalid).
+        sb.append("<div class=\"gff\"><span class=\"gfl\" aria-hidden=\"true\">Done</span><div class=\"gfr\"><label class=\"gdn\"><input type=\"checkbox\" name=\"done\" aria-label=\"Done\"").append(if (g.done) " checked" else "").append("></label>")
+        sb.append("<span class=\"gat\"><input type=\"datetime-local\" name=\"at\" value=\"").append(local(g.at, zone)).append("\" aria-label=\"Done at\" required><span class=\"gph\" aria-hidden=\"true\">Done at&hellip;</span></span></div>")
+        sb.append("<label class=\"gck\"><input type=\"checkbox\" name=\"unk\"").append(if (g.done && g.at == null) " checked" else "").append("> Time not known</label></div>")
+        sb.append("<div class=\"gfr\"><button type=\"button\" data-act=\"goalsave\">Save</button><span class=\"msg\" role=\"status\"></span></div>")
         if (d.group == GoalGroup.STORY) sb.append("<p class=\"muted small\">Done here also marks the story finished.</p>")
         sb.append("</div></details></li>")
     }
@@ -98,7 +103,19 @@ object GoalView {
 .gv{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;font-weight:650}
 .gv .ok{color:var(--ok)}.gv .gt{font-size:.78rem;font-weight:500;color:var(--muted)}
 .goal.done .gn{color:var(--text)}
-.gform{padding:0 0 10px 36px}.gform input[type=number]{width:6.5em}.gform label{display:inline-flex;gap:6px;align-items:center}.gform p{flex-basis:100%;margin:0}
+.edit.gform{display:grid;justify-items:start;gap:12px;margin:2px 0 0;padding:0 0 14px 36px}
+.gff{display:grid;gap:6px;width:100%;max-width:320px}
+.edit.gform .gfl{display:grid;gap:4px;padding:0;font-size:.85rem;color:var(--text)}
+.gfr{display:flex;align-items:center;gap:10px;font-size:.88rem}
+.gform input:not([type=checkbox]){font-size:1rem}
+.gform input[type=number]{flex:0 0 6.5em;width:6.5em}
+.edit.gform .gdn{display:grid;place-items:center;flex:none;width:var(--control);height:var(--control);margin:0 -10px 0 -12px;padding:0;cursor:pointer}
+.gform input[type=datetime-local]{font-family:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--r);height:var(--control);padding:8px 12px;min-width:0;flex:1}
+.gat{position:relative;display:flex;flex:1;min-width:0}
+.gph{display:none;position:absolute;left:13px;top:50%;transform:translateY(-50%);font-size:1rem;color:var(--muted);pointer-events:none}
+.gat input:invalid:not(:focus){color:transparent}.gat input:invalid:not(:focus)::-webkit-datetime-edit{color:transparent}.gat input:invalid:not(:focus)+.gph{display:block}
+.edit.gform .gck{display:inline-flex;align-items:center;gap:6px;padding:0;font-size:.88rem}
+.gform button{min-height:var(--control)}.gform .msg:empty{display:none}.gform p{margin:0}
 .glctl{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.glctl textarea{width:100%;max-width:560px;font:.88rem ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:8px}
 """
 }
