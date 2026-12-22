@@ -1,4 +1,16 @@
 //! Playd's logic without I/O (WP16): the model, the parsers of every source, derive, achievements, story, goals, prefs,
-//! art and IGDB matching, and the report's HTML. Ported from `android/core` in R2 and R3; empty until then.
+//! art and IGDB matching, and the report's HTML. Ported from `android/core` in R2 and R3.
 //!
 //! No file, network, database or clock access here: that is `playd-db` and `playd-host`.
+//!
+//! Module names follow the Kotlin packages (`core/derive/` is [`derive`]). The foundations every port builds on (R2a):
+//! - [`model`]: `Model.kt` ([`model::Observation`], [`model::Kind`], [`model::GameKey`]).
+//! - [`json`]: `org.json`'s `opt*` meanings, number types and text over `serde_json` values.
+//! - [`zone`]: `LocalZone.kt` and the `java.time` calls ([`zone::Zone`], [`zone::Instant`], [`zone::LocalDate`]).
+//! - [`text`]: Kotlin's string meanings (order, trim, case, character classes), name folding, and Java-regex-like patterns.
+
+pub mod derive;
+pub mod json;
+pub mod model;
+pub mod text;
+pub mod zone;

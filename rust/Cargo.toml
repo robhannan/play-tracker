@@ -1,7 +1,7 @@
 # Playd in Rust (WP16 in docs/PLAN.md). Only the crates WP16 lists, at exact versions; Cargo.lock is committed.
 [workspace]
 resolver = "3"
-members = ["crates/playd-core", "crates/playd-db", "crates/playd-host", "crates/playd"]
+members = ["crates/playd-core", "crates/playd-db", "crates/playd-host", "crates/playd", "crates/playd-golden"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +11,15 @@ publish = false
 
 [workspace.dependencies]
 rusqlite = { version = "=0.44.0", features = ["bundled"] }
+# arbitrary_precision keeps each number's text, so playd-core's json module can give org.json's meanings exactly (Integer, Long,
+# BigInteger, BigDecimal); no preserve_order: objects keep their keys sorted (section 8, "WP16 · R2a").
+serde_json = { version = "=1.0.157", features = ["arbitrary_precision"] }
+# Only the bundled time-zone data, never the system's: the same answers on the Mac, in the image (no zoneinfo) and on the SHIELD.
+jiff = { version = "=1.1.1", default-features = false, features = ["std", "tzdb-bundle-always"] }
+unicode-normalization = { version = "=0.1.26", default-features = false, features = ["std"] }
+# The workspace's own crates.
+playd-core = { path = "crates/playd-core" }
+playd-golden = { path = "crates/playd-golden" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

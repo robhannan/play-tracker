@@ -1,3 +1,4 @@
+// Frozen for the Rust port (WP16, decision 11): change only with the matching Rust change.
 package io.github.robhannan.playtracker.core.derive
 
 /** One game-day from a dated import (`import:psn-gdpr`), before it is reconciled with the game's own PlayStation lifetime. */

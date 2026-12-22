@@ -132,27 +132,7 @@ fn leading_number(s: &str) -> f64 {
 /// A real's text as the JVM writes a `Double` (what `JdbcSql`, which made the corpus, returns): `125.0`, `0.001`,
 /// `1.0E7`, `1.5E-4`.
 fn real_text(x: f64) -> String {
-    if !x.is_finite() {
-        return if x.is_nan() {
-            "NaN".into()
-        } else if x > 0.0 {
-            "Infinity".into()
-        } else {
-            "-Infinity".into()
-        };
-    }
-    let a = x.abs();
-    if a == 0.0 || (1e-3..1e7).contains(&a) {
-        return format!("{x:?}");
-    }
-    let e = format!("{x:e}");
-    let (mantissa, exp) = e.split_once('e').unwrap_or((&e, "0"));
-    let mantissa = if mantissa.contains('.') {
-        mantissa.to_string()
-    } else {
-        format!("{mantissa}.0")
-    };
-    format!("{mantissa}E{exp}")
+    playd_core::json::java_double_string(x)
 }
 
 #[cfg(test)]

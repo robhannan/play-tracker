@@ -21,7 +21,8 @@ yanked = "deny"
 ignore = []
 
 [licenses]
-allow = ["MIT", "Apache-2.0", "Zlib"]
+# Unicode-3.0: the Unicode data tables in unicode-normalization (WP16 R2a).
+allow = ["MIT", "Apache-2.0", "Zlib", "Unicode-3.0"]
 confidence-threshold = 0.9
 # Playd's own crates are not published.
 private = { ignore = true }

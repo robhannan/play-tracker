@@ -150,7 +150,8 @@ lists only active players): Kodi keeps a silent track open after playback stops 
 - **Rust (WP16, decision 11).** A Cargo workspace in `rust/` (stable toolchain, edition 2024). Only the crates WP16 lists, at exact versions,
   `Cargo.lock` committed, `cargo deny` in CI; a new crate is justified in WP16 first. `cargo test`, `cargo clippy -- -D warnings` and
   `cargo fmt --check` pass. No `android.*`-style platform code in `playd-core`: I/O lives in `playd-db` and `playd-host`. Behaviour is the
-  Kotlin code's, checked against `rust/golden/` (WP16); a Kotlin module is frozen once its port starts.
+  Kotlin code's, checked against `rust/golden/` (WP16); a Kotlin module is frozen once its port starts. The rules every port follows (JSON
+  numbers and key order, `payload.toString()` ties, Kotlin string order, whitespace and regex meanings) are in section 8, "WP16 · R2a".
 - **Mac agent.** Swift 6.4, no third-party packages.
 - **TV watcher.** Plain JavaScript for webOS 5's Node 8 (no TypeScript, nothing newer than Node 8 supports).
 - **Auth helpers.** TypeScript run with Node 26 on the Mac, no npm dependencies unless one is justified here.
@@ -260,12 +261,18 @@ play-tracker/
         core/               plain Kotlin, unit-tested on the Mac: SessionMachine (+ events), GameRules, PhoneState (state, spool, gaps) and PhoneRun, Wire, Send, PairLink
         android/            glue: PhoneJob (JobService, Runner, Http), Usage (UsageStatsManager, PackageManager), Storage (SecretStore, Store, Log), MainActivity
   rust/                     the Rust rewrite (WP16): Cargo workspace (rust-toolchain.toml pins 1.100.0, edition 2024; Cargo.lock, deny.toml); `cargo test`
-    crates/playd-core/      no I/O: model, parsers, derive, report (R2, R3; empty until then)
-    crates/playd-db/        the database (R1): open with JdbcSql's meanings, schema v19 (schema_sql.rs is Db.kt's SQL verbatim), Row getters; queries come in R2 to R5
+    crates/playd-core/      no I/O; modules mirror core's packages. R2a: model (Model.kt), json (org.json's opt* meanings, JNum, org.json text,
+                            canonical order), zone (LocalZone, LocalDate, Instant), text (Kotlin string order, trim, case, \p{M}/\p{L} classes,
+                            NFKD/NFD folding, `pat`: the few Java regexes as matchers), derive/ (Derive, Totals, Games, ImportDays, Debounce,
+                            SessionSql). Parsers, achievements, story, goals, art, report come in R2's other parts and R3
+    crates/playd-db/        the database (R1): open with JdbcSql's meanings, schema v19 (schema_sql.rs is Db.kt's SQL verbatim), Row getters;
+                            derive.rs (R2a: readDeriveInput, replaceDerived, signature); other queries come with their callers in R2 to R5
+    crates/playd-golden/    dev-dependency only: reads rust/golden/ and compares with readable diffs (tables as multisets, JSON by value, HTML)
     crates/playd-host/      collect run, receiver, secrets, scheduler behind a Host trait (R4, R5; empty until then)
     crates/playd/           the binary (R5; a stub until then)
     golden/                 what the Kotlin code produces, for the Rust tests (R0's `playd golden`)
       schema/               v19.sql (the Kotlin server's sqlite_master) and kotlin-v19.db, made by make.sh (R1)
+      derive/ parsers/ pages/ api/   R0's corpus (README.md: layout, formats, comparison rules)
   mac-agent/                Swift package: play-tracker-agent, Makefile, LaunchAgent template (WP5, backup in WP10)
   tools/                    Mac-side tools: push-secret, get-receiver-token, set-mac-agent-token, open-report, restore, story-pin, story-coverage,
                             import-psn-gdpr, import-play-activity.ts, auth-nintendo.ts, auth-ea.swift, psn-spike.ts, perf-check, keychain.swift
@@ -1077,7 +1084,9 @@ Rust and 3 to 5 weeks of agent work, most of it in the report.
   system's OpenSSL), `flate2` (gzip responses), `aes-gcm`, `sha2`, `hmac`, `getrandom`, `jiff` with its bundled time-zone data (the image
   has no `/usr/share/zoneinfo`), `unicode-normalization` (the NFKD/NFD name matching in `Games`, `Sgdb` and `GoalText`), `png` (the phone-icon
   check, ImageIO today). Exact versions, `Cargo.lock` committed, `cargo deny` in CI. The QR code (`Qr.kt`) and the HTTP server are ported, not
-  taken from a crate.
+  taken from a crate. *In use since R2a (2026-12-22):* `serde_json` =1.0.157 with `arbitrary_precision` and without `preserve_order`; `jiff`
+  =1.1.1 with only `std` and `tzdb-bundle-always`; `unicode-normalization` =0.1.26. Their own dependencies: `zmij`, `itoa`, `memchr`,
+  `serde_core`, `jiff-core`, `jiff-tzdb`, `tinyvec`. No regex crate: the few Java regexes are matchers in `playd-core::text::pat`.
 
 **Steps** (each its own PR; the Kotlin server keeps shipping until R7):
 - **R0. Freeze and corpus.** Add `playd golden` and the first corpus; a CI job that fails when `rust/golden/` is stale. Agree D3 (how
@@ -1090,6 +1099,9 @@ Rust and 3 to 5 weeks of agent work, most of it in the report.
 - **R2. Pure core.** Model, the parsers of every source (steam, psn, xbox, nintendo, ea, gpg, imports), derive (`Derive`, `Totals`,
   `Games`, `ImportDays`, `Debounce`, `SessionSql`), `LocalZone`, achievements, story, goals, prefs, art and IGDB matching. Port each Kotlin
   unit test that pins a rule, not only the corpus. Accept when every parser and derive file in the corpus matches.
+  *Amended in R2a (2026-12-22, section 8):* R2 is split. **R2a** (done first): the crates, `model`, `json`, `zone`, `text`, the golden
+  harness (`playd-golden`) and derive with its database reads and writes. Then three parts that can run in parallel on R2a: **R2b** the parsers
+  of every source; **R2c** achievements and story (`story_result` in the derive corpus is R2c's); **R2d** goals, prefs, art and IGDB matching.
 - **R3. Report.** `Html`, `GamePage`, `Replay`/`ReplayPage`, Settings, Discover, Add played games and the rest of `core/report/`, with
   `WebScripts` and `Brand` made by `build.rs` from the same TypeScript build output and SVGs (Node stays a build-time tool). The biggest step;
   split into PRs by page. Accept when every page in the corpus matches byte for byte after the normalising above.
@@ -3405,3 +3417,90 @@ $ cargo deny check                                     advisories ok, bans ok, l
 - **The SHIELD (R8):** a database made by Android's `SQLiteOpenHelper` also has an `android_metadata` table (its locale). Rust opens such a
   file unchanged (it only checks `user_version`), but its `sqlite_master` has that extra row. Keep the table, as Android expects it if the
   Kotlin app ever opens the file again.
+
+### WP16 · R2a: core foundation and derive (2026-12-22)
+
+**Built.** R2 is split (the R2 line in WP16 says so): R2a is the foundation the other R2 parts build on, plus derive. About 7.9k lines of
+Rust with tests.
+- **Crates** (WP16's list, exact versions): `serde_json` =1.0.157 (`arbitrary_precision`), `jiff` =1.1.1 (`std`, `tzdb-bundle-always`
+  only), `unicode-normalization` =0.1.26. `deny.toml` now allows Unicode-3.0 (the Unicode tables). New dev-only crate `playd-golden`.
+- **`playd-core`**, modules named after core's packages:
+  - `model`: `Kind` with wire names, `GameKey`, `Observation` (`to_json`, `from_json`, `validate_for_receiver`, `parse_array`) and the
+    limits (`MAX_FIELD`, `MAX_KEY`, `MAX_PAYLOAD`, `MAX_BATCH`). `ModelTest` is ported. `parseRestore` waits for `Export.restoreKey` (R4).
+  - `json`: the org.json 20240303 meanings over `serde_json::Map` through the `OrgJson` trait, for objects and arrays: `opt`, `has`,
+    `is_null`, `opt_string(_or)`, `opt_int(_or)`, `opt_long(_or)`, `opt_double(_or)`, `opt_boolean(_or)`, `opt_object`, `opt_array`,
+    `opt_number_coerced`. `JNum` is the `Number` org.json makes of a value (Integer, Long, BigInteger, BigDecimal, Double), with Java's
+    `intValue`/`longValue` wrapping and `toString`. `org_json_string` writes a value as `JSONObject.toString()` does (escaping, number text),
+    `canonical`/`cmp_canonical` give the tie-break order below. A 47-row table of cases was made with a Java program against the org.json jar
+    (`"3.9"`, `"1e3"`, `"0x1F"`, `"010"`, `"-0"`, `true`/`"TRUE"`, `NaN`, 2^31, 2^63, nulls, nested objects) and the Rust answers match it.
+  - `zone`: `Zone` (`LocalZone`: London default, `parse` as Settings does, case-sensitive region ids, `UTC+01:00`-style ids,
+    `signature`), `LocalDate`, and `Instant` (`Instant.parse`'s leniency and `Instant.toString`'s 3/6/9-digit fractions). There is no global
+    current zone: every function takes the `Zone` (Kotlin's `LocalZone.current` is a global set by Settings).
+  - `text`: the Kotlin and Java string meanings the ports need (list below), `fold_nfkd`/`fold_nfd` (normalise, then drop `\p{M}`) for
+    `Games`, `Sgdb` and `GoalText`, and `pat`, a small matcher for the fixed regexes (Games' platform and edition tails, EA's year).
+  - `derive`: `Derive.run`, `Totals` (with `Clock.parse`), `Games` (normalise, `genericTitle`, `pcTitle`, `matchName`, decisions, union-find),
+    `ImportDays`, `Debounce`, `SessionSql`. `Synthetic` is not ported (only the corpus generator uses it).
+- **`playd-db::derive`**: `read_derive_input` and `visibility_decisions` (`readKinds`: the U+001F-joined row, empty id/title/platform as
+  null, unknown kinds and bad payloads skipped), `replace_derived` (`replaceDerived`, same statements and chunks, WP8's session rows kept),
+  `signature` and `derived_signature`. The full signature the server stores is `zone::signature(&signature(conn)?, &zone)`, as in
+  `DeriveRunner`. `Row`'s real text now uses `json::java_double_string`.
+- **`playd-golden`** (dev-dependency of every crate that needs the corpus; section 4.1):
+  - `read_text`, `read_json`, `read_jsonl(rel) -> Vec<Row>` (`Row` = `serde_json::Map`), `path`, `dir`.
+  - `assert_table(rel, &rows, &TableRules { key, json_columns })`: one table at a time, as a multiset. On a difference it lists missing
+    and extra rows, pairs them by `key` (or by most shared columns) into "changed" rows with only the differing columns, at most 25.
+  - `assert_json(what, &actual, &expected)`, `json_diff` (paths like `$.games[3].minutes: expected 90, got 60`), `values_equal`
+    (numbers by value).
+  - `assert_html(rel, &actual)`: byte for byte after `normalise_html` (the CSRF meta), first differing line and column with context.
+- **Frozen:** each file of `core/derive/` starts with "Frozen for the Rust port (WP16, decision 11): change only with the matching Rust change."
+
+**Decisions.**
+- **`arbitrary_precision` on, `preserve_order` off.** With `arbitrary_precision` a number keeps its text, so `JNum` can answer as org.json
+  does: `3.0` stays a Double, `3` an Integer, `12345678901234567890` a BigInteger, `1.10` a BigDecimal. Without it, serde_json makes
+  every number an `f64`/`i64`/`u64` first, and `opt_string`, `toString` and large ids would differ. `preserve_order` is off: it pulls in
+  `indexmap` and `hashbrown` versions that WP16 doesn't list. It would not help either, because Kotlin's key order isn't stable to copy.
+  org.json's `JSONObject` is a `HashMap` on the JVM and a `LinkedHashMap` on Android, so the same payload prints in different orders on the
+  server and the SHIELD. Rust's maps keep keys sorted. Nothing may depend on key order; compare parsed.
+- **`payload.toString()` ties.** Two sorts break a tie on `observedAt` with the payload's text: `Derive.hiddenGames` (visibility decisions)
+  and `Games.resolve` (alias decisions). All the other decision sorts (prefs, goals, art, `StoryOverride`, Dlc, IGDB pins) break ties by
+  row id, and that ports as it is. The rule for Rust is: **compare the canonical text** (keys sorted, compact, org.json's escaping and
+  number text) **in UTF-16 order**, with `json::cmp_canonical`. It is deterministic on every machine. The Kotlin order is the HashMap
+  iteration order on the JVM or insertion order on Android, so the two Kotlin servers can already disagree. The corpus has no such tie
+  (no two alias or visibility observations share an `observed_at`), so both agree on it. A test pins the Rust order. Other `toString`
+  uses found, for their ports:
+  - `Export.restoreKey` hashes `payload.toString()`, so the dedupe key depends on key order (R4 and R5 must decide how to match it).
+  - `MAX_PAYLOAD` is checked on the UTF-16 length of org.json's text, where `</` is written `<\/`: use `json::utf16_len(&org_json_string(..))`.
+  - `Ach.kt` compares `detail?.toString()` for equality: compare the parsed values instead.
+- **Kotlin's `HashMap` iteration is replaced by sorted orders** (BTreeMap). Derive's output order is fixed by explicit sorts in Kotlin
+  wherever it matters, and the corpus matches. Only pathological input could differ (a PSN lifetime list over more than one platform
+  other than ps4/ps5; the same import date on two platforms of one game).
+- **Int arithmetic wraps** as Kotlin's does (`wrapping_add`) where minutes are summed.
+
+**Traps found (for the other R2 parts).** Each has a function in `text`, `json` or `zone`:
+- Kotlin `String` comparison and `sorted()` are UTF-16 order, not Rust's code point order: they differ above U+FFFF. Use `text::cmp_utf16`.
+- Kotlin `trim()` uses `Char.isWhitespace` (Unicode space separators, U+001C–U+001F; not U+0085, not U+200B), Rust's doesn't match:
+  `kt_trim`, `kt_is_blank`.
+- `lowercase()` and `uppercase()` are Java's root-locale case mappings (`İ` → `i̇`, final sigma not special): `text::lowercase`/`uppercase`.
+- Java regex: `\s` is ASCII only, `IGNORE_CASE` folds ASCII only, `$` also matches before a final line terminator, and a greedy trailing `\s*`
+  takes that terminator (`"Foo (2020)\n"` loses the `\n` too; checked on JDK 27). `\p{L}` is not Rust's `is_alphabetic` (that includes
+  marks and circled letters), and `Character.isDigit` is Nd only: `is_letter`, `is_digit`, `is_letter_or_digit`, `is_mark`.
+- org.json: `optString` of a number is its Java text (`3.0`, `1.0E10`), `optInt` of `"3.9"` is 3 and of `true` is the default; `optBoolean`
+  accepts the strings `"true"`/`"false"` in any case. The parser is lenient (unquoted keys, single quotes, a trailing comma) and refuses
+  duplicate keys. Rust parses strictly and keeps the last duplicate. No source sends either.
+- `ZoneId.of` is case-sensitive and rejects some ids jiff accepts (`EST` on JDK 27): use `Zone::region`, never jiff's lookup directly.
+- `Instant.parse` accepts offsets other than `Z` (JDK 12+) and fractions of 1 to 9 digits. `Clock.parse`'s fast path doesn't check the
+  day of the month (`2026-02-31T…` is 3 March), and Rust does the same.
+
+**Acceptance.** Derive through the corpus, in memory (`playd-core/tests/golden_derive.rs`) and through a fresh database
+(`playd-db/tests/derive.rs`: the observations inserted, `read_derive_input`, derive in London, `replace_derived` twice, then each table
+selected): `games`, `game_aliases`, `play_days`, `lifetime_totals` and `sessions` (with ids) match `derive/synthetic` and
+`derive/handmade`. Rebuilding from the reversed input gives the same games, aliases and sessions. Every `DeriveTest` and `SessionRowsTest` rule is ported with
+its name in snake case (41 in `derive_rules.rs`; the SQL one, "a rebuild replaces derived rows and keeps WP8 rows", is in `playd-db`), with
+`GamesTest`, `ClockTest`, `DebounceTest` and `ModelTest` as unit tests.
+
+```
+$ cargo fmt --check                                    (no output)
+$ cargo clippy --all-targets -- -D warnings            Finished `dev` profile …
+$ cargo test                                           playd-core 41 + 41 + 2, playd-db 6 + 13 + 4, playd-golden 6: all pass
+$ cargo deny check                                     advisories ok, bans ok, licenses ok, sources ok
+$ ./gradlew --console=plain -q :core:test :server:test testDebugUnitTest      exit 0 (the freeze comments change nothing)
+```
