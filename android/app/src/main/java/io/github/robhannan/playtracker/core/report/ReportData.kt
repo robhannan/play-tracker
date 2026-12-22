@@ -185,7 +185,11 @@ class ReportData(
     /** First release by IGDB id for Start Playing picks with stored details; see [WantToPlay.upcoming]. */
     val wantReleases: Map<Long, Long?> = emptyMap(),
     val playedGames: List<PlayedChoice> = emptyList(),
+    /** Genres and first release date by IGDB id for [playedGames] with stored details: their cards' genre filter and release-date sort. */
+    val playedIgdb: Map<Long, io.github.robhannan.playtracker.core.igdb.IgdbBrief> = emptyMap(),
     val playedCompletions: Map<KeyRef, StoryBrief> = emptyMap(),
+    /** Keys of [playedGames] (and Start Playing picks) linked to SteamGridDB; a played game's card without one is marked as missing it. */
+    val pageSgdbLinked: Set<KeyRef> = emptySet(),
     val playedPrefs: Map<KeyRef, io.github.robhannan.playtracker.core.prefs.GamePrefs> = emptyMap(),
     val recentManualFinishes: Map<KeyRef, String> = emptyMap(),
     /** Latest play per game on this month and day before the heatmap window. */

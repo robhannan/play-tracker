@@ -520,10 +520,13 @@ object Html {
         sb.append("""<p class="library-stats muted"><span>$count ${if (count == 1) "game" else "games"}</span><span>$time</span>""")
         sb.append("""<span title="$completed of $count games marked complete">$percent% completed</span></p>""")
         if (spotlight.isNotEmpty()) Hero.library(sb, spotlight, data)
-        val genres = data.igdb.values.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
+        val briefs = data.igdb.values + historical.mapNotNull { data.playedIgdb[it.igdbId] }
+        val genres = briefs.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }
         val links = rows.associate { it.game.id to GameFilter.missing(data.art[it.game.id]) }
+        // A played game always has its IGDB match; only SteamGridDB can be missing.
+        val historicalLinks = historical.associate { it.pageKey to listOfNotNull("s".takeIf { _ -> it.pageKey !in data.pageSgdbLinked }) }
         val platforms = rows.flatMap { it.filters }.toSet() + historical.flatMap { PlayedPlatforms.filters(it.platforms) }
-        GameFilter.controls(sb, platforms, genres, data.igdb.values.any { it.released != null }, data.story.isNotEmpty() || historical.isNotEmpty(), links.values.flatten().toSet())
+        GameFilter.controls(sb, platforms, genres, briefs.any { it.released != null }, data.story.isNotEmpty() || historical.isNotEmpty(), (links.values + historicalLinks.values).flatten().toSet())
         sb.append("<div class=\"glist\" id=\"totals\"")
         GameFilter.listAttrs(sb, today)
         sb.append('>')
@@ -596,7 +599,8 @@ object Html {
             sb.append("""<article class="gc" data-n="${esc(entry.title.lowercase())}" data-u="1"""")
             if (data.playedPrefs[entry.pageKey]?.favourite == true) sb.append(" data-fav")
             if (entry.platforms.isNotEmpty()) sb.append(""" data-p="${PlayedPlatforms.filters(entry.platforms).joinToString(" ")}"""")
-            GameFilter.attrs(sb, emptyList(), null, null, story = story, zone = zone)
+            GameFilter.attrs(sb, emptyList(), null, null, data.playedIgdb[entry.igdbId], story = story, zone = zone)
+            historicalLinks[entry.pageKey]?.takeIf { it.isNotEmpty() }?.let { sb.append(" data-o=\"").append(it.joinToString(" ")).append('"') }
             sb.append('>')
             tile(sb, entry.title, "", art = entry.coverId?.let(IgdbCover::ref))
             sb.append("""<div class="gb"><div class="gh"><span class="gname">""")
