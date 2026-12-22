@@ -75,18 +75,30 @@ object IgdbPhase {
 
     /** Fill a missing Start Playing page immediately. The regular job handles later refreshes. */
     fun savedDetail(c: Context, id: Long): IgdbDetail {
-        val db = Db.get(c)
-        fun cached() = Db.savedIgdbDetail(db.readableDatabase, id)
-        if (!lock.tryLock()) return cached()
+        fetchSaved(c, listOf(id), IgdbLimits(maxRequests = 4, maxMs = 8_000))
+        return Db.savedIgdbDetail(Db.get(c).readableDatabase, id)
+    }
+
+    /**
+     * "Add played games": fetch the new games' details while the save is answered, so the reloaded Library can sort and filter them by release date
+     * and genre straight away. Batches of 50 (one `games` and one time-to-beat request each), so 200 games take 8 requests; what the caps leave out
+     * the hourly job fetches, as it does for every played game.
+     */
+    fun savedDetails(c: Context, ids: Collection<Long>) =
+        fetchSaved(c, ids, IgdbLimits(maxRequests = 12, maxBytes = 1_500_000, maxMs = 15_000), batch = 50)
+
+    /** Details for saved IGDB ids with no `igdb_meta` row yet. A `{}` row is a cached miss that keeps its regular retry. Busy, blocked or unconfigured: nothing. */
+    private fun fetchSaved(c: Context, ids: Collection<Long>, limits: IgdbLimits, batch: Int = IgdbRun.BATCH) {
+        if (!lock.tryLock()) return
         try {
-            // A row containing {} is a cached IGDB miss. Respect its regular retry interval too.
-            val exists = db.readableDatabase.rawQuery("SELECT 1 FROM igdb_meta WHERE id = ?", arrayOf(id.toString())).use { it.moveToFirst() }
+            val db = Db.get(c)
+            val missing = Db.igdbMetaMissing(db.readableDatabase, ids)
             val now = Instant.now()
-            if (exists || blockedUntil(db)?.isAfter(now) == true) return cached()
+            if (missing.isEmpty() || blockedUntil(db)?.isAfter(now) == true) return
             val secrets = KeystoreSecrets.get(c)
-            val creds = credentials(secrets) ?: return cached()
-            val plan = IgdbPlanner.plan(emptyList(), now, mapOf(id to null))
-            val result = IgdbRun.run(searchHttp, secrets, creds, plan, now, IgdbLimits(maxRequests = 4, maxMs = 8_000))
+            val creds = credentials(secrets) ?: return
+            val plan = IgdbPlanner.plan(emptyList(), now, missing.associateWith { null })
+            val result = IgdbRun.run(searchHttp, secrets, creds, plan, now, limits, batch)
             result.blockUntil?.let { db.putState(STATE, JSONObject().put("block_until", it)) }
             db.commitIgdb(result.writes)
         } catch (e: Exception) {
@@ -94,7 +106,6 @@ object IgdbPhase {
         } finally {
             lock.unlock()
         }
-        return cached()
     }
 
     /**

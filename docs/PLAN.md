@@ -2518,6 +2518,14 @@ It is one transaction of decisions the game page can already make:
 There is no Reset for it. The platforms can be changed on the game's page, and the game can be added by hand again. Two hand-added games cannot be
 merged with each other.
 
+Details on save (same day; bulk-added games had no release date or genres, so the Library's Release date sort and Genre filter skipped them, until
+each page was opened once). Only opening a played game's page fetched its IGDB details at once (`IgdbPhase.savedDetail`); the hourly job also asks
+for every played game's details, but about 45 a run and only on its next run, so a fresh bulk add sat without them. Save now fetches the new games'
+details before it answers (`IgdbPhase.savedDetails`: ids with no `igdb_meta` row, batches of 50, at most 12 requests, 1.5 MB of decompressed bodies
+and 15 s; the IGDB lock, token and backoff as before). 200 games take 8 requests, about 1.3 MB raw (about 300 KB on the wire), behind the save's
+loading animation. If IGDB is busy (the job holds the lock), blocked or unconfigured, or the caps cut it short, the hourly job fills the rest as before.
+Built and unit-tested (`:core:test testDebugUnitTest :app:assembleDebug`); not yet run on the SHIELD.
+
 Not done: Played entries still carry no date, so bulk-added games never reach Replay or year stats. An optional rough year ("played around 2003")
 would be a small payload addition if wanted.
 

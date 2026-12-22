@@ -102,7 +102,10 @@ internal object DiscoverStore {
                     PlayedChoice(save.id, game.name.take(WantToPlay.MAX_TITLE), true, game.coverId?.takeIf(IgdbMeta.imageId::matches), save.platforms)
                 }
                 val completed = saves.filter { it.completed }.map { it.id }.toSet()
-                return JSONObject().put("stored", db.storePlayedMany(choices, completed)).toString()
+                val stored = db.storePlayedMany(choices, completed)
+                // The page reloads after this answer: fetch the details the Library sorts and filters by now, not at the next hourly job.
+                IgdbPhase.savedDetails(c, choices.map { it.igdbId })
+                return JSONObject().put("stored", stored).toString()
             }
             else -> throw InvalidObservation("Invalid request")
         }
