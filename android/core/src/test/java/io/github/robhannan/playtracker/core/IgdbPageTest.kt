@@ -280,9 +280,9 @@ class IgdbPageTest {
 
     @Test fun theCardAttributesCostNoMoreThanALookupPerGame() {
         // The list reads genres and dates from two columns (one query, no JSON parsing); the page code only does a map lookup per card.
-        val db = sourceText("android/Db.kt")
+        val db = sourceText("core/db/Db.kt")
         assertEquals(1, Regex("FROM igdb_game g JOIN igdb_meta m ON m.id = g.igdb_id").findAll(db).count())
-        val q = sourceText("android/ReportQueries.kt")
+        val q = sourceText("core/db/ReportQueries.kt")
         assertTrue(q.contains("Db.igdbBriefs(db)") && Regex("igdbBriefs").findAll(q).count() == 1)
         assertFalse(sourceText("core/report/Html.kt").contains("IgdbMeta.parse"))
     }
@@ -381,7 +381,7 @@ class IgdbPageTest {
     private fun src(path: String) = sourceText(path)
 
     @Test fun theSchemaIsVersion12WithTheTwoTablesAndReplayCoversPins() {
-        val db = src("android/Db.kt")
+        val db = src("core/db/Db.kt")
         assertTrue(db.contains("ALTER TABLE igdb_meta ADD COLUMN cover_id TEXT"))
         assertTrue(db.contains("DELETE FROM igdb_game WHERE source = 'android' AND how IS NOT 'user'"))
         assertTrue(db.contains("const val VERSION = 19") && db.contains("12 to { db -> MIGRATION_V12_SQL.forEach(db::execSQL) }"))

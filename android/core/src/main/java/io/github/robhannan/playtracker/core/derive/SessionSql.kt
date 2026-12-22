@@ -9,7 +9,7 @@ object SessionSql {
     /** Clears derive's rows only. */
     const val DELETE_DERIVED = "DELETE FROM sessions WHERE basis = '${SessionRow.EXACT}'"
 
-    /** What the report reads for its session list ([io.github.robhannan.playtracker.android.ReportQueries]); `?` is the earliest start, a date or time. */
+    /** What the report reads for its session list ([io.github.robhannan.playtracker.core.db.ReportQueries]); `?` is the earliest start, a date or time. */
     const val REPORT_SELECT = "SELECT game_id, platform, start, end, basis FROM sessions WHERE game_id IS NOT NULL AND start >= ?"
 
     /** Multi-row literal INSERTs of [rows], [chunk] rows a statement (like `play_days`: far fewer JNI calls than binding each value). */

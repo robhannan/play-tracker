@@ -1,4 +1,4 @@
-package io.github.robhannan.playtracker.android
+package io.github.robhannan.playtracker.core.db
 
 import io.github.robhannan.playtracker.core.report.ContinueChoice
 import io.github.robhannan.playtracker.core.report.PlayedChoice
@@ -6,11 +6,6 @@ import io.github.robhannan.playtracker.core.ach.StoryAction
 import io.github.robhannan.playtracker.core.ach.StoryOverride
 import io.github.robhannan.playtracker.core.ach.StoryOverrides
 import io.github.robhannan.playtracker.core.report.WantToPlay
-import android.content.ContentValues
-import android.content.Context
-import android.database.DatabaseUtils
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
 import io.github.robhannan.playtracker.core.ExportSource
 import io.github.robhannan.playtracker.core.IngestResult
 import io.github.robhannan.playtracker.core.InvalidObservation
@@ -58,7 +53,6 @@ import io.github.robhannan.playtracker.core.derive.Derive
 import io.github.robhannan.playtracker.core.derive.DeriveResult
 import io.github.robhannan.playtracker.core.derive.SessionSql
 import org.json.JSONObject
-import java.io.File
 import java.time.Instant
 
 class RunRow(
@@ -67,22 +61,10 @@ class RunRow(
 )
 
 /** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations, 12: IGDB game details, `igdb_game` and `igdb_meta`, 13: `ach_items`, per-achievement items for story completion, 14: `story_result`, the precomputed story answer per game, 15: `ach_items.icon` and `icon_locked`, achievement icon addresses, 16: rebuild exact sessions, 17: IGDB covers, 18: Android icons, 19: `art.full_url`, SteamGridDB's full-size poster). */
-class Db private constructor(context: Context) : SQLiteOpenHelper(context.applicationContext, "play.db", null, VERSION), ExportSource {
-    private val appContext = context.applicationContext
-
-
-    override fun onCreate(db: SQLiteDatabase) {
-        SCHEMA_V1.forEach(db::execSQL)
-        onUpgrade(db, 1, VERSION)  // a fresh database gets the later additive changes too (v2 deletes nothing on an empty db)
-    }
-
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        for (v in oldVersion + 1..newVersion) {
-            (MIGRATIONS[v] ?: throw IllegalStateException("no migration to $v")).invoke(db)
-        }
-        // Version 7: images are no longer downloaded; the cache directory of versions 5 and 6 goes (one cheap delete, nothing to do when it is absent).
-        if (oldVersion < 7) runCatching { File(appContext.filesDir, "art").deleteRecursively() }
-    }
+class Db(private val opener: SqlOpener) : ExportSource {
+    /** The open database (core/db/SqlDb.java): on the SHIELD Android's SQLite (android/AndroidSql.kt), on the home server JDBC (WP15). */
+    val readableDatabase: SqlDb get() = opener.readable
+    val writableDatabase: SqlDb get() = opener.writable
 
     /** Backup (WP10): ids and byte sizes of the rows after [since]; only these two columns' worth of data is read. */
     override fun sizes(since: Long, n: Int): RowSizes {
@@ -140,7 +122,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
     }
 
-    private fun insertIn(db: SQLiteDatabase, list: List<Observation>): IngestResult = insertRows(db, list)
+    private fun insertIn(db: SqlDb, list: List<Observation>): IngestResult = insertRows(db, list)
 
     /**
      * `POST /v1/art` (the report's artwork controls): stores the choice as `art` observations (one per key, stamped after every earlier one) and applies it
@@ -289,7 +271,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         keys.map { choice.copy(game = it).observation(at) }
     }
 
-    private fun storeListDecision(kind: Kind, rows: (SQLiteDatabase, Instant) -> List<Observation>) {
+    private fun storeListDecision(kind: Kind, rows: (SqlDb, Instant) -> List<Observation>) {
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -301,7 +283,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
     }
 
     /** The time for a new decision of [kind]: [now], or one second after the latest stored one when that is not earlier (so the newest decision sorts last). */
-    private fun stampAfter(db: SQLiteDatabase, kind: Kind, now: Instant): Instant {
+    private fun stampAfter(db: SqlDb, kind: Kind, now: Instant): Instant {
         val last = db.rawQuery("SELECT MAX(observed_at) FROM observations WHERE kind = ?", arrayOf(kind.wire)).use { if (it.moveToFirst()) it.getString(0) else null }
             ?.let { runCatching { Instant.parse(it) }.getOrNull() }
         return if (last != null && !last.isBefore(now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) last.plusSeconds(1) else now
@@ -425,16 +407,13 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
 
     fun recordRun(source: String, startedAt: String, finishedAt: String, ok: Boolean, error: String?, count: Int?, cpuMs: Long?, rxBytes: Long? = null, txBytes: Long? = null) {
-        val cv = ContentValues().apply {
-            put("source", source); put("started_at", startedAt); put("finished_at", finishedAt)
-            put("ok", if (ok) 1 else 0)
-            if (error == null) putNull("error") else put("error", error)
-            if (count == null) putNull("count") else put("count", count)
-            if (cpuMs == null) putNull("cpu_ms") else put("cpu_ms", cpuMs)
-            if (rxBytes == null) putNull("rx_bytes") else put("rx_bytes", rxBytes)
-            if (txBytes == null) putNull("tx_bytes") else put("tx_bytes", txBytes)
+        // As Android's insert(): a failure to record a run is not the run's failure, so it is dropped (the run still happened).
+        runCatching {
+            writableDatabase.execSQL(
+                "INSERT INTO runs(source, started_at, finished_at, ok, error, count, cpu_ms, rx_bytes, tx_bytes) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>(source, startedAt, finishedAt, if (ok) 1L else 0L, error, count?.toLong(), cpuMs, rxBytes, txBytes),
+            )
         }
-        writableDatabase.insert("runs", null, cv)
     }
 
     /** The most recent run of each source. */
@@ -1011,13 +990,26 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
 
     companion object {
         const val VERSION = 19
+
+        /** A new database: version 1, then every migration, so a fresh database gets the later additive changes too (v2 deletes nothing on an empty db). */
+        fun create(db: SqlDb) {
+            SCHEMA_V1.forEach(db::execSQL)
+            upgrade(db, 1, VERSION)
+        }
+
+        /** Runs the migrations after [oldVersion] up to [newVersion] (the opener's transaction holds them). Files are the opener's business (android/AndroidSql.kt). */
+        fun upgrade(db: SqlDb, oldVersion: Int, newVersion: Int) {
+            for (v in oldVersion + 1..newVersion) {
+                (MIGRATIONS[v] ?: throw IllegalStateException("no migration to $v")).invoke(db)
+            }
+        }
         private val DERIVE_KINDS = Derive.KINDS.joinToString(",") { "'${it.wire}'" }
 
         /** Version the grouping rules so existing libraries rebuild once even without new observations. */
-        fun signature(db: SQLiteDatabase): String =
+        fun signature(db: SqlDb): String =
             db.rawQuery("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM observations WHERE kind IN ($DERIVE_KINDS)", null).use { it.moveToFirst(); "v2:${it.getLong(0)}:${it.getLong(1)}" }
 
-        fun derivedSignature(db: SQLiteDatabase): String? =
+        fun derivedSignature(db: SqlDb): String? =
             db.rawQuery("SELECT state FROM source_state WHERE source = 'derive'", null).use {
                 if (it.moveToFirst()) runCatching { JSONObject(it.getString(0)).optString("sig") }.getOrNull() else null
             }
@@ -1027,12 +1019,12 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
          * (fields joined with the unit separator U+001F, which JSON text never contains raw): one JNI call a row instead of seven is
          * what makes a year of data read in a second on the SHIELD. An empty id, title or platform reads as null; `dedupe_key` isn't read.
          */
-        fun readDeriveInput(db: SQLiteDatabase): List<Observation> = readKinds(db, DERIVE_KINDS)
+        fun readDeriveInput(db: SqlDb): List<Observation> = readKinds(db, DERIVE_KINDS)
 
-        fun visibilityDecisions(db: SQLiteDatabase): List<Observation> = readKinds(db, "'visibility'")
+        fun visibilityDecisions(db: SqlDb): List<Observation> = readKinds(db, "'visibility'")
 
         /** Every stored goal decision (kind `goal`), in id order; unreadable payloads are skipped. */
-        fun goalDecisions(db: SQLiteDatabase): List<io.github.robhannan.playtracker.core.goals.StoredGoal> {
+        fun goalDecisions(db: SqlDb): List<io.github.robhannan.playtracker.core.goals.StoredGoal> {
             val out = ArrayList<io.github.robhannan.playtracker.core.goals.StoredGoal>()
             db.rawQuery("SELECT id, observed_at, payload FROM observations WHERE kind = 'goal' ORDER BY id", null).use { c ->
                 while (c.moveToNext()) {
@@ -1044,7 +1036,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
 
         // Keep the original Played key for its page. A later platform match inherits the same decisions by IGDB id.
-        fun prefsByKey(db: SQLiteDatabase): Map<KeyRef, List<io.github.robhannan.playtracker.core.prefs.StoredPref>> {
+        fun prefsByKey(db: SqlDb): Map<KeyRef, List<io.github.robhannan.playtracker.core.prefs.StoredPref>> {
             val groups = prefDecisions(db).groupBy { it.decision.game }.toMutableMap()
             if (groups.keys.none { it.source == PlayedChoice.PAGE_SOURCE }) return groups
             val active = playedGames(db).values.associateBy { it.pageKey }
@@ -1061,7 +1053,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             return groups
         }
 
-        private fun prefDecisions(db: SQLiteDatabase): List<io.github.robhannan.playtracker.core.prefs.StoredPref> {
+        private fun prefDecisions(db: SqlDb): List<io.github.robhannan.playtracker.core.prefs.StoredPref> {
             val out = ArrayList<io.github.robhannan.playtracker.core.prefs.StoredPref>()
             db.rawQuery("SELECT id, observed_at, payload FROM observations WHERE kind = 'pref' ORDER BY id", null).use { c ->
                 while (c.moveToNext()) {
@@ -1072,13 +1064,13 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             return out
         }
 
-        fun droppedKeys(db: SQLiteDatabase) = ContinueChoice.dropped(readKinds(db, "'drop'"))
+        fun droppedKeys(db: SqlDb) = ContinueChoice.dropped(readKinds(db, "'drop'"))
 
-        fun playedGames(db: SQLiteDatabase): Map<Long, PlayedChoice> = PlayedChoice.entries(readKinds(db, "'played'"))
+        fun playedGames(db: SqlDb): Map<Long, PlayedChoice> = PlayedChoice.entries(readKinds(db, "'played'"))
 
-        fun wantedGames(db: SQLiteDatabase): List<WantToPlay> = WantToPlay.entries(readKinds(db, "'want'"))
+        fun wantedGames(db: SqlDb): List<WantToPlay> = WantToPlay.entries(readKinds(db, "'want'"))
 
-        private fun readKinds(db: SQLiteDatabase, kindsSql: String): List<Observation> =
+        private fun readKinds(db: SqlDb, kindsSql: String): List<Observation> =
             db.rawQuery(
                 "SELECT source||char(31)||kind||char(31)||observed_at||char(31)||ifnull(source_game_id,'')||char(31)||ifnull(title,'')||char(31)||ifnull(platform,'')||char(31)||payload " +
                     "FROM observations WHERE kind IN ($kindsSql) ORDER BY id",
@@ -1107,7 +1099,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                 out
             }
 
-        fun replaceDerived(db: SQLiteDatabase, r: DeriveResult, signature: String) {
+        fun replaceDerived(db: SqlDb, r: DeriveResult, signature: String) {
             db.beginTransaction()
             try {
                 for (t in listOf("games", "game_aliases", "play_days", "lifetime_totals")) db.execSQL("DELETE FROM $t")
@@ -1123,8 +1115,8 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                     val sql = StringBuilder("INSERT INTO play_days(game_id, platform, date, minutes, minutes_known, basis) VALUES ")
                     chunk.forEachIndexed { i, d ->
                         if (i > 0) sql.append(',')
-                        sql.append('(').append(d.gameId).append(',').append(DatabaseUtils.sqlEscapeString(d.platform)).append(',').append(DatabaseUtils.sqlEscapeString(d.date))
-                            .append(',').append(d.minutes).append(',').append(if (d.minutesKnown) 1 else 0).append(',').append(DatabaseUtils.sqlEscapeString(d.basis)).append(')')
+                        sql.append('(').append(d.gameId).append(',').append(Sql.quote(d.platform)).append(',').append(Sql.quote(d.date))
+                            .append(',').append(d.minutes).append(',').append(if (d.minutesKnown) 1 else 0).append(',').append(Sql.quote(d.basis)).append(')')
                     }
                     db.execSQL(sql.toString())
                 }
@@ -1225,7 +1217,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         )
 
         /** The loader of [Db.artRows], on any database handle (the report reads through its own). */
-        fun artRows(db: SQLiteDatabase, gameId: Int?): Pair<Map<Int, List<ArtRow>>, Map<Int, List<SgdbMatchInfo>>> {
+        fun artRows(db: SqlDb, gameId: Int?): Pair<Map<Int, List<ArtRow>>, Map<Int, List<SgdbMatchInfo>>> {
             val where = if (gameId == null) "" else " WHERE g.game_id = $gameId"   // an Int, never user text
             val rows = HashMap<Int, MutableList<ArtRow>>()
             db.rawQuery(
@@ -1368,7 +1360,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         )
 
         /** The stored IGDB matches of every game (or of [gameId] only), through `game_aliases`. */
-        fun igdbMatches(db: SQLiteDatabase, gameId: Int?): Map<Int, List<IgdbMatchInfo>> {
+        fun igdbMatches(db: SqlDb, gameId: Int?): Map<Int, List<IgdbMatchInfo>> {
             val where = if (gameId == null) "" else " WHERE g.game_id = $gameId"   // an Int, never user text
             val out = HashMap<Int, MutableList<IgdbMatchInfo>>()
             db.rawQuery(
@@ -1385,7 +1377,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
 
         /** Genres and first release date of every game that has stored IGDB details: one query, no JSON parsed (the Games list's filter and sort). */
-        fun igdbBriefs(db: SQLiteDatabase): Map<Int, IgdbBrief> {
+        fun igdbBriefs(db: SqlDb): Map<Int, IgdbBrief> {
             val out = HashMap<Int, IgdbBrief>()
             db.rawQuery(
                 "SELECT a.game_id, m.genres, m.released FROM igdb_game g JOIN igdb_meta m ON m.id = g.igdb_id " +
@@ -1407,7 +1399,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
          * SteamGridDB art for saved-page keys (Start Playing and played games share the `start` key by IGDB id), in two queries for the whole set,
          * picked as [savedArt] picks one game's. Keys with no match row are left out.
          */
-        fun savedArtAll(db: SQLiteDatabase, keys: Collection<KeyRef>): Map<KeyRef, GameArt> {
+        fun savedArtAll(db: SqlDb, keys: Collection<KeyRef>): Map<KeyRef, GameArt> {
             val wanted = keys.toHashSet()
             if (wanted.isEmpty()) return emptyMap()
             val source = WantToPlay.PAGE_SOURCE
@@ -1433,7 +1425,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
 
         /** Genres and first release date by IGDB id, for the given ids that have stored details (games marked as played from IGDB). */
-        fun playedBriefs(db: SQLiteDatabase, ids: Collection<Long>): Map<Long, IgdbBrief> {
+        fun playedBriefs(db: SqlDb, ids: Collection<Long>): Map<Long, IgdbBrief> {
             val out = HashMap<Long, IgdbBrief>()
             for (chunk in ids.distinct().chunked(500)) {
                 db.rawQuery("SELECT id, genres, released FROM igdb_meta WHERE id IN (${chunk.joinToString(",") { "?" }})", chunk.map { it.toString() }.toTypedArray()).use { c ->
@@ -1447,24 +1439,24 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         const val IGDB_SOURCE_RANK = "CASE g.source WHEN 'steam' THEN 0 WHEN 'psn' THEN 1 WHEN 'xbox' THEN 2 WHEN 'nintendo' THEN 3 ELSE 9 END"
 
         /** One game's IGDB data for its page: the match in use, its details, and which similar games and DLC are in the library (null when nothing is stored for the game). */
-        fun igdbDetail(db: SQLiteDatabase, gameId: Int): IgdbDetail? {
+        fun igdbDetail(db: SqlDb, gameId: Int): IgdbDetail? {
             val matches = igdbMatches(db, gameId)[gameId].orEmpty()
             val sel = IgdbPick.select(matches) ?: return null
             return cachedDetail(db, sel.igdbId, gameId, sel, matches)
         }
 
-        fun savedIgdbDetail(db: SQLiteDatabase, id: Long) = cachedDetail(db, id, 0, null, emptyList())
+        fun savedIgdbDetail(db: SqlDb, id: Long) = cachedDetail(db, id, 0, null, emptyList())
 
-        private fun cachedInfo(db: SQLiteDatabase, id: Long) =
+        private fun cachedInfo(db: SqlDb, id: Long) =
             db.rawQuery("SELECT json FROM igdb_meta WHERE id = ?", arrayOf(id.toString())).use { if (it.moveToFirst()) IgdbMeta.parse(it.getString(0)) else null }
 
-        private fun cachedDetail(db: SQLiteDatabase, igdbId: Long?, gameId: Int, sel: IgdbMatchInfo?, matches: List<IgdbMatchInfo>): IgdbDetail {
+        private fun cachedDetail(db: SqlDb, igdbId: Long?, gameId: Int, sel: IgdbMatchInfo?, matches: List<IgdbMatchInfo>): IgdbDetail {
             val info = igdbId?.let { cachedInfo(db, it) }
             val ids = (info?.similar.orEmpty() + info?.addons.orEmpty()).map { it.id }.distinct()
             return IgdbDetail(sel, info, libraryKeys(db, ids, gameId), matches)
         }
 
-        fun libraryKeys(db: SQLiteDatabase, ids: List<Long>, gameId: Int = 0): Map<Long, KeyRef> {
+        fun libraryKeys(db: SqlDb, ids: List<Long>, gameId: Int = 0): Map<Long, KeyRef> {
             val library = HashMap<Long, KeyRef>()
             if (ids.isNotEmpty()) {
                 db.rawQuery(
@@ -1477,20 +1469,19 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
         }
 
         /** INSERT OR IGNORE on dedupe_key, inside whatever transaction the caller has open. */
-        fun insertRows(db: SQLiteDatabase, list: List<Observation>): IngestResult {
+        fun insertRows(db: SqlDb, list: List<Observation>): IngestResult {
+            if (list.isEmpty()) return IngestResult(0, 0)
             var stored = 0
-            for (o in list) {
-                val cv = ContentValues().apply {
-                    put("source", o.source)
-                    put("kind", o.kind.wire)
-                    put("observed_at", o.observedAt)
-                    if (o.sourceGameId == null) putNull("source_game_id") else put("source_game_id", o.sourceGameId)
-                    if (o.title == null) putNull("title") else put("title", o.title)
-                    if (o.platform == null) putNull("platform") else put("platform", o.platform)
-                    put("payload", o.payload.toString())
-                    if (o.dedupeKey == null) putNull("dedupe_key") else put("dedupe_key", o.dedupeKey)
+            db.compileStatement(
+                "INSERT OR IGNORE INTO observations(source, kind, observed_at, source_game_id, title, platform, payload, dedupe_key) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+            ).use { st ->
+                fun text(i: Int, v: String?) = if (v == null) st.bindNull(i) else st.bindString(i, v)
+                for (o in list) {
+                    st.clearBindings()
+                    text(1, o.source); text(2, o.kind.wire); text(3, o.observedAt); text(4, o.sourceGameId)
+                    text(5, o.title); text(6, o.platform); text(7, o.payload.toString()); text(8, o.dedupeKey)
+                    if (st.executeInsert() != -1L) stored++
                 }
-                if (db.insertWithOnConflict("observations", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L) stored++
             }
             return IngestResult(stored, list.size - stored)
         }
@@ -1502,7 +1493,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
          * Version 11: every `sgdb_game` row the user decided (a hand pin, or "use the platforms' art") gets one `art` observation (core/art/ArtDecision.kt), so
          * the backup holds them. The tables already reflect them, so the applied marker is set to the highest id: nothing is replayed (and no image refetched).
          */
-        fun migrateV11(db: SQLiteDatabase) {
+        fun migrateV11(db: SqlDb) {
             val rows = ArrayList<SgdbUserRow>()
             db.rawQuery("SELECT source, source_game_id, sgdb_id, how, status FROM sgdb_game WHERE how = 'user' OR status = 'cleared'", null).use { c ->
                 while (c.moveToNext()) rows.add(SgdbUserRow(c.getString(0), c.getString(1), if (c.isNull(2)) null else c.getLong(2), c.getString(3), c.getString(4)))
@@ -1517,7 +1508,7 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
             )
         }
 
-        val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = mapOf(
+        val MIGRATIONS: Map<Int, (SqlDb) -> Unit> = mapOf(
             2 to { db -> MIGRATION_V2_SQL.forEach(db::execSQL) },
             3 to { db -> MIGRATION_V3_SQL.forEach(db::execSQL) },
             4 to { db -> MIGRATION_V4_SQL.forEach(db::execSQL) },
@@ -1575,9 +1566,5 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
                                error TEXT, count INTEGER, cpu_ms INTEGER)""",
             "CREATE TABLE source_state (source TEXT PRIMARY KEY, state TEXT NOT NULL)",
         )
-
-        @Volatile private var instance: Db? = null
-
-        fun get(context: Context): Db = instance ?: synchronized(this) { instance ?: Db(context).also { instance = it } }
     }
 }

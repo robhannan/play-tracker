@@ -1,5 +1,7 @@
 package io.github.robhannan.playtracker.android
 
+import io.github.robhannan.playtracker.core.db.ReportQueries
+import io.github.robhannan.playtracker.core.db.Db
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context

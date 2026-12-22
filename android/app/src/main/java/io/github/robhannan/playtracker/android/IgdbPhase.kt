@@ -1,5 +1,6 @@
 package io.github.robhannan.playtracker.android
 
+import io.github.robhannan.playtracker.core.db.Db
 import android.content.Context
 import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.igdb.Discover

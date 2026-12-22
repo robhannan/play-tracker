@@ -1,7 +1,8 @@
 package io.github.robhannan.playtracker.android
 
+import io.github.robhannan.playtracker.core.db.SqlDb
+import io.github.robhannan.playtracker.core.db.Db
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
 import android.os.Process
 import android.os.SystemClock
 import io.github.robhannan.playtracker.core.derive.Debounce
@@ -58,7 +59,7 @@ object DeriveRunner {
     }
 
     /** The whole rebuild against any db with the schema (the real one, or a scratch file in the debug benchmark). Null = nothing changed. */
-    fun rebuild(db: SQLiteDatabase, force: Boolean = false): Stats? {
+    fun rebuild(db: SqlDb, force: Boolean = false): Stats? {
         val sig = Db.signature(db)
         if (!force && Db.derivedSignature(db) == sig) return null
         val t0 = SystemClock.elapsedRealtime()

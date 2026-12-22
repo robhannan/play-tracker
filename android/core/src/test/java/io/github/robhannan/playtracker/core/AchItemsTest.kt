@@ -1,6 +1,6 @@
 package io.github.robhannan.playtracker.core
 
-import io.github.robhannan.playtracker.android.Db
+import io.github.robhannan.playtracker.core.db.Db
 import io.github.robhannan.playtracker.core.ach.AchItem
 import io.github.robhannan.playtracker.core.ach.AchItems
 import io.github.robhannan.playtracker.core.ach.AchItemsPlan

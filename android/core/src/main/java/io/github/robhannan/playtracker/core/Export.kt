@@ -14,7 +14,7 @@ class StoredRow(
 /** The ids and estimated line sizes (bytes) of the rows after an id, in id order: all [Export.page] needs to cut a page before streaming it. */
 class RowSizes(val ids: LongArray, val bytes: IntArray)
 
-/** What the backup route reads: android/Db.kt implements it over SQLite, tests over a list. */
+/** What the backup route reads: core/db/Db.kt implements it over SQLite, tests over a list. */
 interface ExportSource {
     /** Up to [n] rows with id > [since], in id order: id and the size of the row's text columns in bytes. */
     fun sizes(since: Long, n: Int): RowSizes
