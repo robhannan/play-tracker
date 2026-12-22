@@ -503,11 +503,10 @@ object Html {
 
     private fun gamesSection(sb: StringBuilder, data: ReportData, today: LocalDate, both: Set<Int>, zone: ZoneId, rows: List<Row>, historical: List<PlayedChoice>, completed: Int, spotlight: List<LibrarySpotlight.Pick>) {
         val count = rows.size + historical.size
-        sb.append("""<section id="games"><h2>Library</h2>""")
+        sb.append("""<section id="games"><div class="lib-head"><h2>Library</h2>${BulkPlayedView.ENTRY}</div>""")
         if (count == 0) {
             if (data.hiddenGames.isEmpty()) sb.append("""<p class="muted">No games yet. They appear after the first collection run.</p>""")
             else hiddenGames(sb, data)
-            sb.append("""<p class="library-stats muted">${BulkPlayedView.ENTRY}</p>""")
             sb.append("</section>")
             return
         }
@@ -520,7 +519,7 @@ object Html {
         }
         val percent = (completed * 100L / count).toInt()
         sb.append("""<p class="library-stats muted"><span>$count ${if (count == 1) "game" else "games"}</span><span>$time</span>""")
-        sb.append("""<span title="$completed of $count games marked complete">$percent% completed</span>${BulkPlayedView.ENTRY}</p>""")
+        sb.append("""<span title="$completed of $count games marked complete">$percent% completed</span></p>""")
         if (spotlight.isNotEmpty()) Hero.library(sb, spotlight, data)
         val briefs = data.igdb.values + historical.mapNotNull { data.playedIgdb[it.igdbId] }
         val genres = briefs.flatMap { it.genres }.groupBy { IgdbView.slug(it) }.filterKeys { it.isNotEmpty() }.map { it.key to it.value.first() }.sortedBy { it.second.lowercase() }

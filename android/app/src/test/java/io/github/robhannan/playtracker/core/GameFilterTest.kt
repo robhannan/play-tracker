@@ -41,7 +41,7 @@ class GameFilterTest {
         assertFalse(dock(html).contains("""href="#activity" """))
         assertTrue(html.contains("""<section id="activity">"""))
         assertTrue(dock(html).contains("""href="#games" aria-label="Library" """))
-        assertTrue(html.contains("""<section id="games"><h2>Library</h2>"""))
+        assertTrue(html.contains("""<section id="games"><div class="lib-head"><h2>Library</h2><button type="button" id="bulk-open" """))
         assertTrue(html.contains("""id="q" type="search" """))
         val search = """id="search-toggle" aria-label="Search IGDB" """
         assertTrue(dock(html).contains(search))

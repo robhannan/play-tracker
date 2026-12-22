@@ -7,7 +7,7 @@ import io.github.robhannan.playtracker.core.report.Html.esc
 
 /** "Add played games" in the Library: browse a platform or paste a list, tick what you played, save them all as Played (`bulk-played.ts`). */
 internal object BulkPlayedView {
-    /** Opens the dialog: a quiet text link at the end of the Library's stats line (or under its empty message). */
+    /** Opens the dialog: a quiet text link at the right of the Library's heading. */
     const val ENTRY = """<button type="button" id="bulk-open" aria-haspopup="dialog" title="Browse a platform or paste a list, for older consoles and anything no source tracks">+ Add played games</button>"""
 
     fun dialog() = buildString {
@@ -90,7 +90,8 @@ internal object BulkPlayedView {
     }
 
     const val CSS = """
-#bulk-open{margin-left:auto;background:none;border:0;padding:4px 0;min-height:0;font:inherit;color:var(--muted);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.lib-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+#bulk-open{flex:none;background:none;border:0;padding:8px 0;min-height:0;font:inherit;font-size:.85rem;color:var(--muted);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 #bulk-open:hover,#bulk-open:focus-visible{color:var(--text)}
 #bulk-dialog{--poster-ratio:calc(264 / 374);--poster-radius:10px;padding:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:22px;width:min(96%,760px);max-height:92vh;max-height:92dvh;overflow:hidden;box-shadow:0 20px 64px #0006}
 #bulk-dialog::backdrop{background:#090616a6;backdrop-filter:blur(5px)}

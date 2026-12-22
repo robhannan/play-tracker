@@ -2347,7 +2347,7 @@ The catalogue uses first-release windows and the library's platforms, then displ
 ### WP9 · Add played games in bulk (2026-12-22)
 
 Games no source can trace (pre-360 consoles, discs, handhelds, other people's machines) were addable only one at a time through search. The Library
-now has a quiet **+ Add played games** link at the end of its stats line (first placed as a button under Discover's heading,
+now has a quiet **+ Add played games** link at the right of its heading (first placed as a button under Discover's heading,
 moved the same day as too prominent for an occasional job), opening a dialog with two ways in that share one selection and one Save:
 
 - **Browse a platform.** Pick an IGDB platform (the picker's brand groups without the local Steam/EA/Deck ids; PS2 first) and page through its games,
