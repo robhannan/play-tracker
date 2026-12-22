@@ -1,0 +1,28 @@
+{
+  "case": "ext_psn",
+  "inputs": [
+    "igdb/ext_psn.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": [
+    {
+      "gameId": 303811,
+      "name": "ASTRO BOT",
+      "uid": "10002684"
+    },
+    {
+      "gameId": 136604,
+      "name": "Control",
+      "uid": "231819"
+    },
+    {
+      "gameId": 134582,
+      "name": "Ratchet & Clank: Rift Apart",
+      "uid": "10000669"
+    }
+  ],
+  "source": "igdb",
+  "state_in": null,
+  "state_out": null
+}

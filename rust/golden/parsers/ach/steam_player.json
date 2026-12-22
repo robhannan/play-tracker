@@ -1,0 +1,81 @@
+{
+  "case": "steam_player",
+  "inputs": [
+    "ach/steam_player.json"
+  ],
+  "observations": [],
+  "observed_at": "2026-12-15T10:00:00Z",
+  "parsed": {
+    "reply": "Ok",
+    "value": {
+      "earned": 2,
+      "items": [
+        {
+          "achId": "ACH_FIRST_STEPS",
+          "description": "Complete the tutorial.",
+          "earned": true,
+          "earnedAt": "2023-11-14T22:15:00Z",
+          "fetchedAt": "2026-12-15T10:00:00Z",
+          "group": null,
+          "hidden": false,
+          "icon": null,
+          "iconLocked": null,
+          "name": "First Steps",
+          "rarity": null,
+          "source": "steam",
+          "sourceGameId": "480"
+        },
+        {
+          "achId": "ACH_STORY_END",
+          "description": "Complete the campaign.",
+          "earned": true,
+          "earnedAt": "2023-11-20T17:06:40Z",
+          "fetchedAt": "2026-12-15T10:00:00Z",
+          "group": null,
+          "hidden": false,
+          "icon": null,
+          "iconLocked": null,
+          "name": "The End",
+          "rarity": null,
+          "source": "steam",
+          "sourceGameId": "480"
+        },
+        {
+          "achId": "ACH_SECRET",
+          "description": null,
+          "earned": false,
+          "earnedAt": null,
+          "fetchedAt": "2026-12-15T10:00:00Z",
+          "group": null,
+          "hidden": true,
+          "icon": null,
+          "iconLocked": null,
+          "name": "Secret Thing",
+          "rarity": null,
+          "source": "steam",
+          "sourceGameId": "480"
+        },
+        {
+          "achId": "ACH_HARD",
+          "description": "Finish the campaign on Hard.",
+          "earned": false,
+          "earnedAt": null,
+          "fetchedAt": "2026-12-15T10:00:00Z",
+          "group": null,
+          "hidden": false,
+          "icon": null,
+          "iconLocked": null,
+          "name": "Hard Hero",
+          "rarity": null,
+          "source": "steam",
+          "sourceGameId": "480"
+        }
+      ],
+      "lastUnlock": 1700500000,
+      "total": 4
+    }
+  },
+  "source": "ach",
+  "state_in": null,
+  "state_out": null
+}

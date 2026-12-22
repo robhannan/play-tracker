@@ -1,0 +1,15 @@
+{
+  "case": "slug",
+  "inputs": [
+    "igdb/slug.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": [
+    72,
+    "Portal 2"
+  ],
+  "source": "igdb",
+  "state_in": null,
+  "state_out": null
+}

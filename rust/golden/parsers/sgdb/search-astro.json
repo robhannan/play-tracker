@@ -1,0 +1,49 @@
+{
+  "case": "search-astro",
+  "choose": {
+    "name": "Astro Bot",
+    "result": {
+      "confidence": "EXACT",
+      "game": {
+        "id": 5454475,
+        "name": "Astro Bot",
+        "verified": true,
+        "year": 2024
+      }
+    }
+  },
+  "inputs": [
+    "sgdb/search-astro.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": [
+    {
+      "id": 5454475,
+      "name": "Astro Bot",
+      "verified": true,
+      "year": 2024
+    },
+    {
+      "id": 5259400,
+      "name": "Astro Bot Rescue Mission",
+      "verified": true,
+      "year": 2018
+    },
+    {
+      "id": 5463141,
+      "name": "ASTROBOTANICA",
+      "verified": true,
+      "year": null
+    },
+    {
+      "id": 33809,
+      "name": "Gumby vs. the Astrobots",
+      "verified": true,
+      "year": null
+    }
+  ],
+  "source": "sgdb",
+  "state_in": null,
+  "state_out": null
+}

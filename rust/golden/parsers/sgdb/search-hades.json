@@ -1,0 +1,49 @@
+{
+  "case": "search-hades",
+  "choose": {
+    "name": "HADES™",
+    "result": {
+      "confidence": "EXACT",
+      "game": {
+        "id": 4997889,
+        "name": "Hades",
+        "verified": true,
+        "year": 2019
+      }
+    }
+  },
+  "inputs": [
+    "sgdb/search-hades.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": [
+    {
+      "id": 4997889,
+      "name": "Hades",
+      "verified": true,
+      "year": 2019
+    },
+    {
+      "id": 23616,
+      "name": "Hades' Star",
+      "verified": true,
+      "year": 2019
+    },
+    {
+      "id": 5257382,
+      "name": "Hades Ultimate Fighting Ball",
+      "verified": true,
+      "year": 2020
+    },
+    {
+      "id": 5376530,
+      "name": "Hades II",
+      "verified": true,
+      "year": 2024
+    }
+  ],
+  "source": "sgdb",
+  "state_in": null,
+  "state_out": null
+}

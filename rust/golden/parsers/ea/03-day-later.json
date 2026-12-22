@@ -1,0 +1,41 @@
+{
+  "case": "03-day-later",
+  "cookie_jar_after": {
+    "_nx_mpcid": "MP1",
+    "remid": "REM2",
+    "sid": "SID1"
+  },
+  "inputs": [
+    "ea/token.json",
+    "ea/library.json",
+    "ea/recent-later.json"
+  ],
+  "observations": [],
+  "observed_at": "2026-12-16T10:00:00Z",
+  "parsed": null,
+  "source": "ea",
+  "state_in": {
+    "games": {
+      "mass-effect-legendary-edition": "Mass Effect Legendary Edition",
+      "star-wars-jedi-fallen-order": "STAR WARS Jedi: Fallen Order",
+      "unravel-two": "Unravel Two"
+    },
+    "minutes": {
+      "mass-effect-legendary-edition": 0,
+      "star-wars-jedi-fallen-order": 270
+    },
+    "owned_at": "2026-12-15T10:00:00Z"
+  },
+  "state_out": {
+    "games": {
+      "mass-effect-legendary-edition": "Mass Effect Legendary Edition",
+      "star-wars-jedi-fallen-order": "STAR WARS Jedi: Fallen Order",
+      "unravel-two": "Unravel Two"
+    },
+    "minutes": {
+      "mass-effect-legendary-edition": 0,
+      "star-wars-jedi-fallen-order": 270
+    },
+    "owned_at": "2026-12-16T10:00:00Z"
+  }
+}

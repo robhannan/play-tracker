@@ -1,0 +1,12 @@
+{"ach_name":null,"confidence":"high","finished_at":"2026-12-09","game_id":1,"manual":1,"members":null,"sig":"751373cc678530196ae9","state":"finished","why":"marked finished by hand"}
+{"ach_name":null,"confidence":null,"finished_at":null,"game_id":2,"manual":0,"members":null,"sig":"075191c487bcf91e14ef","state":"unknown","why":"no achievement data fetched yet"}
+{"ach_name":null,"confidence":null,"finished_at":null,"game_id":3,"manual":0,"members":null,"sig":"c49d4d8c8ecbb229ac56","state":"unknown","why":"no achievement data fetched yet"}
+{"ach_name":null,"confidence":null,"finished_at":null,"game_id":4,"manual":0,"members":null,"sig":"f97938ec9f5f6de2a394","state":"unknown","why":"no achievement data fetched yet"}
+{"ach_name":null,"confidence":null,"finished_at":null,"game_id":5,"manual":0,"members":null,"sig":"91d3848269daecff38c2","state":"unknown","why":"no achievement data fetched yet"}
+{"ach_name":null,"confidence":null,"finished_at":null,"game_id":6,"manual":0,"members":null,"sig":"b616c042ae66fb747700","state":"unknown","why":"no achievement data fetched yet"}
+{"ach_name":"The End","confidence":"high","finished_at":"2023-11-20T17:06:40Z","game_id":7,"manual":0,"members":"{\"all\":false,\"m\":[{\"s\":\"steam\",\"d\":\"2023-11-20T17:06:40Z\",\"e\":1,\"n\":\"The End\"},{\"s\":\"steam\",\"e\":0,\"n\":\"Hard Hero\"}]}","sig":"fc853c992e40aa99f809","state":"finished","why":"names the story or campaign"}
+{"ach_name":"Crowned","confidence":"high","finished_at":"2026-12-12T21:40:00Z","game_id":8,"manual":0,"members":null,"sig":"43837102bc374a74e494","state":"finished","why":"names the story or campaign"}
+{"ach_name":null,"confidence":null,"finished_at":null,"game_id":9,"manual":0,"members":null,"sig":"4c9a09805792943ceabb","state":"unknown","why":"no achievement data fetched yet"}
+{"ach_name":null,"confidence":null,"finished_at":null,"game_id":10,"manual":0,"members":null,"sig":"ac4eae357aaf7147c45f","state":"unknown","why":"no achievement data fetched yet"}
+{"ach_name":null,"confidence":null,"finished_at":null,"game_id":11,"manual":0,"members":null,"sig":"d553561b0db9f5595660","state":"unknown","why":"no achievement data fetched yet"}
+{"ach_name":null,"confidence":null,"finished_at":null,"game_id":12,"manual":0,"members":null,"sig":"4e870ce3290842c94859","state":"unknown","why":"no achievement data fetched yet"}

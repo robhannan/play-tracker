@@ -1,0 +1,126 @@
+{
+  "case": "search_oot",
+  "inputs": [
+    "igdb/search_oot.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": [
+    {
+      "coverId": null,
+      "dated": true,
+      "id": 182313,
+      "name": "Ocarina of Time: Spaceworld '97 Experience",
+      "platforms": [
+        4
+      ],
+      "type": 5,
+      "year": 2021
+    },
+    {
+      "coverId": null,
+      "dated": true,
+      "id": 294568,
+      "name": "Ocarina of Time: Chaos Edition",
+      "platforms": [
+        4
+      ],
+      "type": 5,
+      "year": 2023
+    },
+    {
+      "coverId": null,
+      "dated": false,
+      "id": 199421,
+      "name": "Unreal Engine The Legend of Zelda: Ocarina of Time",
+      "platforms": [
+        6
+      ],
+      "type": 0,
+      "year": null
+    },
+    {
+      "coverId": null,
+      "dated": true,
+      "id": 1029,
+      "name": "The Legend of Zelda: Ocarina of Time",
+      "platforms": [
+        5,
+        4,
+        416,
+        41
+      ],
+      "type": 0,
+      "year": 1998
+    },
+    {
+      "coverId": null,
+      "dated": true,
+      "id": 172478,
+      "name": "Ocarina of Time Redux",
+      "platforms": [
+        4
+      ],
+      "type": 5,
+      "year": 2020
+    },
+    {
+      "coverId": null,
+      "dated": true,
+      "id": 132837,
+      "name": "Super Mario 64: Ocarina of Time",
+      "platforms": [
+        4
+      ],
+      "type": 5,
+      "year": 2018
+    },
+    {
+      "coverId": null,
+      "dated": true,
+      "id": 176087,
+      "name": "The Legend of Zelda: Ocarina of Time + The Legend of Zelda: Ocarina of Time - Master Quest: Two-game Bonus Disc!",
+      "platforms": [
+        21
+      ],
+      "type": 3,
+      "year": 2002
+    },
+    {
+      "coverId": null,
+      "dated": false,
+      "id": 322314,
+      "name": "The Legend of Zelda: Ocarina of Time 2D",
+      "platforms": [
+        6
+      ],
+      "type": 0,
+      "year": null
+    },
+    {
+      "coverId": null,
+      "dated": true,
+      "id": 231548,
+      "name": "Ocarina of Time + Majora's Mask Crossover Randomizer",
+      "platforms": [
+        4
+      ],
+      "type": 5,
+      "year": 2023
+    },
+    {
+      "coverId": null,
+      "dated": true,
+      "id": 290359,
+      "name": "Diddy Kong Racing: Ocarina of Time",
+      "platforms": [
+        4
+      ],
+      "type": 5,
+      "year": 2018
+    }
+  ],
+  "source": "igdb",
+  "state_in": null,
+  "state_out": null
+}

@@ -1,0 +1,159 @@
+{
+  "case": "02-titles-unchanged",
+  "inputs": [
+    "psn/titles.json"
+  ],
+  "observations": [],
+  "observed_at": "2026-12-15T11:00:00Z",
+  "parsed": {
+    "nextOffset": null,
+    "titles": [
+      {
+        "art": {
+          "backdrop": null,
+          "logo": null,
+          "poster": null
+        },
+        "category": "ps5_native_game",
+        "conceptId": 1000001,
+        "firstPlayed": "2026-10-06T20:33:36Z",
+        "lastPlayed": "2026-12-08T17:00:17Z",
+        "minutes": 4187,
+        "name": "Example Quest",
+        "platform": "ps5",
+        "playCount": 50,
+        "titleId": "PPSA00001_00"
+      },
+      {
+        "art": {
+          "backdrop": null,
+          "logo": null,
+          "poster": null
+        },
+        "category": "ps4_game",
+        "conceptId": null,
+        "firstPlayed": "2019-03-01T10:00:00Z",
+        "lastPlayed": "2019-04-02T21:15:30Z",
+        "minutes": 3,
+        "name": "Sample Racer",
+        "platform": "ps4",
+        "playCount": 7,
+        "titleId": "CUSA00002_00"
+      },
+      {
+        "art": {
+          "backdrop": null,
+          "logo": null,
+          "poster": null
+        },
+        "category": "ps4_game",
+        "conceptId": null,
+        "firstPlayed": "2014-09-28T00:36:30Z",
+        "lastPlayed": "2014-09-28T00:36:30Z",
+        "minutes": 0,
+        "name": "Tiny Demo",
+        "platform": "ps4",
+        "playCount": 1,
+        "titleId": "CUSA00003_00"
+      },
+      {
+        "art": {
+          "backdrop": null,
+          "logo": null,
+          "poster": null
+        },
+        "category": "ps4_game",
+        "conceptId": null,
+        "firstPlayed": "2020-01-01T00:00:00Z",
+        "lastPlayed": "2020-01-05T00:00:00Z",
+        "minutes": 300,
+        "name": "Hours Only",
+        "platform": "ps4",
+        "playCount": 3,
+        "titleId": "CUSA00004_00"
+      },
+      {
+        "art": {
+          "backdrop": null,
+          "logo": null,
+          "poster": null
+        },
+        "category": "ps5_native_game",
+        "conceptId": null,
+        "firstPlayed": null,
+        "lastPlayed": null,
+        "minutes": 0,
+        "name": "Never Played",
+        "platform": "ps5",
+        "playCount": 0,
+        "titleId": "PPSA00005_00"
+      },
+      {
+        "art": {
+          "backdrop": null,
+          "logo": null,
+          "poster": null
+        },
+        "category": "ps5_native_game",
+        "conceptId": null,
+        "firstPlayed": null,
+        "lastPlayed": "2026-01-01T00:00:00Z",
+        "minutes": null,
+        "name": "No Duration",
+        "platform": "ps5",
+        "playCount": 2,
+        "titleId": "PPSA00006_00"
+      }
+    ],
+    "total": 6
+  },
+  "source": "psn",
+  "state_in": {
+    "titles": {
+      "CUSA00002_00": {
+        "lp": "2019-04-02T21:15:30Z",
+        "m": 3
+      },
+      "CUSA00003_00": {
+        "lp": "2014-09-28T00:36:30Z",
+        "m": 0
+      },
+      "CUSA00004_00": {
+        "lp": "2020-01-05T00:00:00Z",
+        "m": 300
+      },
+      "PPSA00001_00": {
+        "c": 1000001,
+        "lp": "2026-12-08T17:00:17Z",
+        "m": 4187
+      },
+      "PPSA00005_00": {
+        "m": 0
+      }
+    }
+  },
+  "state_out": {
+    "titles": {
+      "CUSA00002_00": {
+        "lp": "2019-04-02T21:15:30Z",
+        "m": 3
+      },
+      "CUSA00003_00": {
+        "lp": "2014-09-28T00:36:30Z",
+        "m": 0
+      },
+      "CUSA00004_00": {
+        "lp": "2020-01-05T00:00:00Z",
+        "m": 300
+      },
+      "PPSA00001_00": {
+        "c": 1000001,
+        "lp": "2026-12-08T17:00:17Z",
+        "m": 4187
+      },
+      "PPSA00005_00": {
+        "m": 0
+      }
+    }
+  }
+}

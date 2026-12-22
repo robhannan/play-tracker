@@ -1,0 +1,19 @@
+{
+  "case": "search-none",
+  "choose": {
+    "name": "Portal 2",
+    "result": {
+      "confidence": "NONE",
+      "game": null
+    }
+  },
+  "inputs": [
+    "sgdb/search-none.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": [],
+  "source": "sgdb",
+  "state_in": null,
+  "state_out": null
+}

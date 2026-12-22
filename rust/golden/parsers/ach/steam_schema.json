@@ -1,0 +1,21 @@
+{
+  "case": "steam_schema",
+  "inputs": [
+    "ach/steam_schema.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": {
+    "ACH_ONE": {
+      "icon": "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/4000/aaa111.jpg",
+      "locked": "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/4000/aaa111_gray.jpg"
+    },
+    "ACH_TWO": {
+      "icon": "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/4000/bbb222.jpg",
+      "locked": "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/4000/bbb222_gray.jpg"
+    }
+  },
+  "source": "ach",
+  "state_in": null,
+  "state_out": null
+}

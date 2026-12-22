@@ -1,0 +1,43 @@
+{
+  "case": "search-totk",
+  "choose": {
+    "name": "The Legend of Zelda: Tears of the Kingdom",
+    "result": {
+      "confidence": "EXACT",
+      "game": {
+        "id": 5303117,
+        "name": "The Legend of Zelda: Tears of the Kingdom",
+        "verified": true,
+        "year": 2023
+      }
+    }
+  },
+  "inputs": [
+    "sgdb/search-totk.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": [
+    {
+      "id": 5303117,
+      "name": "The Legend of Zelda: Tears of the Kingdom",
+      "verified": true,
+      "year": 2023
+    },
+    {
+      "id": 5483965,
+      "name": "The Legend of Zelda: Tears of the Kingdom - Nintendo Switch 2 Edition",
+      "verified": true,
+      "year": null
+    },
+    {
+      "id": 38050,
+      "name": "The Legend of Zelda",
+      "verified": true,
+      "year": 1986
+    }
+  ],
+  "source": "sgdb",
+  "state_in": null,
+  "state_out": null
+}

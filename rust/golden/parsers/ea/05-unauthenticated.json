@@ -1,0 +1,14 @@
+{
+  "case": "05-unauthenticated",
+  "error": "EA needs a new sign-in",
+  "inputs": [
+    "ea/token.json",
+    "ea/unauthenticated.json"
+  ],
+  "observations": [],
+  "observed_at": "2026-12-15T10:00:00Z",
+  "parsed": null,
+  "source": "ea",
+  "state_in": null,
+  "state_out": null
+}

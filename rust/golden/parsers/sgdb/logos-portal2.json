@@ -1,0 +1,75 @@
+{
+  "case": "logos-portal2",
+  "inputs": [
+    "sgdb/logos-portal2.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": [
+    {
+      "epilepsy": false,
+      "height": 1713,
+      "humor": false,
+      "mime": "image/png",
+      "nsfw": false,
+      "style": "official",
+      "thumb": "https://cdn2.steamgriddb.com/logo_thumb/4d974dad853e25462f34e31e39a0e626.png",
+      "url": "https://cdn2.steamgriddb.com/logo/4d974dad853e25462f34e31e39a0e626.png",
+      "width": 5710
+    },
+    {
+      "epilepsy": false,
+      "height": 1440,
+      "humor": false,
+      "mime": "image/png",
+      "nsfw": false,
+      "style": "custom",
+      "thumb": "https://cdn2.steamgriddb.com/logo_thumb/86561200f3f1f2bf5cd4218495323b3f.png",
+      "url": "https://cdn2.steamgriddb.com/logo/86561200f3f1f2bf5cd4218495323b3f.png",
+      "width": 4800
+    },
+    {
+      "epilepsy": false,
+      "height": 1713,
+      "humor": false,
+      "mime": "image/png",
+      "nsfw": false,
+      "style": "official",
+      "thumb": "https://cdn2.steamgriddb.com/logo_thumb/79dbb4357034c63c88d25b95bbb0d326.png",
+      "url": "https://cdn2.steamgriddb.com/logo/79dbb4357034c63c88d25b95bbb0d326.png",
+      "width": 5710
+    },
+    {
+      "epilepsy": false,
+      "height": 927,
+      "humor": false,
+      "mime": "image/png",
+      "nsfw": false,
+      "style": "custom",
+      "thumb": "https://cdn2.steamgriddb.com/logo_thumb/b63da8791907b9600ec41330019f1459.png",
+      "url": "https://cdn2.steamgriddb.com/logo/b63da8791907b9600ec41330019f1459.png",
+      "width": 3787
+    },
+    {
+      "epilepsy": false,
+      "height": 1711,
+      "humor": false,
+      "mime": "image/png",
+      "nsfw": false,
+      "style": "official",
+      "thumb": "https://cdn2.steamgriddb.com/logo_thumb/34bba8a30dd89834c698d76e7e4fa833.png",
+      "url": "https://cdn2.steamgriddb.com/logo/34bba8a30dd89834c698d76e7e4fa833.png",
+      "width": 5709
+    }
+  ],
+  "pick": {
+    "full": null,
+    "height": 1713,
+    "shape": "LANDSCAPE",
+    "url": "https://cdn2.steamgriddb.com/logo_thumb/4d974dad853e25462f34e31e39a0e626.png",
+    "width": 5710
+  },
+  "source": "sgdb",
+  "state_in": null,
+  "state_out": null
+}

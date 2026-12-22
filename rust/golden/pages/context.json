@@ -1,0 +1,114 @@
+{
+  "csrf": "eabac6acfc432bae3cc7f1dcfdfc14d063d066142f4b7cfdd1f5fe1d8b323b5f",
+  "data_set": "derive/handmade (observations.jsonl, then seed/*.jsonl)",
+  "expected_sources": [
+    "steam",
+    "psn",
+    "xbox",
+    "nintendo",
+    "derive"
+  ],
+  "locale": "en-GB",
+  "now": "2026-12-18T21:00:00Z",
+  "pages": {
+    "game-achievements.html": {
+      "key": {
+        "source": "steam",
+        "source_game_id": "480"
+      },
+      "route": "/game/steam%7C480"
+    },
+    "game-android.html": {
+      "key": {
+        "source": "android",
+        "source_game_id": "com.example.puzzlebox"
+      },
+      "route": "/game/android%7Ccom.example.puzzlebox"
+    },
+    "game-import.html": {
+      "key": {
+        "source": "import:play-activity",
+        "source_game_id": "title:tide-pool-tales"
+      },
+      "route": "/game/import%3Aplay-activity%7Ctitle%3Atide-pool-tales"
+    },
+    "game-mac.html": {
+      "key": {
+        "source": "mac",
+        "source_game_id": "com.example.lighthouse"
+      },
+      "route": "/game/mac%7Ccom.example.lighthouse"
+    },
+    "game-merged.html": {
+      "key": {
+        "source": "steam",
+        "source_game_id": "900001"
+      },
+      "route": "/game/steam%7C900001"
+    },
+    "game-story.html": {
+      "key": {
+        "source": "steam",
+        "source_game_id": "900008"
+      },
+      "route": "/game/steam%7C900008"
+    },
+    "game-unknown-time.html": {
+      "key": {
+        "source": "xbox",
+        "source_game_id": "9000006"
+      },
+      "route": "/game/xbox%7C9000006"
+    },
+    "game-user-merged.html": {
+      "key": {
+        "source": "psn",
+        "source_game_id": "CUSA90002_00"
+      },
+      "route": "/game/psn%7CCUSA90002_00"
+    },
+    "replay.html": {
+      "route": "/replay",
+      "year": 2026
+    },
+    "report-server.html": {
+      "note": "the home server's report: Settings includes This server",
+      "route": "/",
+      "server": true
+    },
+    "report.html": {
+      "route": "/",
+      "server": false
+    }
+  },
+  "receiver_token": "golden-receiver-token-not-a-secret",
+  "replay_year": 2026,
+  "server_status": {
+    "db_bytes": 1048576,
+    "default_zone": "Europe/London",
+    "last_run": "2026-12-18T20:00:00Z",
+    "log": [
+      "2026-12-18 20:00:17 derive: 13 games",
+      "2026-12-18 20:00:18 collect run done"
+    ],
+    "next_run": "2026-12-18T21:00:00Z",
+    "observations": 38,
+    "urls": [
+      "http://192.168.1.20:8473"
+    ],
+    "zone": "Europe/London",
+    "zone_from_settings": false
+  },
+  "setup": {
+    "igdb.clientid": "goldenclientid000000",
+    "igdb.secret": null,
+    "nintendo.session": null,
+    "psn.npsso": null,
+    "steam.apikey": "••••cdef",
+    "steam.id": "76561190000000001",
+    "steamgriddb.apikey": null,
+    "tailscale.host": null,
+    "xbox.openxbl": "••••lder"
+  },
+  "zone": "Europe/London"
+}

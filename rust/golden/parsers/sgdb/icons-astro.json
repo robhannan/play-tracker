@@ -1,0 +1,42 @@
+{
+  "case": "icons-astro",
+  "inputs": [
+    "sgdb/icons-astro.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": [
+    {
+      "epilepsy": false,
+      "height": 0,
+      "humor": false,
+      "mime": "image/vnd.microsoft.icon",
+      "nsfw": false,
+      "style": "custom",
+      "thumb": "https://cdn2.steamgriddb.com/icon/bbbb0000bbbb0000bbbb0000bbbb0001/32/256x256.png",
+      "url": "https://cdn2.steamgriddb.com/icon/bbbb0000bbbb0000bbbb0000bbbb0001.ico",
+      "width": 0
+    },
+    {
+      "epilepsy": false,
+      "height": 512,
+      "humor": false,
+      "mime": "image/png",
+      "nsfw": false,
+      "style": "custom",
+      "thumb": "https://cdn2.steamgriddb.com/icon_thumb/bbbb0000bbbb0000bbbb0000bbbb0002.png",
+      "url": "https://cdn2.steamgriddb.com/icon/bbbb0000bbbb0000bbbb0000bbbb0002.png",
+      "width": 512
+    }
+  ],
+  "pick": {
+    "full": null,
+    "height": 512,
+    "shape": "SQUARE",
+    "url": "https://cdn2.steamgriddb.com/icon_thumb/bbbb0000bbbb0000bbbb0000bbbb0002.png",
+    "width": 512
+  },
+  "source": "sgdb",
+  "state_in": null,
+  "state_out": null
+}

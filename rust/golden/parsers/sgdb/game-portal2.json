@@ -1,0 +1,17 @@
+{
+  "case": "game-portal2",
+  "inputs": [
+    "sgdb/game-portal2.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": {
+    "id": 17830,
+    "name": "Portal 2",
+    "verified": true,
+    "year": 2011
+  },
+  "source": "sgdb",
+  "state_in": null,
+  "state_out": null
+}

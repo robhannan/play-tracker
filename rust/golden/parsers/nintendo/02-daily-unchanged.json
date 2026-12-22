@@ -1,0 +1,46 @@
+{
+  "case": "02-daily-unchanged",
+  "inputs": [
+    "nintendo/daily.json"
+  ],
+  "observations": [],
+  "observed_at": "2026-12-15T11:00:00Z",
+  "parsed": [
+    {
+      "platform": "switch2",
+      "plays": [
+        {
+          "applicationId": "0100AAAA00000001",
+          "date": "2026-12-14",
+          "imageUri": null,
+          "seconds": 70,
+          "title": "Game One"
+        },
+        {
+          "applicationId": "0100BBBB00000002",
+          "date": "2026-12-14",
+          "imageUri": null,
+          "seconds": 20,
+          "title": "Game Two"
+        }
+      ]
+    }
+  ],
+  "source": "nintendo",
+  "state_in": {
+    "days": {
+      "switch2|2026-12-14": {
+        "0100AAAA00000001": 70,
+        "0100BBBB00000002": 20
+      }
+    }
+  },
+  "state_out": {
+    "days": {
+      "switch2|2026-12-14": {
+        "0100AAAA00000001": 70,
+        "0100BBBB00000002": 20
+      }
+    }
+  }
+}

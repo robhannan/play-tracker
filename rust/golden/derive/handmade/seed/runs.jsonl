@@ -1,0 +1,5 @@
+{"count":20,"cpu_ms":90,"error":null,"finished_at":"2026-12-18T20:00:17Z","ok":1,"rx_bytes":null,"source":"derive","started_at":"2026-12-18T20:00:16Z","tx_bytes":null}
+{"count":null,"cpu_ms":40,"error":"nintendo sign-in expired: sign in again in Settings","finished_at":"2026-12-18T20:00:16Z","ok":0,"rx_bytes":null,"source":"nintendo","started_at":"2026-12-18T20:00:15Z","tx_bytes":null}
+{"count":0,"cpu_ms":210,"error":null,"finished_at":"2026-12-18T20:00:07Z","ok":1,"rx_bytes":null,"source":"psn","started_at":"2026-12-18T20:00:04Z","tx_bytes":null}
+{"count":3,"cpu_ms":120,"error":null,"finished_at":"2026-12-18T20:00:04Z","ok":1,"rx_bytes":null,"source":"steam","started_at":"2026-12-18T20:00:02Z","tx_bytes":null}
+{"count":1,"cpu_ms":340,"error":null,"finished_at":"2026-12-18T20:00:15Z","ok":1,"rx_bytes":null,"source":"xbox","started_at":"2026-12-18T20:00:07Z","tx_bytes":null}

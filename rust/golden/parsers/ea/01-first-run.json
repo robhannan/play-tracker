@@ -1,0 +1,59 @@
+{
+  "case": "01-first-run",
+  "cookie_jar_after": {
+    "_nx_mpcid": "MP1",
+    "remid": "REM2",
+    "sid": "SID1"
+  },
+  "inputs": [
+    "ea/token.json",
+    "ea/library.json",
+    "ea/recent.json"
+  ],
+  "observations": [
+    {
+      "dedupe_key": "ea:star-wars-jedi-fallen-order:210",
+      "kind": "total",
+      "observed_at": "2026-12-15T10:00:00Z",
+      "payload": {
+        "first_played": null,
+        "last_played": "2025-04-22T18:44:17Z",
+        "minutes": 210
+      },
+      "platform": "ea",
+      "source": "ea",
+      "source_game_id": "star-wars-jedi-fallen-order",
+      "title": "STAR WARS Jedi: Fallen Order"
+    },
+    {
+      "dedupe_key": "ea:mass-effect-legendary-edition:0",
+      "kind": "total",
+      "observed_at": "2026-12-15T10:00:00Z",
+      "payload": {
+        "first_played": null,
+        "last_played": "2024-01-02T03:04:05Z",
+        "minutes": 0
+      },
+      "platform": "ea",
+      "source": "ea",
+      "source_game_id": "mass-effect-legendary-edition",
+      "title": "Mass Effect Legendary Edition"
+    }
+  ],
+  "observed_at": "2026-12-15T10:00:00Z",
+  "parsed": null,
+  "source": "ea",
+  "state_in": null,
+  "state_out": {
+    "games": {
+      "mass-effect-legendary-edition": "Mass Effect Legendary Edition",
+      "star-wars-jedi-fallen-order": "STAR WARS Jedi: Fallen Order",
+      "unravel-two": "Unravel Two"
+    },
+    "minutes": {
+      "mass-effect-legendary-edition": 0,
+      "star-wars-jedi-fallen-order": 210
+    },
+    "owned_at": "2026-12-15T10:00:00Z"
+  }
+}

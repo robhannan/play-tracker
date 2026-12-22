@@ -1,0 +1,182 @@
+{
+  "ach_rows": [],
+  "art_hints": [],
+  "case": "01-first-run",
+  "fetched": {
+    "1000000001": 2945,
+    "1000000002": null,
+    "1000000003": 2945,
+    "1000000006": null
+  },
+  "inputs": [
+    "xbox/titlehistory.json",
+    "xbox/stats.json",
+    "xbox/stats-none.json"
+  ],
+  "observations": [
+    {
+      "dedupe_key": "xbox:1000000001:2945:2026-06-06T20:21:41Z",
+      "kind": "total",
+      "observed_at": "2026-12-15T10:00:00Z",
+      "payload": {
+        "first_played": null,
+        "last_played": "2026-06-06T20:21:41Z",
+        "minutes": 2945
+      },
+      "platform": "xbox",
+      "source": "xbox",
+      "source_game_id": "1000000001",
+      "title": "Synthetic Racer"
+    },
+    {
+      "dedupe_key": "xbox:1000000002:na:2026-05-29T20:37:16Z",
+      "kind": "total",
+      "observed_at": "2026-12-15T10:00:00Z",
+      "payload": {
+        "first_played": null,
+        "last_played": "2026-05-29T20:37:16Z",
+        "minutes": null
+      },
+      "platform": "xbox",
+      "source": "xbox",
+      "source_game_id": "1000000002",
+      "title": "Synthetic Arcade 360"
+    },
+    {
+      "dedupe_key": "xbox:1000000003:2945:2026-04-01T10:00:00Z",
+      "kind": "total",
+      "observed_at": "2026-12-15T10:00:00Z",
+      "payload": {
+        "first_played": null,
+        "last_played": "2026-04-01T10:00:00Z",
+        "minutes": 2945
+      },
+      "platform": "pc",
+      "source": "xbox",
+      "source_game_id": "1000000003",
+      "title": "Synthetic PC Only"
+    },
+    {
+      "dedupe_key": "xbox:1000000006:na:2025-10-01T19:37:52Z",
+      "kind": "total",
+      "observed_at": "2026-12-15T10:00:00Z",
+      "payload": {
+        "first_played": null,
+        "last_played": "2025-10-01T19:37:52Z",
+        "minutes": null
+      },
+      "platform": "xbox",
+      "source": "xbox",
+      "source_game_id": "1000000006",
+      "title": "Synthetic No Devices"
+    }
+  ],
+  "observed_at": "2026-12-15T10:00:00Z",
+  "parsed": [
+    {
+      "ach": null,
+      "art": {
+        "backdrop": null,
+        "logo": null,
+        "poster": null
+      },
+      "edition": null,
+      "id": "1000000001",
+      "lastPlayed": 1780777301,
+      "legacy360": false,
+      "modernDevices": true,
+      "name": "Synthetic Racer",
+      "platform": "xbox"
+    },
+    {
+      "ach": null,
+      "art": {
+        "backdrop": null,
+        "logo": null,
+        "poster": null
+      },
+      "edition": "X360",
+      "id": "1000000002",
+      "lastPlayed": 1780087036,
+      "legacy360": true,
+      "modernDevices": false,
+      "name": "Synthetic Arcade 360",
+      "platform": "xbox"
+    },
+    {
+      "ach": null,
+      "art": {
+        "backdrop": null,
+        "logo": null,
+        "poster": null
+      },
+      "edition": "WINDOWS",
+      "id": "1000000003",
+      "lastPlayed": 1775037600,
+      "legacy360": false,
+      "modernDevices": false,
+      "name": "Synthetic PC Only",
+      "platform": "pc"
+    },
+    {
+      "ach": null,
+      "art": {
+        "backdrop": null,
+        "logo": null,
+        "poster": null
+      },
+      "edition": null,
+      "id": "1000000006",
+      "lastPlayed": 1759347472,
+      "legacy360": false,
+      "modernDevices": false,
+      "name": "Synthetic No Devices",
+      "platform": "xbox"
+    }
+  ],
+  "source": "xbox",
+  "state_in": null,
+  "state_out": {
+    "editions": {
+      "1000000001": 0,
+      "1000000002": 12,
+      "1000000003": 6,
+      "1000000006": 0
+    },
+    "t": {
+      "1000000001": {
+        "l": 1780777301,
+        "m": 2945
+      },
+      "1000000002": {
+        "l": 1780087036
+      },
+      "1000000003": {
+        "l": 1775037600,
+        "m": 2945
+      },
+      "1000000006": {
+        "l": 1759347472
+      }
+    }
+  },
+  "stats_answers": [
+    [
+      "1000000001",
+      "xbox/stats.json"
+    ],
+    [
+      "1000000002",
+      "xbox/stats-none.json"
+    ],
+    [
+      "1000000003",
+      "xbox/stats.json"
+    ],
+    [
+      "1000000006",
+      "xbox/stats-none.json"
+    ]
+  ],
+  "xuid": "0000000000000001"
+}

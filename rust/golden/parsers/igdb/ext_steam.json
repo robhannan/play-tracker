@@ -1,0 +1,23 @@
+{
+  "case": "ext_steam",
+  "inputs": [
+    "igdb/ext_steam.json"
+  ],
+  "observations": [],
+  "observed_at": null,
+  "parsed": [
+    {
+      "gameId": 72,
+      "name": "Portal 2",
+      "uid": "620"
+    },
+    {
+      "gameId": 472,
+      "name": "The Elder Scrolls V: Skyrim",
+      "uid": "72850"
+    }
+  ],
+  "source": "igdb",
+  "state_in": null,
+  "state_out": null
+}
