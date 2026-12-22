@@ -7,7 +7,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal object DiscoverView {
+object DiscoverView {
     private val date = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK)
     private fun Taste.label() = info.name + if (prefs.rating >= 4) " · ${prefs.rating}★" else " · Favourite"
 

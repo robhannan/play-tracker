@@ -161,7 +161,7 @@ class ReplayTest {
         val inp = input(listOf(d(astro, "ps5", "2026-05-02", 120), d(hades, "steam", "2026-05-01", 30)))
         val html = ReplayPage.render(Replay.compute(inp), inp)
         val slide = html.substringAfter("aria-label=\"Platforms\"").substringBefore("</section>")
-        assertTrue(html.contains(io.github.robhannan.playtracker.BuildConfig.PLAYD_REPLAY))
+        assertTrue(html.contains(io.github.robhannan.playtracker.core.report.Brand.PLAYD_REPLAY))
         assertTrue(html.contains("id=\"pi-ps5\""))
         assertTrue(slide.substringBefore("<h2").contains("href=\"#pi-ps5\""))
         assertTrue(slide.contains("--d:1;color:#70deeb\"" + ">PS5</h2>"))

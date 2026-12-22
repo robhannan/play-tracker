@@ -488,11 +488,7 @@ class SgdbTest {
 
     // ---- wiring ----
 
-    private fun source(rel: String): String {
-        val f = listOf("src/main/java", "app/src/main/java").map { File("$it/io/github/robhannan/playtracker/$rel") }.firstOrNull { it.exists() }
-        assertNotNull(rel, f)
-        return f!!.readText()
-    }
+    private fun source(rel: String): String = sourceText(rel)
 
     @Test fun withoutAKeyThePhaseDoesNothingAtAll() {
         val phase = source("android/SgdbPhase.kt").substringAfter("private fun collect(")
