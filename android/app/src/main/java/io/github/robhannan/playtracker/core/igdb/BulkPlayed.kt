@@ -161,18 +161,27 @@ object BulkPlayed {
         }
     }
 
-    /** A save request: `{"save":[{"id":7,"platforms":[8]}]}`. Platforms are checked like the single Played choice. */
-    fun saves(request: JSONObject): List<Pair<Long, Set<Int>>> {
+    /** One ticked game: its platforms and whether it was marked completed. */
+    data class Save(val id: Long, val platforms: Set<Int>, val completed: Boolean = false)
+
+    /** A save request: `{"save":[{"id":7,"platforms":[8],"completed":true}]}`. Platforms are checked like the single Played choice. */
+    fun saves(request: JSONObject): List<Save> {
         val list = request.optJSONArray("save") ?: throw InvalidObservation("Expected a list of games")
         if (list.length() == 0 || list.length() > MAX_SAVE) throw InvalidObservation("Save 1 to $MAX_SAVE games at a time")
-        val out = LinkedHashMap<Long, Set<Int>>()
+        val out = LinkedHashMap<Long, Save>()
         for (i in 0 until list.length()) {
             val o = list.optJSONObject(i) ?: throw InvalidObservation("Invalid game")
             val id = (o.opt("id") as? Number)?.toLong()?.let(IgdbId::fromLong) ?: o.optString("id").toLongOrNull()?.let(IgdbId::fromLong)
                 ?: throw InvalidObservation("Invalid game id")
             val platforms = if (o.has("platforms")) io.github.robhannan.playtracker.core.report.PlayedChoice.platforms(o) else emptySet()
-            out[id] = platforms
+            val completed = when (val c = o.opt("completed")) {
+                null, false -> false
+                true -> true
+                else -> throw InvalidObservation("Invalid completed flag")
+            }
+            out.remove(id)
+            out[id] = Save(id, platforms, completed)
         }
-        return out.toList()
+        return out.values.toList()
     }
 }

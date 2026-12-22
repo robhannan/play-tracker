@@ -3,6 +3,7 @@ package io.github.robhannan.playtracker.android
 import io.github.robhannan.playtracker.core.report.ContinueChoice
 import io.github.robhannan.playtracker.core.report.PlayedChoice
 import io.github.robhannan.playtracker.core.ach.StoryAction
+import io.github.robhannan.playtracker.core.ach.StoryOverride
 import io.github.robhannan.playtracker.core.ach.StoryOverrides
 import io.github.robhannan.playtracker.core.report.WantToPlay
 import android.content.ContentValues
@@ -196,14 +197,25 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context.applic
 
     fun storePlayed(choice: PlayedChoice) = storeListDecision(Kind.PLAYED) { _, at -> listOf(choice.observation(at)) }
 
-    /** "Add played games": one transaction; games already marked played are left as they are. Returns how many were stored. */
-    fun storePlayedMany(choices: List<PlayedChoice>): Int {
-        var stored = 0
-        storeListDecision(Kind.PLAYED) { db, at ->
+    /**
+     * "Add played games": one transaction; games already marked played are left as they are. Each new game in [completed] also gets the same
+     * undated "finished" story decision as the game page's Completed control ([storePlayedCompletion]). Returns how many games were stored.
+     */
+    fun storePlayedMany(choices: List<PlayedChoice>, completed: Set<Long> = emptySet()): Int {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
             val played = playedGames(db).keys
-            choices.filter { it.played && it.igdbId !in played }.distinctBy { it.igdbId }.map { it.observation(at) }.also { stored = it.size }
+            val fresh = choices.filter { it.played && it.igdbId !in played }.distinctBy { it.igdbId }
+            val at = stampAfter(db, Kind.PLAYED, Instant.now())
+            val finishedAt = stampAfter(db, Kind.STORY, Instant.now())
+            insertIn(db, fresh.map { it.observation(at) } +
+                fresh.filter { it.igdbId in completed }.map { StoryOverrides.toObservation(StoryOverride(it.pageKey, StoryAction.FINISHED), finishedAt) })
+            db.setTransactionSuccessful()
+            return fresh.size
+        } finally {
+            db.endTransaction()
         }
-        return stored
     }
 
     fun storeWant(choice: WantToPlay) = storeListDecision(Kind.WANT) { _, at -> listOf(choice.observation(at)) }

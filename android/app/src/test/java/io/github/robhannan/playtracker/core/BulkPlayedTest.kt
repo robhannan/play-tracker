@@ -112,9 +112,9 @@ class BulkPlayedTest {
     }
 
     @Test fun savesAreValidated() {
-        val ok = BulkPlayed.saves(JSONObject("""{"save":[{"id":7,"platforms":[8]},{"id":"9"},{"id":7,"platforms":[11]}]}"""))
-        assertEquals(listOf(7L to setOf(11), 9L to emptySet<Int>()), ok)
-        for (bad in listOf("""{}""", """{"save":[]}""", """{"save":[{"id":0}]}""", """{"save":[{"id":7,"platforms":[12345]}]}""", """{"save":["x"]}""")) {
+        val ok = BulkPlayed.saves(JSONObject("""{"save":[{"id":7,"platforms":[8]},{"id":"9","completed":true},{"id":7,"platforms":[11],"completed":false}]}"""))
+        assertEquals(listOf(BulkPlayed.Save(9, emptySet(), true), BulkPlayed.Save(7, setOf(11), false)), ok)
+        for (bad in listOf("""{}""", """{"save":[{"id":7,"completed":"yes"}]}""", """{"save":[]}""", """{"save":[{"id":0}]}""", """{"save":[{"id":7,"platforms":[12345]}]}""", """{"save":["x"]}""")) {
             assertThrows(bad, InvalidObservation::class.java) { BulkPlayed.saves(JSONObject(bad)) }
         }
         val many = JSONObject().put("save", org.json.JSONArray(List(BulkPlayed.MAX_SAVE + 1) { JSONObject().put("id", it + 1) }))
@@ -129,7 +129,8 @@ class BulkPlayedTest {
         val browse = BulkPlayedView.browse(games, 8, mapOf(8L to "Played"))
         assertTrue(browse.contains("&lt;b&gt;Ico&lt;/b&gt;"))
         assertFalse(browse.contains("<b>Ico</b>"))
-        assertTrue(browse.contains("""data-id="7" data-name="&lt;b&gt;Ico&lt;/b&gt;" data-platforms="8" aria-pressed="false""""))
+        assertTrue(browse.contains("""data-id="7" data-name="&lt;b&gt;Ico&lt;/b&gt;" data-platforms="8"><button type="button" class="bulk-pick" aria-pressed="false">"""))
+        assertTrue(browse.contains("""<button type="button" class="bulk-done" aria-pressed="false" aria-label="&lt;b&gt;Ico&lt;/b&gt;: completed">"""))
         assertTrue(browse.contains("co7.jpg"))
         assertFalse(browse.contains("../bad"))
         assertFalse(browse.contains("""data-id="8""""))
@@ -139,10 +140,10 @@ class BulkPlayedTest {
         val owned = BulkPlayed.LineMatch(Line("Owned"), games.reversed(), 8)
         val none = BulkPlayed.LineMatch(Line("Zzz"), emptyList(), null)
         val html = BulkPlayedView.matches(listOf(matched, owned, none), 5, mapOf(8L to "Played"))
-        assertTrue(html.contains("""data-group="g5" aria-pressed="true""""))
+        assertTrue(html.contains("""data-group="g5"><button type="button" class="bulk-pick" aria-pressed="true">"""))
         assertTrue(html.contains("Matched"))
         assertTrue(html.contains("Already played"))
-        assertTrue(html.contains("""data-group="g6" aria-pressed="false""""))
+        assertTrue(html.contains("""data-group="g6"><button type="button" class="bulk-pick" aria-pressed="false">"""))
         assertTrue(html.contains("No match on IGDB"))
         System.getenv("REPORT_SAMPLE_OUT")?.let { path ->
             val dir = java.io.File(path).parentFile

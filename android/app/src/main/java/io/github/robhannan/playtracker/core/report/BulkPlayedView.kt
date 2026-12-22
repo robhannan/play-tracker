@@ -60,9 +60,11 @@ internal object BulkPlayedView {
             sb.append("""<div class="bulk-card owned">$cover<b>$name</b><small>${esc(facts)}</small></div>""")
             return
         }
-        sb.append("""<button type="button" class="bulk-card" data-id="${game.id}" data-name="$name" data-platforms="${platform ?: ""}"""")
+        // The card is two buttons: the cover picks the game; once picked, a Completed toggle appears under it.
+        sb.append("""<div class="bulk-card" data-id="${game.id}" data-name="$name" data-platforms="${platform ?: ""}"""")
         if (group != null) sb.append(""" data-group="$group"""")
-        sb.append(""" aria-pressed="$pressed">$cover<b>$name</b><small>${esc(facts)}</small></button>""")
+        sb.append("""><button type="button" class="bulk-pick" aria-pressed="$pressed">$cover<b>$name</b><small>${esc(facts)}</small></button>""")
+        sb.append("""<button type="button" class="bulk-done" aria-pressed="false" aria-label="$name: completed">${Overview.FINISHED}Completed</button></div>""")
     }
 
     fun browse(games: List<IgdbCandidate>, platform: Int, owned: Map<Long, String>) = buildString {
@@ -123,17 +125,22 @@ internal object BulkPlayedView {
 .bulk-hint{display:block;color:var(--muted);font-size:.85rem;margin:12px 0 8px}
 #bulk-text{width:100%;box-sizing:border-box;font:inherit;font-size:.95rem;line-height:1.5;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);margin-bottom:8px;resize:vertical}
 .bulk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(30%,118px),1fr));gap:18px 12px;margin:8px 0 12px}
-.bulk-card{display:flex;flex-direction:column;align-items:stretch;gap:2px;text-align:left;padding:0;border:0;border-radius:0;background:none;color:var(--text);min-width:0;overflow-wrap:anywhere;font-weight:400}
+.bulk-card{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0}
+.bulk-pick,.bulk-card.owned{display:flex;flex-direction:column;align-items:stretch;gap:2px;text-align:left;padding:0;border:0;border-radius:0;background:none;color:var(--text);min-width:0;overflow-wrap:anywhere;font-weight:400}
+.bulk-done{display:none;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:4px 10px;border-radius:24px;font-size:.8rem;font-weight:550;color:var(--text);border:1px solid var(--border);background:transparent}
+.bulk-done svg{width:16px;height:16px;color:var(--accent);flex:none}
+.bulk-card:has(>.bulk-pick[aria-pressed=true]) .bulk-done{display:inline-flex}
+.bulk-done[aria-pressed=true]{background:var(--accent-bg);color:var(--accent);border-color:currentColor}
 .bulk-cover{position:relative;display:block;width:100%;aspect-ratio:var(--poster-ratio);border-radius:var(--poster-radius);background:var(--raised) linear-gradient(145deg,#ffffff12,#0003);box-shadow:0 3px 9px #0002;margin-bottom:6px;overflow:hidden;transition:box-shadow .15s}
 .bulk-cover img{display:block;width:100%;height:100%;object-fit:cover}
 .bulk-card b{font-size:.85rem;font-weight:900;line-height:1.25}
 .bulk-card small{color:var(--muted);font-size:.78rem}
 .bulk-tick{position:absolute;top:8px;right:8px;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:#161321b8;border:1.5px solid #ffffffb0;color:transparent;opacity:0;transition:opacity .15s}
 .bulk-tick svg{width:16px;height:16px;stroke-width:2.6}
-.bulk-card[aria-pressed=true] .bulk-cover{box-shadow:0 0 0 3px var(--accent)}
-.bulk-card[aria-pressed=true] .bulk-tick{background:var(--btn);border-color:var(--btn);color:var(--btnfg);opacity:1}
-@media(hover:hover){.bulk-card:not(.owned):hover .bulk-tick{opacity:1}}
-@media(hover:hover){.bulk-card:not(.owned):hover .bulk-cover{box-shadow:0 0 0 2px var(--accent)}.bulk-card[aria-pressed=true]:hover .bulk-cover{box-shadow:0 0 0 3px var(--accent)}}
+.bulk-pick[aria-pressed=true] .bulk-cover{box-shadow:0 0 0 3px var(--accent)}
+.bulk-pick[aria-pressed=true] .bulk-tick{background:var(--btn);border-color:var(--btn);color:var(--btnfg);opacity:1}
+@media(hover:hover){.bulk-pick:hover .bulk-tick{opacity:1}}
+@media(hover:hover){.bulk-pick:hover .bulk-cover{box-shadow:0 0 0 2px var(--accent)}.bulk-pick[aria-pressed=true]:hover .bulk-cover{box-shadow:0 0 0 3px var(--accent)}}
 .bulk-badge{position:absolute;left:8px;bottom:8px;font-style:normal;font-size:.72rem;font-weight:600;line-height:1.5;padding:3px 8px;border-radius:999px;background:#161321eb;color:white}
 .bulk-card.owned img{opacity:.45}
 .bulk-card.owned b{color:var(--muted)}

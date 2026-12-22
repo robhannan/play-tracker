@@ -7,7 +7,7 @@
   if (!dialog || !open) return;
   const PAGE = 40;
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-  const selected = new Map<string, number[]>();
+  const selected = new Map<string, { platforms: number[]; completed: boolean }>();
   const grid = $<HTMLElement>("bulk-browse-grid"), more = $<HTMLButtonElement>("bulk-more");
   const browseForm = $<HTMLFormElement>("bulk-browse-form"), platform = $<HTMLSelectElement>("bulk-platform"), filter = $<HTMLInputElement>("bulk-filter");
   const pasteForm = $<HTMLFormElement>("bulk-paste-form"), text = $<HTMLTextAreaElement>("bulk-text"), fallback = $<HTMLSelectElement>("bulk-default");
@@ -16,9 +16,11 @@
   const pasteMsg = $<HTMLElement>("bulk-paste").querySelector<HTMLElement>(".msg")!;
   let offset = 0, browseRequest = 0, pasteRequest = 0, started = false, saving = false, typing = 0;
 
-  function cards(id?: string): HTMLButtonElement[] {
-    return Array.from(dialog!.querySelectorAll<HTMLButtonElement>(id ? '.bulk-card[data-id="' + id + '"]' : ".bulk-card[data-id]"));
+  function cards(id?: string): HTMLElement[] {
+    return Array.from(dialog!.querySelectorAll<HTMLElement>(id ? '.bulk-card[data-id="' + id + '"]' : ".bulk-card[data-id]"));
   }
+  function pick(card: Element): HTMLButtonElement { return card.querySelector<HTMLButtonElement>(".bulk-pick")!; }
+  function done(card: Element): HTMLButtonElement { return card.querySelector<HTMLButtonElement>(".bulk-done")!; }
   function platformsOf(card: HTMLElement): number[] {
     return (card.dataset.platforms || "").split(" ").filter(Boolean).map(Number);
   }
@@ -29,18 +31,25 @@
     save.disabled = !n || saving;
     save.textContent = n ? "Save " + n + (n === 1 ? " game" : " games") : "Save as played";
   }
-  function set(card: HTMLButtonElement, on: boolean): void {
+  /** Shows a game's state on every card of it (a game can appear in the browse grid and in several pasted lines). */
+  function show(id: string): void {
+    const s = selected.get(id);
+    for (const c of cards(id)) {
+      pick(c).setAttribute("aria-pressed", String(!!s));
+      done(c).setAttribute("aria-pressed", String(!!s?.completed));
+    }
+  }
+  function set(card: HTMLElement, on: boolean): void {
     const id = card.dataset.id!;
-    if (on) selected.set(id, platformsOf(card));
+    if (on) selected.set(id, { platforms: platformsOf(card), completed: selected.get(id)?.completed ?? false });
     else selected.delete(id);
-    for (const c of cards(id)) c.setAttribute("aria-pressed", String(on));
+    show(id);
   }
   /** New cards show what is already ticked; a pasted line's accepted match is ticked unless the person already unticked that game. */
   function adopt(root: ParentNode): void {
-    root.querySelectorAll<HTMLButtonElement>(".bulk-card[data-id]").forEach(card => {
+    root.querySelectorAll<HTMLElement>(".bulk-card[data-id]").forEach(card => {
       const id = card.dataset.id!;
-      if (selected.has(id)) card.setAttribute("aria-pressed", "true");
-      else if (card.getAttribute("aria-pressed") === "true") selected.set(id, platformsOf(card));
+      if (!selected.has(id) && pick(card).getAttribute("aria-pressed") === "true") selected.set(id, { platforms: platformsOf(card), completed: false });
     });
   }
   function insert(into: HTMLElement, html: string): void {
@@ -48,7 +57,7 @@
     t.innerHTML = html;
     adopt(t.content);
     into.append(t.content);
-    for (const id of selected.keys()) for (const c of cards(id)) c.setAttribute("aria-pressed", "true");
+    for (const id of selected.keys()) show(id);
     update();
   }
 
@@ -96,12 +105,22 @@
   }
 
   dialog.addEventListener("click", event => {
-    const card = (event.target as Element).closest<HTMLButtonElement>(".bulk-card[data-id]");
+    const target = event.target as Element;
+    const card = target.closest<HTMLElement>(".bulk-card[data-id]");
     if (!card) return;
-    const on = card.getAttribute("aria-pressed") !== "true";
+    const id = card.dataset.id!;
+    if (target.closest(".bulk-done")) {
+      const s = selected.get(id);
+      if (s) { s.completed = !s.completed; show(id); }
+      return;
+    }
+    if (!target.closest(".bulk-pick")) return;
+    const on = !selected.has(id);
     const group = card.dataset.group;
     if (on && group) {
-      dialog.querySelectorAll<HTMLButtonElement>('.bulk-card[data-group="' + group + '"][aria-pressed=true]').forEach(other => set(other, false));
+      dialog.querySelectorAll<HTMLElement>('.bulk-card[data-group="' + group + '"]').forEach(other => {
+        if (other !== card && selected.has(other.dataset.id!)) set(other, false);
+      });
     }
     set(card, on);
     update();
@@ -126,8 +145,18 @@
     void match();
   };
   dialog.querySelectorAll<HTMLButtonElement>(".bulk-close,.bulk-cancel").forEach(b => { b.onclick = () => dialog.close(); });
+  // The back button (or gesture) closes the dialog instead of leaving the page: opening adds a history entry, back pops it.
+  let reloadOnBack = false;
+  window.addEventListener("popstate", () => {
+    if (reloadOnBack) location.reload();
+    else if (dialog.open) dialog.close();
+  });
+  dialog.addEventListener("close", () => {
+    if ((history.state as { bulkDialog?: boolean } | null)?.bulkDialog) history.back();
+  });
   open.onclick = () => {
     dialog.showModal();
+    try { history.pushState({ bulkDialog: true }, ""); } catch { /* history unavailable */ }
     if (!started) { started = true; void browse(true); }
   };
   // Saving shows the report's loading animation (#reload), as every other save does, and the page reloads under it.
@@ -143,12 +172,14 @@
     saving = true;
     update();
     loading?.showModal();
-    const games = Array.from(selected, ([id, platforms]) => ({ id: Number(id), platforms }));
+    const games = Array.from(selected, ([id, s]) => s.completed ? { id: Number(id), platforms: s.platforms, completed: true } : { id: Number(id), platforms: s.platforms });
     try {
       const { ok, j } = await post({ save: games }, "/v1/played/bulk");
       if (!ok) throw new Error(j.error || "Couldn’t save.");
       try { sessionStorage.setItem("playedGameChanged", "1"); } catch { /* storage blocked */ }
-      location.reload();
+      // Drop the dialog's history entry first, so Back after the reload doesn't land on the same page again.
+      if ((history.state as { bulkDialog?: boolean } | null)?.bulkDialog) { reloadOnBack = true; history.back(); }
+      else location.reload();
     } catch (e) {
       stopSaving();
       count.textContent = e instanceof Error && e.message !== "Failed to fetch" ? e.message : "Couldn’t save. Try again.";

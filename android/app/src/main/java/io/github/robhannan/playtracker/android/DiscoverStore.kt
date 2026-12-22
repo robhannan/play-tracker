@@ -94,11 +94,13 @@ internal object DiscoverStore {
                 return JSONObject().put("html", html).put("total", lines.size).put("next", if (next < lines.size) next else JSONObject.NULL).toString()
             }
             request.has("save") -> {
-                val choices = BulkPlayed.saves(request).map { (id, platforms) ->
-                    val game = synchronized(offered) { offered[id] } ?: throw InvalidObservation("A game is no longer available. Search again.")
-                    PlayedChoice(id, game.name.take(WantToPlay.MAX_TITLE), true, game.coverId?.takeIf(IgdbMeta.imageId::matches), platforms)
+                val saves = BulkPlayed.saves(request)
+                val choices = saves.map { save ->
+                    val game = synchronized(offered) { offered[save.id] } ?: throw InvalidObservation("A game is no longer available. Search again.")
+                    PlayedChoice(save.id, game.name.take(WantToPlay.MAX_TITLE), true, game.coverId?.takeIf(IgdbMeta.imageId::matches), save.platforms)
                 }
-                return JSONObject().put("stored", db.storePlayedMany(choices)).toString()
+                val completed = saves.filter { it.completed }.map { it.id }.toSet()
+                return JSONObject().put("stored", db.storePlayedMany(choices, completed)).toString()
             }
             else -> throw InvalidObservation("Invalid request")
         }
