@@ -126,8 +126,8 @@ lists only active players): Kodi keeps a silent track open after playback stops 
 - **SHIELD app.** Kotlin, **no third-party libraries** (Android's own SQLite, `org.json`, `HttpURLConnection`,
   `JobScheduler`, Keystore). Same build as `~/dev/tv-scrobbler/android`, copied from it: Gradle 9.9.1 wrapper, AGP
   9.5.1 with built-in Kotlin, Kotlin plugin 2.4.21, compileSdk 36, minSdk 28, targetSdk 36, Java 17. Unit tests: JUnit
-  4.13.2 and `org.json:json:20240303` (test-only), run on the Mac with `./gradlew --console=plain -q :core:test testDebugUnitTest`
-  (`:core` is a plain JVM module, so its task is `test`; a bare `testDebugUnitTest` runs only `:app` and `:phone`).
+  4.13.2 and `org.json:json:20240303` (test-only), run on the Mac with `./gradlew --console=plain -q :core:test :server:test testDebugUnitTest`
+  (`:core` and `:server` are plain JVM modules, so their task is `test`; a bare `testDebugUnitTest` runs only `:app` and `:phone`).
   Package `io.github.robhannan.playtracker`. A separate app from the scrobbler.
 - **`:core` module (WP15, 2026-12-22).** `core/` is its own Gradle module (`android/core`, Kotlin JVM, Java 17), which `:app` depends on and the
   home server will too. `org.json` is `compileOnly` there: the app gets it from Android. Since step 3a every unit test is in `:core` (`:app` has none);
@@ -237,6 +237,14 @@ play-tracker/
         MainActivity.kt     status screen on the TV (own :ui process, native views): this week vs last, sources, collect job, QR links, log
         TokenExportActivity.kt DeriveBenchReceiver.kt   debug-only, DUMP-guarded (token export for the tools; derive benchmark)
         Journal.kt          FileJournal: the log (files/log.txt, logcat) and Android's Platform meters
+    server/                 :server, Playd on a home server (WP15 step 3b; sqlite-jdbc and org.json, pinned): `./gradlew :server:installDist`, then
+                            build/install/server/bin/server [serve | token]; `./gradlew :server:test` (JDBC, the schema on real SQLite, secrets, scheduler)
+      src/main/java/io/github/robhannan/playtracker/server/
+        Main.kt             main: PLAYD_DATA, PLAYD_KEY_FILE, PLAYD_PORT, PLAYD_DEBUG; `serve` (receiver + schedule) and `token`
+        JdbcSql.kt          core's SqlDb over JDBC with Android's meanings (one writer, WAL readers, nested transactions), JdbcOpener (user_version)
+        FileSecrets.kt      the key-file-encrypted secrets store (same file format as the SHIELD's), key file choice and making
+        Scheduler.kt        hourly, catch-up and early runs on one thread (the SHIELD's JobScheduler bookings, no audio deferral)
+        ServerHost.kt       core's Host on a server; ImageIO phone-icon check; stdout log; CPU and /proc/self/net/dev meters
     phone/                  the Android phone app (WP14 part A; package io.github.robhannan.playtracker.phone, minSdk 29, same toolchain, no libraries)
       src/main/java/io/github/robhannan/playtracker/phone/
         core/               plain Kotlin, unit-tested on the Mac: SessionMachine (+ events), GameRules, PhoneState (state, spool, gaps) and PhoneRun, Wire, Send, PairLink
@@ -1048,7 +1056,7 @@ WP16 Rust rewrite: after WP15, only when the user asks
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
-| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82); 3b to 6 open |
+| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82). Step 3b (`:server`) built, tested and run on the Mac against the SHIELD's observations; 4 to 6 open |
 | WP16 Rust rewrite | Later, only on request (decision 10) |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
@@ -2793,3 +2801,82 @@ command). Checked, without changing any data by hand:
 - **A full collect run** at 12:33 through `Collect.run`: every source ran and committed (0 new), with per-source CPU times (93–571 ms), so
   `Platform.cpu` is Android's; the PSN trophy phase, SteamGridDB (40 requests, 100,964 bytes, its byte budget reached, so `Platform.rxBytes` counts)
   and IGDB (24 details) all ran in order. Derive did nothing because nothing was new. No crash in logcat.
+
+### WP15 · Step 3b: the `:server` module (2026-12-22)
+
+**What.** A plain Kotlin JVM module, `android/server`, with `core` and two pinned libraries (`org.xerial:sqlite-jdbc:3.55.0.0`, checked on Maven
+Central the same day, with no runtime dependencies of its own; `org.json:json:20240303`, the version the tests already used). The SHIELD build does
+not change and its APK has neither.
+- **`JdbcSqlDb`**: core's `SqlDb` with Android's meanings. All writes, and everything a thread does inside a transaction, go through one connection
+  behind a lock that the transaction holds from its outermost begin to its outermost end (as Android pins a transaction to its thread). Queries
+  outside a transaction use up to two reader connections. In WAL mode they see the last commit and never wait for the writer, so a report is not
+  held up by a collect run. Nested transactions join and commit only if every level succeeded. `rawQuery` binds as text, as Android does, so
+  column affinity converts the same way. `execSQL` binds by type, as Android does. `executeInsert` is the row id, or -1 when nothing was inserted.
+  Cursors are read whole when the query runs: a cursor never holds a connection, and `getCount` is just the size. The getters convert between
+  types as SQLite does. `BEGIN IMMEDIATE`, `busy_timeout` 5 s, `synchronous=NORMAL`.
+- **`JdbcOpener`**: keyed on `user_version` exactly as Android's `SQLiteOpenHelper` is, so `Db.create` or `Db.upgrade` runs in one transaction and a
+  database copied from the SHIELD opens unchanged. A newer database is refused.
+- **`FileSecrets`**: the decided design. AES-256-GCM files `secrets/<key>.enc` (IV + ciphertext, the key name as associated data, the SHIELD's
+  format; directory 0700, files 0600). The key is `PLAYD_KEY_FILE`, else `/run/secrets/playd_key` when present, else `/keys/playd.key`, which is made
+  on first start (32 random bytes, 0600; only that default is ever made). A key file inside the data directory is refused. A key file of exactly 32
+  bytes is used as it is; other content of at least 32 characters (a passphrase, or `openssl rand -base64 32` output) is hashed with SHA-256.
+- **`Scheduler`**: one thread runs every collect run, so runs never overlap and one that comes due during another waits. It books the hourly run an
+  hour after the last start (kept in `collect.json`, as on the SHIELD; one minute after start if overdue), at most one catch-up run 10 minutes on,
+  and the TV's early run with `Refresh.runAt` (replacing a booked one; PS5 forces PSN). There is no audio deferral.
+- **`ServerHost`**: the `Host`. Phone icons are checked with ImageIO (a 144×144 PNG, re-encoded). The log goes to standard output with a
+  timestamp (what `docker logs` shows). CPU comes from the JVM's process CPU time. Network bytes come from `/proc/self/net/dev`, excluding
+  loopback: inside a container that is the container's traffic, receiver included, like the SHIELD's per-app counter. Elsewhere it is -1
+  (unknown), which the byte caps already handle.
+- **`main`**: `serve` makes the two tokens if missing, opens the database (migrations), runs the start-up derive in the background, starts
+  `ReceiverServer` and the schedule. `token` prints the receiver token to the terminal, from step 4's table, pulled forward because nothing can
+  talk to the server without it. Settings are `PLAYD_DATA` (default `/data`), `PLAYD_KEY_FILE`, `PLAYD_PORT` (8473) and `PLAYD_DEBUG`; none is a
+  secret. The JVM runs with `-Xmx64m -XX:+UseSerialGC -Xss512k`, headless. Still for step 4: `secret set` and the Settings page for secrets.
+
+**Tests** (`:server:test`, 18).
+- The JDBC layer:
+  - nested commit and rollback;
+  - `executeInsert` -1 on `INSERT OR IGNORE`;
+  - text binding against an INTEGER column;
+  - type conversions;
+  - a reader on another thread seeing only committed rows without waiting;
+  - a failed transaction releasing the writer.
+- The database:
+  - a new database gets every schema version in WAL mode;
+  - a version 1 database is upgraded through every migration;
+  - a newer database is refused.
+- A synthetic year stored through `Db.insertObservations` (duplicates ignored), rebuilt by `DeriveRunner`, then loaded and rendered by
+  `ReportQueries` and `Html`. This is the first time `Db` and its migrations ran on a real SQLite off the SHIELD.
+- Secrets:
+  - round trip;
+  - no plaintext in the file;
+  - a renamed file fails;
+  - the made key is 0600 and reused;
+  - another key cannot read;
+  - passphrase hashing;
+  - the key file order and the refusal inside the data directory;
+  - tokens.
+- The scheduler's first delay and early-run booking.
+- The icon check.
+
+**Run on the Mac against the SHIELD's data (2026-12-22).** `installDist`, then `bin/server serve` with a scratch data directory, a key file
+outside it and port 18473, and no source secrets. The SHIELD was not touched through adb: its observations came over HTTP (`GET /v1/export`,
+using the Keychain token through `tools/keychain.swift`) and went into the server with `POST /v1/restore`.
+- **Start.** Both tokens were made, the database was created (schema 19), and the receiver was listening and answering 401 without the token.
+  The first collect run came a minute later: every source failed at once with "not set" (cpu 1–4 ms, no request), and nothing was sent anywhere.
+- **Restore.** 1,976 rows exported, 1,976 stored, 0 duplicates. The receiver's derive then gave **392 games, 730 play days, 425 lifetime totals,
+  20 sessions**, the same as the SHIELD's own derive. It took 41 ms (read 7, derive 25, write 9; cpu 167 ms), and story classified all 392
+  games.
+- **The report against the SHIELD's**, fetched signed in from both the same minute:
+  - The 473 Library tiles both reports show have identical text (names, hours, platforms, last played).
+  - The weeks' days and sessions are the same.
+  - Every difference comes from what a restore does not bring back. These are caches the hourly job fills from the sources (none configured
+    here): artwork (the hero, thumbnails in the Activity chart), phone icons (a text badge instead), achievements and the story results that use
+    them (Continue Playing lists 376 games instead of 304; the Library spotlight's "Nearly there"), and IGDB details (2 games added with "Add
+    played games" do not show without them).
+  - A byte-for-byte report comparison needs a copy of the SHIELD's `play.db`, which means reading through adb. Not done here.
+- **Receiver routes.**
+  - `POST /v1/refresh {"console":"ps5"}` booked the early run 3 minutes on with PSN forced. It ran on time (PSN "fetch forced", then every source
+    "not set" again), and SIGTERM stopped the server cleanly.
+  - An exported row posted back to restore answered `{"stored":0,"duplicates":1}`.
+- **Resources (macOS, not the container).** Idle: 0.0 % CPU (0.02 s in 20 s), resident memory 133 MB with `-Xmx64m`. That is a little over the
+  128 MB idle target, and the target is for the Linux container. Step 5 measures it there, with `docker stats`, before changing anything.
