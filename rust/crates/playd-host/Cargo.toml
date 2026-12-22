@@ -1,0 +1,12 @@
+[package]
+name = "playd-host"
+description = "Playd's host: the collect run, phases, receiver, secrets and scheduler behind a Host trait (WP16 R4, R5)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

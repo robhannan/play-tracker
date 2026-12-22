@@ -15,3 +15,4 @@ local.properties
 *.apk
 *.aab
 node_modules/
+rust/target/

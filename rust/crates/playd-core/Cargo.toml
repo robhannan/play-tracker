@@ -1,0 +1,12 @@
+[package]
+name = "playd-core"
+description = "Playd's logic without I/O: model, parsers, derive, achievements, story, goals, the report's HTML (WP16 R2, R3)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

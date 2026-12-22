@@ -1,0 +1,13 @@
+[package]
+name = "playd-db"
+description = "Playd's SQLite database: the same file, schema and user_version as the Kotlin code (WP16 R1)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+
+[lints]
+workspace = true

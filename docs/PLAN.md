@@ -204,7 +204,8 @@ play-tracker/
   brand/                    Playd logo and report SVGs (inlined into :core's Brand at build time)
   Dockerfile                the home server image (WP15 step 5): builds :server only (-Pplayd.serverOnly=true), jlink runtime on Alpine, user 10001
   compose.yaml              playd (volumes data and keys, port 8473, mem_limit 256m) and an optional Caddy proxy (profile https, docker/Caddyfile)
-  .github/workflows/        server-image.yml: :core and :server tests, then the amd64 and arm64 image, published to GHCR from main and tags
+  .github/workflows/        server-image.yml: :core and :server tests, then the amd64 and arm64 image, published to GHCR from main and tags;
+                            rust.yml: the Rust workspace's fmt, clippy, tests and cargo deny (WP16)
   android/                  the Kotlin build (Gradle 9.9.1 wrapper, AGP 9.5.1, Kotlin 2.4.21; no libraries): modules :core, :app, :phone
     core/                   :core, plain Kotlin JVM module shared by the SHIELD app and the home server (WP15); `./gradlew :core:test`
       package.json tsconfig.json src/main/ts/   the report's page scripts (section 3), compiled into WebScripts
@@ -258,6 +259,13 @@ play-tracker/
       src/main/java/io/github/robhannan/playtracker/phone/
         core/               plain Kotlin, unit-tested on the Mac: SessionMachine (+ events), GameRules, PhoneState (state, spool, gaps) and PhoneRun, Wire, Send, PairLink
         android/            glue: PhoneJob (JobService, Runner, Http), Usage (UsageStatsManager, PackageManager), Storage (SecretStore, Store, Log), MainActivity
+  rust/                     the Rust rewrite (WP16): Cargo workspace (rust-toolchain.toml pins 1.100.0, edition 2024; Cargo.lock, deny.toml); `cargo test`
+    crates/playd-core/      no I/O: model, parsers, derive, report (R2, R3; empty until then)
+    crates/playd-db/        the database (R1): open with JdbcSql's meanings, schema v19 (schema_sql.rs is Db.kt's SQL verbatim), Row getters; queries come in R2 to R5
+    crates/playd-host/      collect run, receiver, secrets, scheduler behind a Host trait (R4, R5; empty until then)
+    crates/playd/           the binary (R5; a stub until then)
+    golden/                 what the Kotlin code produces, for the Rust tests (R0's `playd golden`)
+      schema/               v19.sql (the Kotlin server's sqlite_master) and kotlin-v19.db, made by make.sh (R1)
   mac-agent/                Swift package: play-tracker-agent, Makefile, LaunchAgent template (WP5, backup in WP10)
   tools/                    Mac-side tools: push-secret, get-receiver-token, set-mac-agent-token, open-report, restore, story-pin, story-coverage,
                             import-psn-gdpr, import-play-activity.ts, auth-nintendo.ts, auth-ea.swift, psn-spike.ts, perf-check, keychain.swift
@@ -1077,6 +1085,8 @@ Rust and 3 to 5 weeks of agent work, most of it in the report.
 - **R1. Workspace and database.** Cargo workspace, CI job (`cargo test`, `clippy -D warnings`, `cargo deny`). `playd-db`: create, upgrade
   from every version a restore can meet, and the reads and writes. Accept when a fresh Rust database and a Kotlin one have the same
   `sqlite_master` and `user_version`, and Rust opens a copy of the Kotlin server's database and reads it back the same.
+  *Amended in R1 (2026-12-22, section 8):* no upgrades (a database older than v19 is refused: "start the Kotlin image once to upgrade"), and
+  the reads and writes of `Db.kt` and `ReportQueries.kt` port with their callers in R2 to R5; R1 is the connection, schema and a thin query API.
 - **R2. Pure core.** Model, the parsers of every source (steam, psn, xbox, nintendo, ea, gpg, imports), derive (`Derive`, `Totals`,
   `Games`, `ImportDays`, `Debounce`, `SessionSql`), `LocalZone`, achievements, story, goals, prefs, art and IGDB matching. Port each Kotlin
   unit test that pins a rule, not only the corpus. Accept when every parser and derive file in the corpus matches.
@@ -3244,3 +3254,101 @@ Nintendo is asked to count its days in the same zone (`X-Moon-TimeZone`). `Total
 - A bad name was refused.
 - Clearing the field went back to Los Angeles and rebuilt: Tue 22 Dec.
 - Earlier, a start with a new `TZ` and no Settings value rebuilt at start-up on its own.
+
+### WP16 · R1: workspace and database (2026-12-22)
+
+**Built.**
+- **Workspace** `rust/`:
+  - `rust-toolchain.toml` pins 1.100.0 with rustfmt and clippy; edition 2024, resolver 3.
+  - Crates are in `rust/crates/`: `playd-db` (lib), `playd-core` and `playd-host` (empty libs), and `playd` (a bin that says it is not usable yet).
+  - `Cargo.lock` is committed. The workspace forbids `unsafe_code`.
+  - The only dependency is `rusqlite = "=0.44.0"` with `bundled`, which brings SQLite 3.55.0, the same as the Kotlin server's sqlite-jdbc 3.55.0.0.
+    No other crate was needed: the tests use `std` only (their own temporary directories, no `tempfile`).
+- **`deny.toml`**:
+  - Checks the targets Playd builds for (Linux musl and gnu on amd64 and arm64, the Mac, `aarch64-linux-android`), so rusqlite's wasm-only
+    dependencies are left out.
+  - Fails on any advisory, unmaintained or yanked crate. Licences allowed: MIT, Apache-2.0 and Zlib (foldhash); add Unicode-3.0 when
+    `unicode-normalization` arrives.
+  - Fails on duplicate versions, wildcards and sources other than crates.io.
+  - cargo deny can't list which crates may be *direct* dependencies, so WP16's list is held by review.
+- **CI**, `.github/workflows/rust.yml`, on `rust/**` (PRs and main): `rustup toolchain install` (from the toml), then `cargo fmt --check`,
+  `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`, and `cargo deny check` (EmbarkStudios/cargo-deny-action@v2).
+- **`playd-db`**:
+  - `Db::open(path)` follows `JdbcOpener` and `JdbcSqlDb`. It makes the directory, then opens one writer connection (`busy_timeout` 5000,
+    `synchronous=NORMAL`, `journal_mode=WAL`). Read-only reader connections are opened as needed, 2 by default; a caller waits up to 30 s
+    for a free one, as in `JdbcSql`.
+  - `Db::write(|tx| …)` is a `BEGIN IMMEDIATE` transaction on the writer. It commits if the closure succeeds, and rolls back on an error or a panic.
+  - `Tx::nested(|tx| …)` joins the open transaction, as Android's nested `beginTransaction` does. If a nested level fails, the whole
+    transaction rolls back even when the outer level carries on; `write` then answers `Error::RolledBack`.
+  - A second `Db::write` or a `Db::read` on the thread that is inside a write panics with what to use instead. On Android the nested call
+    joins the transaction; the closure API makes that `Tx::nested` and `tx.query`, and the panic catches a mistake that would otherwise
+    deadlock, or read around the transaction's own changes.
+  - `query(conn, sql, &[&str])` binds arguments as text, as Android's `rawQuery` does, and reads the rows whole into `Row`. `Row`'s getters
+    convert as `RowsCursor` does: `long` of text is SQLite's longest leading number, and a real's text is written as the JVM writes a `Double`
+    (`125.0`, `1.0E7`), since the corpus comes from the JDBC server.
+  - Writes use rusqlite's typed parameters through `Tx` (it derefs to the `Connection`).
+- **Schema**:
+  - `schema_sql.rs` is `SCHEMA_V1` and `MIGRATION_V2_SQL` … `MIGRATION_V19_SQL` copied verbatim from `Db.kt`.
+  - `schema::create` runs them in `Db.create`'s order. Building from v1 is required: SQLite stores each CREATE as written, and
+    `ALTER TABLE ADD COLUMN` edits that stored text, so the v19 tables can't be written as one CREATE each and still match.
+  - Version 11 is Kotlin code (`migrateV11`). It does nothing on an empty database; `create` checks that rather than assuming it.
+
+**The Kotlin schema** (`rust/golden/schema/make.sh`, run on the Mac with the Bash sandbox off):
+- The script builds `:server` (`./gradlew :server:installDist`), starts `playd serve` with `TZ=UTC` on an empty temporary data directory, a
+  throwaway key and port 18479, waits for `/v1/health`, stops the server and folds the WAL back into the file.
+- It writes `v19.sql`: `PRAGMA user_version = 19;`, then every `sqlite_master` row sorted by type and name, as
+  `-- <type> <name> on <tbl_name>` followed by its SQL. That is 17 tables and 10 autoindexes, 119 lines. The test renders a Rust database
+  with the same SELECT.
+- It also makes `kotlin-v19.db`:
+  - It posts three made-up observations to `/v1/observations`: two `mac` sessions, one with a title that has non-ASCII letters and a quote,
+    and an `import:r1-fixture` total.
+  - It restarts the server so the start-up derive fills `games`, `game_aliases`, `play_days`, `lifetime_totals` and `sessions`.
+  - The receiver token is used once in a shell variable and never printed. No real play data or secrets are in either file; the secrets
+    stay in the deleted temporary directory.
+
+**Acceptance** (`cargo test`, `rust/crates/playd-db/tests/database.rs`; 6 unit tests, 13 integration tests, all pass):
+- `a_fresh_database_has_the_kotlin_schema`:
+  - The rendered `sqlite_master` and `user_version` equal `v19.sql`, both after normalising whitespace (the acceptance) and **byte for
+    byte**, so the stored CREATE text is the Kotlin code's.
+  - The journal mode is `wal`.
+- `rust_opens_the_kotlin_servers_database_and_reads_it_back`:
+  - A copy of `kotlin-v19.db` opens at 19 with the same schema.
+  - Games, play days, sessions, lifetime totals (a null `first_played`), aliases, the observation title with non-ASCII letters, and the
+    derive signature `{"sig":"v2:3:3|tz=UTC"}` read back as the Kotlin server wrote them.
+  - The payload is compared by fields, not text: `org.json` on the JVM wrote `{"start":…,"end":…}` in HashMap order. This is the
+    comparison rule WP16 already gives.
+- `rust_writes_to_the_kotlin_servers_database`, `opening_again_changes_nothing`.
+- Transactions: nested commit, a failed inner level rolling everything back, a constraint failure, a panic (rolled back, the database still
+  usable), the reentrancy panic, a reader seeing the last commit while another thread's transaction is open (WAL), and text binding by
+  affinity.
+- Version refusals: 18 is refused, with the message below, and the file is left at 18; 20 is refused as newer.
+
+```
+$ cargo fmt --check                                    (no output)
+$ cargo clippy --all-targets -- -D warnings            Finished `dev` profile …
+$ cargo test                                           test result: ok. 6 passed … ok. 13 passed …
+$ cargo deny check                                     advisories ok, bans ok, licenses ok, sources ok
+```
+
+**Decisions.**
+- **No upgrades in Rust; older versions are refused** (recommended by the brief, kept). `Db::open` on a database at 1 to 18 fails with "the
+  database is version N, older than this build (19): start the Kotlin image once to upgrade it, then this one", and leaves the file alone.
+  The reasons:
+  - Every database Rust can meet is at 19. `Db.VERSION` has been 19 since 2026-12-19 (#52), the home-server image first shipped
+    2026-12-22 (#87) at 19, and the SHIELD runs 19.
+  - A restore never carries an old file: `tools/restore` posts observations to `/v1/restore`, which writes into the current schema.
+  - Porting migrations 2 to 18 means porting `migrateV11`, which needs the `art` decisions from core (`ArtDecisions`) and a clock, to serve
+    no database that exists.
+  - If a later version (20 and on) is added during the port, Rust gets the upgrade from 19 onwards, written as the Kotlin one, with a test
+    from a v19 file.
+- **R1 is amended** (the R1 line in WP16 says so): R1 is the connection, schema and migration layer plus the thin query API above. The
+  ~2.5k lines of queries in `Db.kt` and `ReportQueries.kt` port with their callers in R2 to R5, where the corpus checks them. Each R step adds
+  its queries to `playd-db` as functions over `&Connection` and `&Tx`.
+- **Threads:** `Db` is `Send + Sync` (connections behind `Mutex`es) and is shared with an `Arc`. There is no async, as WP16 says.
+
+**For R2 and later.**
+- The R0 staleness check for `rust/golden/` should leave `rust/golden/schema/` out, or run `make.sh`, which needs the Kotlin server and
+  sqlite3. The schema only changes with `Db.VERSION`; when it does, run `make.sh` and add the migration in the same change.
+- **The SHIELD (R8):** a database made by Android's `SQLiteOpenHelper` also has an `android_metadata` table (its locale). Rust opens such a
+  file unchanged (it only checks `user_version`), but its `sqlite_master` has that extra row. Keep the table, as Android expects it if the
+  Kotlin app ever opens the file again.
