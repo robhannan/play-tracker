@@ -76,7 +76,7 @@ object NintendoSignIn {
             is HttpResult.Ok -> r.body
             is HttpResult.Failure -> throw InvalidObservation("Nintendo did not accept that link (HTTP ${r.status}); it can be used only once, so start again")
             is HttpResult.RateLimited -> throw InvalidObservation("Nintendo is rate limiting; try again in a minute")
-            is HttpResult.NetworkError -> throw InvalidObservation("The SHIELD could not reach Nintendo (${r.what})")
+            is HttpResult.NetworkError -> throw InvalidObservation("Playd could not reach Nintendo (${r.what})")
         }
         val token = try { JSONObject(body).opt("session_token") as? String } catch (_: JSONException) { null }
         return token?.takeIf { it.length in 16..8192 && it.all { c -> c in '!'..'~' } } ?: throw InvalidObservation("Nintendo's answer had no session token; start again")

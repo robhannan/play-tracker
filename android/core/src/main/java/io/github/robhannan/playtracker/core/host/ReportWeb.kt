@@ -46,8 +46,10 @@ object ReportWeb {
         )
         return WebHooks(
             page = { csrf ->
-                Html.render(ReportQueries.load(app.db.readableDatabase, Instant.now(), Sources.enabled(app).map { it.name } + "derive"), csrf, setup = setupShown(app, secrets))
+                Html.render(ReportQueries.load(app.db.readableDatabase, Instant.now(), Sources.enabled(app).map { it.name } + "derive"), csrf, setup = setupShown(app, secrets),
+                    server = app.server?.let { ServerActions.status(app, it) })
             },
+            server = app.server?.let { info -> { body -> ServerActions.handle(app, info, body, Instant.now()) } },
             setup = { body -> setup.save(body) },
             nintendoSignIn = { body -> setup.nintendo(body) },
             readIcon = { io.github.robhannan.playtracker.core.db.PhoneIconRows.read(app.db.readableDatabase, it) },

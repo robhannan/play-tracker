@@ -5,6 +5,7 @@ import io.github.robhannan.playtracker.core.db.Db
 import io.github.robhannan.playtracker.core.host.Host
 import io.github.robhannan.playtracker.core.host.Journal
 import io.github.robhannan.playtracker.core.host.Platform
+import io.github.robhannan.playtracker.core.host.ServerInfo
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -20,6 +21,8 @@ class ServerHost(
     override val secrets: FileSecrets,
     override val debug: Boolean,
     private val scheduler: () -> Scheduler,
+    /** `PLAYD_URL`'s addresses ([io.github.robhannan.playtracker.core.report.ServerPanel.baseUrls]). */
+    private val urls: List<String> = emptyList(),
 ) : Host {
     override val db: Db = Db(JdbcOpener(File(filesDir, "play.db")))
 
@@ -34,6 +37,15 @@ class ServerHost(
 
     /** No status screen to scan a link from: `playd setup-code` and the report's sign-in page. */
     override val signInByCode: Boolean = true
+
+    /** Settings' "This server" part: the address, the runs, the database's size and the recent log. */
+    override val server: ServerInfo = object : ServerInfo {
+        override val urls = this@ServerHost.urls
+        override fun lastRun() = scheduler().lastRun()
+        override fun nextRun() = scheduler().nextRun()
+        override fun dbBytes() = listOf("play.db", "play.db-wal").sumOf { File(filesDir, it).length() }
+        override fun log() = StdoutJournal.recent()
+    }
 }
 
 object Icons {
@@ -60,11 +72,22 @@ object Icons {
 object StdoutJournal {
     private val time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.systemDefault())
 
+    /** The last [KEEP] lines, for Settings. */
+    private val recent = ArrayDeque<String>()
+    const val KEEP = 40
+
     @Synchronized
     fun log(msg: String) {
-        println("${time.format(Instant.now())} $msg")
+        val line = "${time.format(Instant.now())} $msg"
+        println(line)
         System.out.flush()
+        recent.addLast(line)
+        while (recent.size > KEEP) recent.removeFirst()
     }
+
+    /** The recent lines, oldest first. */
+    @Synchronized
+    fun recent(): List<String> = recent.toList()
 
     fun install() {
         Journal.sink = ::log

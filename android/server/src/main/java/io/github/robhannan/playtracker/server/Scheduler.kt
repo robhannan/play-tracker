@@ -93,6 +93,17 @@ class Scheduler(
         return at
     }
 
+    /** When the last run started (collect.json), for Settings. */
+    fun lastRun(): Instant? = lastStart()
+
+    /** The soonest booked run (hourly, catch-up or early), for Settings; null before [start] or after [stop]. */
+    @Synchronized
+    fun nextRun(): Instant? {
+        val t = now()
+        return listOfNotNull(hourly, catchUp, early).filter { !it.isDone }.minOfOrNull { it.getDelay(TimeUnit.MILLISECONDS) }
+            ?.let { t.plusMillis(it.coerceAtLeast(0)) }
+    }
+
     private fun lastStart(): Instant? =
         runCatching { JSONObject(stateFile.readText()).optLong("last_start", 0L) }.getOrNull()?.takeIf { it > 0 }?.let(Instant::ofEpochMilli)
 

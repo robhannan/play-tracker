@@ -65,7 +65,7 @@
       }
     }).catch((e: Error) => {
       display(pref, before);
-      toast("Couldn't save. " + (e.message === "Failed to fetch" || !e.message ? "The SHIELD didn't answer." : e.message));
+      toast("Couldn't save. " + (e.message === "Failed to fetch" || !e.message ? "Playd didn't answer." : e.message));
       throw e;
     });
   }

@@ -57,7 +57,7 @@ object IgdbPhase {
         if (!lock.tryLock()) throw InvalidObservation("IGDB is busy. Try again shortly.")
         try {
             val secrets = c.secrets
-            val creds = credentials(secrets) ?: throw InvalidObservation("IGDB isn’t configured on the SHIELD.")
+            val creds = credentials(secrets) ?: throw InvalidObservation("IGDB isn’t set up: add its client ID and secret in Settings.")
             val db = c.db
             val now = Instant.now()
             if (blockedUntil(db)?.isAfter(now) == true) throw InvalidObservation("IGDB requests are paused. Try again later.")

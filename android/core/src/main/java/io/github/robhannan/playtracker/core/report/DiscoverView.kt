@@ -31,7 +31,7 @@ object DiscoverView {
         val hero = slides.firstOrNull()?.game
         if (hero == null) {
             val message = when {
-                !configured -> "Connect IGDB on the SHIELD to get new releases and recommendations."
+                !configured -> "Connect IGDB in Settings to get new releases and recommendations."
                 !cache.has("feeds") -> "Discover will fill in after the next IGDB sync."
                 else -> "No more games to show on your platforms. Check back after the next sync."
             }
