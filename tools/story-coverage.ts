@@ -47,7 +47,7 @@ try {
   const out = join(tmp, "out.txt");
   writeFileSync(inp, JSON.stringify({ games: [...games.values()], items, overrides }), { mode: 0o600 });
   try {
-    execFileSync("./gradlew", ["--console=plain", "-q", "testDebugUnitTest", "--rerun", "--tests", "*StoryCoverageRunTest*"], {
+    execFileSync("./gradlew", ["--console=plain", "-q", ":core:test", "--rerun", "--tests", "*StoryCoverageRunTest*"], {
       cwd: join(here, "..", "android"),
       env: { ...process.env, STORY_COVERAGE_IN: inp, STORY_COVERAGE_OUT: out },
       stdio: ["ignore", "ignore", "inherit"],

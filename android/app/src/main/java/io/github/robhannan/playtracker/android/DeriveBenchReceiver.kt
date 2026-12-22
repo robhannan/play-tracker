@@ -1,10 +1,11 @@
 package io.github.robhannan.playtracker.android
 
+import io.github.robhannan.playtracker.core.db.ReportQueries
+import io.github.robhannan.playtracker.core.db.Db
 import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.database.sqlite.SQLiteDatabase
 import android.os.Process
 import android.os.SystemClock
 import io.github.robhannan.playtracker.BuildConfig
@@ -51,7 +52,8 @@ class DeriveBenchReceiver : BroadcastReceiver() {
 
         val f = File(c.cacheDir, "derive-bench.db")
         f.delete()
-        val db = SQLiteDatabase.openOrCreateDatabase(f, null)
+        val raw = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(f, null)
+        val db = AndroidSqlDb(raw)
         try {
             Db.SCHEMA_V1.forEach(db::execSQL)
             Db.MIGRATION_V4_SQL.forEach(db::execSQL)  // lifetime_totals.at_least
@@ -62,7 +64,7 @@ class DeriveBenchReceiver : BroadcastReceiver() {
                         put("source", o.source); put("kind", o.kind.wire); put("observed_at", o.observedAt); put("source_game_id", o.sourceGameId)
                         put("title", o.title); put("platform", o.platform); put("payload", o.payload.toString()); put("dedupe_key", o.dedupeKey)
                     }
-                    db.insert("observations", null, cv)
+                    raw.insert("observations", null, cv)
                 }
                 db.setTransactionSuccessful()
             } finally { db.endTransaction() }
@@ -84,7 +86,7 @@ class DeriveBenchReceiver : BroadcastReceiver() {
             val again = DeriveRunner.rebuild(db)
             Journal.log("derive bench [$label]: second call with nothing changed: ${if (again == null) "skipped" else "RAN"}")
         } finally {
-            db.close()
+            raw.close()
             File(c.cacheDir, "derive-bench.db").delete(); File(c.cacheDir, "derive-bench.db-journal").delete(); File(c.cacheDir, "derive-bench.db-wal").delete(); File(c.cacheDir, "derive-bench.db-shm").delete()
         }
     }

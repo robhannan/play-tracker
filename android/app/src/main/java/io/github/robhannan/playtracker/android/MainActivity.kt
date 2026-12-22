@@ -1,5 +1,7 @@
 package io.github.robhannan.playtracker.android
 
+import io.github.robhannan.playtracker.core.db.ReportQueries
+import io.github.robhannan.playtracker.core.db.Db
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
@@ -251,8 +253,8 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(8) })
         }
         val views = mutableListOf<View>(title, text(14f, MUTED).apply { text = keepTogether(s.detail) })
-        if (s.error != null) views += text(14f, BAD).apply { text = keepTogether(s.error) }
-        if (s.fix != null) views += text(14f, TEXT).apply { text = bold("Fix: ", s.fix) }
+        s.error?.let { e -> views += text(14f, BAD).apply { text = keepTogether(e) } }
+        s.fix?.let { f -> views += text(14f, TEXT).apply { text = bold("Fix: ", f) } }
         return card(null, *views.toTypedArray(), bad = s.ok == false)
     }
 

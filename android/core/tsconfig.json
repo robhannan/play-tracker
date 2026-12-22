@@ -1,0 +1,18 @@
+{
+  // The report's page scripts: browser scripts (no imports or exports), each compiled to one .js file that
+  // core/build.gradle.kts inlines into the generated WebScripts class. The phone and Mac browsers are current, so ES2022 is fine.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "removeComments": true,
+    "noEmitOnError": true,
+    "rootDir": "src/main/ts",
+    "outDir": "build/ts"
+  },
+  "include": ["src/main/ts/**/*.ts"]
+}

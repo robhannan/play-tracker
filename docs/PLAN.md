@@ -24,7 +24,7 @@ reply.
 3. Shared rules (all WPs), including the SHIELD performance budget
 4. Contracts: 4.1 repo layout, 4.2 data model (schema version 15), 4.3 source interface, 4.4 receiver API, 4.4a Doze allowlist and job schedule,
    4.5 secrets
-5. Work packages (WP0 to WP14)
+5. Work packages (WP0 to WP16)
 6. Order of work, and which packages are done or open
 7. Decisions from the user
 8. Findings (a log, one subsection per WP or feature; filled in by WPs)
@@ -126,19 +126,27 @@ lists only active players): Kodi keeps a silent track open after playback stops 
 - **SHIELD app.** Kotlin, **no third-party libraries** (Android's own SQLite, `org.json`, `HttpURLConnection`,
   `JobScheduler`, Keystore). Same build as `~/dev/tv-scrobbler/android`, copied from it: Gradle 9.9.1 wrapper, AGP
   9.5.1 with built-in Kotlin, Kotlin plugin 2.4.21, compileSdk 36, minSdk 28, targetSdk 36, Java 17. Unit tests: JUnit
-  4.13.2 and `org.json:json:20240303` (test-only), run on the Mac with `./gradlew --console=plain -q testDebugUnitTest`.
+  4.13.2 and `org.json:json:20240303` (test-only), run on the Mac with `./gradlew --console=plain -q :core:test testDebugUnitTest`
+  (`:core` is a plain JVM module, so its task is `test`; a bare `testDebugUnitTest` runs only `:app` and `:phone`).
   Package `io.github.robhannan.playtracker`. A separate app from the scrobbler.
+- **`:core` module (WP15, 2026-12-22).** `core/` is its own Gradle module (`android/core`, Kotlin JVM, Java 17), which `:app` depends on and the
+  home server will too. `org.json` is `compileOnly` there: the app gets it from Android. Tests that need `android/` classes stay in `:app`; helpers
+  both modules' tests share (`scriptHas`, `sourceText`, `PhoneFixtures`) and the trimmed API fixtures are `:core`'s test fixtures
+  (`core/src/testFixtures`). Core no longer compiles against `android.jar`, so nothing checks at build time that a JDK API it uses exists on
+  Android 9 (minSdk 28): keep to what Android has.
 - **Keep logic off Android.** Parsing, derive and merge code live in plain Kotlin files that don't import `android.*`,
   so they're unit-tested on the Mac. Android-specific code (jobs, database, receiver, keystore) stays thin.
-- **Report page scripts.** All TypeScript, in `android/app/src/main/ts/` (2026-12-18). There is one file per script, and each is a classic script, not a module: its own IIFE, so top-level names
+- **Report page scripts.** All TypeScript, in `android/core/src/main/ts/` (2026-12-18; in `android/app` until 2026-12-22). There is one file per script, and each is a classic script, not a module: its own IIFE, so top-level names
   are global and must not repeat. The few shared globals are `key`/`post` (`api.ts`) and `sgid`/`igid` (`sgdb-id.ts`, `igdb-id.ts`). Shared types are in `shared.d.ts`. `Html.JS` joins `API + SGDB_ID + IGDB_ID + REPORT + GAME_FILTER`, in that order. Kotlin values a script needs travel in the
   page (the heatmap's CDN host, game page prefix and row cap are in its JSON). Tests match script text with `scriptHas`, which ignores whitespace and quote style.
-  `android/app/package.json` pins one build-time dev dependency, `typescript` 7.1.2 exactly, with its lockfile. This is the npm dependency the rule below asks to justify:
+  `android/core/package.json` pins one build-time dev dependency, `typescript` 7.1.2 exactly, with its lockfile. This is the npm dependency the rule below asks to justify:
   the user asked for real type-checking (2026-12-18), and Node's built-in type stripping does none. Nothing from npm ships in the APK, only the compiled
-  JavaScript. `app/build.gradle.kts` runs `npmCi` (`npm ci`), then `compileTs` (`tsc -p tsconfig.json`: strict, ES2022 with DOM libs, `noEmitOnError`, so any type error
+  JavaScript. `core/build.gradle.kts` runs `npmCi` (`npm ci`), then `compileTs` (`tsc -p tsconfig.json`: strict, ES2022 with DOM libs, `noEmitOnError`, so any type error
   fails the build), then `generateWebScripts`. That last step writes `build/generated/web/.../core/report/WebScripts.java`, one `String` constant per script
-  (`game-header.ts` becomes `WebScripts.GAME_HEADER`; `.d.ts` files emit nothing), added to every variant's sources, so unit tests see it too. All three are incremental (up to date when nothing changed).
-  Building needs `node` and `npm` on the PATH Gradle runs with. `npm run check` (in `android/app`) type-checks without building.
+  (`game-header.ts` becomes `WebScripts.GAME_HEADER`; `.d.ts` files emit nothing), added to `:core`'s sources, so unit tests see it too. All three are incremental (up to date when nothing changed).
+  Building needs `node` and `npm` on the PATH Gradle runs with. `npm run check` (in `android/core`) type-checks without building.
+  The brand SVGs and the report's base colours reach the pages the same way: `generateBrand` writes `core.report.Brand` from `brand/*.svg` and
+  the `report_*` colours in `app/src/main/res/values{,-night}/colors.xml` (BuildConfig fields of the app until 2026-12-22).
 - **Mac agent.** Swift 6.4, no third-party packages.
 - **TV watcher.** Plain JavaScript for webOS 5's Node 8 (no TypeScript, nothing newer than Node 8 supports).
 - **Auth helpers.** TypeScript run with Node 26 on the Mac, no npm dependencies unless one is justified here.
@@ -189,12 +197,19 @@ here.
 play-tracker/
   docs/PLAN.md              this file
   README.md  CLAUDE.md      install guide and usage; rules for agents
-  brand/                    Playd logo and report SVGs (inlined into the app at build time)
-  android/                  the SHIELD app (Gradle project: Gradle 9.9.1 wrapper, AGP 9.5.1, Kotlin 2.4.21; no libraries)
-    app/src/main/java/io/github/robhannan/playtracker/
+  brand/                    Playd logo and report SVGs (inlined into :core's Brand at build time)
+  android/                  the Kotlin build (Gradle 9.9.1 wrapper, AGP 9.5.1, Kotlin 2.4.21; no libraries): modules :core, :app, :phone
+    core/                   :core, plain Kotlin JVM module shared by the SHIELD app and the home server (WP15); `./gradlew :core:test`
+      package.json tsconfig.json src/main/ts/   the report's page scripts (section 3), compiled into WebScripts
+      src/testFixtures/     helpers and trimmed API fixtures shared by :core's and :app's tests
+      src/test/…            unit tests for core/ (JUnit; run on the Mac)
+    core/src/main/java/io/github/robhannan/playtracker/
       core/                 plain Kotlin, no android.* imports, unit-tested on the Mac
         Model.kt            Observation, Source, Kind, payload types (4.3)
         Http.kt Inbox.kt Export.kt NetBytes.kt ReceiverHttp.kt   HTTP abstraction, secrets inbox rules, export/restore paging, the receiver's request handling (4.4)
+        db/                 the database, on any SQLite (WP15 step 2): SqlDb, SqlCursor, SqlStatement (Java interfaces with Android's names and meanings), SqlOpener;
+                            Db (schema 4.2 and migrations: Db.create, Db.upgrade; every read and write), ReportQueries (the report's reads), DbStoryStore
+                            (StoryStore over story_result), PhoneIconRows (android_icons)
         sources/            SteamParse, PsnParse, XboxParse, NintendoParse, PsnTokenCall, FakeSource (pure parsing/diffing)
         derive/             Derive, Totals, Games, ImportDays, Debounce, Synthetic (benchmark data)
         ach/                achievements and story: Ach, AchSteam, AchPsn, AchItems, AchItemsPsn, AchGpg (the Mac's Google Play Games push), XboxDates, Story, StoryResults, StoryOverride, StoryCoverage
@@ -203,9 +218,11 @@ play-tracker/
         igdb/               Igdb, IgdbMeta, IgdbPin, IgdbRun, Discover, BulkPlayed (paste parsing, browse and match queries)
         report/             Html (the report), GamePage, GameHeader, AchView, StoryView, GoalView, IgdbView, ArtView, Hero, Heatmap, PlatformCharts, GameFilter,
                             Resolve (POST bodies), BulkPlayedView (Add played games), Qr, ReportLink, Favicon, TvStatus (the status screen's content), icons,
-                            Replay (a year's stats), ReplayPage (the year-end Replay at /replay)
+                            Replay (a year's stats), ReplayPage (the year-end Replay at /replay); Brand and WebScripts are generated
+    app/src/main/java/io/github/robhannan/playtracker/   :app, the SHIELD app
       android/              Android glue
-        Db.kt               SQLiteOpenHelper, schema 4.2 (version 15) and migrations
+        AndroidSql.kt       core's SqlDb over Android's SQLite, the SQLiteOpenHelper (runs Db.create/Db.upgrade) and `Db.get(context)`
+        ReportWeb.kt        the receiver's report hooks (render, store a decision, settings), over core/db/ReportQueries
         Secrets.kt          Keystore-encrypted store (4.5)
         CollectJob.kt       JobService: sources, derive, then the phases below
         Sources.kt  sources/   SteamSource, PsnSource, XboxSource, NintendoSource (call Http, hand JSON to the core parsers)
@@ -214,7 +231,7 @@ play-tracker/
         MainActivity.kt     status screen on the TV (own :ui process, native views): this week vs last, sources, collect job, QR links, log
         TokenExportActivity.kt DeriveBenchReceiver.kt   debug-only, DUMP-guarded (token export for the tools; derive benchmark)
         Journal.kt          log (files/log.txt)
-    app/src/test/…          unit tests for core/ (JUnit; run on the Mac)
+    app/src/test/…          unit tests that need android/ classes (the sources' collect calls); `./gradlew :app:testDebugUnitTest`
     phone/                  the Android phone app (WP14 part A; package io.github.robhannan.playtracker.phone, minSdk 29, same toolchain, no libraries)
       src/main/java/io/github/robhannan/playtracker/phone/
         core/               plain Kotlin, unit-tested on the Mac: SessionMachine (+ events), GameRules, PhoneState (state, spool, gaps) and PhoneRun, Wire, Send, PairLink
@@ -890,6 +907,96 @@ Researched 2026-12-17 (documentation only; nothing run against Google):
   - Use Accessibility, screenshots, notification access or reading other apps' screens on the phone.
   - Put the Google credential anywhere but the Keystore and the Mac Keychain.
 
+### WP15 · Home server: Playd in Docker on any always-on machine
+
+The SHIELD is one user's always-on device. Other people have a different one: a home server or NAS, a Raspberry Pi, or a
+Windows PC that stays on. WP15 makes the same app run there as a Docker container (amd64 and arm64). It keeps the SHIELD
+build working.
+
+- **Needs:** nothing new from the user until step 6.
+- **Why it is mostly glue.** `core/` (about 16k lines) never imports `android.*`. The receiver is a `ServerSocket`
+  (`core/ReceiverHttp.kt`) and outgoing HTTP is `HttpURLConnection`, so both run on a plain JVM as they are. The
+  Android-only part is about 5.5k lines in `android/`, and most of it is easy to replace:
+
+  | Piece | On the SHIELD | On a server |
+  |---|---|---|
+  | Database (`Db.kt`, `ReportQueries.kt`, `StoryRunner.kt`, `DiscoverStore.kt`) | Android `SQLiteDatabase`; nearly all raw SQL (118 `rawQuery`, 43 `execSQL`, 10 `compileStatement`, 3 `ContentValues` counted 2026-12-22) | The same SQL through a small `Sql` interface in `core/`, implemented over Android SQLite and over JDBC |
+  | Jobs | `JobScheduler` ids 1 to 6 (4.4a), Doze allowlist | One scheduled executor: the hourly run, the catch-up runs and the early run for `/v1/refresh`, with the same caps |
+  | Secrets (4.5) | Keystore AES-GCM key, `files/inbox` through `adb run-as` | AES-GCM files in the data volume, with the key from a Docker secret or a file outside the volume; set through Settings, or `docker exec -i playd playd secret set <key>` with the value on stdin |
+  | Receiver token | `tools/get-receiver-token` (debug export through `run-as`) | `docker exec playd playd token`, printed once to that terminal, never logged |
+  | Audio deferral | `AudioManager` | Dropped: a server plays no media |
+  | Status screen (`MainActivity`) | This week, sources, log, phone pairing QR on the TV | A Settings page in the report (pairing QR included) |
+  | Phone icons (`PhoneIcons.kt`) | `BitmapFactory` decode check | `javax.imageio`, headless |
+  | Advertised address | The private IPv4 the app sees | `PLAYD_URL`: inside a container the app sees the container's address, not the host's |
+
+- **Do, in order** (each step is its own change, and the SHIELD build keeps passing after each):
+  1. **Gradle split.** Move `core/` (sources, class-path resources, the TypeScript build that writes `WebScripts`, and the brand SVGs and report colours
+     that now reach `core/` through `BuildConfig`) into a plain Kotlin JVM module `:core`. `:app` depends on it; its APK is unchanged. Core tests
+     move with it and run with `./gradlew :core:test`. Tests that need `android/` classes stay in `:app`.
+  2. **`Sql` interface.** Move the schema, migrations and queries of `Db.kt` and `ReportQueries.kt` into `:core` behind it, with the Android
+     implementation in `:app`. Then install on the SHIELD and check that the database opens, a run completes and the report matches (one install,
+     asked for first).
+  3. **`:server` module.** A `main()` that opens `/data/play.db` over JDBC, starts the receiver and runs the scheduler. Run it on the Mac against a
+     copy of the SHIELD's observations loaded through `POST /v1/restore`, and compare the report with the SHIELD's.
+  4. **Secrets, token and CLI** as in the table.
+  5. **Image and docs.** A multi-arch Dockerfile (slim JRE base), one volume `/data`, port 8473, a `docker-compose.yml` with an optional Caddy
+     sidecar for HTTPS (the installable report needs it), and a README section that covers Docker Desktop on Windows.
+  6. **Settings status page and pairing,** using `PLAYD_URL` for the pairing QR and the report link.
+- **Accept when:** on the Mac, `docker compose up` with a restored backup serves a report that matches the SHIELD's for the same observations. A
+  collect run there stores observations from every configured source. The Mac agent and the phone app send to it after only their address is
+  changed. The SHIELD build still passes its tests and runs inside the section 3 budget.
+- **Don't:**
+  - Break the SHIELD build, or change the meaning of the HTTP API (4.4) or the schema (4.2). They are the contract that WP16 relies on.
+  - Put a secret in an image, an environment variable that `docker inspect` shows, a log or a compose file. The secrets key comes from a Docker
+    secret or a mounted file.
+  - Build TLS into the app.
+  - Install to the SHIELD without asking.
+- **Decisions (user, 2026-12-22; decision 10):**
+  - **Libraries.** The "no third-party libraries" rule is for the SHIELD only. `:server` may use `org.xerial:sqlite-jdbc` (it bundles native SQLite for
+    amd64 and arm64) and `org.json:json`, pinned exactly. `:core` and `:app` stay without libraries.
+  - **Server budget.** Taken from the SHIELD's (section 3) where it is about the work, and set for a JVM where it is about memory. To be measured in
+    step 5 with `docker stats` and the `runs` table, and revised here if a measured number says so:
+
+    | Measure | Limit |
+    |---|---|
+    | Hourly run: CPU time, wall time, network | as on the SHIELD: ≤ 5 s, ≤ 60 s, ≤ 1 MB on average |
+    | Receiver idle | 0 % CPU (blocked in `accept`), no polling |
+    | Memory, idle after a run (RSS of the container) | ≤ 128 MB, with `-Xmx64m -XX:+UseSerialGC` and a small thread stack |
+    | Memory, peak during a run | ≤ 192 MB; the compose file sets `mem_limit: 256m` so a leak stops the container, not the host |
+    | Start-up to a served report | ≤ 10 s on a Raspberry Pi 4 |
+    | Image size (uncompressed) | ≤ 150 MB (a `jlink` runtime of only the JDK modules used, on a slim base) |
+    | Database | as on the SHIELD: ≤ 50 MB after a year |
+
+    If the idle limit cannot be met on a JVM, GraalVM native-image is the next step, not a looser limit.
+  - **Secrets key** (suggested and accepted). The key is a separate file, never inside `/data`: `/run/secrets/playd_key` when the user supplies one
+    (a compose `secrets:` file), else `/keys/playd.key`, which the app makes on first start (32 random bytes, mode 0600) in its own small volume.
+    The secrets are AES-GCM files in `/data/secrets/` as on the SHIELD. So a copy or backup of `/data` alone gives away no secret, and people who
+    never think about it still get that, because the default compose file has the two volumes. Losing `/keys` loses only the secrets (re-enter them in
+    Settings), never play data. No key in an environment variable, an image or a log.
+  - **For other people.** Playd on a server is meant for people other than the user, so WP15 also has to cover what the SHIELD build assumes about the
+    user. Steps 3 to 6 include:
+    - **First-run setup without a Mac or adb.** On first start, before there is an owner, the report shows only a setup page that asks for a
+      one-time code, which `docker exec playd playd setup-code` prints (never the logs). Entering it sets the report cookie, shows the receiver token
+      once for the Mac agent, and leads to Settings, "Accounts and keys", which already takes every key. Design it in step 4.
+    - **Time zone.** "A date" is the local day in `Europe/London` (4.2), hard-coded in `Totals.LONDON`, the heatmap, Nintendo and Xbox dates. It
+      becomes a setting (default: the container's `TZ`), with the SHIELD keeping London. Changing it later needs a derive rebuild; say so in Settings.
+    - **Published image.** Built by CI and pushed to GHCR as a multi-arch image, so people run `docker compose up` without a JDK, Gradle or Node.
+    - **README** with Docker first: compose file, Windows (Docker Desktop), NAS and Raspberry Pi notes, HTTPS with Caddy or Tailscale, and each
+      account key. Nothing in it may name the user's devices or accounts.
+    - **Nothing personal in defaults:** no Steam id, host, time zone or account in the image or compose file.
+
+### WP16 · Rust rewrite (later; only when the user asks)
+
+Decided 2026-12-22 (decision 10): Playd stays Kotlin for WP15. The user wants a Rust version at some point, as a separate job. The work is
+network-bound (about 10 HTTPS requests an hour, with the unofficial APIs at one request a second), so the gain is idle memory (about 5 to 15 MB
+against a JVM's 80 to 150 MB), not speed.
+
+- **Needs:** WP15. The HTTP API (4.4) and the SQLite schema (4.2) are the contract, so a Rust server can take over one piece at a time (for
+  example the receiver and the report first, with collection still in Kotlin) without changing the phone app, the Mac agent, the TV watcher or
+  backups.
+- **Do:** port behind that contract, reusing the existing test fixtures (`android/core/src/testFixtures/resources`) as the acceptance tests.
+- **Don't:** start before the user asks.
+
 ## 6. Order of work
 
 ```
@@ -902,6 +1009,8 @@ WP0 ──┬─ WP1 Steam ─────┐
 WP14 Android phone (sessions + Play Games achievements): after WP7 and the achievements phase; its B1 spike can start at once
 WP12 performance: after WP0, and again after the sources and report
 WP13 TV Home card: later, only when the user asks
+WP15 home server (Docker): any time; its steps go in order
+WP16 Rust rewrite: after WP15, only when the user asks
 ```
 
 - WP0 first, alone: it fixes the contracts.
@@ -929,6 +1038,8 @@ WP13 TV Home card: later, only when the user asks
 | WP12 performance | Measured twice (after WP0, after the sources and report) and inside budget then; not re-measured since artwork, IGDB, achievements and story were added: run `tools/perf-check` |
 | WP13 TV Home card | Open, only on request |
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
+| WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81); steps 3 to 6 open |
+| WP16 Rust rewrite | Later, only on request (decision 10) |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
 Parental Controls app linked plus a Nintendo sign-in (WP4); a short test session per platform (WP1–WP6); whether the TV
@@ -951,6 +1062,11 @@ watcher joins input-home (WP6).
    - 9a (amendment, 2026-12-17): the only working route needs the user's own-account Android master token (≈ access to the whole Google account). It **stays on the Mac**
      (Keychain, `tools/gpg.ts`), never on the SHIELD: the Mac fetches the Play Games games, last played and unlocked achievements and **pushes them daily** to the receiver
      (`POST /v1/gpg`, receiver token). Updates therefore arrive when the Mac is on (decision 1: it is off most of the day), not hourly; the SHIELD only stores what it is sent.
+
+10. Home server and language (2026-12-22): Playd should also run in Docker on any always-on machine (WP15), **for other people**, not only the user.
+    It stays Kotlin for that, sharing `core/` with the SHIELD build. A Rust rewrite is wanted later as a separate job (WP16), behind the HTTP API and
+    schema as the contract. "No third-party libraries" applies to the SHIELD only. The server budget and the secrets key are as in WP15's decisions
+    (both proposed by the coordinator; the budget to be checked against measurements). A WP15 change gets a pull request before it is installed on the SHIELD.
 
 ## 8. Findings
 
@@ -1659,7 +1775,7 @@ Runs only on a PSN run that fetched the titles list (3-hourly or forced), reusin
 
 **Pages.** Game detail: an "Achievements" section (first in the left column), one card per distinct achievement list: progress bar, earned of total, per cent, completed badge, last unlock (relative), PSN platinum/gold/silver/bronze earned/defined, Xbox gamerscore (and "N unlocked" when the count total is unknown). Report: game cards show a small progress mark ("34%" with a mini bar) or "Completed" when any key has progress; nothing for 0 earned. Self-contained, existing tokens, light/dark, phone/desktop.
 
-**Samples:** `REPORT_ACH_SAMPLE_DIR=<dir> ./gradlew testDebugUnitTest --rerun --tests '*AchSampleTest*'` writes `game-ach-1.html` (PSN trophies + Steam, merged), `game-ach-2.html` (Xbox gamerscore), `report-ach.html`, with inline SVG art.
+**Samples:** `REPORT_ACH_SAMPLE_DIR=<dir> ./gradlew :core:test --rerun --tests '*AchSampleTest*'` writes `game-ach-1.html` (PSN trophies + Steam, merged), `game-ach-2.html` (Xbox gamerscore), `report-ach.html`, with inline SVG art.
 
 **To verify on the SHIELD (ask the user first; nothing done):**
 1. Schema v6 migration at app start; then a forced run: `achievements` rows, a `runs` row `achievements`, Journal lines `steam achievements: N request(s)...` and `psn trophies: ...`.
@@ -1733,7 +1849,7 @@ first and the 360 one when that gives nothing; 360-only titles (14 of 78) use th
 - **UI:** card: when nothing was tracked, "Played 2010–2012" (or "Played 2011") replaces "Last played –" (with "(approx.)"); detail: header "Played 2010–2012 (approx.)" and, in the Xbox achievements card, "First achievement 3 Mar 2010 · last 14 Aug 2012 · unlocks on 23 days". Sorting by Last played / First played falls back to these dates when a game has no tracked ones (`data-l`/`data-f` with `data-x="1"`;
   the server's default order does the same; the footnote says they are a rough guide). The "Played" filter (This year, Last 30 days) also uses them; "Never tracked" does not (it is about tracked minutes). The hero banner does not (it uses tracked play only). Games with no dates keep "Last played –".
 - **Tests** (`XboxUnknownTest`): derive null vs 0, unknown/zero/partial cards, bar, attributes, filter/sort script, detail page, both parse shapes, London day counting around both DST changes, planner (unknown-minutes only, earned > 0, cap 5, >= 20 remaining, recent first, refetch on increase, once otherwise, failed retry), fetch (endpoints, key header, fallback, paging, failures, 429, low budget),
-  xuid and device flags, migration v8, no touching of observations/play days. Samples: `REPORT_XBOXUNK_SAMPLE_DIR=<dir> ./gradlew testDebugUnitTest --rerun --tests '*XboxUnknownTest*'`.
+  xuid and device flags, migration v8, no touching of observations/play days. Samples: `REPORT_XBOXUNK_SAMPLE_DIR=<dir> ./gradlew :app:testDebugUnitTest --rerun --tests '*XboxUnknownTest*'`.
 - **To check on the SHIELD (ask the user first; nothing done):** (1) schema v8 at app start; (2) a forced run: do the two endpoints answer for this account and key (a 404 or `response not understood` shows as a `failed` row and a note in the log), is the real body the shape assumed above (field names `timeUnlocked`, `progressState`, `unlocked`, wrapper `content`), does OpenXBL really serve 360 achievements for 360-only titles
   (and do 360-only titles' unlock times carry a `Z`), is a `continuationToken` ever returned and does `?continuationToken=` work; (3) remaining requests after a run (should drop by at most 11); (4) the cards for the 360-era games ("Played ...", "Time unknown") and that "Halo: Reach" no longer shows "0 m"; (5) a one-off `sqlite` look at `ach_dates` (status counts).
 
@@ -2536,3 +2652,82 @@ request, 1.1 s spacing) and stores `nintendo.session`. Verifier and state stay i
 covers masks and plain values, every field's shape with errors that never quote the value, the keys that cannot be written, stale-token removal,
 the routes' cookie, CSRF and origin checks, the Nintendo PKCE start (no request), state, age and one-use checks and the code exchange, and the
 cards' prefill and pills. Not yet installed or tried in a browser.
+
+### WP15 · Step 1: Gradle split, `:core` module (2026-12-22)
+
+**What.** `core/` moved out of `:app` into its own module, `android/core` (`:core`): Kotlin JVM with `java-test-fixtures`, Java 17, `org.json` `compileOnly`.
+`:app` has `implementation(project(":core"))`. Moved with it: the `core/` sources, the class-path resources (platform icons, app icons), the TypeScript build
+(`src/main/ts`, `package.json`, `package-lock.json`, `tsconfig.json`, and the `npmCi`, `compileTs` and `generateWebScripts` tasks), and 57 of the 65 test files.
+The app's `PLAYD_*` and `LIGHT_*`/`DARK_*` `BuildConfig` fields became the generated `core.report.Brand` (`generateBrand`, same sources: `brand/*.svg` and the
+`report_*` colours in the app's `colors.xml`, which the TV's `controller.xml` also uses). `BuildConfig` keeps `STEAM_ID` and `DEBUG`.
+
+**Why the edits outside the move.**
+- Across a module boundary Kotlin no longer smart-casts another module's public properties, so 13 places in `android/` (`AchPhase`, `Db`, `MainActivity`,
+  `ReportQueries`) now read the value into a local or use `?.let`. Same behaviour. `IgdbPageTest` matched one of those lines as text and was updated.
+- `DiscoverView`, `PlayedPlatforms`, `BulkPlayedView` and `IgdbMeta.imageId` were `internal` and are used by `android/DiscoverStore.kt`, so they are public now.
+- Tests that need `android/` classes stay in `:app`: `AchIconsTest`, `AchItemsTest`, `SessionRowsTest`, `SteamParseTest`, `StoryStage2Test`, `XboxParseTest`,
+  `XboxUnknownTest`, and the new `ArtMigrationTest` (the one `Db`-dependent test split out of `ArtTest`, which uses core internals and moved). Shared helpers are
+  test fixtures: `scriptHas`, `sourceText`/`sourceFile` (finds a source by its package path in either module, replacing each test's own list of directories) and
+  `PhoneFixtures.PHONE_BATCH` (was in `PhoneAppTest`). The API fixtures moved to `core/src/testFixtures/resources`, so both modules' tests see them.
+- `tools/story-coverage.ts` runs `:core:test` (a bare `testDebugUnitTest` no longer reaches the core tests); section 3, 4.1 and the README name the new commands.
+
+**Not done here, on purpose.** The Gradle root stays `android/` (it now holds a JVM module too; renaming it would touch every path in this file). Nothing
+checks yet that core keeps to JDK APIs Android 9 has, because core no longer compiles against `android.jar` (noted in section 3).
+
+**Verified.** Before, on `main`'s code in this worktree: `:app:testDebugUnitTest` 773 tests, 11 skipped, 0 failures. After, on Java 17:
+`./gradlew --console=plain -q :core:test :app:testDebugUnitTest :app:assembleDebug :phone:testDebugUnitTest` passes. `:core` 647 tests (10 skipped), `:app`
+126 (1 skipped), so the same 773 and 11, and `:phone` 43. `apkanalyzer dex packages --defined-only` on the debug APK: `core`, `core.report` (with `Brand` and
+`WebScripts`) and `android` are there and `org.json` is not (it comes from Android). The report resources are in the APK.
+
+**Installed on the SHIELD (2026-12-22, 11:06, after PR #78 was opened).** `main` had not moved. The device's `play.db` was at version 19, the same as
+`Db.VERSION`, and the build's `STEAM_ID` was set (the install command checked it). `adb install -r` succeeded. The receiver restarted on
+`MY_PACKAGE_REPLACED` (the three `BOOT_COMPLETED` lines after it also appear after the earlier installs that day, so they are not new), and
+`/v1/health` answered `{"ok":true}`. The manifest and app icon, now class-path resources of `:core`, are served (200). Signed in with the receiver
+token from a 0600 curl config file (never on a command line): `/` 200 (1.06 MB, 2.8 s) with the generated logo in the header, the Replay link's icon
+and both colour schemes (`--bg:#f1eff4`, `#151418`). The page script is there. A game page (200, with the header crumbs) and `/replay` (200) also load.
+The collect job (id 1) is still scheduled. No exceptions from the app in logcat.
+
+### WP15 · Step 2: the database in core, behind `SqlDb` (2026-12-22)
+
+**What.** The database code moved from `android/` to `core/db/` and now runs on an interface instead of Android's SQLite:
+- `SqlDb`, `SqlCursor`, `SqlStatement` (Java) and `SqlOpener` (Kotlin), with exactly the methods the code used: `rawQuery`, `execSQL` with and without
+  arguments, `compileStatement`, the three transaction calls; on a cursor `getCount`, `moveToFirst`, `moveToNext`, `isNull`, `getString`, `getInt`,
+  `getLong`, `getDouble`, `getBlob`; on a statement the binds, `clearBindings`, `executeInsert`, `executeUpdateDelete`. Names and meanings are Android's
+  (nested transactions join, `executeInsert` is -1 when nothing was inserted), so the 1,500 lines of queries moved without edits to their bodies. The
+  interfaces are Java so Kotlin reads `getString` with a platform type, as it read Android's; Kotlin interfaces would have forced a nullability decision
+  on 300 reads.
+- `Db` (was `android/Db.kt`) is now `core.db.Db(opener: SqlOpener)`, with `readableDatabase`/`writableDatabase` from the opener, `Db.create` and
+  `Db.upgrade` for the schema, and the same companion (`VERSION`, the migrations, `SCHEMA_V1`, the static queries). `ReportQueries` and `DbStoryStore`
+  (from `StoryRunner.kt`) moved with it, and the SQL of `PhoneIcons` became `PhoneIconRows`. What stays in `android/`: `AndroidSql.kt` (the wrappers,
+  which only forward to Android; the `SQLiteOpenHelper`, which calls `Db.create`/`Db.upgrade` and keeps version 7's delete of the old `files/art` cache,
+  because that is Android's files directory; and `fun Db.Companion.get(context)`, so every `Db.get(c)` call site is unchanged), `ReportWeb.kt` (the
+  receiver's hooks, split from `ReportQueries.kt`), the runners, `DiscoverStore` (types only), and `PhoneIcons` (the bitmap check).
+
+**The only changed SQL.**
+- `insertRows` (observations, INSERT OR IGNORE on `dedupe_key`): Android's `insertWithOnConflict(…, CONFLICT_IGNORE)` with `ContentValues`, once per row,
+  became one compiled `INSERT OR IGNORE INTO observations(…) VALUES(?, …)` reused for the batch, counting a row as stored when `executeInsert` is not -1,
+  which is how Android counted it. One difference: `insertWithOnConflict` also caught any other SQL error and returned -1, so such a row was counted as
+  a duplicate. Now the error propagates and the transaction rolls back. A constraint that IGNORE covers (the unique key, a NOT NULL) still just skips
+  the row.
+- `recordRun`: `insert("runs", …)` with `ContentValues` became an `INSERT … VALUES(?, …)`; Android's `insert` dropped errors, so it is wrapped in
+  `runCatching` to keep that (a run that could not be recorded is not a failed run).
+- `DatabaseUtils.sqlEscapeString` in `replaceDerived` became `Sql.quote`, which does the same (single quotes around, each single quote doubled).
+
+**Tests.** The six tests that stayed in `:app` only for `Db` (`AchIconsTest`, `AchItemsTest`, `ArtMigrationTest`, `SessionRowsTest`, `StoryStage2Test`,
+`XboxUnknownTest`) moved to `:core`; source-text checks now read `core/db/Db.kt`, and the version 7 cache delete is checked in `android/AndroidSql.kt`.
+`:app` keeps `SteamParseTest` and `XboxParseTest` (they need the sources in `android/sources`).
+
+**Verified.** Java 17, `./gradlew --console=plain -q :core:test :app:testDebugUnitTest :app:assembleDebug :phone:testDebugUnitTest` passes: `:core` 748
+tests (11 skipped), `:app` 25, so the same 773 and 11; `:phone` 43. Nothing here ran against a real SQLite on the Mac (that needs the JDBC `SqlDb` of
+step 3).
+
+**Installed on the SHIELD (2026-12-22, 11:19, after PR #81 was opened).** `main` had not moved, the device's `play.db` and `Db.VERSION` were both 19, and
+the build's `STEAM_ID` was set (checked in the install command). Checked, without changing any data by hand:
+- **Reads.** Before installing, the report, three game pages (Steam, Xbox, Android) and `/replay` were fetched signed in; after installing the same five
+  pages were fetched again. All five are byte-for-byte identical (report 1,055,890 bytes), so `ReportQueries`, `Db`'s static reads, `DbStoryStore` and
+  `PhoneIconRows` answer exactly as before on the real database.
+- **The insert path.** One row from `GET /v1/export?since=0&limit=1` posted back to `POST /v1/restore` answered `{"stored":0,"duplicates":1}`.
+- **A full collect run**, booked with the TV's nudge (`POST /v1/refresh {"console":"xbox"}`, an early run 3 minutes on; not a forced periodic run):
+  every source ran (Xbox stored 1 new observation through the compiled INSERT OR IGNORE), derive rebuilt all tables (392 games, 730 play days, 425
+  lifetime, 20 sessions; write 131 ms, so `replaceDerived` with `Sql.quote` worked), story classified the 1 stale game and wrote it, and SteamGridDB and
+  IGDB committed. The report's Sources section then showed each source's 11:22/11:23 run, so `recordRun` wrote. No crash in logcat.
