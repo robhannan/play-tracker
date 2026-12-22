@@ -281,7 +281,9 @@ CREATE TABLE observations (
 --                    detach key a from every automatic link and every earlier merge: it becomes a game of its own
 --                 { "action": "reset", "a": {"source": "…", "source_game_id": "…"} }     (added in WP9)
 --                    forget every earlier user decision about key a: the automatic rules apply to it again (the undo)
---               Applied in observed_at order, the latest word wins; keys named in either action get how='user'.
+--                 { "action": "primary", "a": {"source": "…", "source_game_id": "…"} }   (added 2026-12-22)
+--                    the game key a belongs to takes its name from a (not from its earliest-seen key); no regrouping, how unchanged
+--               Applied in observed_at order, the latest word wins; keys named in merge, split or reset get how='user'.
 --   assign:     user decisions on unknown-game intervals from the report (WP8/WP9); source 'manual', dedupe_key set by the receiver. Shape fixed in WP9:
 --                 { "interval": { "device": "PS5", "start": "…Z" }, "game": {"source": "…", "source_game_id": "…"} }
 --               derive ignores it until WP8
@@ -438,7 +440,7 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | `GET /v1/android-icon/<package>` | Report session cookie | Cached PNG, private for one hour |
 | `POST /v1/observations` | `Authorization: Bearer <receiver token>`, or the phone-only token (`phone.token`, 4.5) for a batch of `android` sessions only (anything else with it: 403) | JSON array of observations (4.3 shape, `source` `mac`, `tv` or `android`, or `import:<name>` (`[a-z0-9-]{1,32}`) with kind `total` or `daily`; each with a `dedupe_key`). Returns `{ "stored": n, "duplicates": m }`. Senders delete from their spool only after a 200 |
 | `GET /` | `?t=<token>` (answered with an HttpOnly, SameSite=Lax cookie and a 303 to `/`) or that cookie; otherwise a 401 page with no data | The report page (WP9) |
-| `POST /v1/resolve` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A user decision from the report (merge, split, reset, assign, hide, restore; body in `core/report/Resolve.kt`) → `alias`/`assign`/`visibility` observations, then a synchronous derive; answers `{"stored":n}` |
+| `POST /v1/resolve` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A user decision from the report (merge, split, primary, reset, assign, hide, restore; body in `core/report/Resolve.kt`) → `alias`/`assign`/`visibility` observations, then a synchronous derive; answers `{"stored":n}` |
 | `GET /v1/export?since=<id>&limit=<n>` | bearer token only (no cookie) | Observations with id > since in id order as JSON Lines (`application/x-ndjson`), one line per stored row: `id, source, kind, observed_at, source_game_id, title, platform, payload (object), dedupe_key`. A page holds at most `limit` (default and cap 5000) rows and about 2 MB; `X-Last-Id` (id of the last row sent, or `since` when none), `X-More` (`1` when more rows follow) and `X-Count` say how to ask for the next. Streamed from a cursor, no `Content-Length`. WP10 backup |
 | `POST /v1/restore` | bearer token only | JSON array (at most 5000 rows, 1 MB) of rows as `/v1/export` writes them (`id` ignored): any stored source (`psn xbox steam ea nintendo mac tv android gpg manual import:<name>`) and kind, same field checks and `INSERT OR IGNORE` on `dedupe_key` (a row without one gets `restore:<sha256>`); answers `{stored, duplicates}`, then derive is requested as after any write. `tools/restore` |
 | `POST /v1/story` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/art`) | A story-completion decision from the game page's Advanced section: the payload of a `story` observation (4.2), validated by `StoryOverrides.parseBody` (64 KB, `Content-Length` required); stored after every earlier `story` row, then that one game's `story_result` is recomputed for story changes. Active Discover Played keys accept `finished` and `reset` directly and read the decision without a derived game row. Trophy changes are read directly by the report. Answers `{"stored":1}`; 400 for a bad payload or an unknown game or achievement. `tools/story-pin` sends the same payloads through `/v1/restore` instead |
@@ -2340,6 +2342,27 @@ The compass between Home and Games loads Discover on demand. The hourly IGDB pha
 
 The catalogue uses first-release windows and the library's platforms, then displays the earliest known release on a matching platform when available. Recommendations use local ratings and favourites across merged keys. IGDB receives platform ids, related game ids and studio names. Saved, played, hidden and dismissed titles are excluded. Not interested is reversible in Discover and stored separately in discover_hidden on the SHIELD. This local preference is outside observation backups. Start Playing uses the existing want observation.
 
+
+### WP9 · Primary key of a merged game (2026-12-22)
+
+A merged game took its name from its earliest-seen key, with no way to change it after a hand merge. New `alias` action `primary` (key a): the
+game a belongs to takes a's name (platform tag stripped as usual). It changes no grouping and no `how`; the latest primary decision among a game's
+keys wins; Reset on a forgets it (Reset also undoes that key's merges); a key with no title is ignored. Game ids are unchanged (still numbered by the
+earliest-seen key), and artwork and IGDB keep their own pickers, so "primary" means the name only. The game page's Keys section shows each key's own
+title and a "Make primary" button when the keys carry more than one name (`POST /v1/resolve {"action":"primary","a":KEY}`). Tests: `GamesTest`,
+`ResolveTest`, `GamePageTest`.
+
+Found while checking a merged Skyrim: story/DLC classification (`StoryRunner.igdbMarks`) and Discover's taste profile picked a merged game's IGDB record
+by plain `source, source_game_id` (so `psn` before `steam`), while the game page (`IgdbPick.select`) and the Games list rank Steam, PSN, Xbox, Nintendo.
+A PSN + Steam game could show one IGDB record and classify its story and DLC rows from another. All three now share `Db.IGDB_SOURCE_RANK`; the story
+signature includes the IGDB id, so affected games recompute on the next run with no version bump.
+
+The merged Skyrim itself (Steam 72850 + Steam 489830 Special Edition + Xbox, merged 2026-12-22) was wrong for another reason: both editions had
+Dragonslayer picked as the ending by hand before the merge (72850 at 21:47, earned; 489830 at 22:19, not earned), and a merged game takes only the
+latest story decision, so the page said "not finished". Now `StoryOverrides.otherKeyPicks` hands the classifier each other key's own latest plain
+pick, and a plain pick also counts an achievement of the same name on another key of the game ("chosen by hand (the same ending on 2 merged keys)").
+By name only (PSN trophy ids repeat across games), never for collections, and a later different pick or a Not finished still wins.
+`StoryResults.VERSION` 7 → 8 so stored results recompute. Test: `StoryMergeTest`.
 ### EA app source (2026-12-21)
 
 **What it reads.** The EA app's own GraphQL API at `service-aggregation-layer.juno.ea.com` (unofficial, read-only queries; shapes taken from

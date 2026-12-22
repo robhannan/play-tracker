@@ -250,6 +250,8 @@
       send(b, JSON.parse(b.dataset.choice!), "/v1/want");
     } else if (a === "split" || a === "reset" || a === "hide" || a === "restore") {
       send(b, { action: a, keys: keysOf(b) });
+    } else if (a === "primary") {
+      send(b, { action: "primary", a: key(b.dataset.k || "") });
     } else if (a === "splitsel") {
       const ks = Array.from(b.parentElement!.querySelectorAll<HTMLInputElement>("input[data-k]:checked"), (c) => key(c.dataset.k || ""));
       if (!ks.length) { say(b, "Tick at least one key", "bad"); return; }

@@ -3,6 +3,7 @@ package io.github.robhannan.playtracker.core.report
 import io.github.robhannan.playtracker.core.art.ArtStatus
 import io.github.robhannan.playtracker.core.art.ArtRole
 import io.github.robhannan.playtracker.core.art.SgdbId
+import io.github.robhannan.playtracker.core.derive.Games
 import io.github.robhannan.playtracker.core.derive.Totals
 import io.github.robhannan.playtracker.core.report.Html.esc
 import java.time.Duration
@@ -560,12 +561,27 @@ object GamePage {
         val g = d.game
         sb.append("<section id=\"keys\"><h2>Keys <span class=\"sub\">").append(g.keys.size).append("</span></h2><ul class=\"kl\">")
         val both = Fmt.pcBoth(d.totals.map { it.platform } + d.days.map { it.platform } + d.facts.map { it.platform })
+        // Each key's own name (its latest titled total), so a merged game can take its name from another key ("Make primary").
+        val titles = d.facts.filter { !it.title.isNullOrBlank() }.groupBy { it.source to it.sourceGameId }
+            .mapValues { (_, fs) -> Games.genericTitle(fs.maxBy { it.observedAt }.title!!.trim()) }
+        val names = g.keys.mapNotNull { titles[it.source to it.sourceGameId] }.distinct()
+        val canSwap = g.keys.size > 1 && names.size > 1
         for (k in g.keys.sortedWith(compareBy({ it.source }, { it.sourceGameId }))) {
-            sb.append("<li><div><strong>").append(esc(Fmt.source(k.source))).append("</strong> <code>").append(esc(k.sourceGameId)).append("</code></div><div class=\"rm\">")
+            val title = titles[k.source to k.sourceGameId]
+            sb.append("<li><div><strong>").append(esc(Fmt.source(k.source))).append("</strong> <code>").append(esc(k.sourceGameId)).append("</code>")
+            if (canSwap && title != null) sb.append(" <span class=\"muted\">").append(esc(title)).append("</span>")
+            sb.append("</div><div class=\"rm\">")
             for (p in platforms[k.source to k.sourceGameId].orEmpty().sorted()) { Html.chip(sb, p, both, d.game.editions(p)); sb.append(' ') }
-            sb.append("<span class=\"pill").append(if (k.how == "name") " name" else "").append("\">").append(esc(k.how)).append("</span></div></li>")
+            sb.append("<span class=\"pill").append(if (k.how == "name") " name" else "").append("\">").append(esc(k.how)).append("</span>")
+            if (canSwap && title != null) {
+                if (title == g.name) sb.append(" <span class=\"pill\">primary</span>")
+                else sb.append(" <button type=\"button\" class=\"quiet\" data-act=\"primary\" data-k=\"").append(esc(Html.keyStr(k.ref)))
+                    .append("\" aria-label=\"Make ").append(esc(title)).append(" the primary name\">Make primary</button>")
+            }
+            sb.append("</div></li>")
         }
         sb.append("</ul>")
+        if (canSwap) sb.append("<p class=\"muted small\">The primary key gives this merged game its name; choose another key to switch it.</p><span class=\"msg\" role=\"status\"></span>")
         val nameKeys = g.keys.filter { it.how == "name" }
         val userKeys = g.keys.filter { it.how == "user" }
         if (nameKeys.isNotEmpty() || userKeys.isNotEmpty()) {

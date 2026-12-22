@@ -78,11 +78,12 @@ class DbStoryStore(private val db: SQLiteDatabase) : StoryStore {
 
     override fun igdbMarks(): Map<Int, IgdbMark> {
         val out = HashMap<Int, IgdbMark>()
-        // the same pick as the Games list's genre filter: a hand pin first, then by key
+        // the same pick as the game page (IgdbPick.select) and the Games list: a hand pin first, then Steam, PSN, Xbox, Nintendo, then the rest.
+        // A merged game must classify its story and DLC from the IGDB record its page shows.
         db.rawQuery(
             "SELECT a.game_id, m.id, m.fetched_at FROM igdb_game g JOIN igdb_meta m ON m.id = g.igdb_id " +
                 "JOIN game_aliases a ON a.source = g.source AND a.source_game_id = g.source_game_id WHERE g.status = 'ok' " +
-                "ORDER BY a.game_id, CASE WHEN g.how = 'user' THEN 0 ELSE 1 END, g.source, g.source_game_id",
+                "ORDER BY a.game_id, CASE WHEN g.how = 'user' THEN 0 ELSE 1 END, ${Db.IGDB_SOURCE_RANK}, g.source, g.source_game_id",
             null,
         ).use { c -> while (c.moveToNext()) out.putIfAbsent(c.getInt(0), IgdbMark(c.getLong(1), c.getString(2))) }
         return out
