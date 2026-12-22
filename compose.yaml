@@ -1,0 +1,45 @@
+# Playd on a home server. From this folder:
+#   docker compose up -d                       start (and on every boot, until you stop it)
+#   docker exec playd playd setup-code         a one-time code; then open http://<this machine>:8473 and enter it
+#   docker compose pull && docker compose up -d    update
+# HTTPS (needed to install the report as an app): PLAYD_HOST=playd.example docker compose --profile https up -d   (see the README)
+name: playd
+
+services:
+  playd:
+    image: ghcr.io/robhannan/playd:latest
+    build: .
+    container_name: playd
+    restart: unless-stopped
+    ports:
+      - "8473:8473"
+    volumes:
+      - data:/data     # the database and the encrypted secrets
+      - keys:/keys     # the key that decrypts them, kept apart from the data
+    # environment:
+    #   TZ: Europe/London
+    mem_limit: 256m
+    # To supply your own secrets key instead of the one Playd makes in the keys volume, uncomment this and the secrets block below.
+    # secrets: [playd_key]
+
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    ports:
+      - "443:443"
+    environment:
+      PLAYD_HOST: ${PLAYD_HOST:-playd.local}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on: [playd]
+
+volumes:
+  data:
+  keys:
+  caddy:
+
+# secrets:
+#   playd_key:
+#     file: ./playd_key    # at least 32 random bytes, e.g. openssl rand -base64 48 > playd_key; keep a copy somewhere safe
