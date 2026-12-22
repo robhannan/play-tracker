@@ -126,8 +126,8 @@ class DiscoverTest {
         assertTrue(series.contains("/platforms/169.png") && series.contains("system-logo wordmark"))
     }
 
-    @Test fun onlyLinuxXboxPcAndEaNeedSeparateTextLabels() {
-        assertEquals(setOf(3, -3, -5), PlayedPlatforms.ids.filterNot { "system-logo wordmark" in PlayedPlatforms.icon(it) }.toSet())
+    @Test fun onlyLinuxAndXboxPcNeedSeparateTextLabels() {
+        assertEquals(setOf(3, -3), PlayedPlatforms.ids.filterNot { "system-logo wordmark" in PlayedPlatforms.icon(it) }.toSet())
     }
 
     @Test fun genericXboxIsReadOnlyForExistingEntries() {

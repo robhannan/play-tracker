@@ -137,13 +137,14 @@ class HtmlTest {
         val okA = ReportSource("steam", "2026-12-16T11:00:00Z", "2026-12-16T11:00:00Z", true, null, 3)
         val okB = ReportSource("xbox", "2026-12-16T10:00:00Z", "2026-12-16T10:00:00Z", true, null, 0)
         val fine = Html.render(data(sources = listOf(okA, okB)), "c")
-        assertTrue(fine, fine.contains("<details id=\"sources\" class=\"quietsrc\" open><summary class=\"muted small\">All 2 sources ok · last run"))
+        assertTrue(fine, fine.contains("<details id=\"sources\" class=\"quietsrc\"><summary class=\"muted small\">All 2 sources ok · last run"))
         assertTrue(fine.contains("""<section id="settings"><h2>Settings</h2><h3>Sources</h3>"""))
         assertTrue(fine.contains("""href="#settings" aria-label="Settings" """))
         assertTrue(fine.contains("href=\"#sources\" class=\"sync ready\""))
         val bad = Html.render(data(sources = listOf(okA, okB.copy(lastRunOk = false, error = "xbox network error"))), "c")
         assertTrue(bad, bad.contains("<details id=\"sources\" class=\"quietsrc\" open><summary class=\"muted small\"><span class=\"err\">1 source needs attention</span> · last run"))
         assertTrue(bad.indexOf("id=\"sources\"") > bad.indexOf("id=\"games\""))
+        assertTrue(Html.render(data(sources = emptyList()), "c").contains("<details id=\"sources\" class=\"quietsrc\" open><summary class=\"muted small\">No source has run yet"))
         assertTrue(bad.contains("class=\"sync warning\"") && bad.contains("1 source needs attention"))
     }
 
@@ -221,12 +222,12 @@ class HtmlTest {
             assertTrue(m.groupValues[1], (a + .05) / (b + .05) >= 4.5)
             fills[m.groupValues[1]] = m.groupValues[2]
         }
-        assertEquals(11, fills.size)
+        assertEquals(12, fills.size)
         assertEquals(fills.size, fills.values.toSet().size)
     }
 
     @Test fun platformsGetTheirOwnColourClassAndOnlyKnownOnesBecomeClasses() {
-        val ps = listOf("steam", "deck", "mac", "ps5", "ps4", "switch2", "switch", "xbox", "pc", "android")
+        val ps = listOf("steam", "deck", "mac", "ps5", "ps4", "switch2", "switch", "xbox", "pc", "ea", "android")
         val games = ps.mapIndexed { i, p -> game(i + 1, "Game $p", key(p, "$i")) }
         val days = ps.mapIndexed { i, p -> ReportDay(i + 1, p, "2026-12-16", 10, true) }
         val html = Html.render(data(games = games, days = days), "c")

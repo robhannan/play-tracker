@@ -157,6 +157,14 @@ class HeroTest {
 
     // ---- icons ----
 
+    @Test fun everyPlatformIdHasItsOwnColourInBothThemesAndInReplay() {
+        for (p in PlatformIcons.IDS) {
+            val rules = Regex("""\.$p\{--pf:(#[0-9a-f]{6});--pt:""").findAll(Html.CSS).map { it.groupValues[1] }.toList()
+            assertEquals("$p: one dark and one light colour", 2, rules.size)
+            assertTrue(p, io.github.robhannan.playtracker.core.report.ReplayPage.colour(p) != io.github.robhannan.playtracker.core.report.ReplayPage.colour("unknown"))
+        }
+    }
+
     @Test fun everyPlatformIdHasAnIcon() {
         val ids = listOf("ps5", "ps4", "switch2", "switch", "xbox", "mac", "deck", "pc", "steam", "ea", "android")
         for (p in ids) {

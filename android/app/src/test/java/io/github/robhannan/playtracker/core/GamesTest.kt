@@ -138,4 +138,28 @@ class GamesTest {
         val how = r.aliases.associate { it.source + "/" + it.sourceGameId to it.how }
         assertEquals(mapOf("nintendo/N" to "name", "psn/P4" to "exact", "psn/P5" to "exact", "steam/2" to "exact"), how)
     }
+
+    @Test fun eaYearTagsMergeWithTheSameGameElsewhere() {
+        fun g(src: String, id: String, name: String?, seen: String) = GameInfo(GameKey(src, id), name, seen, null)
+        val r = Games.resolve(listOf(
+            g("xbox", "ME1", "Mass Effect", "2026-01-01T00:00:00Z"),
+            g("xbox", "ME2", "Mass Effect 2", "2026-01-01T00:00:01Z"),
+            g("xbox", "ME3", "Mass Effect™ 3", "2026-01-01T00:00:02Z"),
+            g("ea", "mass-effect", "Mass Effect (2007)", "2026-12-21T00:00:00Z"),
+            g("ea", "mass-effect-2", "Mass Effect 2 (2010)", "2026-12-21T00:00:01Z"),
+            g("ea", "mass-effect-3", "Mass Effect 3 (2012)", "2026-12-21T00:00:02Z"),
+            g("ea", "mass-effect-legendary-edition", "Mass Effect Legendary Edition", "2026-12-21T00:00:03Z"),
+            g("ea", "only-ea", "Dead Space (2008)", "2026-12-21T00:00:04Z"),
+            g("steam", "2280", "DOOM (1993)", "2026-01-02T00:00:00Z"),
+            g("steam", "379720", "DOOM", "2026-01-02T00:00:01Z"),
+        ), emptyList())
+        val game = r.gameOf.mapKeys { it.key.sourceGameId }
+        assertEquals(game["ME1"], game["mass-effect"]); assertEquals(game["ME2"], game["mass-effect-2"]); assertEquals(game["ME3"], game["mass-effect-3"])
+        assertNotEquals("the remaster stays apart", game["ME1"], game["mass-effect-legendary-edition"])
+        assertNotEquals("a year tag outside EA still tells games apart", game["2280"], game["379720"])
+        val names = r.games.associate { it.id to it.name }
+        assertEquals("the earlier name is kept", "Mass Effect 2", names[game["ME2"]])
+        assertEquals("an EA-only game keeps its tag", "Dead Space (2008)", names[game["only-ea"]])
+        assertEquals("name", r.aliases.single { it.sourceGameId == "mass-effect-2" }.how)
+    }
 }

@@ -56,7 +56,8 @@ object AchPhase {
         val started = clock()
         val bytesLeft = budget.left(rxSoFar)
         val steamKey = secrets.get("steam.apikey")?.trim().orEmpty()
-        val steamOn = steamKey.isNotEmpty() && BuildConfig.STEAM_ID.isNotEmpty()
+        val steamId = Sources.steamId(c)
+        val steamOn = steamKey.isNotEmpty() && steamId.isNotEmpty()
         val steamPlan = if (steamOn) SteamAch.plan(db.getState("steam"), db.getState(SteamAch.STATE), budget.steamRequests) else emptyList()
         val xboxKey = if (xbox != null) secrets.get("xbox.openxbl")?.trim().orEmpty() else ""
         val xboxPicks = if (xbox != null && xboxKey.isNotEmpty()) XboxDates.plan(xbox.titles, db.getState("xbox"), db.achDatesStored(), xbox.remaining, now, budget.xboxItemRequests) else emptyList()
@@ -125,7 +126,7 @@ object AchPhase {
         if ((steamPlan.isNotEmpty() || steamItemPicks.isNotEmpty() || steamRarityPicks.isNotEmpty() || steamIconPicks.isNotEmpty()) && left() > 3_000L && bytesLeft > 0) {
             val limits = AchLimits(budget.steamRequests, minOf(budget.steamBytes, bytesLeft), minOf(budget.steamMs, left()), clock)
             if (steamPlan.isNotEmpty()) {
-                runCatching { SteamAch.run(http, steamKey, BuildConfig.STEAM_ID, db.getState("steam"), db.getState(SteamAch.STATE), limits, now) }
+                runCatching { SteamAch.run(http, steamKey, steamId, db.getState("steam"), db.getState(SteamAch.STATE), limits, now) }
                     .onSuccess { o ->
                         take("steam achievements", o, SteamAch.STATE)
                         items.addAll(o.items)
@@ -144,7 +145,7 @@ object AchPhase {
             val reserve = minOf(2, steamRarityPicks.size)
             val itemPicks = steamItemPicks.filter { it.id !in fetchedNow }.take(maxOf(0, limits.maxRequests - limits.requests - reserve))
             if (itemPicks.isNotEmpty()) {
-                runCatching { SteamItems.run(http, steamKey, BuildConfig.STEAM_ID, itemPicks, limits, now) }
+                runCatching { SteamItems.run(http, steamKey, steamId, itemPicks, limits, now) }
                     .onSuccess { noteItems("steam items", it) }
                     .onFailure { errors.add("steam items: ${it.javaClass.simpleName}") }
             }

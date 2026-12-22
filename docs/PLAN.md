@@ -429,6 +429,8 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 
 | Method, path | Auth | Body / result |
 |---|---|---|
+| `POST /v1/setup` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/goals`) | Settings saves one integration value: `{"key","value"}` with a key from `Setup.INTEGRATIONS` (`steam.id`, `steam.apikey`, `psn.npsso`, `xbox.openxbl`, `igdb.clientid`, `igdb.secret`, `steamgriddb.apikey`, `tailscale.host`; nothing else, tokens the app makes included) and a value of that field's shape. Kept in the Keystore store; a new `psn.npsso` removes `psn.refresh`, a new IGDB id or secret removes `igdb.token`/`igdb.token.expires`; books the catch-up run. Answers `{"stored":1,"key","shown"}`, `shown` being the plain value or, for a secret, `••••` and its last four characters; 400 with the field's expected shape (never the value) |
+| `POST /v1/setup/nintendo` | as `/v1/setup` | Settings' Nintendo sign-in. `{"action":"start"}` (no request to Nintendo) answers `{"url"}`, the PKCE authorize address; verifier and state stay in the receiver's memory for 15 minutes. `{"action":"finish","link":"npf54789befb391a838://auth#…"}` checks the state, exchanges the code at Nintendo's session_token endpoint and keeps `nintendo.session`; answers as `/v1/setup`. A finished or failed exchange needs a new start |
 | `POST /v1/ea-session` | Phone bearer token only (the receiver token and a cookie get 401) | The phone app's EA sign-in (`core/sources/EaSignIn.kt`): a JSON object of the accounts.ea.com cookies `sid`, `remid`, `_nx_mpcid` (strings; `sid` or `remid` required; nothing else; at most 4 KiB, `Content-Length` required). The receiver tries them once at EA's token endpoint and stores them in the Keystore store (`ea.session`, with any cookie EA rotated) only if EA gave a token, records a good `ea` run and books a catch-up run. Answers `{"stored":1}`; 400 bad body, 422 EA refused, 502 EA not reachable. Never echoes the cookies. The only route that writes a secret over the network |
 | `GET /ea-signin` | none (no data) | Where the report's Settings "Sign in to EA" button points. The phone app's report screen catches it and opens its EA sign-in screen; a browser gets a page saying to use the phone app or `tools/auth-ea.swift` |
 | `POST /v1/report-session` | Phone bearer token only (the receiver token gets 401) | The phone app's report screen signs in: no body read; answers `{"cookie":"pt_session","session":<value>,"max_age":2592000}`, the value the report link's cookie holds (derived from the receiver token, never the token). 401 before there is a receiver token. WP14 "Report screen in the phone app" |
@@ -487,7 +489,9 @@ Debug builds only act on these files in `files/` (made with `run-as`, never in a
 
 - An AES-GCM key in the Android Keystore (alias `play-tracker`), non-exportable.
 - Each secret is a file `files/secrets/<key>.enc` holding IV + ciphertext.
-- **Setting one:** the value is pushed through stdin into an inbox the app ingests on its next start or job:
+- **Setting one from the report:** Settings, "Accounts and keys" (`core/setup/Setup.kt`, `POST /v1/setup`, `POST /v1/setup/nintendo`): see the
+  findings entry "Settings: Accounts and keys". The keys and the Keystore store are the same as below.
+- **Setting one from the Mac:** the value is pushed through stdin into an inbox the app ingests on its next start or job:
   `tools/push-secret <key>` (reads the value from the Mac's stdin without echo, then
   `adb shell "run-as io.github.robhannan.playtracker sh -c 'umask 077; cat > files/inbox/<key>'"`); the app encrypts
   each inbox file into `secrets/` and deletes it.
@@ -510,8 +514,8 @@ Debug builds only act on these files in `files/` (made with `run-as`, never in a
 
 Where each credential comes from: Steam steamcommunity.com/dev/apikey (the profile's Game details must be Public); SteamGridDB, profile preferences, API;
 IGDB a Twitch application at dev.twitch.tv/console; PSN the `npsso` value shown at `https://ca.account.sony.com/api/v1/ssocookie` when signed in at playstation.com;
-Xbox an API key from xbl.io; Nintendo the sign-in flow above. The `steamId` is not a secret and is a build property, not a key: `playtracker.steamId` in
-`android/local.properties` or `~/.gradle/gradle.properties` (an empty value builds fine and turns the Steam source off, run error `steam id not set`).
+Xbox an API key from xbl.io; Nintendo the sign-in flow above. The `steamId` is not a secret: it is `steam.id` in the store, set in Settings (2026-12-21); the build property is only the fallback: `playtracker.steamId` in
+`android/local.properties` or `~/.gradle/gradle.properties` (with neither, the Steam source is off, run error `steam id not set`).
 
 ---
 
@@ -2368,8 +2372,8 @@ cookies after sign-in, checks them once with the same token call, and stores the
 starting point. A refused or redirected token call, a 401 or an `UNAUTHENTICATED` GraphQL error gives the run error
 `EA needs a new sign-in`, with the fix (sign in again from Settings in the phone app, or the Mac tool) shown in the report. Errors carry only a status or exception class, never a URL, header or body.
 
-**Report.** Platform `ea` is labelled "PC (EA)" with the Windows mark, maps to IGDB platform 6 and has its own filter. The manual Played picker
-gained an "EA app" choice (local id -5, like Xbox PC -3) so every tracked platform stays choosable. Source name "EA app" on the status page.
+**Report.** Platform `ea` is labelled "PC (EA)", maps to IGDB platform 6 and has its own filter. Its colour (added 2026-12-21, missed at first) is magenta, `#ff86d6` on dark and `#a3237f` on light (8.7:1 and 6.8:1 with the chip text), also on the Replay slides; EA's own red would have sat between the two Nintendo reds. `HeroTest` now checks every platform id has a colour in both themes and in Replay. The manual Played picker
+gained an "EA app" choice (local id -5, like Xbox PC -3) so every tracked platform stays choosable. Source name "EA app" on the status page. The picker and the game page's Played line show EA's own badge and lettering (`platforms/ea.svg`, public domain on Wikimedia Commons, listed in `docs/PLATFORM-LOGOS.md`) instead of the Windows mark with a text label. The small coloured chips and icons (`PlatformIcons`) use the badge alone, the circle with the EA letters cut out, so it takes the platform colour like the other marks.
 
 **Enabled only when signed in.** `Sources.enabled` adds the EA source only when `ea.session` is in the Keystore store, so nothing changes for a
 SHIELD without it.
@@ -2387,3 +2391,51 @@ the sign-in counts as finished, cookie picking and the receiver outcomes. The si
 
 **Not done.** EA achievements (`achievements.gameservices.ea.com`, needs the persona id) are left for later.
 
+**Year tags (2026-12-21).** The EA app names its original releases with their year ("Mass Effect 2 (2010)", "Mass Effect (2007)") to set them
+apart from remasters, which kept them from merging by name with the same games from Xbox and elsewhere. `Games.matchName` drops a trailing
+`(19xx)`/`(20xx)` from EA names before `normalise`, for EA keys only: on Steam a year tag is what separates a remake from the original
+("DOOM (1993)" against "DOOM"). The display name stays the earlier member's; an EA-only game keeps its tag. Derive re-resolves every run, so the
+merge happens on the first run after install. `GamesTest.eaYearTagsMergeWithTheSameGameElsewhere` covers it, including Legendary Edition staying apart.
+
+**Attention badge (2026-12-21).** The ⚠️ emoji in a tile's corner (SteamGridDB or IGDB needs a pick) is now an inline SVG question mark ("this needs your answer"; two stacked cover frames were tried first and read as "copy", so the user
+picked the question mark from three mock-ups on 2026-12-21) on a dark disc in the same `#161321eb` as the poster pills, ringed and drawn in the sync dot's warning orange. Insets grew
+from 1px to 3px on small tiles, 8px on Library covers (level with the achievement pill) and 10px on the game page poster.
+
+### Settings: Accounts and keys (2026-12-21)
+
+**What.** Settings' "Accounts" became "Accounts and keys": besides the EA card, one card per integration (Steam, PlayStation, Xbox, Nintendo, IGDB,
+SteamGridDB, Tailscale) with a status pill (not set, saved, working, or needs attention with the last run's error, from that source's `runs`) and a
+form. Saving goes to `POST /v1/setup` with the page's cookie and CSRF value, as every report write does; only the fields that changed are sent.
+The keys are the ones `tools/push-secret` uses, so both ways keep working.
+
+**Prefill (the user's choice).** Plain values are filled in whole: the SteamID64, the IGDB (Twitch) client ID and the Tailscale name. Secrets are never
+put in the page: the field is empty with the placeholder "Saved ••••" plus the **last four characters** (only dots for a value under 16 characters),
+so the user can tell which key is stored; an empty field keeps it. The save answer carries the same mask. This relaxes "never print a secret" for the
+last four characters only, on the user's decision (2026-12-21); the whole value still never leaves the SHIELD. Who may save: any signed-in report
+(the user's choice), the same rule as ratings and goals.
+
+**Checks.** Each field has its own shape (`Setup.INTEGRATIONS`): SteamID64 `7656119` plus 10 digits, Steam key 32 hex, NPSSO 64 letters and
+digits, Twitch id and secret 20 to 64 letters and digits, SteamGridDB key 16 to 128 letters and digits, the Tailscale name by
+`ReportLink.tailscaleHost`, the OpenXBL key 8 to 512 printable characters without spaces. Errors name the shape, never the value. Only these keys
+can be written: the receiver, phone, PSN refresh, IGDB and EA tokens cannot.
+
+**Side effects.** A new NPSSO removes `psn.refresh` (otherwise the old account's refresh token would keep being used); a new IGDB id or secret
+removes the IGDB token so the next phase fetches one with the new application. Every save except the Tailscale name books the 10-minute catch-up run,
+so the pill updates soon. The journal gets `settings: <key> saved`, never a value.
+
+**Sources collapsed when fine.** Settings' Sources list (`<details id="sources">`) starts closed while every source is ok and opens by itself
+when one needs attention or none has run yet; the header's sync link to `#sources` still opens it.
+
+**Steam ID at run time.** `Sources.steamId` reads `steam.id` from the store and falls back to the build property, so a build without
+`playtracker.steamId` no longer turns Steam off for good; the Steam source and the Steam achievement phase both use it. The card shows the
+effective ID.
+
+**Nintendo from Settings.** The `tools/auth-nintendo.ts` start/finish flow on the SHIELD (`core/setup/NintendoSignIn.kt`): Start answers the
+PKCE authorize address (shown as a link the user opens, so no pop-up blocker); Nintendo's page ends with a Select this account button whose
+`npf54789befb391a838://auth#…` link the user copies (long-press or right-click) and pastes; the receiver checks the state, exchanges the code (one
+request, 1.1 s spacing) and stores `nintendo.session`. Verifier and state stay in memory for 15 minutes and are dropped after use.
+
+**Verified.** `:app:testDebugUnitTest :app:assembleDebug :phone:testDebugUnitTest` on Java 17 (app 747 tests, 11 skipped; phone 43). `SetupTest`
+covers masks and plain values, every field's shape with errors that never quote the value, the keys that cannot be written, stale-token removal,
+the routes' cookie, CSRF and origin checks, the Nintendo PKCE start (no request), state, age and one-use checks and the code exchange, and the
+cards' prefill and pills. Not yet installed or tried in a browser.

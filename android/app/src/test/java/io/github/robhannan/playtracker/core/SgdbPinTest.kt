@@ -160,7 +160,7 @@ class SgdbPinTest {
         val amb = GameArt(attention = SgdbAttention.AMBIGUOUS, match = mi(ArtStatus.NONE, "ambiguous"))
         val label = "SteamGridDB has more than one match: pick one on the game page"
         val r = Html.render(data(mapOf(1 to amb)), "c")
-        assertTrue(r.contains("title=\"$label\" aria-label=\"$label\">⚠️</i>"))
+        assertTrue(r.contains("title=\"$label\" aria-label=\"$label\"><svg viewBox="))
         assertTrue("card and week row", Regex("class=\"warn\"").findAll(r).count() >= 2)
         assertTrue(GamePage.render(detail(amb), "c").contains("aria-label=\"$label\""))
         val failed = GameArt(attention = SgdbAttention.FAILED_PIN, match = mi(ArtStatus.FAILED, "user", 5))

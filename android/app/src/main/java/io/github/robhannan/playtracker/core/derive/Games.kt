@@ -96,6 +96,17 @@ object Games {
         "ps5 edition", "ps4 edition", "ps5 version", "ps4 version", "playstation 5", "playstation 4", "ps5", "ps4",
     ).map { it.split(' ') }.sortedByDescending { it.size }
 
+    /**
+     * The name [g] merges by. The EA app tags its original releases with their year ("Mass Effect 2 (2010)") to set them apart
+     * from remasters it sells, so for EA games that tag is dropped and they meet the same game from other platforms. Only for
+     * EA: elsewhere a year tag is what tells a remake from the original ("DOOM (1993)" against "DOOM"), so it must stay.
+     */
+    internal fun matchName(g: GameInfo): String? =
+        if (g.key.source == EA) g.name?.let { EA_YEAR.replace(it, "").ifBlank { it } } else g.name
+
+    private const val EA = "ea"
+    private val EA_YEAR = Regex("""\s*\((?:19|20)\d\d\)\s*$""")
+
     // ---- user decisions ----
 
     /**
@@ -159,7 +170,7 @@ object Games {
         sorted.forEachIndexed { i, g ->
             if (i in detached) return@forEachIndexed
             g.exactGroup?.let { gr -> byGroup[gr]?.let { exact.union(it, i); all.union(it, i) } ?: run { byGroup[gr] = i } }
-            normalise(g.name)?.let { n -> byName[n]?.let { all.union(it, i) } ?: run { byName[n] = i } }
+            normalise(matchName(g))?.let { n -> byName[n]?.let { all.union(it, i) } ?: run { byName[n] = i } }
         }
         for ((a, b) in edges) all.union(a, b)
 

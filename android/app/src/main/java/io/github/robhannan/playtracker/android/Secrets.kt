@@ -76,6 +76,12 @@ class KeystoreSecrets private constructor(context: Context) : Secrets {
 
     fun has(key: String): Boolean = file(key).isFile
 
+    /** Deletes a stored secret (a token a new setting makes stale). */
+    @Synchronized
+    fun remove(key: String) {
+        if (Inbox.isValidKey(key)) file(key).delete()
+    }
+
     /** Encrypts every valid file in files/inbox into secrets/ and deletes the plaintext. Bad names are deleted unread. */
     @Synchronized
     fun ingestInbox(): Int {

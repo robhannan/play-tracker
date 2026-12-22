@@ -213,6 +213,7 @@ internal object Overview {
  #totals.covers .sty{background:#161321eb;color:#80edbd;border:0}
  #totals.covers .sty.pending{color:white}
  #totals.covers .tile{box-shadow:0 3px 9px #0002;font-size:1.8rem;background-image:linear-gradient(145deg,#ffffff12,#0003)}
+ #totals.covers .tile i.warn{--wb:24px;right:8px;top:8px}
  #totals.covers .gb{display:flex;align-items:flex-start;gap:4px;margin-top:8px}
  #totals.covers .gt{font-size:.8rem;font-weight:400;color:var(--muted);max-width:none;min-width:0;text-align:left}
  #totals.covers .gm{width:100%;order:1}

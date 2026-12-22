@@ -137,7 +137,9 @@ It survives reboots and `adb install -r`, but not an uninstall. Check it with
 
 ### 6. Secrets
 
-Secrets are pushed from the Mac with `tools/push-secret <key>`. It asks for the value without echoing it, sends it over
+The easiest way to set them is the report's **Settings → Accounts and keys**: one card per integration with its status, the plain values
+(Steam ID, IGDB client ID, Tailscale name) filled in, and each secret shown only by its last four characters. Type a new value and press Save;
+Nintendo and EA have their sign-in buttons there too. Alternatively, secrets are pushed from the Mac with `tools/push-secret <key>`. It asks for the value without echoing it, sends it over
 adb's stdin (never on a command line) into the app's inbox, and the app encrypts it into its Keystore-backed store the next
 time it starts or runs (opening the app does it at once). Push only what you want; each source works alone.
 

@@ -606,10 +606,35 @@ object ReportQueries {
 object ReportWeb {
     private val resolveLock = Any()
 
+    /** What Settings may show for each setup key ([io.github.robhannan.playtracker.core.setup.Setup.shown]); the Steam ID falls back to the build's. */
+    private fun setupShown(c: Context, secrets: KeystoreSecrets): Map<String, String?> =
+        io.github.robhannan.playtracker.core.setup.Setup.SHOWN_KEYS.associateWith { key ->
+            if (key == io.github.robhannan.playtracker.core.setup.Setup.STEAM_ID) Sources.steamId(c).ifEmpty { null }
+            else io.github.robhannan.playtracker.core.setup.Setup.shown(key, secrets.get(key))
+        }
+
     fun hooks(c: Context): WebHooks {
         val app = c.applicationContext
+        val secrets = KeystoreSecrets.get(app)
+        val setup = io.github.robhannan.playtracker.core.setup.SetupActions(
+            object : io.github.robhannan.playtracker.core.setup.SetupStore {
+                override fun get(key: String) = secrets.get(key)
+                override fun put(key: String, value: String) = secrets.put(key, value)
+                override fun remove(key: String) = secrets.remove(key)
+            },
+            UrlHttp(5_000, 8_000), { Instant.now() },
+            changed = { key ->
+                // The key name only, never the value.
+                Journal.log("settings: $key saved")
+                if (key != "tailscale.host") runCatching { CollectJob.bookSoon(app, "settings: $key saved") }
+            },
+        )
         return WebHooks(
-            page = { csrf -> Html.render(ReportQueries.load(Db.get(app).readableDatabase, Instant.now(), Sources.enabled(app).map { it.name } + "derive"), csrf) },
+            page = { csrf ->
+                Html.render(ReportQueries.load(Db.get(app).readableDatabase, Instant.now(), Sources.enabled(app).map { it.name } + "derive"), csrf, setup = setupShown(app, secrets))
+            },
+            setup = { body -> setup.save(body) },
+            nintendoSignIn = { body -> setup.nintendo(body) },
             readIcon = { PhoneIcons.read(Db.get(app).readableDatabase, it) },
             storeIcon = { pkg, bytes -> PhoneIcons.store(Db.get(app).writableDatabase, pkg, bytes) },
             resolve = { actions -> resolve(app, actions) },

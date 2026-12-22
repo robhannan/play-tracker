@@ -46,7 +46,11 @@ object Html {
         return plats.filterValues { Fmt.pcBoth(it) }.keys
     }
 
-    fun render(data: ReportData, csrf: String, zone: ZoneId = Totals.LONDON): String {
+    /**
+     * [setup]: what Settings may show for each [io.github.robhannan.playtracker.core.setup.Setup.SHOWN_KEYS] key (plain values in full, secrets masked, null
+     * when unset); null leaves the setup cards out (the bench and most tests).
+     */
+    fun render(data: ReportData, csrf: String, zone: ZoneId = Totals.LONDON, setup: Map<String, String?>? = null): String {
         val gamesById = data.games.associateBy { it.id }
         val today = Weeks.today(data.now, zone)
         val thisMonday = Weeks.monday(today)
@@ -142,7 +146,7 @@ object Html {
         gamesSection(sb, data, today, both, zone, rows, historical, completed, spotlight)
         sb.append("""<section id="settings"><h2>Settings</h2><h3>Sources</h3>""")
         sourceStatus(sb, data, zone, attention)
-        accounts(sb, data, zone)
+        accounts(sb, data, setup)
         sb.append("</section>")
 
         sb.append("<footer class=\"muted\">Days are local (").append(esc(zone.id)).append("); weeks run Monday to Sunday. Time comes from each platform's own totals, so a day's minutes are exact only where a session time is shown. Game artwork loads from SteamGridDB, IGDB and the platforms' image servers.</footer>")
@@ -150,7 +154,7 @@ object Html {
         sb.append("""<dialog id="pick-dialog" aria-labelledby="pick-name"><form method="dialog"><button aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 15 15M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form><div></div></dialog>""")
         val prompts = RatingPrompt.candidates(data, recent, historical, zone, totalsByGame)
         prompts.forEach { RatingPrompt.render(sb, it) }
-        sb.append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(if (prompts.isEmpty()) "" else WebScripts.PREFERENCE_CONTROLS + WebScripts.RATING_PROMPT).append(Motion.JS).append("</script></body></html>")
+        sb.append("<script>").append(WebScripts.PLAY_SHELVES).append(WebScripts.WANT_ORDER).append(JS).append(Heatmap.JS).append(PlatformCharts.JS).append(Overview.JS).append(if (prompts.isEmpty()) "" else WebScripts.PREFERENCE_CONTROLS + WebScripts.RATING_PROMPT).append(Motion.JS).append(if (setup == null) "" else WebScripts.SETTINGS).append("</script></body></html>")
         return sb.toString()
     }
 
@@ -295,9 +299,14 @@ object Html {
         sb.append("<span class=\"tile ").append(if (big) "big " else "").append(pcls(platform)).append("\" aria-hidden=\"true\">").append(esc(monogram(name))).append("</span>")
     }
 
-    /** The small warning mark in a tile's corner when the game's SteamGridDB match needs the user (see [SgdbAttention]); nothing otherwise. */
+    /**
+     * The small mark in a tile's corner when the game's SteamGridDB or IGDB match needs the user (see [SgdbAttention]); nothing otherwise.
+     * A question mark on a dark glass disc, in the sync dot's warning orange: "this needs your answer". (Two stacked frames, tried first, read as "copy".)
+     */
     internal fun badge(a: SgdbAttention?): String =
-        if (a == null) "" else "<i class=\"warn\" role=\"img\" title=\"${esc(a.label)}\" aria-label=\"${esc(a.label)}\">\u26A0\uFE0F</i>"
+        if (a == null) "" else "<i class=\"warn\" role=\"img\" title=\"${esc(a.label)}\" aria-label=\"${esc(a.label)}\">$PICK_ICON</i>"
+
+    private const val PICK_ICON = "<svg viewBox=\"0 0 16 16\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M5.3 5.6a2.7 2.7 0 1 1 3.9 2.4c-.8.4-1.2.9-1.2 1.8v.5\"/><circle cx=\"8\" cy=\"13\" r=\"1.05\"/></svg>"
 
     // ---- weeks ----
 
@@ -679,7 +688,8 @@ object Html {
 
     private fun sourceStatus(sb: StringBuilder, data: ReportData, zone: ZoneId, attention: Int) {
         val last = data.sources.mapNotNull { s -> s.lastOk?.let(::parseInstant) }.maxOrNull()
-        sb.append("<details id=\"sources\" class=\"quietsrc\" open><summary class=\"muted small\">")
+        // Collapsed while every source is fine; open when one needs attention (or none has run, so the empty state shows).
+        sb.append("<details id=\"sources\" class=\"quietsrc\"").append(if (attention > 0 || data.sources.isEmpty()) " open" else "").append("><summary class=\"muted small\">")
         if (data.sources.isEmpty()) sb.append("No source has run yet")
         else if (attention > 0) sb.append("<span class=\"err\">").append(if (attention == 1) "1 source needs attention" else "$attention sources need attention").append("</span>")
         else sb.append(if (data.sources.size == 1) "1 source ok" else "All ${data.sources.size} sources ok")
@@ -703,17 +713,64 @@ object Html {
      * Settings, Accounts: sign-ins made from here. The EA button goes to [io.github.robhannan.playtracker.core.sources.EaSignIn.PAGE]: the phone app's report
      * screen catches that address and opens its EA sign-in screen; a browser gets a page saying to use the phone app (or the Mac tool).
      */
-    private fun accounts(sb: StringBuilder, data: ReportData, zone: ZoneId) {
+    private fun accounts(sb: StringBuilder, data: ReportData, setup: Map<String, String?>?) {
         val state = eaState(data)
         val (pill, cls, text, button) = when (state) {
             EaState.NONE -> listOf("not signed in", "", "Sign in to bring in your EA app playtime. Games you also own on Steam are left to Steam.", "Sign in to EA")
             EaState.EXPIRED -> listOf("needs a new sign-in", "bad", "EA no longer accepts the saved sign-in, so EA playtime is not being updated.", "Sign in again")
             EaState.OK -> listOf("signed in", "ok", "EA playtime is checked every hour.", "Sign in again")
         }
-        sb.append("<h3>Accounts</h3><div class=\"cards\"><div class=\"card").append(if (state == EaState.EXPIRED) " bad" else "").append("\" id=\"account-ea\"><h3>EA app <span class=\"pill ")
+        sb.append("<h3>Accounts and keys</h3><div class=\"cards\"><div class=\"card").append(if (state == EaState.EXPIRED) " bad" else "").append("\" id=\"account-ea\"><h3>EA app <span class=\"pill ")
             .append(cls).append("\">").append(pill).append("</span></h3><p>").append(esc(text)).append("</p>")
         sb.append("<p><a class=\"signin-btn\" href=\"").append(io.github.robhannan.playtracker.core.sources.EaSignIn.PAGE).append("\">").append(button).append("</a></p>")
-        sb.append("<p class=\"muted small\">Sign-in opens in the Playd phone app. On the Mac, <code>swift tools/auth-ea.swift</code> does the same.</p></div></div>")
+        sb.append("<p class=\"muted small\">Sign-in opens in the Playd phone app. On the Mac, <code>swift tools/auth-ea.swift</code> does the same.</p></div>")
+        if (setup != null) for (i in io.github.robhannan.playtracker.core.setup.Setup.INTEGRATIONS) setupCard(sb, data, i, setup)
+        sb.append("</div>")
+    }
+
+    /** The pill for an integration: not set (a value missing), needs attention (its source's last run failed), working, or saved (nothing has run with it yet). */
+    internal fun setupState(data: ReportData, i: io.github.robhannan.playtracker.core.setup.Setup.Integration, setup: Map<String, String?>): Triple<String, String, String?> {
+        val keys = i.fields.map { it.key }.ifEmpty { listOf(io.github.robhannan.playtracker.core.setup.NintendoSignIn.KEY) }
+        if (keys.any { setup[it] == null }) return Triple("not set", "", null)
+        val run = i.source?.let { s -> data.sources.firstOrNull { it.name == s } }
+        return when (run?.lastRunOk) {
+            false -> Triple("needs attention", "bad", run.error ?: "unknown error")
+            true -> Triple("working", "ok", null)
+            null -> Triple("saved", "ok", null)
+        }
+    }
+
+    /**
+     * One integration's setup card: a form with a field per value. A plain value is the field's value; a secret is never put in the page, only its mask as
+     * the placeholder, and a field left empty keeps what is stored. The Nintendo card has the two-step sign-in instead (`settings.ts`).
+     */
+    private fun setupCard(sb: StringBuilder, data: ReportData, i: io.github.robhannan.playtracker.core.setup.Setup.Integration, setup: Map<String, String?>) {
+        val (pill, cls, error) = setupState(data, i, setup)
+        sb.append("<div class=\"card").append(if (cls == "bad") " bad" else "").append("\" id=\"setup-").append(i.id).append("\"><h3>").append(esc(i.name))
+            .append(" <span class=\"pill ").append(cls).append("\">").append(pill).append("</span></h3>")
+        if (error != null) sb.append("<p class=\"err\">Last run: ").append(esc(error)).append("</p>")
+        if (i.note != null) sb.append("<p>").append(esc(i.note)).append("</p>")
+        if (i.fields.isEmpty()) {
+            val shown = setup[io.github.robhannan.playtracker.core.setup.NintendoSignIn.KEY]
+            sb.append("<p class=\"muted small\">Session token: ").append(if (shown == null) "not set" else "saved " + esc(shown)).append("</p>")
+            sb.append("<p><button type=\"button\" class=\"signin-btn\" data-nintendo-start>").append(if (shown == null) "Start Nintendo sign-in" else "Sign in again").append("</button></p>")
+            sb.append("<form class=\"setup\" data-nintendo-finish hidden><p><a data-nintendo-open target=\"_blank\" rel=\"noopener noreferrer\" referrerpolicy=\"no-referrer\">Open Nintendo's sign-in</a></p>")
+            sb.append("<label class=\"setup-field\"><span>Select this account link</span><input name=\"link\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\"")
+                .append(esc(io.github.robhannan.playtracker.core.setup.NintendoSignIn.REDIRECT_URI)).append("#…\"></label>")
+            sb.append("<p><button type=\"submit\" class=\"signin-btn\">Finish sign-in</button> <span class=\"setup-msg\" role=\"status\"></span></p></form>")
+            sb.append("<p class=\"setup-msg\" data-nintendo-msg role=\"status\"></p></div>")
+            return
+        }
+        sb.append("<form class=\"setup\" data-setup>")
+        for (f in i.fields) {
+            val shown = setup[f.key]
+            sb.append("<label class=\"setup-field\"><span>").append(esc(f.label)).append("</span><input name=\"").append(esc(f.key))
+                .append("\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" data-secret=\"").append(f.secret)
+            if (f.secret) sb.append("\" placeholder=\"").append(if (shown == null) "Not set" else "Saved " + esc(shown) + " (type to replace)")
+            else sb.append("\" placeholder=\"Not set\" value=\"").append(esc(shown ?: ""))
+            sb.append("\"></label><p class=\"muted small\">").append(esc(f.hint)).append("</p>")
+        }
+        sb.append("<p><button type=\"submit\" class=\"signin-btn\">Save</button> <span class=\"setup-msg\" role=\"status\"></span></p></form></div>")
     }
 
     /** `GET /ea-signin` in a browser (no data): the EA sign-in needs the phone app, which reads EA's sign-in cookies that a web page cannot. */
@@ -757,7 +814,7 @@ object Html {
     // --pt text; all 4.5:1 or better): steam #2A475E (grey blue) and deck #66C0F4 (bright blue) are from Steam's palette (colorswall.com/palette/193, user's choice);
     // mac #86868B is Apple's neutral grey; ps5 #0070D1 and ps4 #003791 are PlayStation's UI and logo blues; switch2 #E60012 is
     // Nintendo red and switch #FF3C28 is the Switch's neon red Joy-Con; xbox #107C10 is Xbox green and pc #52B043 the lighter
-    // Xbox-brand green (the Xbox PC app); android leans towards mint to distinguish it from both Xbox greens; px is neutral for unknown ids. a platform is always also named in text, so colour is never the only cue.
+    // Xbox-brand green (the Xbox PC app); ea is magenta (EA's red would sit on top of the two Nintendo reds; 8.7:1 dark, 6.8:1 light); android leans towards mint to distinguish it from both Xbox greens; px is neutral for unknown ids. a platform is always also named in text, so colour is never the only cue.
     internal const val CSS = PlayedPlatforms.CSS + """
 :root{--bg:${BuildConfig.LIGHT_BG};--surface:#fcfbfe;--raised:#f6f4f9;--text:${BuildConfig.LIGHT_TEXT};--muted:#5c5961;--border:#dddbe2;--accent:${BuildConfig.LIGHT_ACCENT};--accent-bg:#ece9ff;--btn:#6438d0;--btnfg:${BuildConfig.LIGHT_BTNFG};--ok:#0d6f4a;--ok-bg:#e3faed;--gold:#8a6100;--gold-bg:#fdf3d4;--bad:#8f1f22;--bad-bg:#fee9e6;--shadow:0 1px 2px rgba(32,30,35,.08);--r:12px}
 @media (prefers-color-scheme:dark){:root{--bg:${BuildConfig.DARK_BG};--surface:#0f0e11;--raised:#1b1a1f;--text:${BuildConfig.DARK_TEXT};--muted:#a3a1a9;--border:#2f2d33;--accent:${BuildConfig.DARK_ACCENT};--accent-bg:#241a4a;--btn:#a08efe;--btnfg:${BuildConfig.DARK_BTNFG};--ok:#64c094;--ok-bg:#0f2a1e;--gold:#f2c14e;--gold-bg:#2e2410;--bad:#f0877f;--bad-bg:#2a1213;--shadow:none}}
@@ -800,8 +857,10 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .rt{font-variant-numeric:tabular-nums;font-weight:600;text-align:right;max-width:40%}
 .rt .muted{font-weight:400;font-size:.8rem}
 .tile{position:relative}
-.tile i.warn{position:absolute;right:1px;top:1px;font-style:normal;font-size:.7rem;line-height:1;pointer-events:auto}
-.tile.big i.warn{font-size:.95rem;right:3px;top:3px}
+.tile i.warn{--wb:16px;position:absolute;z-index:1;right:3px;top:3px;width:var(--wb);height:var(--wb);display:grid;place-items:center;border-radius:50%;background:#161321eb;box-shadow:0 0 0 1px #ff956859,0 1px 3px #0006;color:#ff9568;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);pointer-events:auto}
+.tile i.warn svg{width:62%;height:62%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.tile i.warn svg circle{fill:currentColor;stroke:none}
+.tile.big i.warn{--wb:26px;right:10px;top:10px}
 .tile.art{position:relative;overflow:hidden;width:var(--w,42px);height:var(--h,62px)}
 .tile.art.big{width:var(--w);height:var(--h)}
 .tile.art img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
@@ -812,10 +871,10 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
 .chip .ci{width:1.1em;height:1.1em;vertical-align:-.2em;margin:0 4px 0 -2px;fill:currentColor}.chip .ci.pw{width:2em}
 .steam{--pf:#af92ff;--pt:#0f1115}.deck{--pf:#ffb879;--pt:#0f1115}.mac{--pf:#80baff;--pt:#0f1115}.ps5{--pf:#70deeb;--pt:#0f1115}.ps4{--pf:#919cff;--pt:#0f1115}
-.switch2{--pf:#ff8193;--pt:#0f1115}.switch{--pf:#ffa183;--pt:#0f1115}.xbox{--pf:#b2dc75;--pt:#0f1115}.pc{--pf:#71d6a0;--pt:#0f1115}.android{--pf:#40e6ba;--pt:#0f1115}.px{--pf:#b3afbe;--pt:#0f1115}
+.switch2{--pf:#ff8193;--pt:#0f1115}.switch{--pf:#ffa183;--pt:#0f1115}.xbox{--pf:#b2dc75;--pt:#0f1115}.pc{--pf:#71d6a0;--pt:#0f1115}.ea{--pf:#ff86d6;--pt:#0f1115}.android{--pf:#40e6ba;--pt:#0f1115}.px{--pf:#b3afbe;--pt:#0f1115}
 @media(prefers-color-scheme:light){
 .steam{--pf:#6843bd;--pt:#fff}.deck{--pf:#a65417;--pt:#fff}.mac{--pf:#206cab;--pt:#fff}.ps5{--pf:#007180;--pt:#fff}.ps4{--pf:#434db0;--pt:#fff}
-.switch2{--pf:#bc294b;--pt:#fff}.switch{--pf:#b34120;--pt:#fff}.xbox{--pf:#51751c;--pt:#fff}.pc{--pf:#198045;--pt:#fff}.android{--pf:#00765b;--pt:#fff}.px{--pf:#586069;--pt:#fff}
+.switch2{--pf:#bc294b;--pt:#fff}.switch{--pf:#b34120;--pt:#fff}.xbox{--pf:#51751c;--pt:#fff}.pc{--pf:#198045;--pt:#fff}.ea{--pf:#a3237f;--pt:#fff}.android{--pf:#00765b;--pt:#fff}.px{--pf:#586069;--pt:#fff}
 }
 .tile,.chip,.bar i,i.d{color:var(--pt,#fff);background:var(--pf,#586069)}
 .pill{display:inline-block;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);vertical-align:middle;white-space:nowrap;font-weight:500}
@@ -880,7 +939,10 @@ details.merge{margin-top:14px}
 [hidden]{display:none!important}
 .cards{display:grid;gap:8px}
 .card{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px}
-.signin-btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:24px;background:var(--btn);color:var(--btnfg);text-decoration:none;font-weight:600}.card.bad{border-color:var(--bad)}
+.signin-btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:24px;background:var(--btn);color:var(--btnfg);text-decoration:none;font-weight:600;border:0;font:inherit;font-weight:600;cursor:pointer}
+.setup-field{display:flex;flex-direction:column;gap:4px;margin:10px 0 2px;font-weight:500}
+.setup-field input{font:inherit;font-weight:400;padding:9px 10px;min-height:44px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);width:100%}
+.setup-msg{font-size:.85rem}.setup-msg.bad{color:var(--bad)}.card.bad{border-color:var(--bad)}
 .card p{margin:4px 0 0;font-size:.88rem}.err{color:var(--bad)}
 .item{background:var(--raised);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin:8px 0}
 footer{font-size:.82rem;margin-top:20px}

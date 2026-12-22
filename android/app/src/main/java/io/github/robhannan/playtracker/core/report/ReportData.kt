@@ -338,21 +338,21 @@ object Fixes {
         val notSet = Regex("""^([a-z]+\.[a-z0-9]+) not set""").find(e)
         return when {
             e == "PSN needs a new NPSSO" ->
-                "Sign in at playstation.com, get a new NPSSO, then run tools/push-secret psn.npsso."
+                "Sign in at playstation.com, get a new NPSSO, then save it in Settings, Accounts and keys (or run tools/push-secret psn.npsso)."
             e == "Nintendo needs a new sign-in: run tools/auth-nintendo.ts start/finish" || e == "nintendo.session not set" || (source == "nintendo" && e.contains("HTTP 401")) ->
-                "Run tools/auth-nintendo.ts start, sign in, then finish (it pushes the new session to the SHIELD)."
+                "Choose Start Nintendo sign-in in Settings, Accounts and keys (or run tools/auth-nintendo.ts start, sign in, then finish)."
             e.startsWith("Nintendo needs a newer Parental Controls app version") ->
                 "Nintendo changed the required app version. In NintendoSource.kt set APP_VERSION and APP_BUILD to the values in pynintendoparental's const.py (github.com/pantherale0/pynintendoparental), rebuild and install."
             e == io.github.robhannan.playtracker.core.sources.EaSource.LOGIN || e == "ea.session not set" ->
-                "In the Playd phone app, open Settings and choose Sign in again under Accounts (or run swift tools/auth-ea.swift on the Mac)."
+                "In the Playd phone app, open Settings and choose Sign in again under Accounts and keys (or run swift tools/auth-ea.swift on the Mac)."
             e.startsWith("OpenXBL key rejected") || (source == "xbox" && Regex("""HTTP 40[13]""").containsMatchIn(e)) ->
-                "Sign in at xbl.io, create a new API key, then run tools/push-secret xbox.openxbl."
-            e == "steamgriddb key rejected" -> "Get a new key at steamgriddb.com/profile/preferences/api, then run tools/push-secret steamgriddb.apikey. Until then the platforms' images are used."
-            notSet != null -> "Run tools/push-secret ${notSet.groupValues[1]} and paste the value when asked."
-            e.startsWith("steam id not set") -> "Set playtracker.steamId in android/local.properties and rebuild the app."
+                "Sign in at xbl.io, create a new API key, then save it in Settings, Accounts and keys (or run tools/push-secret xbox.openxbl)."
+            e == "steamgriddb key rejected" -> "Get a new key at steamgriddb.com/profile/preferences/api, then save it in Settings, Accounts and keys (or run tools/push-secret steamgriddb.apikey). Until then the platforms' images are used."
+            notSet != null -> "Save it in Settings, Accounts and keys, or run tools/push-secret ${notSet.groupValues[1]} and paste the value when asked."
+            e.startsWith("steam id not set") -> "Enter your SteamID64 in Settings, Accounts and keys."
             e.contains("game details private") -> "Set the Steam profile's Game details to Public, then wait for the next run."
             source == "steam" && Regex("""steam HTTP 40[13]""").containsMatchIn(e) ->
-                "Steam rejected the key. Check it is current (steamcommunity.com/dev/apikey), then run tools/push-secret steam.apikey."
+                "Steam rejected the key. Check it is current (steamcommunity.com/dev/apikey), then save it in Settings, Accounts and keys (or run tools/push-secret steam.apikey)."
             e.contains("rate limited") || e.contains("network error") || e == "timed out" || Regex("""HTTP 5\d\d""").containsMatchIn(e) ->
                 "Probably temporary; it retries on the next hourly run."
             else -> null
