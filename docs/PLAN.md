@@ -3604,3 +3604,113 @@ $ cargo test                                           playd-core 45 + 41 + 2 + 
 $ cargo deny check                                     advisories ok, bans ok, licenses ok, sources ok
 $ ./gradlew --console=plain -q :core:test :server:test                       exit 0 (the freeze comments change nothing)
 ```
+
+### WP16 · R2c: achievements and story (2026-12-22)
+
+**Built.** Everything in `core/ach/` that does no I/O, about 7.5k lines of Rust in `playd-core::ach` (with 40 unit tests) and 3k of
+integration tests, plus the story store in `playd-db`:
+- **`ach::row`** (`Ach.kt`'s `AchRow`, `AchStatus`, `AchBudget`, `AchLimits`, `XboxAch.row`/`rows`). `XboxAchievement` is R2b's
+  `sources::xbox::XboxAchievement` (re-exported), and `xbox_rows` takes R2b's `XboxTitle`. `AchRow::same_as` compares `detail` parsed,
+  not by `toString()` (the brief's trap).
+- **`ach::steam`, `ach::psn`, `ach::items`, `ach::items_psn`, `ach::xbox_dates`**: the parsers, planners, matchers and merges of
+  `AchSteam.kt`, `AchPsn.kt`, `AchItems.kt`, `AchItemsPsn.kt` and `XboxDates.kt` (Steam player stats, schema icons and global
+  percentages; PSN trophy titles, the title-to-NP mapping, name matching and the multi-set rows; the item planner with its icon and
+  rarity passes; PSN trophy pages and the auth plan; Xbox unlock pages, the 360 icon fallback, `summarize` and `plan`).
+- **`ach::gpg`** (`AchGpg.kt`, whole): `parse` and `total_observation`.
+- **`ach::story`, `ach::story_override`, `ach::story_results`, `ach::dlc`, `ach::story_coverage`** (`Story.kt`,
+  `StoryOverride.kt`, `StoryResults.kt`, `Dlc.kt`, `StoryCoverage.kt`, whole): the classifier, decisions, the recompute with its
+  signatures and time budget, DLC campaigns, and the coverage report.
+- **`ach::jregex`**: a small backtracking engine with Java's meanings for the patterns `core/ach` uses. `Story.kt`'s patterns need
+  lookahead and lookbehind (`\bat least\b(?!\s+(easy|…)\b)`), which the `regex` crate lacks and nothing on WP16's crate list has. It
+  has ASCII `\s\d\w`, `\b` by `isLetterOrDigit`, `\p{L}`/`\p{N}`, lazy quantifiers, `$` before a final line terminator, and ASCII case
+  folding for `(?i)`. It runs only over achievement names and descriptions (short), so backtracking cost is not a concern; the
+  library-sized recompute test below is the check.
+- **`ach::icon`** (the part of `ArtUrls` the icons need: `normalize`, `icon`) and **`ach::igdb_lite`** (the fields of
+  `IgdbMeta.parse` the story and DLC rules read: name, genres, modes, `ttb_normally`, add-ons): local ports so R2c doesn't depend on
+  R2d's `art` and `igdb`, written at the same time. Whichever of R2c and R2d merges second should switch `ach` to R2d's modules and
+  delete these two.
+- **`StoryStore` returns `Result`.** The trait has an associated `Error` and every method returns `Result<_, Self::Error>`;
+  `recompute` is generic over the store and returns `Result<StoryStats, S::Error>`. Kotlin's store throws instead. Tests use
+  `Infallible`.
+- **`playd-db::story`**: `DbStoryStore` (`DbStoryStore.kt`) on a `&Connection` (the recompute runs in one `Db::write`, which makes
+  its write atomic, as the Kotlin's nested transaction does), plus `trophies`, `recent_manual_finishes`, `played_finishes`
+  (`PlayedChoice.finishes`), `result` (`DbStoryStore.result`) and `IGDB_SOURCE_RANK`. `why` is cut to 400 UTF-16 units like
+  `take(400)`.
+- **The played carry-over takes its input from the caller.** `overrides()` adds a hand "finished" on a played page (`played|<igdb
+  id>`) to the library keys matched to that IGDB id, but only for ids still marked played (`Db.playedGames`). Working that set out
+  needs `PlayedChoice.entries`, which checks platform ids against `PlayedPlatforms.storedIds` (built from `IgdbPlatforms.NAMES`).
+  That belongs with the report port. Until then `DbStoryStore::with_played(conn, ids)` takes the set, and `new(conn)` carries nothing
+  over. The corpus has no played rows, so the golden tables don't depend on it; a test covers both cases.
+- **Small additive changes elsewhere.** `playd-golden` gains `read_fixture(rel)`, which reads
+  `android/core/src/testFixtures/resources/<rel>` (shared fixtures, not copied). `lib.rs` gains `pub mod ach;`, and `playd-db` gains
+  `pub mod story;`. R2b's `golden_sources.rs` now fills the Xbox `ach_rows` extra with `xbox_rows` instead of asserting no title has
+  an `achievement` block. The corpus still has none, so the reflected shape (`detail` as its JSON) is unchecked until one appears.
+  `model`, `json`, `zone` and `text` are unchanged.
+- **One crate:** `sha2` (=0.11.3, `default-features = false`, on WP16's list), for `StoryResults.signature`. `cargo deny` passes with its
+  dependencies (digest, block-buffer, crypto-common, hybrid-array, typenum, cpufeatures, cfg-if, libc).
+
+**`sig` matches exactly.** `StoryResults.signature` is SHA-256 of a plain text (no JSON), first 10 bytes in hex, and the Rust builds
+the same text. In `playd-db/tests/story.rs`, both golden sets (`derive/synthetic`, 41 games, and `derive/handmade` with its `seed/`
+rows, 12 games) go through observations, seeds, derive and `recompute`. `story_result` then matches the Kotlin table row for row, with
+`sig` compared as text and `members` compared parsed. A second recompute finds nothing stale, so the stored signatures are the ones
+the next run computes. So a database the Kotlin server wrote will not be recomputed from scratch when the Rust one takes over.
+
+**Tests.**
+- `tests/golden_ach.rs` loops over every file in `rust/golden/parsers/ach` (6 cases) and maps the Rust results to the reflected
+  shapes. A case it doesn't know fails.
+- `tests/story_rules.rs` ports `StoryTest` (34 tests). `tests/dlc_rules.rs` ports `DlcTest` and `StoryMergeTest` (17), except the
+  rendering test, which is R3's.
+- `tests/story_recompute.rs` ports `StoryStage2Test`'s recompute and decision tests (12) over an in-memory store: classifier
+  states, hand decisions, any-of/all-of, named campaigns, unchanged-means-no-work, changed inputs, the time budget, single-game
+  recompute, stored decisions, trophy versus story decisions. The library-sized test uses a port of `java.util.Random(42)`, so it
+  builds the same 350 games (20,225 items): about 7.5 s in a debug build, under a second in release. The bound is loose (20 s) because
+  the Kotlin's is for the JVM.
+- Unit tests port `AchItemsTest`, `AchIconsTest`, `AchTest`'s Steam/PSN/Xbox row cases, `GpgTest`'s parse tests and the
+  `AchItemsPsn` cases. The page and route tests are R3's and R4's.
+
+**Frozen** (whole file ported, freeze comment at the top): `Story.kt`, `StoryResults.kt`, `StoryOverride.kt`, `StoryCoverage.kt`,
+`Dlc.kt`, `AchGpg.kt`.
+**Not frozen** (pure part ported, the run is R5's): `Ach.kt` (`SteamAch`/`PsnAch`/`XboxAch` runs, `AchSink`, the handoffs),
+`AchSteam.kt`, `AchPsn.kt` (`PsnAch.run`, `HttpApi`), `AchItems.kt` (`SteamItems.run`/`runIcons`/`runRarity`), `AchItemsPsn.kt`
+(`PsnItems.run`, `PsnItemsAuth.fetch`/`blockedReason`), `XboxDates.kt` (`XboxDates.run`). `DbStoryStore.kt` is also unmarked: the
+played carry-over's input and `playedCompletions` wait for `PlayedChoice`.
+
+**Oddities (behaviour kept unless noted).**
+- **DLC item order.** `StoryResults.recompute` passes `Dlc.resolve` the items of a `HashMap` keyed by game key, flattened in JVM hash
+  order. Rust takes them in the game's key order (`game_aliases` order). Only the order of add-ons *detected from endings* in a game with
+  several keys could differ. None of the corpus games does, and the stored `members` match.
+- `Ach.kt` compares rows by `detail.toString()`, which depends on key order. Rust compares the parsed objects, so two rows equal in value
+  but built in a different order count as the same. That only saves a write.
+- `String.take(n)` can split a surrogate pair. Where Kotlin would keep the lone high surrogate, Rust either drops the pair (item
+  fields) or stores U+FFFD (`why`, which SQLite would have stored as U+FFFD anyway).
+- `org.json` parse leniency (single quotes, unquoted keys) isn't copied: a stored payload that only `JSONObject` would accept is skipped
+  as unparseable. Every stored payload is written by the code itself, so none is like that.
+
+**For R3 (rendering).** `AchView` and `StoryView` (the achievements and story cards, the story picker, the coverage table's page), the
+DLC rendering test in `DlcTest`, `StoryStage2Test`'s card and page tests, and `AchTest`'s page parts. They read `playd-db::story::result`
+and `AchRow`.
+
+**For R5 (the collect phases).** Each one wraps a pure part already here:
+- **Steam:** `SteamAch.run` over `steam::plan`/`parse`/`player_url`; `SteamItems.run`, `runIcons` and `runRarity` over `items::plan`,
+  `icon_plan`, `rarity_plan`, `parse_schema`, `parse_percentages` and the URLs.
+- **PSN:** `PsnAch.run` with its `HttpApi` (titles pages, the mapping call, 1.1 s spacing) over `psn::parse_page`, `parse_mapping`,
+  `match_by_name` and `to_rows`; `PsnItems.run` and `PsnItemsAuth.fetch`/`blockedReason` over `items_psn::auth_plan`, `parse_page`
+  and `merge`.
+- **Xbox:** `XboxDates.run` with the `XboxHandoff` over `xbox_dates::plan`, `parse_page` and `summarize`; `XboxAch.rows` into the ach
+  sink from R2b's title history (`row::xbox_rows`).
+- **GPG:** `Db.commitGpg` and the `/v1/gpg` route over `gpg::parse`/`total_observation`.
+- **Shared:** `AchSink` and the handoffs; the `Db.kt` writes (`commitAch`, `commitAchItems`, `commitIcons`, `commitRarity`,
+  `commitAchDates`) and reads (`achItemCands`, `achDatesStored`); the story recompute after each run (`DbStoryStore` with the played
+  set). R2c ported only the `Db.kt` parts needed to build `story_result`.
+
+**Acceptance.**
+
+```
+$ cargo fmt --check                                    (no output)
+$ cargo clippy --all-targets -- -D warnings            Finished `dev` profile …
+$ cargo test                                           playd-core 85 + 41 + 17 (dlc_rules) + 1 (golden_ach) + 2 + 2 + 57
+                                                       + 12 (story_recompute) + 34 (story_rules), playd-db 7 + 13 + 4 + 4 (story),
+                                                       playd-golden 6: all pass
+$ cargo deny check                                     advisories ok, bans ok, licenses ok, sources ok
+$ ./gradlew --console=plain -q :core:test :server:test                       exit 0 (the freeze comments change nothing)
+```

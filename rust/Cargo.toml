@@ -17,6 +17,8 @@ serde_json = { version = "=1.0.157", features = ["arbitrary_precision"] }
 # Only the bundled time-zone data, never the system's: the same answers on the Mac, in the image (no zoneinfo) and on the SHIELD.
 jiff = { version = "=1.1.1", default-features = false, features = ["std", "tzdb-bundle-always"] }
 unicode-normalization = { version = "=0.1.26", default-features = false, features = ["std"] }
+# SHA-256 for story_result.sig (StoryResults.signature, WP16 R2c) and later the restore key; no default features (no OIDs).
+sha2 = { version = "=0.11.3", default-features = false }
 # The workspace's own crates.
 playd-core = { path = "crates/playd-core" }
 playd-golden = { path = "crates/playd-golden" }

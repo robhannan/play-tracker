@@ -19,6 +19,7 @@ pub mod derive;
 mod row;
 pub mod schema;
 mod schema_sql;
+pub mod story;
 
 use std::cell::Cell;
 use std::fmt;
