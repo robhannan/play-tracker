@@ -2891,6 +2891,16 @@ without one a WebView answers `confirm()` with false and shows nothing. The goal
 `confirm` and `prompt` as platform `AlertDialog`s (back or a tap outside counts as Cancel). The played link keeps its on-page question,
 which needs no phone app update.
 
+### WP9 · Played game page: the tracked toolbar (2026-12-23)
+
+A played-only page now has the same pill toolbar as a tracked game, under its platform button (`game_header.rs`): **Story completion**
+(a link to the story card, in the place of Play history), **Bookmark**, **Watch trailer** (when IGDB has one) and **•••**. The menu holds
+**Change artwork** and **Remove from played**, both moved from the links at the bottom of the page, which played pages no longer have
+(Start Playing pages keep their "Change artwork" link). Remove keeps the on-page question from the entry above, now inside the menu
+("Remove? Remove · Cancel"). The bookmark is stored under the page's `played|<igdb id>` key like its rating and favourite, so it also
+counts for library games matched to the same IGDB id, and `attach_played` (merging a played entry into a tracked game) now carries it over
+along with the rating and favourite.
+
 ### EA app source (2026-12-21)
 
 **What it reads.** The EA app's own GraphQL API at `service-aggregation-layer.juno.ea.com` (unofficial, read-only queries; shapes taken from

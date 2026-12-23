@@ -88,7 +88,7 @@
     });
   }
 
-  // A game marked played by hand (the link beside "Change artwork"): unmark it with the request Discover's Played list sends, then go
+  // A game marked played by hand (Remove from played, in the More menu): unmark it with the request Discover's Played list sends, then go
   // back to the library. Nothing is deleted; its rating and completion return if it is marked again. The question is asked on the page
   // because the phone app's WebView answers confirm() with false without showing it.
   const unplay = document.querySelector<HTMLButtonElement>("[data-unplay]");

@@ -167,7 +167,20 @@ pub fn render(
                 .flat_map(|i| i.releases.iter().map(|r| r.0))
                 .collect::<Vec<_>>(),
         );
-        sb.a("</div>");
+        // The same toolbar as a tracked game's: the story card stands in for Play history, and the menu holds what the
+        // page can change about a game added by hand.
+        sb.a(r##"<div class="tools"><a href="#story">"##)
+            .a(&*CALENDAR_CHECK)
+            .a(" Story completion</a>");
+        preference(sb, Pref::Bookmark, "Bookmark", &BOOKMARK, &d.prefs, 1);
+        trailer_button(sb, trailer);
+        sb.a(r##"<details class="more"><summary aria-label="More actions">•••</summary><div><a href="#art" aria-haspopup="dialog">Change artwork</a>"##)
+            // Unmarks it as Discover's Played list does (game-header.ts). Asked in the menu, not with `confirm()`.
+            .a(format!(
+                r#"<button type="button" class="quiet" data-unplay="{}">Remove from played</button><span class="unplay-ask" role="group" aria-label="Remove from played" hidden>Remove? <button type="button" class="quiet" data-unplay-yes>Remove</button><button type="button" class="quiet" data-unplay-no>Cancel</button></span>"#,
+                h.igdb_id
+            ))
+            .a("</div></details></div></div>");
     } else if d.planned_only() {
         let mut w = d.wanted.clone().unwrap();
         if info.and_then(|i| i.release_date()).is_none()
@@ -224,9 +237,7 @@ pub fn render(
             .a(&*HISTORY)
             .a(" Play history</a>");
         preference(sb, Pref::Bookmark, "Bookmark", &BOOKMARK, &d.prefs, 1);
-        if let Some(t) = trailer {
-            sb.a(format!(r#"<a aria-label="Watch trailer" title="Watch trailer" href="https://www.youtube.com/watch?v={}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">{}</a>"#,esc(&t.video_id),*VIDEO));
-        }
+        trailer_button(sb, trailer);
         sb.a(r#"<details class="more"><summary aria-label="More actions">•••</summary><div>"#);
         if !g.keys.is_empty() {
             sb.a(r##"<a href="#storyctl" aria-haspopup="dialog">Edit story completion</a><a href="#perfectctl" aria-haspopup="dialog">Edit 100% completion</a>"##)
@@ -254,6 +265,12 @@ pub fn render(
     sb.a("</div>");
     igdb_view::summary(sb, info);
     sb.a(r#"</section></div><div class="toast" role="status" aria-live="polite"></div>"#);
+}
+
+fn trailer_button(sb: &mut String, trailer: Option<&crate::igdb::meta::IgdbTrailer>) {
+    if let Some(t) = trailer {
+        sb.a(format!(r#"<a aria-label="Watch trailer" title="Watch trailer" href="https://www.youtube.com/watch?v={}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">{}</a>"#,esc(&t.video_id),*VIDEO));
+    }
 }
 
 fn preference(sb: &mut String, p: Pref, label: &str, icon: &str, prefs: &GamePrefs, value: i32) {
@@ -294,6 +311,7 @@ pub const CSS: &str = r##"
 @media(hover:hover){.tools>a:first-child:hover{background:#825dea}}
 .tools>*{width:16%}.tools summary{width:100%;cursor:pointer;letter-spacing:2px}.tools summary::-webkit-details-marker{display:none}
 .tools.saved-tools{margin-top:18px;font-size:.86rem}
+.played-edit+.tools{margin-top:14px}
 .tools.saved-tools>:first-child{width:60%;text-align:center}
 .saved-tools>span{color:var(--muted)}
 .tools .edit{margin:0;gap:0}.tools .msg:empty{display:none}
@@ -302,6 +320,8 @@ pub const CSS: &str = r##"
 @media(hover:hover){.saved-tools button.quiet:hover{color:var(--accent)}}
 .more{position:relative}.more>div{position:absolute;right:0;top:100%;z-index:2;background:#292730;border:1px solid #ffffff30;border-radius:14px;padding:6px;box-shadow:0 6px 20px #0006;width:228px}
 .more a,.more button.quiet{display:flex;justify-content:flex-start;padding:0 10px;font-size:.88rem}
+.more [hidden]{display:none}.more .unplay-ask{display:flex;align-items:center;padding-left:10px;font-size:.88rem;color:var(--muted)}
+.more .unplay-ask button.quiet{color:var(--text);font-weight:600}.more .unplay-ask [data-unplay-yes]{color:#ff8fa3}
 .rating{grid-area:3/1;justify-content:center;margin-top:18px;align-self:start}
 .rating button{position:relative;width:min(16%,38px)}
 .gamehead [aria-pressed=true] svg{fill:currentColor}

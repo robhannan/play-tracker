@@ -168,16 +168,9 @@ pub fn render(d: &GameDetail, csrf: &str, zone: &Zone) -> String {
                 &key.source_game_id,
                 "saved",
             )]));
-            sb.a(r##"<p class="edit-links"><a href="#art" aria-haspopup="dialog">Change artwork</a>"##);
-            // A game marked played by hand is unmarked as from Discover's Played list (game-header.ts).
-            if let Some(h) = &d.historical {
-                // Asked on the page: the phone app's WebView answers `confirm()` with false without showing it.
-                sb.a(format!(
-                    r#"<button type="button" class="link" data-unplay="{}">Remove from played</button><span class="unplay-ask" role="group" aria-label="Remove from played" hidden>Remove from played? <button type="button" class="link" data-unplay-yes>Remove</button><button type="button" class="link" data-unplay-no>Cancel</button></span>"#,
-                    h.igdb_id
-                ));
+            if d.historical.is_none() {
+                sb.a(r##"<p class="edit-links"><a href="#art" aria-haspopup="dialog">Change artwork</a></p>"##);
             }
-            sb.a("</p>");
             sheet(&mut sb, "Artwork", |sb| {
                 sb.a(r#"<section id="art"><h2>Artwork</h2>"#);
                 if let Some(art) = &d.art {
@@ -1247,8 +1240,6 @@ main h2 .sub{letter-spacing:0}
 .tracking>summary:after{top:22px}
 .edit-links{margin:18px 0;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
 .edit-links.attn{color:var(--muted);font-size:.92rem}
-.edit-links button.link{background:none;border:0;padding:0;min-height:44px;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer}
-.unplay-ask{display:inline-flex;gap:14px;align-items:center}.unplay-ask[hidden]{display:none}
 .sheet{padding:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:22px;width:min(94%,760px);max-width:760px;max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;box-shadow:0 20px 64px #0006}
 .sheet::backdrop{background:#090616a6;backdrop-filter:blur(5px)}
 .sheet-bar{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 12px 12px clamp(16px,3vw,24px);background:var(--surface);border-bottom:1px solid var(--border)}
