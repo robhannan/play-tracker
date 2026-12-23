@@ -5433,3 +5433,26 @@ twice. This also gives Sony data-report games with no later tracked play their l
 played", the Library sort and the header's last-played pick all read this value. Test:
 `imported_days_set_last_played_but_not_tracked_time` (fails without the change). The golden pages don't change (the
 handmade database has no imported days). `cargo test` (workspace), clippy and fmt pass.
+
+### WP9 · Play again replaces the bookmark (2026-12-23)
+
+**Why.** The game toolbar's bookmark was stored (`pref` observations, `/v1/prefs`) but nothing ever read it: no list, filter
+or shelf. The user agreed to replace it with a button that does something.
+
+**What.** A played game's toolbar now has **Play again** where the bookmark was. It uses the Replay icon (`brand::PLAYD_REPLAY`,
+22 px, stroke 7 of 100 to match the 2 px toolbar icons) and turns violet (`#b49cff`) when pressed. It puts the game on Start
+Playing or takes it off (`/v1/want`), so it replaces the More menu's "Drop from Start Playing" on played games. Pressed means the
+game has a Start Playing pick (`want_to_play::match_`, by IGDB id, else by name). A game with no pick sends a new one: the game's
+name, its IGDB id and release year when known, no cover (the shelf uses the played game's own art). A game that has one sends that
+pick, so the drop removes the same entry. Like the rating, the button changes at once, and on failure it goes back with a toast.
+It sets `playedGameChanged` so the report reloads Start Playing on Back. The label stays "Play again" with `aria-pressed`;
+the tooltip says "Add to Start Playing" or "On Start Playing". The Start Playing shelf already shows played games (it links them
+to their game page), so it needed no change.
+
+**Bookmark left as data.** The page no longer sends or shows bookmarks, and the old localStorage move no longer covers them.
+`Pref::Bookmark` stays in `prefs.rs` and `/v1/prefs` still accepts it, so stored observations and the golden API runs read as
+before. Existing bookmarks are not moved to Start Playing.
+
+**Checks.** `game_page.rs` tests the button's off and on states, its add payload, that played games no longer show "Drop from
+Start Playing", and that a game marked played by hand has no Play again. Golden game pages blessed (`PLAYD_BLESS=1`; the
+button, its CSS and script, and the bookmark code removed). `cargo test` (workspace), clippy and fmt pass.
