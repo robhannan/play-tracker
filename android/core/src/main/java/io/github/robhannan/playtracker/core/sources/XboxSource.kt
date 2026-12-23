@@ -1,3 +1,4 @@
+// Frozen for the Rust port (WP16, decision 11): change only with the matching Rust change.
 package io.github.robhannan.playtracker.core.sources
 
 import io.github.robhannan.playtracker.core.HttpRequest
@@ -17,7 +18,11 @@ import org.json.JSONObject
  * has) on a 429, when `x-ratelimit-remaining` is below [MIN_REMAINING], or after [BUDGET_MS] of wall time. Read-only. The key, the xuid,
  * gamertags and URLs are never logged or put in an error.
  */
-class XboxSource : RemoteSource {
+class XboxSource(
+    /** Test seams (the WP16 R5b differential run): the clock and sleep the requests are spaced with; production passes neither. */
+    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val sleep: (Long) -> Unit = { Thread.sleep(it) },
+) : RemoteSource {
     override val name = "xbox"
 
     private var lastRequestAt = 0L
@@ -25,7 +30,7 @@ class XboxSource : RemoteSource {
     override fun collect(ctx: SourceContext, state: JSONObject?): Pair<List<Observation>, JSONObject> {
         val key = ctx.secrets.get(KEY)?.trim().orEmpty()
         if (key.isEmpty()) throw SourceException("$KEY not set")
-        val started = System.currentTimeMillis()
+        val started = clockMs()
 
         val hist = call(ctx, key, "$BASE/player/titleHistory", HISTORY_TIMEOUT_MS)
         val body = when (hist) {
@@ -41,7 +46,7 @@ class XboxSource : RemoteSource {
         var stopped: String? = null
         for (t in picks) {
             if (remaining != null && remaining < MIN_REMAINING) { stopped = "rate budget low ($remaining left)"; break }
-            if (System.currentTimeMillis() - started > BUDGET_MS) { stopped = "time budget"; break }
+            if (clockMs() - started > BUDGET_MS) { stopped = "time budget"; break }
             val r = call(ctx, key, "$BASE/achievements/stats/${t.id}", TIMEOUT_MS)
             when {
                 r is HttpResult.Ok -> {
@@ -64,12 +69,12 @@ class XboxSource : RemoteSource {
 
     /** One OpenXBL request, at least [GAP_MS] after the previous one. */
     private fun call(ctx: SourceContext, key: String, url: String, timeoutMs: Int): HttpResult {
-        val wait = lastRequestAt + GAP_MS - System.currentTimeMillis()
-        if (wait > 0) Thread.sleep(wait)
+        val wait = lastRequestAt + GAP_MS - clockMs()
+        if (wait > 0) sleep(wait)
         return try {
             ctx.http.request(HttpRequest(url, headers = mapOf("X-Authorization" to key, "Accept" to "application/json"), timeoutMs = timeoutMs))
         } finally {
-            lastRequestAt = System.currentTimeMillis()
+            lastRequestAt = clockMs()
         }
     }
 

@@ -13,6 +13,8 @@ use crate::model::{Kind, Observation};
 use crate::zone::Instant;
 
 pub const SOURCE: &str = "steam";
+/// The [`parse_games`] error that is a `JSONException` in Kotlin (not caught by the source, so the run records the class).
+pub const APPID_NOT_A_NUMBER: &str = "appid is not a number";
 
 /// Steam reports 86400 (1970-01-02) for some old games never played with tracking; anything this early is unknown.
 const MIN_VALID_LAST_PLAYED: i64 = 100_000;
@@ -71,7 +73,7 @@ pub fn parse_games(body: &str) -> Result<Vec<SteamGame>, BadResponse> {
         if !g.has("appid") {
             continue;
         }
-        let appid = get_long(g, "appid").ok_or_else(|| bad("appid is not a number"))?;
+        let appid = get_long(g, "appid").ok_or_else(|| bad(APPID_NOT_A_NUMBER))?;
         out.push(SteamGame {
             appid,
             name: non_empty(g.opt_string_or("name", "")),

@@ -215,7 +215,7 @@ class CollectJob : JobService() {
             val refreshPsn = extras.getBoolean(Refresh.EXTRA_FORCE_PSN, false)
             if (playing) Journal.log("audio still playing after $MAX_DEFERRALS deferrals: running anyway")
 
-            Collect.run(AndroidHost.get(c), refreshPsn) { waiting, what -> catchUp(c, waiting, jobId, what) }
+            Collect.run(AndroidHost.get(c), refreshPsn, catchUp = { waiting, what -> catchUp(c, waiting, jobId, what) })
         }
     }
 }

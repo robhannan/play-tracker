@@ -27,12 +27,13 @@ object Collect {
     const val SOURCE_TIMEOUT_MS = 20_000L
     const val WALL_CAP_MS = 60_000L
 
-    /** [http] and [now] are test seams (the WP16 R5a differential run); production passes neither. */
+    /** [http], [sources] and [now] are test seams (the WP16 R5a and R5b differential runs); production passes none. */
     fun run(
         c: Host,
         refreshPsn: Boolean,
         catchUp: (waiting: Int, what: String?) -> Unit,
         http: Http = UrlHttp(),
+        sources: List<io.github.robhannan.playtracker.core.RemoteSource> = Sources.enabled(c),
         now: () -> Instant = Instant::now,
     ) {
         val db = c.db
@@ -40,7 +41,7 @@ object Collect {
         val sctx = SourceContext(http, secrets, { Journal.log(it) }, now)
         val wallStart = Platform.elapsedMs()
         val rxJob0 = Platform.rxBytes()
-        for (source in Sources.enabled(c)) {
+        for (source in sources) {
             val left = WALL_CAP_MS - (Platform.elapsedMs() - wallStart)
             if (left <= 0) { Journal.log("60 s cap reached; ${source.name} skipped"); continue }
             val started = now()

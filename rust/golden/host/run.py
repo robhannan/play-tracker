@@ -1,7 +1,8 @@
-"""WP16 R5a differential tests of the host foundation: Kotlin's :server against the Rust `playd` and `host_probe`.
+"""WP16 R5a and R5b differential tests of the host: Kotlin's :server against the Rust `playd` and `host_probe`.
 
 Secrets both ways (raw and passphrase keys), the CLI's outputs and exit codes, the scheduler's booking decisions over a
-table of clocks, and one collect run with the fake and EA sources at a fixed clock with scripted HTTP. Only fake values,
+table of clocks, one collect run with the fake and EA sources at a fixed clock with scripted HTTP, and (R5b) 68 cases of
+Steam, PSN, Nintendo and Xbox on a fake clock (`--sources` runs only those). Only fake values,
 in temp directories; secret values are compared by SHA-256 and never printed.
 """
 import hashlib
@@ -11,6 +12,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -242,17 +244,293 @@ def collect(s, tmp):
     return len(sa), sum(len(v[1]) for v in sa.values())
 
 
+# ---- WP16 R5b: Steam, PSN, Nintendo and Xbox (scripted answers from the fixtures, fake tokens only) ----
+
+FIXTURES = ROOT / "android/core/src/testFixtures/resources"
+T0 = "2026-12-15T10:00:00Z"
+KEYS = {"steam.apikey": "FIXTURE-STEAM-KEY", "steam.id": "76561197960287930", "psn.refresh": "FIXTURE-REFRESH-1",
+        "nintendo.session": "FIXTURE.SESSION-TOKEN", "xbox.openxbl": "FIXTURE-XBL-KEY"}
+
+
+def fx(rel):
+    return (FIXTURES / rel).read_text()
+
+
+def ok(body, **kw):
+    return {"status": 200, "body": body, **kw}
+
+
+def fail(status, body="", **kw):
+    return {"status": status, "body": body, **kw}
+
+
+def only(*names, **extra):
+    """The fake keys of these sources (Steam needs its id too)."""
+    out = {k: v for k, v in KEYS.items() if k.split(".")[0] in names}
+    out.update(extra)
+    return out
+
+
+def psn_tokens(n, refresh=True, exp=5184000):
+    o = {"access_token": f"FIXTURE-ACCESS-{n}", "token_type": "bearer", "expires_in": 3600}
+    if refresh:
+        o["refresh_token"] = f"FIXTURE-REFRESH-{n + 1}"
+        if exp is not None:
+            o["refresh_token_expires_in"] = exp
+    return json.dumps(o)
+
+
+def psn_pages(split):
+    """titles.json cut into pages of `split` titles, each with its nextOffset (none on the last)."""
+    t = json.loads(fx("psn/titles.json"))["titles"]
+    pages = []
+    for i in range(0, len(t), split):
+        p = {"titles": t[i:i + split], "totalItemCount": len(t)}
+        if i + split < len(t):
+            p["nextOffset"] = i + split
+        pages.append(json.dumps(p))
+    return pages
+
+
+NINTENDO_DEVICES = json.dumps({"ownedDevices": [{"device": {"id": "FIXTURE-DEV-1", "platformGeneration": "P01"}},
+                                                {"device": {"id": "FIXTURE DEV/2+x", "platformGeneration": "P00"}},
+                                                {"device": {"platformGeneration": "P01"}}]})
+NINTENDO_DAILY_2 = json.dumps({"dailySummaries": [{"date": "2026-12-14", "players": [{"playedGames": [
+    {"meta": {"applicationId": "0100DDDD00000004", "title": "Old Console Game",
+              "imageUri": {"large": "https://atum-img-lp1.cdn.nintendo.net/i/c/fixture_256"}}, "playingTime": 25}]}]}]})
+
+
+def xbox_history(ach=False):
+    o = json.loads(fx("xbox/titlehistory.json"))
+    if ach:
+        o["content"]["titles"][0]["achievement"] = {"currentAchievements": 12, "totalAchievements": 50, "currentGamerscore": 240,
+                                                    "totalGamerscore": 1000, "progressPercentage": 24}
+        o["content"]["titles"][1]["achievement"] = {"currentAchievements": 10, "totalAchievements": 10, "currentGamerscore": 200,
+                                                    "totalGamerscore": 200, "progressPercentage": 100, "baseGameCompleted": 1}
+    return json.dumps(o)
+
+
+def xok(body, remaining=100, **kw):
+    return ok(body, headers={"x-ratelimit-remaining": f" {remaining} "}, **kw)
+
+
+def nintendo_ok():
+    return [ok('{"id_token":"FIXTURE-ID-TOKEN","expires_in":900}'), ok(NINTENDO_DEVICES), ok(fx("nintendo/daily.json")), ok(NINTENDO_DAILY_2)]
+
+
+def xbox_ok(history=None):
+    stats, none = fx("xbox/stats.json"), fx("xbox/stats-none.json")
+    return [xok(history or xbox_history(), 120), xok(stats, 119), xok(none, 118), fail(404, '{"code":404}'), xok(stats, 117)]
+
+
+def run_at(now, answers, refresh_psn=False):
+    return {"now": now, "answers": answers, "refresh_psn": refresh_psn}
+
+
+H1 = "2026-12-15T11:00:00Z"
+H3 = "2026-12-15T13:00:00Z"
+D1 = "2026-12-16T10:30:00Z"
+LOC = "com.scee.psxandroid.scecompcall://redirect/?code=FIXTURE-CODE%2B1&cid=x"
+
+
+def source_cases():
+    titles = fx("psn/titles.json")
+    owned, recent = fx("steam/owned.json"), fx("steam/recent.json")
+    xh = xbox_history()
+    cases = {
+        # Every source, full then incremental: Steam owned -> recent -> owned a day on; PSN refresh -> skipped -> due again
+        # (rotated token); Nintendo twice; Xbox history and stats with what the plan picks each time.
+        "all-runs": {"secrets": dict(KEYS), "runs": [
+            run_at(T0, [ok(owned), ok(psn_tokens(1)), ok(titles, headers={"content-encoding": "gzip"})] + nintendo_ok() + xbox_ok()),
+            run_at(H1, [ok(recent)] + nintendo_ok() + [xok(xh, 90), xok(fx("xbox/stats.json"), 89)]),
+            run_at(H3, [ok(recent), ok(psn_tokens(2, exp=None)), ok(titles)] + nintendo_ok() + [xok(xh, 80)]),
+            run_at(D1, [ok(owned), ok(psn_tokens(3)), ok(titles)] + nintendo_ok() + [xok(xh, 70)]),
+        ]},
+        # A TV early run forces the PSN titles (Refresh.forcePsn) an hour after the last fetch.
+        "psn-forced": {"secrets": only("psn"), "runs": [
+            run_at(T0, [ok(psn_tokens(1)), ok(titles)]),
+            run_at(H1, [ok(psn_tokens(2)), ok(titles)], refresh_psn=True),
+            run_at("2026-12-15T11:01:00Z", [], refresh_psn=True),
+        ]},
+        "psn-pages": {"secrets": only("psn"), "runs": [run_at(T0, [ok(psn_tokens(1))] + [ok(p) for p in psn_pages(2)])]},
+        "psn-page-cap": {"secrets": only("psn"), "runs": [run_at(T0, [ok(psn_tokens(1))] + [
+            ok(json.dumps({"titles": json.loads(titles)["titles"][i % 6:i % 6 + 1], "nextOffset": i + 1})) for i in range(11)])]},
+        "psn-total-paging": {"secrets": only("psn"), "runs": [run_at(T0, [ok(psn_tokens(1))] + [
+            ok(json.dumps({"titles": json.loads(titles)["titles"][i:i + 4], "totalItemCount": 6})) for i in (0, 4)])]},
+        # The refresh token is rejected, the NPSSO works (authorize 302, code, tokens), and the new refresh token is stored.
+        "psn-npsso": {"secrets": only("psn", **{"psn.npsso": "FIXTURE-NPSSO"}), "runs": [run_at(T0, [
+            fail(400, '{"error":"invalid_grant"}'), fail(302, headers={"location": LOC}), ok(psn_tokens(5, exp=None)), ok(titles)])]},
+        "psn-npsso-only": {"secrets": {"psn.npsso": " FIXTURE-NPSSO "}, "runs": [run_at(T0, [
+            fail(302, headers={"location": LOC}), ok(psn_tokens(5, refresh=False)), ok(titles)])]},
+        # Titles refused after the refresh grant: the NPSSO is tried next.
+        "psn-titles-401-then-npsso": {"secrets": only("psn", **{"psn.npsso": "FIXTURE-NPSSO"}), "runs": [run_at(T0, [
+            ok(psn_tokens(1)), fail(401), fail(302, headers={"location": LOC}), ok(psn_tokens(7, refresh=False)), ok(titles)])]},
+        "psn-all-rejected": {"secrets": only("psn", **{"psn.npsso": "FIXTURE-NPSSO"}), "runs": [run_at(T0, [
+            fail(403), fail(302, headers={"location": "com.scee.psxandroid.scecompcall://redirect/?error=login_required"})])]},
+        "psn-authorize-200": {"secrets": {"psn.npsso": "FIXTURE-NPSSO"}, "runs": [run_at(T0, [ok("<html/>")])]},
+        "psn-authorize-401": {"secrets": {"psn.npsso": "FIXTURE-NPSSO"}, "runs": [run_at(T0, [fail(401)])]},
+        "psn-authorize-500": {"secrets": {"psn.npsso": "FIXTURE-NPSSO"}, "runs": [run_at(T0, [fail(500)])]},
+        "psn-authorize-bad-escape": {"secrets": {"psn.npsso": "FIXTURE-NPSSO"}, "runs": [run_at(T0, [
+            fail(302, headers={"location": "x://r?code=%zz"})])]},
+        "psn-token-bad-json": {"secrets": only("psn"), "runs": [run_at(T0, [ok("{not json")])]},
+        "psn-token-no-access": {"secrets": only("psn"), "runs": [run_at(T0, [ok('{"refresh_token":"FIXTURE-R"}')])]},
+        "psn-token-429": {"secrets": only("psn"), "runs": [run_at(T0, [{"rate_limited": 30}])]},
+        "psn-token-network": {"secrets": only("psn"), "runs": [run_at(T0, [{"network": "SocketTimeoutException"}])]},
+        "psn-token-500": {"secrets": only("psn"), "runs": [run_at(T0, [fail(503, "busy")])]},
+        "psn-titles-bad-json": {"secrets": only("psn"), "runs": [run_at(T0, [ok(psn_tokens(1)), ok('{"x":1}')])]},
+        "psn-titles-page-2-401": {"secrets": only("psn"), "runs": [run_at(T0, [ok(psn_tokens(1))] + [ok(psn_pages(3)[0]), fail(401)])]},
+        "psn-titles-429": {"secrets": only("psn"), "runs": [run_at(T0, [ok(psn_tokens(1)), {"rate_limited": None}])]},
+        "psn-no-auth": {"secrets": {}, "seed": {"psn": {"titles_at": "2026-12-14T00:00:00Z"}}, "runs": [run_at(T0, [])]},
+        # A stored refresh_exp in the past: the refresh token is skipped; one in the future is kept on the next state.
+        "psn-refresh-expired": {"secrets": only("psn"), "seed": {"psn": {"refresh_exp": "2026-12-01T00:00:00Z"}}, "runs": [run_at(T0, [])]},
+        "psn-refresh-exp-kept": {"secrets": only("psn"), "seed": {"psn": {"refresh_exp": "2027-01-30T00:00:00Z", "force_next": True}},
+                                 "runs": [run_at(T0, [ok(psn_tokens(1, refresh=False)), ok(titles)])]},
+        "psn-skipped-seeded": {"secrets": only("psn"), "seed": {"psn": {"titles_at": "2026-12-15T09:00:00Z", "refresh_exp": "x"}},
+                               "runs": [run_at(T0, [])]},
+        "steam-403": {"secrets": only("steam"), "runs": [run_at(T0, [fail(403, "FIXTURE-STEAM-KEY")])]},
+        "steam-401": {"secrets": only("steam"), "runs": [run_at(T0, [fail(401)])]},
+        "steam-500": {"secrets": only("steam"), "runs": [run_at(T0, [fail(500)])]},
+        "steam-429": {"secrets": only("steam"), "runs": [run_at(T0, [{"rate_limited": 60}])]},
+        "steam-network": {"secrets": only("steam"), "runs": [run_at(T0, [{"network": "UnknownHostException"}])]},
+        "steam-no-games": {"secrets": only("steam"), "runs": [run_at(T0, [ok('{"response":{}}')])]},
+        "steam-bad-json": {"secrets": only("steam"), "runs": [run_at(T0, [ok("[1,2]")])]},
+        "steam-bad-appid": {"secrets": only("steam"), "runs": [run_at(T0, [ok('{"response":{"games":[{"appid":"x1"}]}}')])]},
+        "steam-recent-empty": {"secrets": only("steam"), "runs": [run_at(T0, [ok(owned)]), run_at(H1, [ok('{"response":{}}')])]},
+        "steam-no-id": {"secrets": {"steam.apikey": "FIXTURE-STEAM-KEY"}, "runs": [run_at(T0, [])]},
+        "steam-url-id": {"secrets": only("steam", **{"steam.id": "https://steamcommunity.com/profiles/76561197960287930/",
+                                                     "steam.apikey": " FIXTURE KEY/+ "}), "runs": [run_at(T0, [ok(recent)])]},
+        "nintendo-token-400": {"secrets": only("nintendo"), "runs": [run_at(T0, [fail(400, '{"error":"invalid_grant"}')])]},
+        "nintendo-token-401": {"secrets": only("nintendo"), "runs": [run_at(T0, [fail(401)])]},
+        "nintendo-token-500": {"secrets": only("nintendo"), "runs": [run_at(T0, [fail(500)])]},
+        "nintendo-token-bad": {"secrets": only("nintendo"), "runs": [run_at(T0, [ok("[]")])]},
+        "nintendo-token-empty": {"secrets": only("nintendo"), "runs": [run_at(T0, [ok('{"id_token":""}')])]},
+        "nintendo-access-token": {"secrets": only("nintendo"), "runs": [run_at(T0, [ok('{"access_token":12345}'), ok(NINTENDO_DEVICES),
+                                                                                     ok(fx("nintendo/daily.json")), ok(NINTENDO_DAILY_2)])]},
+        "nintendo-update-required": {"secrets": only("nintendo"), "seed": {"nintendo": {"app_version": "2.8.0", "app_build": "800"}},
+                                     "runs": [run_at(T0, [ok('{"id_token":"T"}'), fail(400, '{"errorCode":"update_required"}')])]},
+        "nintendo-override-kept": {"secrets": only("nintendo"), "seed": {"nintendo": {"app_version": "2.8.0", "app_build": ""}},
+                                   "runs": [run_at(T0, nintendo_ok())]},
+        "nintendo-moon-400": {"secrets": only("nintendo"), "runs": [run_at(T0, [ok('{"id_token":"T"}'), fail(400, '{"x":1}')])]},
+        "nintendo-moon-401": {"secrets": only("nintendo"), "runs": [run_at(T0, [ok('{"id_token":"T"}'), ok(NINTENDO_DEVICES), fail(401)])]},
+        "nintendo-moon-429": {"secrets": only("nintendo"), "runs": [run_at(T0, [ok('{"id_token":"T"}'), {"rate_limited": 5}])]},
+        "nintendo-moon-network": {"secrets": only("nintendo"), "runs": [run_at(T0, [ok('{"id_token":"T"}'), {"network": "ConnectException"}])]},
+        "nintendo-devices-bad": {"secrets": only("nintendo"), "runs": [run_at(T0, [ok('{"id_token":"T"}'), ok('{"devices":[]}')])]},
+        "nintendo-daily-bad": {"secrets": only("nintendo"), "runs": [run_at(T0, [ok('{"id_token":"T"}'), ok(NINTENDO_DEVICES), ok("nope")])]},
+        "xbox-ach-rows": {"secrets": only("xbox"), "runs": [run_at(T0, xbox_ok(xbox_history(ach=True)))]},
+        "xbox-low-budget": {"secrets": only("xbox"), "runs": [run_at(T0, [xok(xh, 15)])]},
+        "xbox-low-after-stats": {"secrets": only("xbox"), "runs": [run_at(T0, [xok(xh), xok(fx("xbox/stats.json"), 19)])]},
+        "xbox-no-header": {"secrets": only("xbox"), "runs": [run_at(T0, [ok(xh), ok(fx("xbox/stats.json")), xok(fx("xbox/stats.json"), 50), ok(fx("xbox/stats.json"))])]},
+        "xbox-429": {"secrets": only("xbox"), "runs": [run_at(T0, [xok(xh), xok(fx("xbox/stats.json")), {"rate_limited": 1800}])]},
+        "xbox-429-no-retry": {"secrets": only("xbox"), "runs": [run_at(T0, [xok(xh), {"rate_limited": None}])]},
+        "xbox-stats-401": {"secrets": only("xbox"), "runs": [run_at(T0, [xok(xh), fail(401)])]},
+        "xbox-stats-500": {"secrets": only("xbox"), "runs": [run_at(T0, [xok(xh), xok(fx("xbox/stats.json")), fail(500)])]},
+        "xbox-stats-network": {"secrets": only("xbox"), "runs": [run_at(T0, [xok(xh), {"network": "SocketTimeoutException"}])]},
+        "xbox-stats-bad": {"secrets": only("xbox"), "runs": [run_at(T0, [xok(xh), xok("{}")])]},
+        # Slow answers: the stats calls stop at the 12 s budget (fake clock).
+        "xbox-time-budget": {"secrets": only("xbox"), "runs": [run_at(T0, [xok(xh, ms=4000)] + [xok(fx("xbox/stats.json"), ms=4000)] * 5)]},
+        "xbox-history-403": {"secrets": only("xbox"), "runs": [run_at(T0, [fail(403)])]},
+        "xbox-history-404": {"secrets": only("xbox"), "runs": [run_at(T0, [fail(404)])]},
+        "xbox-history-429": {"secrets": only("xbox"), "runs": [run_at(T0, [{"rate_limited": 5}])]},
+        "xbox-history-network": {"secrets": only("xbox"), "runs": [run_at(T0, [{"network": "UnknownHostException"}])]},
+        "xbox-history-bad": {"secrets": only("xbox"), "runs": [run_at(T0, [xok('{"x":1}')])]},
+        "xbox-no-xuid": {"secrets": only("xbox"), "runs": [run_at(T0, [xok(xh.replace('"xuid":"0000000000000001",', ''))] + xbox_ok()[1:])]},
+        "none-set": {"secrets": {}, "runs": [run_at(T0, [])]},
+    }
+    return cases
+
+
+# A line each case's log must have, so a case can't drift into matching trivially.
+EXPECT = {
+    "all-runs": "steam: GetRecentlyPlayedGames, 2 games", "psn-forced": "psn: fetch forced (force_next)",
+    "psn-pages": "refresh token stored; 6 titles", "psn-page-cap": "psn: page cap (10) reached",
+    "psn-npsso": "psn: auth via NPSSO, refresh token stored", "psn-titles-401-then-npsso": "psn: titles rejected after refresh token",
+    "psn-all-rejected": "psn: failed (PSN needs a new NPSSO)", "psn-authorize-bad-escape": "psn: failed (IllegalArgumentException)",
+    "psn-token-bad-json": "psn token response not understood", "psn-titles-bad-json": "psn titles response not understood",
+    "psn-titles-page-2-401": "psn: failed (psn HTTP 401)", "psn-token-429": "psn: failed (psn rate limited (429))",
+    "psn-skipped-seeded": "psn: skipped, next titles fetch after", "steam-403": "steam HTTP 403 (key rejected?)",
+    "steam-no-games": "profile game details private?", "steam-bad-appid": "steam: failed (JSONException)",
+    "steam-bad-json": "steam response not understood", "nintendo-token-400": "Nintendo needs a new sign-in",
+    "nintendo-update-required": "Nintendo needs a newer Parental Controls app version", "nintendo-moon-401": "Nintendo needs a new sign-in",
+    "nintendo-token-bad": "nintendo token response not understood", "nintendo-devices-bad": "nintendo devices response not understood",
+    "nintendo-daily-bad": "nintendo daily summaries response not understood", "nintendo-access-token": "nintendo: 2 device(s), 3 game-days",
+    "xbox-low-budget": "stopped: rate budget low (15 left)", "xbox-429": "rate limited (429, retry after 1800 s)",
+    "xbox-429-no-retry": "retry after ? s", "xbox-stats-401": "OpenXBL key rejected", "xbox-stats-500": "stopped: stats call failed",
+    "xbox-stats-bad": "xbox stats response not understood", "xbox-time-budget": "stopped: time budget",
+    "xbox-history-bad": "xbox title history response not understood", "xbox-no-header": "50 requests left this hour",
+}
+
+
+SPACED = {"ca.account.sony.com": "psn", "m.np.playstation.com": "psn", "accounts.nintendo.com": "nintendo",
+          "app.lp1.znma.srv.nintendo.net": "nintendo", "xbl.io": "xbox"}
+
+
+def assert_spacing(name, requests):
+    """Two requests of one spaced source are at least 1.1 s apart on the fake clock (Kotlin's GAP_MS)."""
+    last = {}
+    gaps = 0
+    for r in requests:
+        if "end_of_run" in r:
+            last = {}
+            continue
+        src = SPACED.get(r["url"].split("/")[2])
+        if src is None:
+            continue
+        if src in last:
+            assert r["t"] - last[src] >= 1100, (name, src, r["t"] - last[src])
+            gaps += 1
+        last[src] = r["t"] + 0
+    return gaps
+
+
+def source_runs(s, tmp):
+    env = dict(os.environ, TZ="America/New_York")
+    total = requests = gaps = 0
+    for name, case in source_cases().items():
+        dirs = []
+        for i, cmd in enumerate((s.kt_probe, s.rs_probe)):
+            d = tmp / f"sources-{name}-{i}"
+            d.mkdir()
+            (d / "case.json").write_text(json.dumps(case))
+            code, _, err = run(cmd + ["sources", str(d), str(d / "case.json")], env=env)
+            assert code == 0, (name, cmd[-1], err[-2000:])
+            dirs.append(d)
+        a, b = (json.loads((d / "after.json").read_text()) for d in dirs)
+        for x in (a, b):
+            for w in x["watched"]:
+                for r in w["rows"]:
+                    r["detail"] = cell(r["detail"])
+        assert a == b, (name, json.dumps({k: (a[k], b[k]) for k in a if a.get(k) != b.get(k)})[:6000])
+        sa, sb = (snapshot(d / "play.db") for d in dirs)
+        differ = [t for t in sa if sa[t] != sb.get(t)]
+        assert sa.keys() == sb.keys() and not differ, (name, {t: (sa[t], sb.get(t)) for t in differ})
+        gaps += assert_spacing(name, a["requests"])
+        if name in EXPECT:
+            assert any(EXPECT[name] in m for m in a["log"]), (name, EXPECT[name], a["log"])
+        if name == "xbox-ach-rows":
+            assert sum(len(w["rows"]) for w in a["watched"]) == 2, name
+        requests += sum(1 for r in a["requests"] if "end_of_run" not in r)
+        total += 1
+    return total, requests, gaps
+
+
 def main():
     if not __debug__:
         raise SystemExit("Assertions required")
     s = Sides()
     with tempfile.TemporaryDirectory(prefix="playd-host-") as t:
         tmp = Path(t)
+        if sys.argv[1:] == ["--sources"]:
+            cases, requests, gaps = source_runs(s, tmp)
+            print(f"sources matched {cases} cases ({requests} requests, {gaps} spaced gaps checked)")
+            return
         print(f"secrets matched {secrets_both_ways(s, tmp)} write/read directions")
         print(f"cli matched {cli(s, tmp)} commands")
         print(f"scheduler matched {scheduler(s)} cases")
         tables, rows = collect(s, tmp)
         print(f"collect matched {tables} tables ({rows} rows), the log, requests, bookings and secrets")
+        cases, requests, gaps = source_runs(s, tmp)
+        print(f"sources matched {cases} cases ({requests} requests, {gaps} spaced gaps checked): tables, log, requests, sleeps, "
+              "bookings, hand-overs, ach rows and secrets")
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+// Frozen for the Rust port (WP16, decision 11): change only with the matching Rust change.
 package io.github.robhannan.playtracker.core.sources
 
 import io.github.robhannan.playtracker.core.HttpRequest
@@ -25,7 +26,11 @@ import java.time.Instant
  * function's locals. When both are rejected the run fails with "PSN needs a new NPSSO" and nothing is written. Read-only: the titles list
  * only, at most every 3 h ([PsnSchedule]; a skipped run makes no request). At least [GAP_MS] between any two Sony requests. Tokens, codes, the cookie and URLs are never logged or put in an error.
  */
-class PsnSource : RemoteSource {
+class PsnSource(
+    /** Test seams (the WP16 R5b differential run): the clock and sleep the requests are spaced with; production passes neither. */
+    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val sleep: (Long) -> Unit = { Thread.sleep(it) },
+) : RemoteSource {
     override val name = "psn"
 
     private var lastRequestAt = 0L
@@ -126,9 +131,9 @@ class PsnSource : RemoteSource {
 
     /** One Sony request, at least [GAP_MS] after the previous one. */
     private fun call(ctx: SourceContext, req: HttpRequest): HttpResult {
-        val wait = lastRequestAt + GAP_MS - System.currentTimeMillis()
-        if (wait > 0) Thread.sleep(wait)
-        return try { ctx.http.request(req) } finally { lastRequestAt = System.currentTimeMillis() }
+        val wait = lastRequestAt + GAP_MS - clockMs()
+        if (wait > 0) sleep(wait)
+        return try { ctx.http.request(req) } finally { lastRequestAt = clockMs() }
     }
 
     private fun fail(r: HttpResult): Nothing = throw SourceException(

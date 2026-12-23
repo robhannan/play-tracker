@@ -4279,3 +4279,119 @@ After rebasing onto R4e and R4c: the list writes share R4c's one id counter (`fi
     (org.json writes keys in hash order) and derive's own timings are masked.
 - No device, real credential, user database, Keychain or live source was used. Secret values were compared by SHA-256
   and never printed.
+
+### WP16 · R5b · Sources (2026-12-23)
+
+- **Sources** (`playd-host::sources::{steam, psn, nintendo, xbox}`, `SteamSource.kt`, `PsnSource.kt`, `NintendoSource.kt`,
+  `XboxSource.kt`). R5a's stubs are replaced by the whole `collect` of each, over R2b's parsers:
+  - Steam: `GetOwnedGames` when `owned_at` is missing or 23 h old, else `GetRecentlyPlayedGames`; "no games" on an empty
+    full fetch; art hints; `steam::diff` with `owned_at` on a full fetch.
+  - PSN: the schedule's skip, the refresh grant, then the NPSSO grant (authorize without redirects, the code from
+    `location`, the token call); a rotated refresh token is written to the secrets with `refresh_exp`; 200-title pages
+    with `next_offset`, at most 10; the `PsnHandoff`; `psn::diff`, then `stamped` and `refresh_exp`.
+  - Nintendo: the session-token exchange (POST), owned devices, then daily summaries per device with the moon headers
+    (`X-Moon-TimeZone` is the context's zone), the `update_required`/401 messages, the `app_version`/`app_build`
+    overrides kept on the state.
+  - Xbox: title history, art hints, `xbox_rows` into `ctx.ach`, `plan(…, 5)`, stats calls with 10 s and 6 s timeouts,
+    stopping on `x-ratelimit-remaining` under 20, a 429, a failed call or the 12 s budget; 401/403 is `REJECTED`, other
+    4xx is minutes unknown; the `XboxHandoff` when the history has a xuid; `xbox::diff`.
+  - Error texts, log lines and the order of requests are the Kotlin ones.
+- **Spacing** (`sources::pace`). Kotlin's three unofficial sources space their own requests (`lastRequestAt + GAP_MS`,
+  then `Thread.sleep`) and leave `minSpacingMs` at 0. A `Spacer` does the same: 1,100 ms for PSN, Nintendo and Xbox,
+  counted from the end of the previous answer, and the first request never waits. `Pace` is the seam: `Pace::real()`
+  is a monotonic clock and the cancel flag's sleep, and tests pass a fake clock. `sources::enabled_with(host, pace)` builds
+  the list; `enabled(host)` uses the real pace.
+- **Tests** (`playd-host/tests/sources.rs`, 10, plus one unit test). They port `SteamParseTest`'s two source tests and
+  `XboxParseTest`'s three, in snake case. Rust-only tests cover the time budget on the fake clock, the 1,100 ms sleeps
+  asked for by PSN and Nintendo, the refresh token rotation and hand-over, a cancelled sleep that sends nothing more (real
+  pace, under a second), and one `collect::run_with` run with a fake factory (the `runs` rows and state).
+- **Differential** (`python3 rust/golden/host/run.py`; `--sources` runs only this part). A new probe command, `sources
+  <dir> <case.json>`, is a section at the end of `HostProbe.kt` and `examples/host_probe/r5b_sources.rs` (two lines in
+  `host_probe.rs`). Each of 68 cases is one or more collect runs on one database:
+  - the answers are scripted from the fixtures, with fake tokens only;
+  - a fake millisecond clock is moved on by each answer's latency and by the sleeps the sources ask for.
+  Both sides must give the same tables, log, requests (time, method, URL, headers in order, body, spacing, redirects,
+  timeout), sleeps, bookings, secrets (by SHA-256), the hand-overs (token and xuid hashed) and the Xbox ach rows. On top:
+  - two requests of one spaced source are at least 1,100 ms apart on the fake clock;
+  - each case's log has a line chosen for it, so a case can't drift into matching trivially.
+  The cases cover:
+  - every source over four runs (Steam full, recent, then full a day on; PSN fetch, skip, then due with a rotated token;
+    Nintendo twice; Xbox plans);
+  - PSN: forced by an early run; paging by `nextOffset` and by `totalItemCount`; the 10-page cap; refresh rejected then
+    NPSSO; NPSSO only; titles 401 then NPSSO; all rejected; the authorize answering 200, 401, 500 or a bad `%` escape;
+    the token answering bad JSON, no access token, 429, a network error or 503; titles that are bad JSON, 401 on page 2
+    or 429; no keys; an expired or kept `refresh_exp`; a seeded skip;
+  - Steam: 401, 403, 500, 429, a network error, no games, bad JSON, a non-numeric `appid`, an empty recent list, no id,
+    and an id given as a profile URL with a key that needs encoding;
+  - Nintendo: the token answering 400, 401, 500, bad JSON, an empty `id_token` or only an `access_token`;
+    `update_required` with a seeded override, and the override kept; moon 400, 401, 429 or a network error; bad
+    devices or daily summaries;
+  - Xbox: ach rows; a low budget on the history or after a stats call; no rate-limit header; 429 with and without
+    Retry-After; stats 401, 500, a network error or bad JSON; the time budget; the history answering 403, 404, 429, a
+    network error or bad JSON; no xuid;
+  - no keys at all.
+
+**Decisions.**
+- **Spacing lives in the source, not the client.** R5a suggested `min_spacing_ms: 1000` on PSN and Nintendo requests.
+  Kotlin's requests carry 0 and the sources sleep 1.1 s themselves, so the port does the same. That keeps the requests
+  identical, and the gap is Kotlin's 1,100 ms. The brief's "1 s for Nintendo" is a lower bound; Kotlin uses 1.1 s.
+- **Nintendo's token body is the JVM's text.** `JSONObject().put(…).toString()` on the server writes keys in `HashMap`
+  order: `session_token`, `grant_type`, `client_id`, quoted as org.json quotes. A unit test pins it. The SHIELD's Android
+  org.json writes insertion order, which the server doesn't need to match.
+- **Exceptions Kotlin doesn't catch are recorded by class name**, as its catch-all does:
+  - Steam's non-numeric `appid` is `JSONException` (R2b's parser error now has a constant, `steam::APPID_NOT_A_NUMBER`);
+  - PSN's bad `%` escape in the code is `IllegalArgumentException`;
+  - `refresh_exp` past `Instant.MAX` is `DateTimeException`;
+  - a sleep cut short by the 20 s limit is `InterruptedException`. That result is dropped anyway, as Kotlin's is after
+    `future.cancel(true)`.
+- **The differential stops each run after Xbox's `runs` row.** The phases and derive aren't run:
+  - the Kotlin probe interrupts its own thread on that journal line, and Rust's `stopped` turns true;
+  - the phases are R5c's, Rust's are still stubs, and Kotlin's would use the PSN hand-over;
+  - derive is compared elsewhere.
+  Each source is wrapped in a `Watch`. It records the hand-over and drains the ach rows, so the rows are compared as R5b's
+  output, and their commit (`phases::commit_ach_rows`) stays R5c's to test.
+- The probes run with `TZ=America/New_York`, so the PSN skip line's local time is a real conversion, the same on both
+  sides.
+
+**Kotlin oddities found (behaviour kept).**
+- PSN: when the refresh grant's titles are refused, the NPSSO grant runs next. If it gives no refresh token, the
+  `refresh_exp` from the refused step is still written (case `psn-titles-401-then-npsso`).
+- PSN: a refresh token rotated by a grant is stored even when its titles are then refused and the run fails.
+- Xbox: the 12 s budget is checked only before each stats call, so a slow call can run until its 6 s timeout.
+- The spacing gap counts from the end of the previous answer, so a slow answer doesn't shorten the next sleep.
+
+**Kotlin changes.**
+- Test seams, defaults unchanged:
+  - `PsnSource`, `NintendoSource` and `XboxSource` take `clockMs` and `sleep` (defaults `System::currentTimeMillis` and
+    `Thread.sleep`);
+  - `Collect.run` takes `sources` (default `Sources.enabled(c)`) before `now`.
+- `CollectJob.kt` names its `catchUp` argument. Since R5a's `http`/`now` parameters, its trailing lambda bound to `now`,
+  and `:app:compileDebugKotlin` failed on main. It compiles again, and behaviour is unchanged.
+- **Newly frozen:** `SteamSource.kt`, `PsnSource.kt`, `XboxSource.kt`, `NintendoSource.kt`.
+
+**Unverified edges.**
+- No real host was called: TLS, gzip and real Sony, Nintendo, OpenXBL and Steam answers are R5a's client and the R0
+  fixtures.
+- No case times a source out. The 20 s limit is wall time, so a source cut off in the middle isn't compared; the
+  cancelled sleep is tested on the Rust side only.
+- `Pace::real` is monotonic; Kotlin's `currentTimeMillis` follows the wall clock, so a clock step changes Kotlin's gap,
+  not Rust's.
+- `refresh_exp` years past 9999 (`Instant.toString()`'s `+` form) are not checked.
+
+**For R5c.** Nothing in `phases` or `collect.rs` changed. The hand-overs and rows arrive as R5a described:
+- `ctx.ach.psn`: the access token, every title of the fetch, and `now`;
+- `ctx.ach.xbox`: the titles, the xuid, the requests left and `now`;
+- `ctx.ach.add`: one Xbox row per title with an `achievement` block, through `phases::commit_ach_rows`.
+When `commit_ach_rows` lands, the probe's `Watch` can stop draining the rows, so the `ach` table is compared too.
+
+**Checks.**
+- In rust/, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` and
+  `cargo deny check` passed: 636 tests, 11 of them new.
+- In android/ with JDK 17, `./gradlew -Pplayd.serverOnly=true :core:test :server:test :server:golden` passed: 791 core
+  tests (11 skipped) and 31 server tests. Regenerating left the corpus unchanged. `:app:compileDebugKotlin` passed.
+- `python3 rust/golden/api/run.py` matched 1,987 cases: 1,011 home, 957 SHIELD, five saved and 14 unprovisioned.
+- `python3 rust/golden/host/run.py` matched:
+  - secrets in four directions, 29 CLI commands, 46 scheduler cases and the R5a collect run;
+  - the 68 source cases: 167 requests, with 89 spaced gaps checked.
+- No device, real credential, user database, Keychain or live source was used. Secrets and tokens in the probes are
+  `FIXTURE-…` values, compared by SHA-256 in the output.
