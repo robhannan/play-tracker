@@ -1,13 +1,12 @@
-//! `report/ContinuePlaying.kt`: the Continue Playing shelf's games (recently played, not finished, not dropped) and
+//! `report/ContinuePlaying.kt`: the Continue Playing shelf's games (recently played, not dropped) and
 //! the drop choice (`ContinueChoice`).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::Value;
 
+use super::game_key;
 use super::report_data::{KeyRef, ReportData, ReportGame, fmt};
-use super::{ach_view, game_key};
-use crate::ach::story_results::StoryState;
 use crate::json::{JsonObject, OrgJson};
 use crate::model::{InvalidObservation, Kind, Observation};
 use crate::text;
@@ -86,13 +85,7 @@ pub fn ranked<'a>(data: &'a ReportData, zone: &Zone) -> Vec<Entry<'a>> {
 pub fn active<'a>(data: &ReportData, recent: &[Entry<'a>]) -> Vec<Entry<'a>> {
     recent
         .iter()
-        .filter(|e| {
-            let g = e.game;
-            g.keys.iter().all(|k| !data.dropped_keys.contains(&k.key_ref()))
-                && !g.manual_perfect
-                && data.story.get(&g.id).is_none_or(|s| s.state != StoryState::Finished)
-                && !ach_view::perfect(data.ach.get(&g.id).map(Vec::as_slice))
-        })
+        .filter(|e| e.game.keys.iter().all(|k| !data.dropped_keys.contains(&k.key_ref())))
         .cloned()
         .collect()
 }
