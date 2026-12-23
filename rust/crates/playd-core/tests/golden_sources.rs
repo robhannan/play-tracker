@@ -12,15 +12,13 @@ use playd_core::model::Observation;
 use playd_core::sources::art_hint::{ArtCand, ArtHint, ArtSet};
 use playd_core::sources::{Secrets, ea, nintendo, psn, steam, xbox};
 use playd_core::zone::Instant;
-use playd_golden::{assert_json, read_json};
+use playd_golden::{assert_json_file, read_json};
 
 const SOURCES: [&str; 5] = ["steam", "psn", "xbox", "nintendo", "ea"];
 
-/// `android/core/src/testFixtures/resources`, where the corpus's `inputs` are.
+/// `rust/golden/fixtures`, where the corpus's `inputs` are.
 fn fixture(rel: &str) -> String {
-    let p = playd_golden::dir()
-        .join("../../android/core/src/testFixtures/resources")
-        .join(rel);
+    let p = playd_golden::dir().join("fixtures").join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
@@ -121,8 +119,9 @@ impl Case {
         self.actual.insert(k.into(), v);
     }
 
-    fn check(self, what: &str) {
-        assert_json(what, &Value::Object(self.actual), &Value::Object(self.expected));
+    /// `rel`: the case file (`parsers/steam/01-….json`), compared whole.
+    fn check(self, rel: &str) {
+        assert_json_file(rel, "", &Value::Object(self.actual));
     }
 }
 

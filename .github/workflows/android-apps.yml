@@ -1,5 +1,4 @@
-# The SHIELD app (:app) and the phone app (:phone) must still build. server-image.yml builds with -Pplayd.serverOnly=true, which leaves
-# both out, so a change to :core could break them unnoticed (WP16 R5a did). Since WP16 R8 the SHIELD app's APK carries the Rust library
+# The SHIELD app (:app) and the phone app (:phone) must still build. Since WP16 R8 the SHIELD app's APK carries the Rust library
 # (rust/crates/playd-android, built with the NDK for aarch64-linux-android), so a Rust change can break it too. Nothing is signed, installed or
 # published.
 name: android apps

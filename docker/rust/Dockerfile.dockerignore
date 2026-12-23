@@ -1,7 +1,7 @@
-# The Rust image's build context (BuildKit reads this file for docker/rust/Dockerfile instead of the root .dockerignore).
-# Only what the build reads: the Cargo workspace, the build scripts here, the brand SVGs, and from android/ the page
-# scripts' TypeScript build, the report's resources and the app's two colour files (playd-core's build.rs and
-# include_bytes!). Never local.properties, build outputs, node_modules, the data folder or the golden corpus.
+# The image's build context (BuildKit reads this file for docker/rust/Dockerfile).
+# Only what the build reads: the Cargo workspace (with the report's page scripts and assets in rust/crates/playd-core/web),
+# the build scripts here, the brand SVGs and the app's two colour files (playd-core's build.rs). Never local.properties,
+# build outputs, node_modules, the data folder or the golden corpus.
 *
 !brand
 !docker/rust
@@ -10,10 +10,5 @@ rust/target
 rust/golden
 **/node_modules
 **/__pycache__
-!android/core/package.json
-!android/core/package-lock.json
-!android/core/tsconfig.json
-!android/core/src/main/ts
-!android/core/src/main/resources
 !android/app/src/main/res/values/colors.xml
 !android/app/src/main/res/values-night/colors.xml

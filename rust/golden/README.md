@@ -1,38 +1,61 @@
-# Golden corpus
+# Golden corpus and recorded suites
 
-What the Kotlin Playd produces for fixed inputs, so the Rust port (WP16 in `docs/PLAN.md`) can be tested against it. The Kotlin code
-writes it (`playd golden`, in `:server`); the Rust tests read the same files. Nothing here is real play data or a secret: the API fixtures
-are the trimmed, anonymised ones in `android/core/src/testFixtures/resources`, the hand-made set is invented, and the one token
-(`golden-receiver-token-not-a-secret`) is a placeholder.
+What Playd's Rust code is expected to produce for fixed inputs. The Kotlin code wrote all of it first (WP16 R0 to R5, so
+the Rust port could be tested against it); since the Kotlin `:core` and `:server` were removed after R8 it is Rust-owned:
+**when behaviour changes on purpose, bless the change and commit the new expectations in the same change**, and the
+reviewer reads `git diff rust/golden`. Nothing here is real play data or a secret: the API fixtures are trimmed and
+anonymised, the hand-made set is invented, and the tokens and keys (`golden-receiver-token-not-a-secret`,
+`host/kotlin-secrets/*.key`) are placeholders.
 
-## Regenerating
+## Running and blessing
 
-```sh
-cd android
-./gradlew :server:golden        # rewrites rust/golden/{parsers,derive,pages}
-```
+From `rust/`:
 
-or, from an installed server, `playd golden <out-dir> [--fixtures <dir>]` (the fixtures default to the repo's when run from the repo or
-`android/`). The generator empties `parsers/`, `derive/` and `pages/` first, so a case that goes away leaves the corpus too; it never
-touches this README, `api/` or `schema/` (R1's).
+| What | Compare | Bless (an intended change) |
+|---|---|---|
+| The corpus below (`parsers/`, `derive/`, `pages/`) and `schema/` | `cargo test --locked` | `PLAYD_BLESS=1 cargo test --locked` |
+| The receiver suite (`api/`) | `python3 golden/api/run.py` | `python3 golden/api/run.py --bless` |
+| The host suite (`host/`) | `python3 golden/host/run.py` | `python3 golden/host/run.py --bless` |
 
-The output is the same bytes on every run and machine: the clock, time zone (Europe/London), locale (en-GB), CSRF token and inputs are all
-fixed, and JSON is written canonically (below). CI (`.github/workflows/server-image.yml`, job `test`) regenerates it and fails when git
-sees any change under `rust/golden/`. **When Kotlin behaviour changes on purpose, regenerate and commit the corpus in the same change**
-(decision 11, D3: a fix during the port lands in both, with a corpus update).
+Then `git diff rust/golden` shows exactly what changed. Blessing rewrites a file only where the result differs by the
+comparison rules below, so blessing an unchanged tree changes nothing (CI runs the compare side only). A test that fails
+for any other reason (a panic, a broken assertion inside a runner) fails under bless too: bless records outputs, it does
+not excuse errors. `cargo test` stops at the first failing test binary; add `--no-fail-fast` to bless everything in one
+run.
+
+- **Corpus** (`playd-golden`: `assert_table`, `assert_json_file`, `assert_html`). A table file keeps the rows that are
+  still there in their order and gets new rows at the end (tables compare as a multiset, so order is cosmetic); a case
+  file gets the changed value at the compared key (`parsed`, `choose.result`, `pick`, or the whole case for the five
+  collect sources), written with two-space indent and sorted keys; a page is written as rendered.
+- **Schema.** `schema/v19.sql` and `schema/kotlin-v19.db` were made by the Kotlin server (R1) and stay as the reference
+  for databases it made: Rust must keep opening `kotlin-v19.db`. A migration to a new `user_version` N makes
+  `playd-db`'s schema test look for `schema/vN.sql`, which bless writes from a fresh Rust database.
+- **Receiver suite** (`api/`): see [api/README.md](api/README.md). `api/expected/<mode>.jsonl` is the recorded run;
+  `api/seed/*.sql` the seed databases.
+- **Host suite** (`host/run.py`): `host/expected/<section>.json` per section (`cli`, `scheduler`, `collect`, `sources`,
+  `phases`). Secrets are checked both ways in Rust and against `host/kotlin-secrets/` (stores the Kotlin server wrote
+  under the fixed fake keys beside them, which Rust must keep reading); those are not blessed.
+
+The inputs are not blessed: `fixtures/` (API answers), `derive/*/observations.jsonl` and `params.json`,
+`derive/handmade/seed/`, `pages/context.json`, `api/catalogue.json`, `api/seed/` and the cases in the runners. Change
+them by hand (an invented value, never real data) and bless the outputs.
+
+The corpus is the same bytes on every run and machine: the clock, time zone (Europe/London), locale (en-GB), CSRF token
+and inputs are all fixed.
 
 ## Layout
 
 ```
 rust/golden/
   README.md                 this file (hand-written)
-  api/README.md             R4's black-box suite (run.py)
-  host/run.py               R5a's host differential: secrets both ways, CLI, scheduler, a collect run
-  schema/                   R1: sqlite_master and user_version (not written by this generator)
+  fixtures/<source>/        the API answers the parsers and tests read (the Kotlin test fixtures until R8)
   parsers/<source>/<case>.json
   derive/synthetic/         params.json, observations.jsonl, <table>.jsonl
   derive/handmade/          observations.jsonl, seed/<table>.jsonl, <table>.jsonl
   pages/                    context.json, <page>.html
+  schema/                   R1: sqlite_master and user_version, and a database the Kotlin server made
+  api/                      R4's receiver suite: run.py, README.md, catalogue.json, seed/*.sql, expected/<mode>.jsonl
+  host/                     R5's host suite: run.py, expected/<section>.json, kotlin-secrets/
 ```
 
 ### parsers/
@@ -42,7 +65,7 @@ One file per case, for every fixture (the generator fails if a fixture has no ca
 | Key | Meaning |
 |---|---|
 | `source`, `case` | the fixture folder and the case name; numbered cases of one source run in order |
-| `inputs` | the fixture files read, relative to `android/core/src/testFixtures/resources`, in the order the source reads them |
+| `inputs` | the fixture files read, relative to `fixtures/`, in the order the source reads them |
 | `observed_at` | the run's clock (ISO UTC), or null when the parser takes none |
 | `state_in` | the source state given to the diff (`source_state.state`); a numbered case's `state_in` is the previous case's `state_out` |
 | `parsed` | what the parse function returns (see "Reflected values") |
@@ -69,21 +92,21 @@ Per source:
 - **ach**: `SteamAch.parse` (`reply` names the result type), `SteamItems.parsePercentages`, `SteamItems.parseSchema(…, "4000")`,
   `PsnItems.parsePage` for both trophy files and `PsnItems.merge("PPSA1", …)`, `XboxDates.parsePage` with its items as `AchItem`s.
 
-**Reflected values.** `parsed` and the extras are the Kotlin return values written field by field: keys are the Kotlin property names
-(camelCase, like `sourceGameId`), enums are their constant name (`POSTER`, `EXACT`), `Instant`s are ISO text, `Pair` is a two-element
-array, a Kotlin `object` is `{"object": "<name>"}`. The Rust types need not look like this; the test maps them. The `observations` and
+**Reflected values.** `parsed` and the extras are the return values written field by field in the shape the Kotlin generator used:
+keys are the Kotlin property names (camelCase, like `sourceGameId`), enums are their constant name (`POSTER`, `EXACT`), `Instant`s are
+ISO text, `Pair` is a two-element array, a Kotlin `object` is `{"object": "<name>"}`. The Rust types need not look like this; the tests
+map them (and blessing writes the mapped value). The `observations` and
 `state_out` are the contract (they go into the database) and must match exactly.
 
 ### derive/
 
 Two data sets, each run through a fresh database at the current schema exactly as the server does after a collect run: insert the
-observations (ids 1, 2, … in file order), `DeriveRunner.rebuild(force = true)` in Europe/London, then `StoryResults.recompute` with no
-time budget.
+observations (ids 1, 2, … in file order), a forced derive in Europe/London, then the story recompute with no time budget.
 
-- **synthetic**: `Synthetic.year` with the parameters in `params.json` (smaller than the bench's year, to keep the corpus small). The Rust
-  test reads `observations.jsonl`; it does not reimplement the generator.
-- **handmade**: the invented set in `server/golden/GoldenData.kt`, one rule each: Starfall Odyssey (PS5 and Deck merged by name, the
-  Steam key's name chosen with `primary`, two days from Sony's data report), Lantern Keep (PS4 and Xbox under different names merged by
+- **synthetic**: the Kotlin bench generator's `Synthetic.year` with the parameters in `params.json` (smaller than the bench's year, to
+  keep the corpus small). The tests read `observations.jsonl`; nothing reimplements the generator.
+- **handmade**: an invented set (the Kotlin `GoldenData.kt` wrote it; the files are now the source), one rule each: Starfall Odyssey
+  (PS5 and Deck merged by name, the Steam key's name chosen with `primary`, two days from Sony's data report), Lantern Keep (PS4 and Xbox under different names merged by
   the user, a manual "finished" story decision), Ember Trail (Steam and Switch 2 merged by name, then the Switch key split off), Moss
   Garden (merged by name, split, then reset), Iron Harbor (Xbox, minutes unknown), Tide Pool Tales and Pebble Post (Play Activity
   imports, at least 12 hours and unknown), Lighthouse Shift (Mac sessions and an open one that is not listed), Puzzle Box (Android
@@ -114,8 +137,8 @@ status, the Replay year, and per page its route and game key.
 | `game-import.html` | `/game/import%3Aplay-activity%7Ctitle%3Atide-pool-tales` | an import only |
 | `replay.html` | `/replay` | the Replay of `replay_year` |
 
-The pages are the render functions' output (`Html.render`, `GamePage.render`, `ReplayPage.render`), not HTTP responses: headers, status
-codes and gzip belong to R4's suite.
+The pages are the render functions' output (`html::render`, `game_page::render`, `replay_page::render`), not HTTP responses: headers,
+status codes and gzip belong to R4's suite.
 
 ## Formats
 
@@ -129,15 +152,15 @@ codes and gzip belong to R4's suite.
 - **Tables are compared as sorted rows**: as a multiset of rows, order ignored. Every column counts, ids included (`games.id` is the
   key everything else refers to; `sessions.id` is assigned in insert order, which derive fixes).
 - **JSON is compared parsed, not as text**: key order and spacing never matter. That includes JSON held in text columns
-  (`story_result.members`, `achievements.detail_json`) and an observation's `payload`, whose key order org.json leaves to a `HashMap`
-  on the JVM and to insertion order on Android. Numbers compare by value (`2.0` equals `2`).
+  (`story_result.members`, `achievements.detail_json`) and an observation's `payload`, whose key order the Kotlin code's org.json left
+  to a `HashMap` (databases it wrote still hold that order). Numbers compare by value (`2.0` equals `2`).
 - **HTML is compared byte for byte** after replacing only the CSP nonce and the CSRF value: the CSRF value is the
   `<meta name="csrf" content="…">` value (`csrf` in `context.json`); there is no nonce today (the CSP allows inline script and style),
   so that rule only applies once one is added. Spacing, attribute order and number formats all count.
-- **Values that are not fixed.** `story_result.sig` is a hash of the game's inputs that the Kotlin code uses only to skip unchanged games;
-  it is golden here, and a port that hashes differently will show it (a differing sig only causes one recompute). Nothing else in the
-  corpus depends on the machine, the time of the run or randomness.
+- **Values that are not fixed.** `story_result.sig` is a hash of the game's inputs, used only to skip unchanged games; it is golden
+  here, and hashing differently shows (a differing sig only causes one recompute: databases the Kotlin code wrote hold its sigs).
+  Nothing else in the corpus depends on the machine, the time of the run or randomness.
 
-**Known source of HTML differences.** Some pages embed JSON that `org.json` wrote (script data in `<script>` blocks and `data-`
-attributes), so its key order is the JVM's `HashMap` order. The byte comparison holds for Rust only if the port writes those objects with
-the same key order; R3 should either reproduce that order or add a rule here that compares those embedded objects parsed.
+**Embedded JSON in pages.** Some pages embed JSON objects (script data in `<script>` blocks and `data-` attributes) in the key order
+the Kotlin code's `org.json` wrote (the JVM's `HashMap` order), which the Rust port reproduces (R3) so the bytes match. A change that
+reorders them shows in the page diff; bless it if it is intended.

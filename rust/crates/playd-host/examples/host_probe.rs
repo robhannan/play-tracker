@@ -1,5 +1,5 @@
-//! The Rust half of `rust/golden/host/run.py` (WP16 R5a); `android/server/src/test/.../HostProbe.kt` is the Kotlin
-//! half, with the same commands. Only fake values, in temp directories.
+//! The host commands `rust/golden/host/run.py` runs (WP16 R5a); its recordings were first written by the Kotlin
+//! `HostProbe.kt` (removed after R8), which had the same commands. Only fake values, in temp directories.
 use playd_core::http::{Http, HttpRequest, HttpResult};
 use playd_core::refresh::Console;
 use playd_core::report::{html::SetupShown, server_panel::ServerStatus};

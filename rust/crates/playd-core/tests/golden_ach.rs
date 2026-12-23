@@ -4,7 +4,7 @@
 use playd_core::ach::items::{self, AchItem, SchemaIcon};
 use playd_core::ach::{items_psn, steam, xbox_dates};
 use playd_core::zone::Instant;
-use playd_golden::{assert_json, read_fixture, read_json};
+use playd_golden::{assert_json_file, read_fixture, read_json};
 use serde_json::{Map, Value, json};
 
 /// An `AchItem` written the way the generator reflects it.
@@ -109,11 +109,7 @@ fn every_ach_case_matches() {
         let t0 = case["observed_at"]
             .as_str()
             .map(|s| Instant::parse(s).expect("observed_at"));
-        assert_json(
-            &format!("parsers/ach/{n} parsed"),
-            &parsed(name, &inputs, t0),
-            &case["parsed"],
-        );
+        assert_json_file(&format!("parsers/ach/{n}"), "/parsed", &parsed(name, &inputs, t0));
         // The ach cases are parse-only: nothing is observed and no state moves.
         assert_eq!(case["observations"], json!([]), "{n}");
         assert!(case["state_in"].is_null() && case["state_out"].is_null(), "{n}");

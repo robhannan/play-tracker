@@ -1,5 +1,5 @@
 //! Playd's database (WP16 R1): the same SQLite file as the Kotlin code (`databases/play.db` on the SHIELD, `/data/play.db`
-//! on the home server), at the same `user_version`, with the meanings `android/server/.../JdbcSql.kt` gives JDBC:
+//! on the home server), at the same `user_version`, with the meanings the Kotlin `JdbcSql.kt` gave JDBC (removed after R8):
 //!
 //! - **One writer.** Every write goes through one connection, in a transaction ([`Db::write`]) that holds it from begin to
 //!   end, so it is the caller's alone. Transactions are `BEGIN IMMEDIATE`.

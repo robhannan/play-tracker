@@ -617,14 +617,7 @@ fn custom_goals_offer_a_template_then_replace_the_story_and_show_progress() {
 }
 
 fn portal() -> IgdbDetail {
-    let fixture = |file: &str| {
-        std::fs::read_to_string(
-            playd_golden::dir()
-                .join("../../android/core/src/testFixtures/resources/igdb")
-                .join(file),
-        )
-        .unwrap()
-    };
+    let fixture = |file: &str| std::fs::read_to_string(playd_golden::dir().join("fixtures/igdb").join(file)).unwrap();
     let g = parse::games(&fixture("games.json"))
         .unwrap()
         .into_iter()

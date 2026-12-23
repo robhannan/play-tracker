@@ -1,6 +1,8 @@
-//! R1's acceptance (PLAN.md WP16): a fresh Rust database has the Kotlin server's `sqlite_master` and `user_version`
-//! (`rust/golden/schema/v19.sql`), and Rust opens a database the Kotlin server made and reads it back
-//! (`rust/golden/schema/kotlin-v19.db`). Both files come from `rust/golden/schema/make.sh`.
+//! R1's acceptance (PLAN.md WP16): a fresh Rust database has the expected `sqlite_master` and `user_version`
+//! (`rust/golden/schema/v<VERSION>.sql`), and Rust opens a database the Kotlin server made and reads it back
+//! (`rust/golden/schema/kotlin-v19.db`). The Kotlin server wrote `v19.sql` and `kotlin-v19.db` (R1's `make.sh`, removed
+//! with it after R8); they stay as the reference for databases it made. A schema change adds a migration and
+//! `PLAYD_BLESS=1 cargo test -p playd-db --test database` writes the new version's `v<VERSION>.sql`.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -42,7 +44,7 @@ impl Drop for Scratch {
     }
 }
 
-/// `sqlite_master` and `user_version` as make.sh renders them into v19.sql (the same SELECT).
+/// `sqlite_master` and `user_version` as R1's make.sh rendered them into v19.sql (the same SELECT).
 fn render(conn: &Connection) -> String {
     let version: u32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
     let mut st = conn
@@ -55,13 +57,11 @@ fn render(conn: &Connection) -> String {
     format!("PRAGMA user_version = {version};\n{}\n", rows.join("\n"))
 }
 
-/// v19.sql without its header comment.
+/// `v<VERSION>.sql` without its header comment (empty when there is no such file yet).
 fn golden_schema() -> String {
-    let text = std::fs::read_to_string(golden("v19.sql")).unwrap();
-    let at = text
-        .find("PRAGMA user_version")
-        .expect("v19.sql has a user_version line");
-    text[at..].to_string()
+    let text = std::fs::read_to_string(golden(&format!("v{VERSION}.sql"))).unwrap_or_default();
+    text.find("PRAGMA user_version")
+        .map_or_else(String::new, |at| text[at..].to_string())
 }
 
 /// Every run of whitespace as one space, so only a change in content shows.
@@ -79,8 +79,16 @@ fn a_fresh_database_has_the_kotlin_schema() {
     let conn = Connection::open(dir.db()).unwrap();
     let ours = render(&conn);
     let theirs = golden_schema();
+    if ours != theirs && playd_golden::blessing() {
+        let header = format!(
+            "-- The schema at user_version {VERSION}: sqlite_master of a fresh Rust database. Written by\n\
+             -- `PLAYD_BLESS=1 cargo test -p playd-db --test database`; do not edit by hand.\n\n"
+        );
+        std::fs::write(golden(&format!("v{VERSION}.sql")), header + &ours).unwrap();
+        return;
+    }
     assert_eq!(normalised(&ours), normalised(&theirs));
-    // Stricter than the acceptance asks: the stored CREATE text is byte for byte the Kotlin code's.
+    // Stricter than the acceptance asks: the stored CREATE text is byte for byte the golden file's.
     assert_eq!(ours, theirs);
     let mode: String = conn.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
     assert_eq!(mode, "wal");

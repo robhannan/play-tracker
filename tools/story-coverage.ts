@@ -1,6 +1,6 @@
 // Story completion, stage 1: `tools/story-coverage <play.db>` (see the wrapper). Personal output: terminal only, never a file in the repo.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,19 +44,20 @@ const here = dirname(fileURLToPath(import.meta.url));
 const tmp = mkdtempSync(join(tmpdir(), "story-coverage-"));
 try {
   const inp = join(tmp, "in.json");
-  const out = join(tmp, "out.txt");
   writeFileSync(inp, JSON.stringify({ games: [...games.values()], items, overrides }), { mode: 0o600 });
+  let report: string;
   try {
-    execFileSync("./gradlew", ["--console=plain", "-q", ":core:test", "--rerun", "--tests", "*StoryCoverageRunTest*"], {
-      cwd: join(here, "..", "android"),
-      env: { ...process.env, STORY_COVERAGE_IN: inp, STORY_COVERAGE_OUT: out },
-      stdio: ["ignore", "ignore", "inherit"],
+    report = execFileSync("cargo", ["run", "--quiet", "--locked", "-p", "playd-core", "--example", "story_coverage", "--", inp], {
+      cwd: join(here, "..", "rust"),
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+      maxBuffer: 64 * 1024 * 1024,
     });
   } catch {
     console.error("the classifier run failed (see above)");
     process.exit(1);
   }
-  process.stdout.write(readFileSync(out, "utf8"));
+  process.stdout.write(report);
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }

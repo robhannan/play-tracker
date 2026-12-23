@@ -1,0 +1,274 @@
+{
+ "runs": [
+  {
+   "args": [
+    "token"
+   ],
+   "code": 1,
+   "stderr": "playd: no receiver token yet: start the server once\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "help"
+   ],
+   "code": 0,
+   "stderr": "",
+   "stdout": "usage: playd [command]\n  serve                 run the receiver and the hourly collect run (the default)\n  setup-code            print a one-time code that signs a browser in to the report (15 minutes)\n  token                 print the receiver token (for the Mac agent and the tools)\n  secret set <key>      store a key or token: the value comes from stdin, or a hidden prompt in a terminal\n  secret list           the names of the stored secrets\n  secret delete <key>   remove a stored secret\n"
+  },
+  {
+   "args": [
+    "bogus"
+   ],
+   "code": 2,
+   "stderr": "usage: playd [command]\n  serve                 run the receiver and the hourly collect run (the default)\n  setup-code            print a one-time code that signs a browser in to the report (15 minutes)\n  token                 print the receiver token (for the Mac agent and the tools)\n  secret set <key>      store a key or token: the value comes from stdin, or a hidden prompt in a terminal\n  secret list           the names of the stored secrets\n  secret delete <key>   remove a stored secret\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "secret"
+   ],
+   "code": 2,
+   "stderr": "usage: playd [command]\n  serve                 run the receiver and the hourly collect run (the default)\n  setup-code            print a one-time code that signs a browser in to the report (15 minutes)\n  token                 print the receiver token (for the Mac agent and the tools)\n  secret set <key>      store a key or token: the value comes from stdin, or a hidden prompt in a terminal\n  secret list           the names of the stored secrets\n  secret delete <key>   remove a stored secret\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "secret",
+    "set"
+   ],
+   "code": 2,
+   "stderr": "usage: playd [command]\n  serve                 run the receiver and the hourly collect run (the default)\n  setup-code            print a one-time code that signs a browser in to the report (15 minutes)\n  token                 print the receiver token (for the Mac agent and the tools)\n  secret set <key>      store a key or token: the value comes from stdin, or a hidden prompt in a terminal\n  secret list           the names of the stored secrets\n  secret delete <key>   remove a stored secret\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "secret",
+    "frob"
+   ],
+   "code": 2,
+   "stderr": "usage: playd [command]\n  serve                 run the receiver and the hourly collect run (the default)\n  setup-code            print a one-time code that signs a browser in to the report (15 minutes)\n  token                 print the receiver token (for the Mac agent and the tools)\n  secret set <key>      store a key or token: the value comes from stdin, or a hidden prompt in a terminal\n  secret list           the names of the stored secrets\n  secret delete <key>   remove a stored secret\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "secret",
+    "set",
+    "Bad Key"
+   ],
+   "code": 1,
+   "stderr": "playd: \"Bad Key\" is not a key name (lowercase letters, digits, . _ -)\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "secret",
+    "set",
+    "signin.code"
+   ],
+   "code": 1,
+   "stderr": "playd: signin.code is kept by Playd itself\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "secret",
+    "set",
+    "fixture.custom"
+   ],
+   "code": 0,
+   "stderr": "",
+   "stdout": "stored fixture.custom; Settings does not show this key, so check its name. The next hourly run uses it.\n"
+  },
+  {
+   "args": [
+    "secret",
+    "set",
+    "fixture.empty"
+   ],
+   "code": 1,
+   "stderr": "playd: the value is empty, over 16 KiB or not UTF-8\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "secret",
+    "set",
+    "fixture.big"
+   ],
+   "code": 1,
+   "stderr": "playd: the value is empty, over 16 KiB or not UTF-8\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "secret",
+    "set",
+    "fixture.crlf"
+   ],
+   "code": 0,
+   "stderr": "",
+   "stdout": "stored fixture.crlf; Settings does not show this key, so check its name. The next hourly run uses it.\n"
+  },
+  {
+   "args": [
+    "secret",
+    "set",
+    "receiver.token"
+   ],
+   "code": 1,
+   "stderr": "playd: receiver.token must be 64 lowercase hex characters\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "secret",
+    "set",
+    "receiver.token"
+   ],
+   "code": 0,
+   "stderr": "",
+   "stdout": "stored receiver.token. The next hourly run uses it.\n"
+  },
+  {
+   "args": [
+    "secret",
+    "set",
+    "steam.apikey"
+   ],
+   "code": 1,
+   "stderr": "playd: Web API key must be 32 hexadecimal characters\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "secret",
+    "set",
+    "steam.id"
+   ],
+   "code": 0,
+   "stderr": "",
+   "stdout": "stored steam.id. The next hourly run uses it.\n"
+  },
+  {
+   "args": [
+    "secret",
+    "set",
+    "steam.id"
+   ],
+   "code": 1,
+   "stderr": "playd: SteamID64 must be 17 digits starting 7656119\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "secret",
+    "set",
+    "time.zone"
+   ],
+   "code": 0,
+   "stderr": "",
+   "stdout": "stored time.zone; Settings does not show this key, so check its name. The next hourly run uses it.\n"
+  },
+  {
+   "args": [
+    "secret",
+    "set",
+    "time.zone"
+   ],
+   "code": 0,
+   "stderr": "",
+   "stdout": "stored time.zone; Settings does not show this key, so check its name. The next hourly run uses it.\n"
+  },
+  {
+   "args": [
+    "secret",
+    "list"
+   ],
+   "code": 0,
+   "stderr": "",
+   "stdout": "fixture.crlf\nfixture.custom\nreceiver.token\nsteam.id\ntime.zone\n"
+  },
+  {
+   "args": [
+    "secret",
+    "delete",
+    "fixture.custom"
+   ],
+   "code": 0,
+   "stderr": "",
+   "stdout": "removed fixture.custom\n"
+  },
+  {
+   "args": [
+    "secret",
+    "delete",
+    "fixture.custom"
+   ],
+   "code": 0,
+   "stderr": "",
+   "stdout": "fixture.custom is not set\n"
+  },
+  {
+   "args": [
+    "secret",
+    "delete",
+    "receiver.token"
+   ],
+   "code": 1,
+   "stderr": "playd: receiver.token cannot be removed; set a new one with: playd secret set receiver.token\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "secret",
+    "delete",
+    "signin.owner"
+   ],
+   "code": 1,
+   "stderr": "playd: signin.owner is kept by Playd itself\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "secret",
+    "delete",
+    "Bad/Key"
+   ],
+   "code": 1,
+   "stderr": "playd: \"Bad/Key\" is not a key name\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "token"
+   ],
+   "code": 0,
+   "stderr": "",
+   "stdout": "abababababababababababababababababababababababababababababababab\n"
+  },
+  {
+   "args": [
+    "secret",
+    "list (no key)"
+   ],
+   "code": 1,
+   "stderr": "playd: no secrets key at <tmp>/missing.key (start the server once first)\n",
+   "stdout": ""
+  },
+  {
+   "args": [
+    "token (key inside)"
+   ],
+   "code": 1,
+   "stderr": "playd: the secrets key file must not be inside the data directory (<data>)\n",
+   "stdout": ""
+  }
+ ],
+ "store": {
+  "fixture.crlf": "3f72fb6902af6aef60a66d8408f7f1b09e0aad53b349bbb491b8c9260bd62eb3",
+  "receiver.token": "271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a",
+  "steam.id": "9d135e264c5f017159e5eec06889665766660d38ce1bf8a73db256863f97953b",
+  "time.zone": "74a57a135403a3c9cd560d98c4f2b5e343bc4ad05cb6f8abd034017956a99afd"
+ }
+}

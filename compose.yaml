@@ -8,7 +8,9 @@ name: playd
 services:
   playd:
     image: ghcr.io/robhannan/playd:latest
-    build: .
+    build:
+      context: .
+      dockerfile: docker/rust/Dockerfile
     container_name: playd
     restart: unless-stopped
     init: true         # a small init as PID 1 passes docker stop's SIGTERM on, so the server stops at once, not after 10 s
@@ -20,7 +22,7 @@ services:
     # environment:
     #   TZ: Europe/London                      # days and weeks, until a time zone is chosen in Settings (UTC without either)
     #   PLAYD_URL: http://192.168.1.20:8473   # this machine's address on your network, for Settings' sign-in and phone pairing codes
-    mem_limit: 256m
+    mem_limit: 128m    # the Rust server runs in well under this (the image's CI smoke test runs at 128m)
     # To supply your own secrets key instead of the one Playd makes in the keys volume, uncomment this and the secrets block below.
     # secrets: [playd_key]
 

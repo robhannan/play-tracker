@@ -1,5 +1,5 @@
-# The Rust rewrite (WP16): format, lints, tests and cargo deny for the workspace in rust/. The toolchain is the one
-# rust/rust-toolchain.toml pins.
+# Playd's Rust workspace (rust/, WP16): format, lints, tests, the recorded API and host suites (rust/golden/api, host),
+# the JNI check and cargo deny. The toolchain is the one rust/rust-toolchain.toml pins.
 name: rust
 
 on:
@@ -7,10 +7,6 @@ on:
     paths:
       - rust/**
       - .github/workflows/rust.yml
-      - android/core/**
-      - android/server/**
-      - android/gradle/**
-      - android/*.gradle.kts
       - android/app/src/main/res/values*/colors.xml
       - brand/**
   push:
@@ -18,10 +14,6 @@ on:
     paths:
       - rust/**
       - .github/workflows/rust.yml
-      - android/core/**
-      - android/server/**
-      - android/gradle/**
-      - android/*.gradle.kts
       - android/app/src/main/res/values*/colors.xml
       - brand/**
   workflow_dispatch:
@@ -50,12 +42,14 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Tests
         run: cargo test --locked
+      # Against the recordings in golden/api/expected and golden/host/expected (an intended change: --bless, see golden/README.md).
+      - name: Receiver suite (HTTP cases, tables and fakes)
+        run: python3 golden/api/run.py
+      - name: Host suite (secrets, CLI, scheduler, collect run, sources, phases)
+        run: python3 golden/host/run.py
+      # A JDK only for the JNI check (plain Java classes drive the library); nothing here builds Kotlin.
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
-      - name: Kotlin and Rust receiver parity
-        run: python3 golden/api/run.py
-      - name: Kotlin and Rust host parity (secrets, CLI, scheduler, collect run)
-        run: python3 golden/host/run.py
       - name: The SHIELD library's JNI layer on a JVM (-Xcheck:jni)
         run: crates/playd-android/jvm-check/run.sh
       - name: cargo deny

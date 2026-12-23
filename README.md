@@ -7,9 +7,9 @@
 
 A personal diary of video game play across PS5 and PS4, Switch and Switch 2, Xbox Series S, Steam (Steam Deck and PC) and
 the Mac, built from each platform's own records, plus exact session times where a device can tell. It runs on an NVIDIA
-SHIELD (a small Kotlin app with no third-party libraries) and serves a report web page on your home network; a Swift agent
-on the Mac records Mac sessions and keeps a backup. Everything is read-only against your accounts and stays on your own
-devices. It also runs in Docker on any always-on home machine; see
+SHIELD (a small Kotlin app over Playd's Rust core, with no third-party Android libraries) and serves a report web page on
+your home network; a Swift agent on the Mac records Mac sessions and keeps a backup. Everything is read-only against your
+accounts and stays on your own devices. It also runs in Docker on any always-on home machine; see
 [Run it on a home server](#run-it-on-a-home-server-docker).
 
 The design, contracts and a log of what was built and verified are in [docs/PLAN.md](docs/PLAN.md).
@@ -73,7 +73,8 @@ Not built: the TV console-on watcher (WP6) and the console sessions that depend 
 
 Instead of a SHIELD, Playd can run in Docker on any machine that stays on: a NAS, a Raspberry Pi 4 or newer (64-bit OS),
 a small Linux server, or a Windows PC with Docker Desktop. The image (`ghcr.io/robhannan/playd`, for `amd64` and `arm64`)
-is the same collector, report and receiver as the SHIELD app, about 80 MB, and uses about 65 MB of memory when idle.
+is the same Rust collector, report and receiver as the SHIELD app: one static program of about 12 MB that uses under
+20 MB of memory when idle.
 The [installation guide](#installation-guide) below is for the SHIELD; the Mac agent and the API keys work the same way
 for both.
 
@@ -85,7 +86,7 @@ Copy [compose.yaml](compose.yaml) (and the [docker](docker) folder if you want H
 
 The report is on port 8473 (`http://<server-ip>:8473`). Two named volumes hold the state: `data` (the database, icons
 and the encrypted secrets) and `keys` (the key that encrypts the secrets, kept apart so a copy of `data` alone gives
-away no secrets). The container runs as user 10001 and is limited to 256 MB of memory. Days and weeks are
+away no secrets). The container runs as user 10001 and is limited to 128 MB of memory. Days and weeks are
 counted in the time zone set in **Settings → This server → Time zone**, or, until you set one there, the container's
 `TZ` (UTC unless you uncomment the `environment` and `TZ` lines in `compose.yaml`). Changing it rebuilds every play day
 from the stored observations, which takes a moment. Set `PLAYD_URL` in `environment` too, to the address
@@ -175,14 +176,16 @@ The database lives in the `data` volume. Back it up with the Mac agent (as on th
 Losing `keys` loses only the stored secrets (set them again); losing `data` loses the database (restore it with
 `tools/restore`).
 
-### Trying the Rust server
+### Image tags and building it yourself
 
-Playd is being rewritten in Rust ([docs/PLAN.md](docs/PLAN.md), WP16). Until it replaces the Kotlin server, `latest` stays
-Kotlin, and each change on `main` publishes the Rust server as `ghcr.io/robhannan/playd:rust-<short commit>` (for
-example `rust-74c2a66`; the package's page on GitHub lists them). It is a single static program of about 12 MB with the
-same volumes, port, user and commands, so to try one, back up the `data` volume (above), change `:latest` to that tag in
-`compose.yaml` and run `docker compose up -d`; to go back, change it back. Both read and write the same database and
-secrets.
+`latest` follows `main`; a release tag `v1.2.3` is also published as `1.2.3`, and every published commit as
+`sha-<short commit>` (and `rust-<short commit>`). To stay on one version, put its tag in place of `:latest` in
+`compose.yaml`. `docker compose build` builds the image from this checkout instead (`docker/rust/Dockerfile`; it
+cross-compiles with zig, so it takes a few minutes the first time).
+
+The image replaced an earlier Kotlin one (WP16 in [docs/PLAN.md](docs/PLAN.md)) with the same user, volumes, port and
+commands, and opens the database and secrets that one left in the volumes: `docker compose pull && docker compose up -d`
+is the whole move. Back up the `data` volume first (above).
 
 ## Installation guide
 
@@ -198,7 +201,7 @@ fetching API keys. Placeholders used below: `<shield-ip>` (the SHIELD's address 
 | Android SDK with **platform 36** | `compileSdk`/`targetSdk` are 36, `minSdk` 28 | Point to it with `ANDROID_HOME` or `sdk.dir=` in `android/local.properties`. Android Studio's command-line tools are enough. |
 | `adb` on your PATH | Install, secrets, token, log | The SHIELD runs Android TV 11. |
 | Gradle | none to install | The wrapper (Gradle 9.9.1, Android Gradle Plugin 9.5.1, Kotlin 2.4.21) downloads itself. |
-| Rust (rustup) with the `aarch64-linux-android` target, and the Android **NDK 30.0.16248370** | The SHIELD app's logic, receiver and database are the Rust library `rust/crates/playd-android` (`libplayd_android.so` in the APK) | `rustup` installs the pinned toolchain from `rust/rust-toolchain.toml` by itself; then `rustup target add aarch64-linux-android` (in `rust/`). The NDK: `sdkmanager "ndk;30.0.16248370"` (or let Gradle install it). Node and npm build the report's scripts into the library, as for `:core`. |
+| Rust (rustup) with the `aarch64-linux-android` target, and the Android **NDK 30.0.16248370** | The SHIELD app's logic, receiver and database are the Rust library `rust/crates/playd-android` (`libplayd_android.so` in the APK) | `rustup` installs the pinned toolchain from `rust/rust-toolchain.toml` by itself; then `rustup target add aarch64-linux-android` (in `rust/`). The NDK: `sdkmanager "ndk;30.0.16248370"` (or let Gradle install it). Node and npm compile the report's scripts (`rust/crates/playd-core/web`) into the library. |
 | Node 26 | `tools/*.ts` run directly with `node file.ts` (type stripping, no npm packages, no build step) | `tools/story-coverage` also uses `node:sqlite`. |
 | Xcode Command Line Tools (Swift 6, macOS 14 or newer) | Builds the Mac agent; `tools/keychain.swift` | `xcode-select --install` |
 | `sqlite3`, `curl` | Only for `tools/perf-check` and your own checks | Both ship with macOS. |
@@ -228,7 +231,7 @@ Only one Gradle property is needed, and without it the build succeeds but **Stea
     echo 'playtracker.steamId=<your-steam-id-64>' >> android/local.properties
 
 Your Steam profile's **Game details** must be set to Public, or the API returns no games. The report colours and the brand
-SVGs are read from `android/app/src/main/res/values*/colors.xml` and `brand/` at build time (by the `:core` module): nothing to configure.
+SVGs are read from `android/app/src/main/res/values*/colors.xml` and `brand/` at build time (by `rust/crates/playd-core/build.rs`): nothing to configure.
 
 ### 4. Build and install
 
@@ -238,9 +241,10 @@ SVGs are read from `android/app/src/main/res/values*/colors.xml` and `brand/` at
 
 Playd is a debug build on purpose: `tools/get-receiver-token` and `tools/open-report` rely on a debug-only export of the
 receiver token. The build runs cargo for the Rust library first (`:app:cargoAndroid`; about a second when nothing changed). Run the
-unit tests (on the Mac, no device) with `./gradlew --console=plain -q :core:test :server:test testDebugUnitTest` and, in `rust/`,
-`cargo test` (the SHIELD library's own tests are `cargo test -p playd-android`; `crates/playd-android/jvm-check/run.sh` checks its JNI
-layer on a JVM).
+unit tests (on the Mac, no device) with `./gradlew --console=plain -q testDebugUnitTest` and, in `rust/`, `cargo test` and the
+recorded suites `python3 golden/api/run.py` and `python3 golden/host/run.py` (see [rust/golden/README.md](rust/golden/README.md), also
+for changing what they expect). The SHIELD library's own tests are `cargo test -p playd-android`; `crates/playd-android/jvm-check/run.sh`
+checks its JNI layer on a JVM.
 
 Open **Playd** once from the SHIELD's launcher (or `adb shell am start -n io.github.robhannan.playtracker/.android.MainActivity`).
 That starts the receiver (a foreground service) and schedules the hourly job. After a reboot or an update both start on

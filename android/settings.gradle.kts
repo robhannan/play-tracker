@@ -15,10 +15,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "play-tracker"
-include(":core")
-include(":server")
-// The Docker image builds only the home server (-Pplayd.serverOnly=true): without the Android modules no Android SDK is needed.
-if (providers.gradleProperty("playd.serverOnly").orNull != "true") {
-    include(":app")
-    include(":phone")
-}
+// The SHIELD app (a Kotlin shell over the Rust library in rust/crates/playd-android) and the phone app. The logic, report and
+// home server are the Rust workspace in rust/ (WP16).
+include(":app")
+include(":phone")

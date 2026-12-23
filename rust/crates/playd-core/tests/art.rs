@@ -178,9 +178,7 @@ fn the_migration_makes_exactly_one_observation_per_existing_user_row() {
 // ---- ImageChoiceTest ----
 
 fn fixture(rel: &str) -> String {
-    let p = playd_golden::dir()
-        .join("../../android/core/src/testFixtures/resources")
-        .join(rel);
+    let p = playd_golden::dir().join("fixtures").join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 

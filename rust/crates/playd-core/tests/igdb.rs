@@ -25,9 +25,7 @@ fn ago(days: i64) -> String {
 }
 
 fn res(n: &str) -> String {
-    let p = playd_golden::dir()
-        .join("../../android/core/src/testFixtures/resources/igdb")
-        .join(n);
+    let p = playd_golden::dir().join("fixtures/igdb").join(n);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 

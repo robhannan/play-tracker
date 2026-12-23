@@ -52,8 +52,8 @@ What the user should be able to answer from it:
 ## 2. How it works
 
 ```
- remote sources (read-only)              SHIELD app "Playd" (Kotlin)                        viewers
- ──────────────────────────              ───────────────────────────                        ───────
+ remote sources (read-only)              SHIELD app "Playd" (Rust core, Kotlin shell)       viewers
+ ──────────────────────────              ────────────────────────────────────────────       ───────
  Steam Web API         ── totals ─┐
  PSN played games      ── totals ─┤ hourly job ─▶ observations (raw, append-only, SQLite)
  Xbox titles + stats   ── totals ─┤  (sources)          │
@@ -83,7 +83,8 @@ Pieces and where they run:
 
 | Piece | Runs on | Language | Role |
 |---|---|---|---|
-| Playd app | SHIELD | Kotlin, no dependencies | Hourly collection, database, derive, receiver, report |
+| Playd app | SHIELD | Rust library (`rust/`, WP16) under a Kotlin shell with no third-party libraries | Hourly collection, database, derive, receiver, report (the shell: the foreground service, JobScheduler, Keystore, status screen) |
+| Playd server | Docker on any always-on machine (optional, WP15) | Rust, the same code as the SHIELD's library (`playd` binary) | The same, with its own scheduler and key-file secrets |
 | Mac agent | Mac | Swift, no packages | Records Mac game sessions; sends them to the SHIELD when it can; pulls a backup |
 | TV watcher | LG TV (rooted webOS 5) | JavaScript for Node 8 | Records which console is on screen; sends intervals to the SHIELD |
 | Auth helpers | Mac, run by hand | TypeScript (Node 26) | One-time sign-ins (Nintendo, PSN, Xbox) whose results are pushed to the SHIELD |
@@ -91,9 +92,9 @@ Pieces and where they run:
 The TV watcher is what turns "Saturday: 2 h 10 m of a PS5 game" into "Saturday 19:40–21:50". It is optional, **not built**, and
 everything else works without it.
 
-**The jobs (`core/host/Collect.kt`, scheduled by `android/CollectJob.kt`).** The hourly job (JobScheduler id 1, periodic 60 min with 15 min flex, any network, persisted) runs each
+**The jobs (`rust/crates/playd-host/src/collect.rs`, scheduled by `android/CollectJob.kt` on the SHIELD and `scheduler.rs` on a server).** The hourly job (JobScheduler id 1, periodic 60 min with 15 min flex, any network, persisted) runs each
 enabled source with a 20 s limit inside a 60 s wall cap, writes its observations, then runs the enrichment phases in this order: achievements and
-trophies (with their items, icons and Xbox unlock dates), derive (followed by the story results, `StoryRunner`), SteamGridDB, IGDB. A phase starts only
+trophies (with their items, icons and Xbox unlock dates), derive (followed by the story results, `derive.rs`'s story runner), SteamGridDB, IGDB. A phase starts only
 if enough of the 60 s cap is left, and each has its own request and byte caps.
 If an app is actually playing audio (a started player, not just an open output) the run is deferred 15 minutes by a one-off job (id 2), at most 8 times
 in a row. While achievement items or icons are still being backfilled, a run books a catch-up run 10 minutes later (ids 3 and 4 take turns) until
@@ -129,32 +130,34 @@ lists only active players): Kodi keeps a silent track open after playback stops 
   Before R8: Kotlin with Android's own SQLite, `org.json`, `HttpURLConnection`,
   `JobScheduler`, Keystore. Same build as `~/dev/tv-scrobbler/android`, copied from it: Gradle 9.9.1 wrapper, AGP
   9.5.1 with built-in Kotlin, Kotlin plugin 2.4.21, compileSdk 36, minSdk 28, targetSdk 36, Java 17. Unit tests: JUnit
-  4.13.2 and `org.json:json:20240303` (test-only), run on the Mac with `./gradlew --console=plain -q :core:test :server:test testDebugUnitTest`
-  (`:core` and `:server` are plain JVM modules, so their task is `test`; a bare `testDebugUnitTest` runs only `:app` and `:phone`).
+  4.13.2 and `org.json:json:20240303` (test-only), run on the Mac with `./gradlew --console=plain -q testDebugUnitTest` (`:phone`'s;
+  `:app` has none: its logic is the Rust library's, tested with `cargo test`).
   Package `io.github.robhannan.playtracker`. A separate app from the scrobbler.
-- **`:core` module (WP15, 2026-12-22).** `core/` is its own Gradle module (`android/core`, Kotlin JVM, Java 17), which the Kotlin home
-  server (`:server`) depends on; `:app` did until WP16 R8, and `:core` goes after R7 (see "WP16 · R8" in section 8). `org.json` is `compileOnly` there: the app gets it from Android. Since step 3a every unit test is in `:core` (`:app` has none);
-  helpers tests share (`scriptHas`, `sourceText`, `PhoneFixtures`) and the trimmed API fixtures are `:core`'s test fixtures
-  (`core/src/testFixtures`). Core no longer compiles against `android.jar`, so nothing checks at build time that a JDK API it uses exists on
-  Android 9 (minSdk 28): keep to what Android has.
-- **Keep logic off Android.** Parsing, derive and merge code live in plain Kotlin files that don't import `android.*`,
-  so they're unit-tested on the Mac. Android-specific code (jobs, database, receiver, keystore) stays thin.
-- **Report page scripts.** All TypeScript, in `android/core/src/main/ts/` (2026-12-18; in `android/app` until 2026-12-22). There is one file per script, and each is a classic script, not a module: its own IIFE, so top-level names
-  are global and must not repeat. The few shared globals are `key`/`post` (`api.ts`) and `sgid`/`igid` (`sgdb-id.ts`, `igdb-id.ts`). Shared types are in `shared.d.ts`. `Html.JS` joins `API + SGDB_ID + IGDB_ID + REPORT + GAME_FILTER`, in that order. Kotlin values a script needs travel in the
-  page (the heatmap's CDN host, game page prefix and row cap are in its JSON). Tests match script text with `scriptHas`, which ignores whitespace and quote style.
-  `android/core/package.json` pins one build-time dev dependency, `typescript` 7.1.2 exactly, with its lockfile. This is the npm dependency the rule below asks to justify:
-  the user asked for real type-checking (2026-12-18), and Node's built-in type stripping does none. Nothing from npm ships in the APK, only the compiled
-  JavaScript. `core/build.gradle.kts` runs `npmCi` (`npm ci`), then `compileTs` (`tsc -p tsconfig.json`: strict, ES2022 with DOM libs, `noEmitOnError`, so any type error
-  fails the build), then `generateWebScripts`. That last step writes `build/generated/web/.../core/report/WebScripts.java`, one `String` constant per script
-  (`game-header.ts` becomes `WebScripts.GAME_HEADER`; `.d.ts` files emit nothing), added to `:core`'s sources, so unit tests see it too. All three are incremental (up to date when nothing changed).
-  Building needs `node` and `npm` on the PATH Gradle runs with. `npm run check` (in `android/core`) type-checks without building.
-  The brand SVGs and the report's base colours reach the pages the same way: `generateBrand` writes `core.report.Brand` from `brand/*.svg` and
-  the `report_*` colours in `app/src/main/res/values{,-night}/colors.xml` (BuildConfig fields of the app until 2026-12-22).
+- **Keep logic off Android.** Parsing, derive, merge, the report and the receiver live in the Rust workspace (`rust/`), which has no
+  Android code: `playd-core` does no I/O, `playd-db` and `playd-host` hold the database, HTTP, secrets and scheduling, and the SHIELD-only
+  part is `playd-android`. Everything but the JNI surface is tested on the Mac with `cargo test`. The Kotlin `:core` module (WP15) that
+  held this until WP16 was removed with the Kotlin home server after R8 (2026-12-23, section 8 "WP16 · Cleanup").
+- **Report page scripts.** All TypeScript, in `rust/crates/playd-core/web/ts/` (2026-12-18; in `android/app` until 2026-12-22, `android/core`
+  until WP16's cleanup). There is one file per script, and each is a classic script, not a module: its own IIFE, so top-level names
+  are global and must not repeat. The few shared globals are `key`/`post` (`api.ts`) and `sgid`/`igid` (`sgdb-id.ts`, `igdb-id.ts`). Shared
+  types are in `shared.d.ts`. The report joins `API + SGDB_ID + IGDB_ID + REPORT + GAME_FILTER`, in that order. Values a script needs travel
+  in the page (the heatmap's CDN host, game page prefix and row cap are in its JSON).
+  `web/package.json` pins one build-time dev dependency, `typescript` 7.1.2 exactly, with its lockfile. This is the npm dependency the rule
+  below asks to justify: the user asked for real type-checking (2026-12-18), and Node's built-in type stripping does none. Nothing from npm
+  ships, only the compiled JavaScript. `playd-core`'s `build.rs` runs `npm ci` into Cargo's `OUT_DIR`, then `tsc -p web/tsconfig.json`
+  (strict, ES2022 with DOM libs, `noEmitOnError`, so any type error fails the build) and writes one `&str` constant per script
+  (`game-header.ts` becomes `web_scripts::GAME_HEADER`; `.d.ts` files emit nothing). Cargo reruns it when a script, the tsconfig or the
+  lockfile changes. Building needs `node` and `npm` on the PATH. `npm run check` (in `rust/crates/playd-core/web`) type-checks without
+  building. The brand SVGs and the report's base colours reach the pages the same way: `build.rs` writes `brand.rs` from `brand/*.svg`
+  and the `report_*` colours in `android/app/src/main/res/values{,-night}/colors.xml` (one source of truth: Android's resources need them
+  there, and the Rust build reads them). The web app icons and platform logos are `web/assets/`, embedded with `include_bytes!`.
 - **Rust (WP16, decision 11).** A Cargo workspace in `rust/` (stable toolchain, edition 2024). Only the crates WP16 lists, at exact versions,
   `Cargo.lock` committed, `cargo deny` in CI; a new crate is justified in WP16 first. `cargo test`, `cargo clippy -- -D warnings` and
-  `cargo fmt --check` pass. No `android.*`-style platform code in `playd-core`: I/O lives in `playd-db` and `playd-host`. Behaviour is the
-  Kotlin code's, checked against `rust/golden/` (WP16); a Kotlin module is frozen once its port starts. The rules every port follows (JSON
-  numbers and key order, `payload.toString()` ties, Kotlin string order, whitespace and regex meanings) are in section 8, "WP16 · R2a".
+  `cargo fmt --check` pass. No `android.*`-style platform code in `playd-core`: I/O lives in `playd-db` and `playd-host`. Behaviour is checked
+  against `rust/golden/` (first written by the Kotlin code, Rust-owned since the cleanup after R8): a change on purpose is blessed
+  (`PLAYD_BLESS=1 cargo test`, `run.py --bless`; rust/golden/README.md) and the diff committed with it. New features are written in Rust
+  only. The Kotlin-compatibility rules the port followed (JSON numbers and key order, `payload.toString()` ties, Kotlin string order,
+  whitespace and regex meanings) are in section 8, "WP16 · R2a"; they still matter for databases the Kotlin code wrote.
 - **Mac agent.** Swift 6.4, no third-party packages.
 - **TV watcher.** Plain JavaScript for webOS 5's Node 8 (no TypeScript, nothing newer than Node 8 supports).
 - **Auth helpers.** TypeScript run with Node 26 on the Mac, no npm dependencies unless one is justified here.
@@ -205,46 +208,16 @@ here.
 play-tracker/
   docs/PLAN.md              this file
   README.md  CLAUDE.md      install guide and usage; rules for agents
-  brand/                    Playd logo and report SVGs (inlined into :core's Brand at build time)
-  Dockerfile                the home server image (WP15 step 5): builds :server only (-Pplayd.serverOnly=true), jlink runtime on Alpine, user 10001
-  compose.yaml              playd (volumes data and keys, port 8473, mem_limit 256m, init) and an optional Caddy proxy (profile https, docker/Caddyfile)
-  docker/rust/              the Rust server's image (WP16 R6): Dockerfile (+ .dockerignore), build.sh and zig-cc/zig-ar (static musl cross builds),
-                            smoke/ (smoke.py, the image's smoke test and measurements; seed.py, a made-up history of realistic size)
-  .github/workflows/        server-image.yml: :core and :server tests, then the amd64 and arm64 image, published to GHCR from main and tags;
-                            rust.yml: the Rust workspace's fmt, clippy, tests and cargo deny (WP16); android-apps.yml: the SHIELD APK with
-                            its Rust library and :phone (WP16 R8);
-                            rust-image.yml: the Rust image for amd64 and arm64, smoke-tested, published from main as playd:rust-<sha> only (R6)
-  android/                  the Kotlin build (Gradle 9.9.1 wrapper, AGP 9.5.1, Kotlin 2.4.21; no libraries): modules :core, :app, :phone
-    core/                   :core, plain Kotlin JVM module shared by the SHIELD app and the home server (WP15); `./gradlew :core:test`
-      package.json tsconfig.json src/main/ts/   the report's page scripts (section 3), compiled into WebScripts
-      src/testFixtures/     helpers and trimmed API fixtures shared by :core's and :app's tests
-      src/test/…            unit tests for core/ (JUnit; run on the Mac)
-    core/src/main/java/io/github/robhannan/playtracker/
-      core/                 plain Kotlin, no android.* imports, unit-tested on the Mac
-        Model.kt            Observation, Source, Kind, payload types (4.3)
-        Http.kt Inbox.kt Export.kt NetBytes.kt ReceiverHttp.kt   HTTP abstraction, secrets inbox rules, export/restore paging, the receiver's request handling (4.4)
-        db/                 the database, on any SQLite (WP15 step 2): SqlDb, SqlCursor, SqlStatement (Java interfaces with Android's names and meanings), SqlOpener;
-                            Db (schema 4.2 and migrations: Db.create, Db.upgrade; every read and write), ReportQueries (the report's reads), DbStoryStore
-                            (StoryStore over story_result), PhoneIconRows (android_icons)
-        sources/            SteamParse, PsnParse, XboxParse, NintendoParse, PsnTokenCall, FakeSource (pure parsing/diffing)
-        derive/             Derive, Totals, Games, ImportDays, Debounce, Synthetic (benchmark data)
-        ach/                achievements and story: Ach, AchSteam, AchPsn, AchItems, AchItemsPsn, AchGpg (the Mac's Google Play Games push), XboxDates, Story, StoryResults, StoryOverride, StoryCoverage
-        goals/              Goals (custom per-game goal lists and progress, kind `goal`), GoalText (the typed list format, templates), GoalIcons
-        art/                Art (image-host allow-list, platform URLs), Sgdb (SteamGridDB), ArtDecision
-        igdb/               Igdb, IgdbMeta, IgdbPin, IgdbRun, Discover, BulkPlayed (paste parsing, browse and match queries)
-        report/             Html (the report), GamePage, GameHeader, AchView, StoryView, GoalView, IgdbView, ArtView, Hero, Heatmap, PlatformCharts, GameFilter,
-                            Resolve (POST bodies), BulkPlayedView (Add played games), Qr, ReportLink, Favicon, TvStatus (the status screen's content), icons,
-                            Replay (a year's stats), ReplayPage (the year-end Replay at /replay); Brand and WebScripts are generated
-        host/               what used to be Android glue (WP15 step 3a), on any platform through Host (db, SecretStore, files dir, build flags, booking runs,
-                            icon re-encoding), Platform (clock, CPU, network bytes) and Journal (the log's sink)
-          Collect.kt        one collect run: sources, derive, then the phases below (the SHIELD's CollectJob schedules it)
-          ReceiverServer.kt the LAN HTTP server (4.4): accept thread, a thread per request, the routes' storage; ReportWeb.kt the report hooks;
-                            ServerActions.kt the home server's Settings: its status and POST /v1/server (WP15 step 6; report/ServerPanel.kt renders it)
-          Sources.kt Http.kt (UrlHttp)   which sources are enabled; HttpURLConnection client
-          AchPhase.kt SgdbPhase.kt IgdbPhase.kt StoryRunner.kt DeriveRunner.kt   enrichment phases and the derive/story runners
-          DiscoverStore.kt ReplayCover.kt PhoneIcons.kt   Discover's rows, Replay's cover, phone icons (the check, then PhoneIconRows)
-        sources/            also SteamSource, PsnSource, XboxSource, NintendoSource (call Http, hand JSON to the parsers; WP15 step 3a)
-    app/src/main/java/io/github/robhannan/playtracker/   :app, the SHIELD app: a Kotlin shell over the Rust library (WP16 R8; no :core)
+  brand/                    Playd logo and report SVGs (inlined into playd-core's brand.rs at build time)
+  compose.yaml              playd (built from docker/rust/Dockerfile; volumes data and keys, port 8473, mem_limit 128m, init) and an
+                            optional Caddy proxy (profile https, docker/Caddyfile)
+  docker/rust/              the home server's image (WP16 R6): Dockerfile (+ Dockerfile.dockerignore), build.sh and zig-cc/zig-ar (static
+                            musl cross builds), smoke/ (smoke.py, the image's smoke test and measurements; seed.py, a made-up history)
+  .github/workflows/        rust.yml: the Rust workspace's fmt, clippy, tests, the recorded API and host suites, the JNI check and cargo deny;
+                            rust-image.yml: the image for amd64 and arm64, smoke-tested, published to GHCR as playd:latest (main),
+                            :<version> (v* tags), :sha-<sha> and :rust-<sha>; android-apps.yml: the SHIELD APK with its Rust library and :phone
+  android/                  the Kotlin build (Gradle 9.9.1 wrapper, AGP 9.5.1, Kotlin 2.4.21; no libraries): modules :app and :phone
+    app/src/main/java/io/github/robhannan/playtracker/   :app, the SHIELD app: a Kotlin shell over the Rust library (WP16 R8)
       android/              Android glue
         Native.kt           the JNI surface: `Native` (calls into libplayd_android.so) and `NativeShell` (what the library asks of Android:
                             Keystore secrets, JobScheduler bookings, the log, the uid's traffic, the PNG codec)
@@ -254,36 +227,33 @@ play-tracker/
         MainActivity.kt     status screen on the TV (own :ui process, native views) drawn from Native.status (TvStatus) and Native.qr
         TokenExportActivity.kt   debug-only, DUMP-guarded token export for the tools
         Journal.kt          FileJournal: the log (files/log.txt, logcat), the library's lines included
-    server/                 :server, Playd on a home server (WP15 step 3b; sqlite-jdbc and org.json, pinned): `./gradlew :server:installDist`, then
-                            build/install/playd/bin/playd [serve | setup-code | token | secret set|list|delete]; `./gradlew :server:test`
-      src/main/java/io/github/robhannan/playtracker/server/
-        Main.kt             main: PLAYD_DATA, PLAYD_KEY_FILE, PLAYD_PORT, PLAYD_DEBUG, PLAYD_URL; the commands
-        Cli.kt              setup-code, secret set (stdin or a hidden prompt; Settings' checks), secret delete, reading the value
-        JdbcSql.kt          core's SqlDb over JDBC with Android's meanings (one writer, WAL readers, nested transactions), JdbcOpener (user_version)
-        FileSecrets.kt      the key-file-encrypted secrets store (same file format as the SHIELD's), key file choice and making
-        Scheduler.kt        hourly, catch-up and early runs on one thread (the SHIELD's JobScheduler bookings, no audio deferral)
-        ServerHost.kt       core's Host on a server; ImageIO phone-icon check; stdout log; CPU and /proc/self/net/dev meters
+    app/src/main/res/values{,-night}/colors.xml   the report's base colours too (read by playd-core's build.rs)
     phone/                  the Android phone app (WP14 part A; package io.github.robhannan.playtracker.phone, minSdk 29, same toolchain, no libraries)
       src/main/java/io/github/robhannan/playtracker/phone/
         core/               plain Kotlin, unit-tested on the Mac: SessionMachine (+ events), GameRules, PhoneState (state, spool, gaps) and PhoneRun, Wire, Send, PairLink
         android/            glue: PhoneJob (JobService, Runner, Http), Usage (UsageStatsManager, PackageManager), Storage (SecretStore, Store, Log), MainActivity
-  rust/                     the Rust rewrite (WP16): Cargo workspace (rust-toolchain.toml pins 1.100.0, edition 2024; Cargo.lock, deny.toml); `cargo test`
-    crates/playd-core/      no I/O; modules mirror core's packages. R2a: model (Model.kt), json (org.json's opt* meanings, JNum, org.json text,
-                            canonical order), zone (LocalZone, LocalDate, Instant), text (Kotlin string order, trim, case, \p{M}/\p{L} classes,
-                            NFKD/NFD folding, `pat`: the few Java regexes as matchers), derive/ (Derive, Totals, Games, ImportDays, Debounce,
-                            SessionSql). Parsers, achievements, story, goals, art, report come in R2's other parts and R3
-    crates/playd-db/        the database (R1): open with JdbcSql's meanings, schema v19 (schema_sql.rs is Db.kt's SQL verbatim), Row getters;
-                            derive.rs (R2a: readDeriveInput, replaceDerived, signature); other queries come with their callers in R2 to R5
-    crates/playd-golden/    dev-dependency only: reads rust/golden/ and compares with readable diffs (tables as multisets, JSON by value, HTML)
-    crates/playd-host/      collect run, receiver, secrets, scheduler behind a Host trait (R4, R5); ServerHost is the production one
-    crates/playd/           the binary (R5a): serve, token, setup-code, secret set|list|delete
+  rust/                     Playd itself (WP16): Cargo workspace (rust-toolchain.toml pins 1.100.0, edition 2024; Cargo.lock, deny.toml); `cargo test`
+    crates/playd-core/      no I/O: model, json (org.json's meanings), zone, text, sources/ (parsers and diffs), derive/, ach/ (achievements,
+                            story, story_coverage), goals/, art/, igdb/, report/ (the report, game pages, Replay, Settings), receiver rules
+      build.rs              compiles web/ts with tsc into web_scripts.rs; brand.rs from brand/*.svg and the app's report colours
+      web/                  the report's page scripts (package.json, package-lock.json, tsconfig.json, ts/) and assets/ (web app icons,
+                            platforms/ logos), embedded in the binary and the SHIELD library
+      examples/story_coverage.rs   tools/story-coverage's classifier run
+    crates/playd-db/        the database: open with JdbcSql's meanings, schema and migrations (schema_sql.rs), every read and write
+    crates/playd-golden/    dev-dependency only: reads rust/golden/ and compares with readable diffs; PLAYD_BLESS=1 rewrites (README there)
+    crates/playd-host/      collect run, phases, receiver and routes, secrets, scheduler behind a Host trait; ServerHost is the server's;
+                            examples/golden_api.rs and host_probe.rs are the hosts of the recorded suites
+    crates/playd/           the server binary: serve, token, setup-code, secret set|list|delete
     crates/playd-android/   the SHIELD library (R8): AndroidHost, the app's state, the status screen's JSON, jni.rs (the one module with
                             unsafe code); build-android.sh (the NDK build :app runs), jvm-check/ (the JNI layer on a JVM, -Xcheck:jni)
-    golden/                 what the Kotlin code produces, for the Rust tests (R0's `playd golden`)
-      schema/               v19.sql (the Kotlin server's sqlite_master) and kotlin-v19.db, made by make.sh (R1)
-      derive/ parsers/ pages/ api/   R0's corpus (README.md: layout, formats, comparison rules)
+    golden/                 expected output for fixed inputs, Rust-owned (README.md: layout, formats, comparison rules, blessing)
+      fixtures/             trimmed, anonymised API answers the tests and corpus read
+      parsers/ derive/ pages/   R0's corpus, compared by cargo test
+      schema/               v19.sql and kotlin-v19.db (made by the Kotlin server in R1; Rust must keep opening them); vN.sql for later versions
+      api/                  the receiver suite: run.py, seed/*.sql, expected/<mode>.jsonl (R4)
+      host/                 the host suite: run.py, expected/<section>.json, kotlin-secrets/ (R5)
   mac-agent/                Swift package: play-tracker-agent, Makefile, LaunchAgent template (WP5, backup in WP10)
-  tools/                    Mac-side tools: push-secret, get-receiver-token, set-mac-agent-token, open-report, restore, story-pin, story-coverage,
+  tools/                    Mac-side tools: push-secret, get-receiver-token, set-mac-agent-token, open-report, restore, story-pin, story-coverage (cargo),
                             import-psn-gdpr, import-play-activity.ts, auth-nintendo.ts, auth-ea.swift, psn-spike.ts, perf-check, keychain.swift
   tv/                       webOS watcher: play-tracker-tv.js (asks for an early run when a console stops; WP6 step 5), install.sh, start.sh, test.js
   data/                     gitignored: captures, backups
@@ -1142,14 +1112,16 @@ Rust and 3 to 5 weeks of agent work, most of it in the report.
   back up the database, switch the home server to the `rust-<sha>` image, watch a day of hourly runs and the report, then move `latest` to
   the Rust image. Rollback is pointing compose at the Kotlin image's sha tag; the database and secrets are shared formats. R8 runs
   alongside R7 rather than after it.
+  *Replaced (2026-12-23, decision 13):* no shadow run and no home-server switch (there is no home server); the Rust image took `latest` and
+  the version tags in the cleanup after R8, and the Kotlin `:server` and its Dockerfile were removed then, not kept for rollback.
 - **R8. The SHIELD** (after D1). With D1's recommendation: build `playd-core`, `-db` and `-host` as a library for `aarch64-linux-android`
   (NDK, no other change to the toolchain), and cut `:app` down to a Kotlin shell: the foreground service, `JobScheduler` and audio deferral,
   the Keystore store (it decrypts a secret when the Rust side asks for it, through a small hand-written JNI surface), the status screen fed
   by Rust's `TvStatus`, and `BootReceiver`. The receiver socket, the collect run and the database move into the library (`rusqlite`
   instead of Android's SQLite, same file). Then `:core` is deleted and there is one implementation. Its own PR, install asked for first, and
   `tools/perf-check` inside the section 3 budget, as for 3a.
-  *Done in code 2026-12-23 (section 8, "WP16 · R8"), not yet installed.* `:core` is not deleted yet: the Kotlin `:server` uses it and stays
-  one release after R7 for rollback; deleting `:core` (and `:server`) is that later cleanup.
+  *Done in code 2026-12-23 (section 8, "WP16 · R8"); the install is the user's.* `:core` and `:server` were deleted in the cleanup after
+  R8 (decision 13; section 8, "WP16 · Cleanup"): there is one implementation.
 
 **Rust server budget** (proposed; measured in R6 the way WP15 step 5 was):
 
@@ -1158,7 +1130,7 @@ Rust and 3 to 5 weeks of agent work, most of it in the report.
 | Hourly run: CPU, wall time, network | as now: ≤ 5 s, ≤ 60 s, ≤ 1 MB on average |
 | Receiver idle | 0 % CPU, no timers besides the scheduler's one sleep |
 | Memory idle after a run (container) | ≤ 20 MB (Kotlin measured 63 MiB) |
-| Memory peak, report and Replay rendering | ≤ 48 MB; `mem_limit` lowered from 256m to 128m |
+| Memory peak, report and Replay rendering | ≤ 48 MB; `mem_limit` lowered from 256m to 128m (done in the cleanup after R8) |
 | Start-up to a served report | ≤ 1 s on a Raspberry Pi 4 |
 | Image | ≤ 25 MB (Kotlin 78 MB) |
 
@@ -1218,7 +1190,7 @@ WP16 Rust rewrite: after WP15, only when the user asks
 | WP13 TV Home card | Open, only on request |
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
 | WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82). Step 3b (`:server`) built, tested and run on the Mac against the SHIELD's observations (PR #85). Step 4 (sign-in codes, secrets CLI) built and tested on the Mac (PR #86). Step 5 (image, compose file, CI, README) built and run in Docker on the Mac against the SHIELD's observations, inside the server budget (PR #87). Step 6 (Settings "This server", sign-in and pairing codes, `PLAYD_URL`, neutral wording) built and tested on the Mac. Step 6 merged (PR #88). The time zone setting built and tested on the Mac. Still open: checking the phone app and the Mac agent against a server |
-| WP16 Rust rewrite | Planned and started 2026-12-22 (steps R0 to R8 in WP16; decisions 10 and 11) |
+| WP16 Rust rewrite | Started 2026-12-22 (decisions 10 and 11). R0 to R6 and R8 merged 2026-12-23; R7 replaced by decision 13; the Kotlin `:core` and `:server` deleted in the cleanup after R8 (tests and golden files Rust-owned, the Rust image is `latest`). The R8 SHIELD install is the user's |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
 Parental Controls app linked plus a Nintendo sign-in (WP4); a short test session per platform (WP1–WP6); whether the TV
@@ -1243,7 +1215,7 @@ watcher joins input-home (WP6).
      (`POST /v1/gpg`, receiver token). Updates therefore arrive when the Mac is on (decision 1: it is off most of the day), not hourly; the SHIELD only stores what it is sent.
 
 10. Home server and language (2026-12-22): Playd should also run in Docker on any always-on machine (WP15), **for other people**, not only the user.
-    It stays Kotlin for that, sharing `core/` with the SHIELD build. A Rust rewrite is wanted later as a separate job (WP16), behind the HTTP API and
+    It stays Kotlin for that, sharing `core/` with the SHIELD build (until WP16: both are Rust since R8, decision 13). A Rust rewrite is wanted later as a separate job (WP16), behind the HTTP API and
     schema as the contract. "No third-party libraries" applies to the SHIELD only. The server budget and the secrets key are as in WP15's decisions
     (both proposed by the coordinator; the budget to be checked against measurements). A WP15 change gets a pull request before it is installed on the SHIELD.
 
@@ -1254,7 +1226,14 @@ watcher joins input-home (WP6).
 12. R7 shortened (2026-12-23): there is no Raspberry Pi, and the week-long side-by-side run of WP16 R7 is dropped. The switch is: back up the
     database, point the home server at the `rust-<sha>` image, watch a day of hourly runs and the report, then move `latest` to the Rust image.
     Rollback is pointing compose at the Kotlin image's sha tag (the database and secrets are shared formats). R8 (the SHIELD) runs alongside
-    R7, not after it.
+    R7, not after it. *Replaced by 13 where they conflict.*
+
+13. WP16 finished after R8 (2026-12-23): **no feature freeze, no shadow run, fix forward.** There is no home server or Raspberry Pi: the
+    SHIELD is the only always-on device, so R7's switch has nothing to watch and the real-world validation is the R8 SHIELD install. New
+    feature work goes into Rust only. The Kotlin `:server` is not kept for rollback: it, `:core`, their tests, the Kotlin Dockerfile and
+    `server-image.yml` are deleted, the Rust image takes `latest` and the version tags, and the tests and golden files are Rust-owned
+    (blessed from Rust when behaviour changes on purpose). This ends D3's freeze (decision 11) and replaces decision 12's day of watching
+    the home server and its rollback to the Kotlin image.
 
 ## 8. Findings
 
@@ -4842,3 +4821,77 @@ achievements and Replay all answered 200; the status screen drew all 11 sources 
   what the Kotlin app sent (all sources and Replay covers). After it, the next early run had every source ok, EA in 1 s.
 - The home server image still sends `Java/17`, as the Kotlin server did, so EA would time out there too. Left for the server's own fix
   (send a browser User-Agent on EA's GraphQL query, as its sign-in exchange already does) when someone runs the image.
+
+### WP16 · Cleanup after R8: the Kotlin server and core retired (2026-12-23)
+
+**Decision recorded first (user, 2026-12-23; decision 13 in section 7, replacing decision 12 where they conflict).** No feature freeze, no
+shadow run (there is no home server or Raspberry Pi; the SHIELD is the only always-on device), fix forward. The real-world validation is the
+R8 SHIELD install, done separately by the user. New feature work goes into Rust only. The Kotlin `:server` is not kept for rollback.
+
+**Tests made Rust-owned first, then the Kotlin code deleted.** Until now `rust/golden` was written by Kotlin (`./gradlew :server:golden`,
+checked in CI) and `golden/api/run.py` and `golden/host/run.py` ran Kotlin and Rust side by side. Their coverage is kept without a JVM:
+- **Corpus** (`parsers/`, `derive/`, `pages/`): kept as it is (the files Kotlin last wrote). `playd-golden` gained a bless mode:
+  `PLAYD_BLESS=1 cargo test` makes `assert_table`, the new `assert_json_file(rel, pointer, value)` and `assert_html` write the Rust result
+  into the golden file instead of failing, and only when it differs by the comparison rules, so blessing a clean tree changes nothing. The
+  JSON tests now name their file (`golden_sources`, `golden_ach`, `golden_igdb_sgdb`) so bless knows where to write. A table keeps its
+  surviving rows in order and appends new ones (order is cosmetic: tables compare as multisets); case files are written two-space, keys
+  sorted, which reproduced the case file tried (`sgdb/search-portal2.json`) byte for byte. Checked by breaking a table row, a parser case and a page, then
+  blessing: all three came back (the table row moved to the end).
+- **Schema.** `playd-db`'s fresh-schema test compares with `schema/v<VERSION>.sql`; a new version's file is written by bless. `v19.sql` and
+  `kotlin-v19.db` stay as the Kotlin server's reference (Rust must keep opening databases it made); `make.sh` went with `:server`.
+- **Receiver suite** (`golden/api/run.py`): runs the Rust `golden_api` host only. Before the deletion the Kotlin host (`GoldenApi.kt`)
+  recorded each mode once: its seed database as a `sqlite3` dump with `user_version` (`api/seed/handmade.sql`, `saved.sql`; the other three
+  modes share the first), and its run as `api/expected/<mode>.jsonl`: per request the first line and length, status, headers and body (JSON
+  parsed with numbers by value, long strings and bodies by SHA-256 and length, short text as is), per checkpoint the rows each table gained
+  or lost (over 40 by count and hash) and the fakes that changed, and each drain's `derived`/`idle`. 5,609 lines, 1.2 MB with the seeds. The
+  Rust host then matched every line (1,987 cases: 1,011 home, 957 SHIELD, 5 saved, 14 unprovisioned, the same counts as the live
+  comparison) on a seed restored from the dump, and `--bless` from Rust rewrote the four files byte for byte. The request's own bytes are
+  not hashed: a restore sends back what the export answered, in that host's key order (Kotlin's `HashMap`, Rust's sorted).
+- **Host suite** (`golden/host/run.py`): runs the Rust `playd` and `host_probe` only, against `host/expected/{cli,scheduler,collect,sources,
+  phases}.json` (784 KB), recorded from the Kotlin `HostProbe.kt` and `playd` with the old runner's Kotlin-only normalising (its extra
+  `golden` usage lines; temp paths as `<data>`/`<tmp>`). Rust matched all of it (29 CLI runs, 46 scheduler cases, the collect run's 17
+  tables and 25 rows, 68 source cases with 167 requests and 89 spaced gaps, 75 phase cases with 381 rows), and `--bless` reproduced it.
+  Secrets: Rust writes and reads its own store (raw and passphrase keys), and reads `host/kotlin-secrets/{raw,passphrase}/`, stores the
+  Kotlin server wrote under the fixed fake keys beside them (64 KB, placeholder values only), to the same values. Those are not blessed.
+- **Regenerating on purpose:** `PLAYD_BLESS=1 cargo test --locked` (add `--no-fail-fast` to bless every test binary in one run), `python3
+  golden/api/run.py --bless`, `python3 golden/host/run.py --bless`, from `rust/`, then review `git diff rust/golden`. CI runs the compare
+  side only. README: `rust/golden/README.md` (and `api/README.md`).
+
+**What moved where** (the Rust build read these from `android/core`):
+- The report's page scripts and their build (`package.json`, `package-lock.json`, `tsconfig.json`, `src/main/ts`) and the report assets
+  (web app icons, `platforms/` logos) → `rust/crates/playd-core/web/` (`ts/`, `assets/`). Inside the crate that compiles and embeds them,
+  so `include_bytes!` paths are short, the crate is self-contained and the image's context filter only needs `rust/`. A top-level `web/`
+  was the other option; nothing outside playd-core reads these files. `tsconfig.json`'s `rootDir` is `ts`, so the compiled names and text
+  are unchanged.
+- The trimmed API fixtures (`src/testFixtures/resources`) → `rust/golden/fixtures/` (the corpus's `inputs` are relative, so unchanged).
+- The report colours stay in `:app`'s `values{,-night}/colors.xml`: Android needs them as resources and `build.rs` reads them, so there is
+  one source of truth.
+- `build.rs`, `web_app.rs`, `platform_logos.rs`, the tests' fixture paths, `docker/rust/Dockerfile` (copies only the two colour files from
+  `android/`), its `.dockerignore`, the workflows' path filters and `:app`'s `cargoAndroid` inputs follow. The root `.dockerignore` (the
+  Kotlin image's) is gone too.
+
+**Deleted:** `android/core` and `android/server` (with their tests), the top-level `Dockerfile`, `.github/workflows/server-image.yml`,
+`rust/golden/schema/make.sh`, the Kotlin parts of `rust.yml` (the parity runs need no JVM; a JDK stays only for the JNI check, which drives
+the library from plain Java classes), `settings.gradle.kts`'s `:core`, `:server` and `playd.serverOnly`, and the catalog's
+`sqlite-jdbc` and `kotlin-jvm` entries. A stray `rust/golden/host/__pycache__/*.pyc` that was committed is removed.
+
+**Images and compose.** `rust-image.yml` publishes what the Kotlin image did: `latest` from main, `<version>` from a `v*` tag, `sha-<short>`,
+plus R6's `rust-<short>`; a manual run publishes too, as before. `compose.yaml` builds `docker/rust/Dockerfile` and `mem_limit` is 128m
+(R6 measured 10 MiB peak; the smoke test runs at 128m). README's home server section describes the Rust image and the move from the
+Kotlin one (same volumes; back up first).
+
+**Tools.** Only `tools/story-coverage` used Kotlin (it ran `:core`'s `StoryCoverageRunTest` through Gradle). It now runs
+`cargo run -p playd-core --example story_coverage` over the existing Rust `story_coverage::report`; checked on an invented database. No
+other tool used Gradle or `android/core`.
+
+**Checks.** In rust/: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (680 passed) and
+`cargo deny check` passed; `python3 golden/api/run.py` and `python3 golden/host/run.py` matched as above (they start no JVM); `PLAYD_BLESS=1 cargo test` and both `--bless` runs left the tree unchanged. `crates/playd-android/jvm-check/run.sh` passed. In
+android/ (JDK 17): `./gradlew :app:assembleDebug :phone:compileDebugKotlin` passed, the APK carries `lib/arm64-v8a/libplayd_android.so`.
+No device, adb, real credential, user database or live source was used.
+
+**Not verified here.** The image build: there is no Docker on this Mac, so `docker/rust/Dockerfile`'s narrower `COPY` and context filter
+are checked by CI's `rust-image.yml` smoke job on the PR. The publish tags only show on the first push to main or a `v*` tag.
+
+**Left as history.** Sections 4.2 to 4.5 and the WP texts still name Kotlin files (`core/Model.kt`, `android/Secrets.kt`, …) where they
+describe contracts as built; the Rust modules keep the meanings (each says which Kotlin file it ports). Updating those names is
+documentation work for later.
