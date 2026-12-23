@@ -31,17 +31,59 @@ Shared rules that apply to all of it:
 
 - Records per title: total time, days played, average per day; a daily calendar; step counts. History since system
   setup.
-- Data: the `ptm:play` service (play history event log: title launches and exits with timestamps, probably a fixed
-  length) and the Activity Log app's own system save (likely holds the per-day and lifetime totals).
+- Data: the PTM system save holds the full event log (`PlayHistory.dat`); the Activity Log app's save holds hourly
+  and per-title totals derived from it (`pld.dat`). Both verified below.
 - Not logged: `.3dsx` apps started from the Homebrew Launcher. CIAs, forwarders and cartridges are logged.
-- **Plan:** a small homebrew `.3dsx` app (C, devkitARM + libctru). Under Luma the Homebrew Launcher has access to all
-  services. It reads `ptm:play` and copies the Activity Log save, and writes JSON/CSV to the SD card. A Mac tool
-  (`tools/import-3ds`) imports it as `import:3ds`.
-- Don't post straight from the 3DS to the receiver: it would put the bearer token on the SD card. Only reconsider if
-  the receiver gains device pairing with a limited token.
-- **First spike:** GodMode9 NAND backup → tiny app copies the raw `ptm:play` history and the Activity Log save to the SD
-  card → compare with the Activity Log screen to find where the full history lives.
-- Ongoing: rerun the app now and then; dedupe on (title, date). A background Luma module is possible but not needed.
+- **Backfill (in progress, 2026-12-23):** GodMode9 copies the PTM save (`1:/data/<id0>/sysdata/00010022/00000000`) to the
+  SD card; `tools/import-3ds` reads it on the Mac (no homebrew app needed) and posts `import:3ds` daily observations.
+  The server has a `nintendo3ds` platform (label "3DS", gold, the 3DS wordmark) and keeps an import day's own platform
+  (only `ps` days are reconciled with PSN). Names: the history has none; `--names` takes a `<title id>\t<name>` file, kept with the
+  data (`~/play-tracker-data/3ds/names.tsv`), never in the repo. Built once (2026-12-23): the installed titles' SMDH long
+  names from the SD card (pyctr with `movable.sed` from the essential backup and `boot9.bin`; titles needing a seed fail
+  without SEEDDB), then whole public lists matched locally, so no title id leaves the Mac: hax0kartik/3dsdb's eShop
+  lists for 3DS ids (cartridge games share the eShop id) and GameTDB's DS list for game codes. Homebrew installed as
+  CIAs (FBI, Checkpoint, PKSM, the Homebrew Launcher loader, Luma Updater) is logged like a game: left out of the list.
+  `--skip-unnamed` sends the rest without the titles nothing named.
+- **Ongoing uploads (later): a homebrew app posts straight to the receiver.** Under Luma it reads `PlayHistory.dat`
+  directly (PTM save archive, no GodMode9), turns it into the same `import:3ds` daily observations (the logic of
+  `tools/import-3ds`), sends only days after its last upload (it keeps the event index it got to) and leaves out the
+  current, incomplete day; `dedupe_key`s make a resend harmless. Plain `http://` on the LAN, as the phone pairs (the
+  3DS's TLS is too old to matter). Opened by hand; a background Luma module is possible but not worth it.
+  - **Not the receiver token.** It would sit on the SD card with full access. Add a 3DS token like the phone's: made by
+    the receiver, accepted only for `POST /v1/observations` with source `import:3ds` (anything else 403), shown as a
+    pairing QR code (the 3DS camera can read it) or a short code to type. Installed as a CIA the app has its own save
+    data, encrypted to the console: keep the token there, not in a plain SD file.
+  - Refuse to upload while the clock looks wrong (before 2011-02-26, or behind the last upload) and say to set it.
+  - WPA2 only: a WPA3-only network won't do.
+
+### Verified from a NAND backup (2026-12-23)
+
+Decrypting needs the NAND backup plus `boot9.bin` (GodMode9 `M:`); the OTP comes from the essential backup embedded in
+the NAND. pyctr decrypts CTRNAND; the save container (DISA → SAVE filesystem) needed a small hand-written reader.
+All integers little-endian; times count from 2000-01-01 in console local time (no time zone).
+
+- **PTM system save `sysdata/00010022`** → `PlayHistory.dat` (the full event log, up to the present) and
+  `Pedometer.dat`.
+  - Header: u32 0, u32 used-entry count. Then 12-byte entries: u32 title id high, u32 title id low, u32 info.
+    `info >> 4` = minutes, `info & 0xF` = event type. Capacity 73,000 entries; bytes past the count are garbage.
+  - Not wrapped after 13 years of use (19,842 entries), so it covers everything since system setup.
+  - Title id `ffffffffffffffff` marks system events. Event types: 0 app launched, 1 app closed, 4 resumed, 5 suspended
+    (HOME Menu over it), 2/3 applet started/stopped (the HOME Menu itself, camera, browser), 6/7 HOME Menu shown/hidden,
+    8 sleep, 9 wake, 10 power off or reboot, 11/12 a clock change (old time, then new time). A DS game is launched (0),
+    the console reboots into DS mode (10), and the DS session is system events 0 … 1.
+  - Time in front, awake, per title and day (`credit` in `tools/import-3ds.ts`) agrees with the Activity Log's own
+    hourly totals: 96 % of title-days within 2 minutes, total 1,550 h against 1,566 h.
+- **Activity Log app save `sysdata/00020222`** (EUR app `0004001000022200`) → `pld.dat`. Derived from
+  `PlayHistory.dat` and updated only when the Activity Log app is opened.
+  - Header (16 bytes): u32 0, u32 index into `PlayHistory.dat` processed so far, u32 2, u32 0.
+  - 50,000 hourly slots of 16 bytes: u64 title id, u32 seconds (start of the hour), u32 seconds played in that hour
+    (≤ 3600). Unused slots are `0xFF`.
+  - At `0xC3510`: per-title totals, 24 bytes each: u64 title id, u32 total seconds, u16 launches, u16 flags,
+    u16 first-played day, u16 last-played day (days since 2000-01-01), u32 0. The totals match the hourly slots.
+- DS cartridges appear as `00048000` + the 4-character game code (e.g. `ABCD`). Injected GB/GBC/GBA forwarders
+  are logged as normal titles; plain `.3dsx` apps are not.
+- Wrong-clock periods show up as entries dated 2011-01-01 (the reset date) or in the future. The importer reports
+  them and doesn't send them (0.1 h here); a clock that went backwards credits nothing.
 
 ## Wii U: Daily Log
 
