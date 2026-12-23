@@ -2633,7 +2633,7 @@ An IGDB pick that isn't out yet gets a purple pill on its poster and a slightly 
 
 ### WP9 · Continue Playing and Start Playing
 
-Start Playing retains the existing `want` records. Drop removes a Start Playing selection independently of Continue Playing. Continue Playing excludes finished stories and manual or earned 100% games. It includes played games without a known story state. Known dates sort newest first with session times and observed play as tie-breakers. Undated games follow alphabetically. Dropped games are excluded from the shelf and its count. No change to derive or the schema.
+Start Playing retains the existing `want` records. Drop removes a Start Playing selection independently of Continue Playing. Continue Playing includes every played game, finished stories and manual or earned 100% games too (the completion filter was removed 2026-12-23). Known dates sort newest first with session times and observed play as tie-breakers. Undated games follow alphabetically. Dropped games are excluded from the shelf and its count. No change to derive or the schema.
 
 The report reuses the titles, links and artwork from Games, capturing the original order before client-side filtering. The summary shows Continue Playing as wide cards with playtime and Start Playing as portrait covers. Continue Playing adds ten cards at a time as the reader scrolls. The three-dot menus offer Drop. The days-played bar opens the daily breakdown for the selected Monday–Sunday week. Each date with a weekly play row counts once, including play of unknown duration. Import-only dates remain in Activity. Checked in Chrome with simulated responses at 390 and 1030 px, including independent drops and opening search.
 
