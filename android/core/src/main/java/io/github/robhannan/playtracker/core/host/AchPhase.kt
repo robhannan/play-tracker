@@ -1,3 +1,4 @@
+// Frozen for the Rust port (WP16, decision 11): change only with the matching Rust change.
 package io.github.robhannan.playtracker.core.host
 
 import io.github.robhannan.playtracker.core.db.Db
@@ -45,7 +46,7 @@ object AchPhase {
      * [rxSoFar]: bytes the job's sources already received; [wallLeftMs]: what is left of the job's 60 s. Returns the number of games still waiting for their
      * first item fetch that a run can reach (PSN only when its auth is not known to be broken, Xbox only when its hourly quota allowed items this run).
      */
-    fun run(c: Host, http: Http, secrets: Secrets, psn: PsnHandoff?, xbox: XboxHandoff?, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()): Int {
+    fun run(c: Host, http: Http, secrets: Secrets, psn: PsnHandoff?, xbox: XboxHandoff?, rxSoFar: Long, wallLeftMs: Long, now: Instant = Platform.now()): Int {
         val db = c.db
         val budget = AchBudget()
         val clock = { Platform.elapsedMs() }
@@ -87,7 +88,8 @@ object AchPhase {
             (if (xboxOk) AchItemsPlan.iconUnfilled(cands.filter { it.id in xboxTitleIds }, itemState, "xbox") else 0)
         val steamIconPicks = if (steamOn) AchItemsPlan.iconPlan(itemState, "steam", AchItemsPlan.ICON_SCHEMA_MAX) else emptyList()
         if (steamPlan.isEmpty() && steamIconPicks.isEmpty() && psn == null && psnItemPicks.isEmpty() && xboxPicks.isEmpty() && steamItemPicks.isEmpty() && steamRarityPicks.isEmpty() && xboxItemPicks.isEmpty()) return 0   // nothing to ask this run: no request, no run row
-        val startedAt = Instant.now()
+        val startedAt = Platform.now()
+        val sleep = Platform.sleep
         val cpu0 = Platform.cpuMs()
         val rx0 = Platform.rxBytes()
         val tx0 = Platform.txBytes()
@@ -120,7 +122,7 @@ object AchPhase {
         if ((steamPlan.isNotEmpty() || steamItemPicks.isNotEmpty() || steamRarityPicks.isNotEmpty() || steamIconPicks.isNotEmpty()) && left() > 3_000L && bytesLeft > 0) {
             val limits = AchLimits(budget.steamRequests, minOf(budget.steamBytes, bytesLeft), minOf(budget.steamMs, left()), clock)
             if (steamPlan.isNotEmpty()) {
-                runCatching { SteamAch.run(http, steamKey, steamId, db.getState("steam"), db.getState(SteamAch.STATE), limits, now) }
+                runCatching { SteamAch.run(http, steamKey, steamId, db.getState("steam"), db.getState(SteamAch.STATE), limits, now, sleep) }
                     .onSuccess { o ->
                         take("steam achievements", o, SteamAch.STATE)
                         items.addAll(o.items)
@@ -139,13 +141,13 @@ object AchPhase {
             val reserve = minOf(2, steamRarityPicks.size)
             val itemPicks = steamItemPicks.filter { it.id !in fetchedNow }.take(maxOf(0, limits.maxRequests - limits.requests - reserve))
             if (itemPicks.isNotEmpty()) {
-                runCatching { SteamItems.run(http, steamKey, steamId, itemPicks, limits, now) }
+                runCatching { SteamItems.run(http, steamKey, steamId, itemPicks, limits, now, sleep) }
                     .onSuccess { noteItems("steam items", it) }
                     .onFailure { errors.add("steam items: ${it.javaClass.simpleName}") }
             }
             val wanted = AchItemsPlan.rarityPlan(itemState, "steam", 3)
             if (wanted.isNotEmpty() && limits.allows()) {
-                runCatching { SteamItems.runRarity(http, wanted, limits) }
+                runCatching { SteamItems.runRarity(http, wanted, limits, sleep) }
                     .onSuccess { o ->
                         spent += o.bytes
                         o.error?.let { errors.add(it) }
@@ -160,7 +162,7 @@ object AchPhase {
             // Icons (one schema request per game, only for games whose items have none; asked once per game). Stored after the items, which a fresh fetch only writes below.
             val iconWanted = AchItemsPlan.iconPlan(itemState, "steam", AchItemsPlan.ICON_SCHEMA_MAX)
             if (iconWanted.isNotEmpty() && limits.allows()) {
-                runCatching { SteamItems.runIcons(http, steamKey, iconWanted, limits) }
+                runCatching { SteamItems.runIcons(http, steamKey, iconWanted, limits, sleep) }
                     .onSuccess { o ->
                         spent += o.bytes
                         o.error?.let { errors.add(it) }
@@ -175,7 +177,7 @@ object AchPhase {
         }
         if (psn != null && left() > 3_000L && bytesLeft - spent > 0) {
             val limits = AchLimits(budget.psnRequests, minOf(budget.psnBytes, bytesLeft - spent), minOf(budget.psnMs, left()), clock)
-            runCatching { PsnAch.run(PsnAch.HttpApi(http, psn.access), psn.titles, db.getState(PsnAch.STATE), now, limits) }
+            runCatching { PsnAch.run(PsnAch.HttpApi(http, psn.access, sleep), psn.titles, db.getState(PsnAch.STATE), now, limits) }
                 .onSuccess { take("psn trophies", it, PsnAch.STATE) }
                 .onFailure { errors.add("psn trophies: ${it.javaClass.simpleName}") }
         }
@@ -185,7 +187,7 @@ object AchPhase {
             if (access == null) {
                 // One auth request, the same refresh grant as the PSN source; a rotated refresh token is stored the same way.
                 how = "refresh"
-                runCatching { PsnItemsAuth.fetch(http, secrets, psnRefresh, now) }
+                runCatching { PsnItemsAuth.fetch(http, secrets, psnRefresh, now, sleep) }
                     .onSuccess { t ->
                         access = t.access
                         t.rotatedRefreshExp?.let { exp -> db.getState("psn")?.let { st -> runCatching { db.putState("psn", st.put("refresh_exp", exp)) } } }
@@ -197,7 +199,7 @@ object AchPhase {
             val token = access
             if (token != null) {
                 val limits = AchLimits(budget.psnItemRequests, minOf(budget.psnItemBytes, bytesLeft - spent), minOf(budget.psnItemMs, left()), clock)
-                runCatching { PsnItems.run(http, token, psnItemPicks, limits, now) }
+                runCatching { PsnItems.run(http, token, psnItemPicks, limits, now, sleep) }
                     .onSuccess { noteItems("psn trophy items", it, "token via $how") }
                     .onFailure { errors.add("psn trophy items: ${it.javaClass.simpleName}") }
             }
@@ -209,7 +211,7 @@ object AchPhase {
             val picks = (xboxPicks + xboxItemPicks.mapNotNull { byId[it.id] }).distinctBy { it.id }.take(budget.xboxItemRequests)
             val noDates = picks.map { it.id }.toSet() - xboxPicks.map { it.id }.toSet()
             val limits = AchLimits(budget.xboxItemRequests, minOf(budget.xboxItemBytes, bytesLeft - spent), minOf(budget.xboxItemMs, left()), clock)
-            runCatching { XboxDates.run(http, xboxKey, xbox.xuid, picks, limits, xbox.remaining, now, noDates = noDates) }
+            runCatching { XboxDates.run(http, xboxKey, xbox.xuid, picks, limits, xbox.remaining, now, noDates = noDates, sleep = sleep) }
                 .onSuccess { o ->
                     spent += o.bytes
                     o.error?.let { errors.add(it) }
@@ -232,7 +234,7 @@ object AchPhase {
         for ((id, m) in iconCommits) runCatching { db.commitIcons("steam", id, m, itemState) }.onFailure { errors.add("icons not stored: ${it.javaClass.simpleName}") }
         val cpu = Platform.cpuMs() - cpu0
         db.recordRun(
-            "achievements", startedAt.iso(), Instant.now().iso(), errors.isEmpty(), errors.joinToString("; ").ifEmpty { null }, rows.size + dateRows + items.size, cpu,
+            "achievements", startedAt.iso(), Platform.now().iso(), errors.isEmpty(), errors.joinToString("; ").ifEmpty { null }, rows.size + dateRows + items.size, cpu,
             byteDelta(rx0, Platform.rxBytes()), byteDelta(tx0, Platform.txBytes()),
         )
         // A run that stored nothing new and erred is not worth a quick repeat: the hourly run (and the per-game retry wait) takes it from there.

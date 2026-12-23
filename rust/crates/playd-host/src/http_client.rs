@@ -30,8 +30,8 @@ pub const MAX_ERR: usize = 4 * 1024;
 /// `HttpURLConnection`'s `http.maxRedirects` default.
 pub const MAX_REDIRECTS: usize = 20;
 /// The JVM's own request headers, kept so the unofficial APIs see what they saw from the Kotlin server.
-const USER_AGENT: &str = "Java/17";
-const ACCEPT: &str = "text/html, image/gif, image/jpeg, */*; q=0.2";
+pub(crate) const USER_AGENT: &str = "Java/17";
+pub(crate) const ACCEPT: &str = "text/html, image/gif, image/jpeg, */*; q=0.2";
 
 /// A cancellation flag shared by a source's client and the collect run (Kotlin's thread interrupt).
 #[derive(Clone, Default, Debug)]
@@ -74,7 +74,7 @@ pub struct UrlHttp {
 /// aws-lc-rs, needs CMake and a C toolchain in the image and is not on WP16's list. Classic X25519/P-256 is what the
 /// JVM's TLS offers too.
 #[allow(deprecated)]
-fn crypto() -> Arc<rustls::crypto::CryptoProvider> {
+pub(crate) fn crypto() -> Arc<rustls::crypto::CryptoProvider> {
     static P: OnceLock<Arc<rustls::crypto::CryptoProvider>> = OnceLock::new();
     P.get_or_init(|| Arc::new(rustls::crypto::ring::default_provider()))
         .clone()

@@ -42,6 +42,7 @@ fun main(args: Array<String>) {
         "scheduler" -> println(scheduler(JSONObject(System.`in`.bufferedReader().readText())).toString())
         "collect" -> collect(File(args[1]), File(args[2]))
         "sources" -> sourcesCase(File(args[1]), JSONObject(File(args[2]).readText()))
+        "phase" -> phase(File(args[1]), File(args[2]))
         else -> error("unknown probe ${args[0]}")
     }
 }
@@ -251,5 +252,147 @@ private fun sourcesCase(dir: File, case: JSONObject) {
     File(dir, "after.json").writeText(
         JSONObject().put("secrets", after).put("requests", requests).put("sleeps", clock.sleeps).put("log", log).put("booked", booked)
             .put("watched", watched).toString(),
+    )
+}
+
+// ---- WP16 R5c: the collect phases and the catalogue ----
+
+/**
+ * `phase <dir> <fixtures>`: one phase (`ach`, `sgdb`, `igdb`) or catalogue call (`ask`, `art`, `saved`, `saved-art`) over `<dir>/play.db` with the case in
+ * `<dir>/case.json`: a fixed clock, a fake elapsed clock that sleeps move on, fake secrets, scripted answers (fixture files or inline bodies) and the PSN and
+ * Xbox hand-overs parsed from fixtures. Writes `<dir>/after.json`: the result, log, requests (secret values masked), sleeps and the secrets' hashes.
+ */
+private class PhaseScript(val fixtures: File, val answers: JSONArray, val masks: List<Pair<String, String>>, val clock: java.util.concurrent.atomic.AtomicLong) : Http {
+    val requests = JSONArray()
+    private var next = 0
+
+    fun mask(s: String): String = masks.fold(s) { acc, (name, v) -> if (v.isEmpty()) acc else acc.replace(v, "<$name>") }
+
+    @Synchronized override fun request(req: HttpRequest): HttpResult {
+        requests.put(
+            JSONObject().put("method", req.method).put("url", mask(req.url))
+                .put("headers", JSONArray().also { a -> req.headers.forEach { (k, v) -> a.put(JSONArray().put(k).put(mask(v))) } })
+                .put("body", req.body?.let { mask(String(it, Charsets.UTF_8)) } ?: JSONObject.NULL)
+                .put("spacing", req.minSpacingMs).put("redirects", req.followRedirects).put("timeout", req.timeoutMs ?: JSONObject.NULL),
+        )
+        // An answer with `match` serves every request whose address holds it; the others are used in turn.
+        val all = (0 until answers.length()).map { answers.getJSONObject(it) }
+        val a = all.firstOrNull { it.has("match") && req.url.contains(it.getString("match")) }
+            ?: all.filter { !it.has("match") }.getOrNull(next++) ?: return HttpResult.Failure(404, "", emptyMap())
+        clock.addAndGet(a.optLong("ms", 0))
+        val body = if (a.has("file")) File(fixtures, a.getString("file")).readText() else a.optString("body", "")
+        val headers = a.optJSONObject("headers")?.let { h -> h.keys().asSequence().associateWith { h.getString(it) } } ?: emptyMap()
+        val status = a.optInt("status", 200)
+        return when (a.optString("kind")) {
+            "429" -> HttpResult.RateLimited(if (a.has("retry")) a.getLong("retry") else null)
+            "net" -> HttpResult.NetworkError(a.getString("what"))
+            else -> if (status in 200..299) HttpResult.Ok(status, body, headers) else HttpResult.Failure(status, body, headers)
+        }
+    }
+}
+
+private fun phase(dir: File, fixtures: File) {
+    val case = JSONObject(File(dir, "case.json").readText())
+    val t0 = Instant.parse(case.getString("now"))
+    val secrets = sortedMapOf<String, String>()
+    case.getJSONObject("secrets").let { o -> o.keys().forEach { secrets[it] = o.getString(it) } }
+    val masks = (secrets.entries.map { it.key to it.value } +
+        (case.optJSONObject("masks")?.let { m -> m.keys().asSequence().map { it to m.getString(it) }.toList() } ?: emptyList()))
+        .sortedByDescending { it.second.length }
+    val clock = java.util.concurrent.atomic.AtomicLong(0)
+    val sleeps = JSONArray()
+    io.github.robhannan.playtracker.core.host.Platform.now = { t0 }
+    io.github.robhannan.playtracker.core.host.Platform.elapsed = { clock.get() }
+    io.github.robhannan.playtracker.core.host.Platform.sleep = { ms -> synchronized(sleeps) { sleeps.put(ms) }; clock.addAndGet(ms) }
+    val log = JSONArray()
+    Journal.sink = { synchronized(log) { log.put(it) } }
+    val store = object : SecretStore {
+        override fun get(key: String) = synchronized(secrets) { secrets[key] }
+        override fun has(key: String) = get(key) != null
+        override fun put(key: String, value: String) { synchronized(secrets) { secrets[key] = value } }
+        override fun remove(key: String) { synchronized(secrets) { secrets.remove(key) } }
+    }
+    val host = object : Host {
+        override val db = Db(JdbcOpener(File(dir, "play.db"))) { t0 }
+        override val secrets = store
+        override val filesDir = dir
+        override val debug = false
+        override val buildSteamId = ""
+        override fun bookSoon(why: String) {}
+        override fun bookRefresh(console: Refresh.Console): Instant = t0
+        override fun reencodeIcon(bytes: ByteArray): ByteArray? = null
+    }
+    host.db.writableDatabase
+    case.optJSONArray("seed")?.let { seed -> for (i in 0 until seed.length()) host.db.writableDatabase.execSQL(seed.getString(i)) }
+    val http = PhaseScript(fixtures, case.optJSONArray("answers") ?: JSONArray(), masks, clock)
+    io.github.robhannan.playtracker.core.host.IgdbPhase.searchHttp = http
+    io.github.robhannan.playtracker.core.host.SgdbPhase.reportHttp = http
+    val psn = case.optJSONObject("psn")?.let { p ->
+        io.github.robhannan.playtracker.core.ach.PsnHandoff(
+            p.getString("access"), io.github.robhannan.playtracker.core.sources.PsnParse.parsePage(if (p.has("body")) p.getString("body") else File(fixtures, p.getString("titles")).readText()).titles, t0,
+        )
+    }
+    val xbox = case.optJSONObject("xbox")?.let { x ->
+        io.github.robhannan.playtracker.core.ach.XboxHandoff(
+            io.github.robhannan.playtracker.core.sources.XboxParse.parseTitles(if (x.has("body")) x.getString("body") else File(fixtures, x.getString("titles")).readText()), x.getString("xuid"),
+            if (x.isNull("remaining")) null else x.optInt("remaining"), t0,
+        )
+    }
+    val args = case.optJSONObject("args") ?: JSONObject()
+    val rx = case.optLong("rx", 0)
+    val wall = case.optLong("wall", 60_000)
+    fun invalid(block: () -> Any?): Any? = try { block() } catch (e: io.github.robhannan.playtracker.core.InvalidObservation) { JSONObject().put("error", e.message) }
+    fun failed(block: () -> Any?): Any? = try { block() } catch (e: Exception) { JSONObject().put("error", e.javaClass.simpleName) }
+    val result: Any? = when (case.getString("phase")) {
+        "ach" -> failed { io.github.robhannan.playtracker.core.host.AchPhase.run(host, http, store, psn, xbox, rx, wall, t0) }
+        "sgdb" -> failed { io.github.robhannan.playtracker.core.host.SgdbPhase.run(host, http, store, rx, wall, t0); null }
+        "igdb" -> failed { io.github.robhannan.playtracker.core.host.IgdbPhase.run(host, http, store, rx, wall, t0) }
+        "ask" -> invalid {
+            JSONObject().put("body", io.github.robhannan.playtracker.core.host.IgdbPhase.ask(host, args.getString("endpoint"), args.getString("query")) { it })
+        }
+        "configured" -> io.github.robhannan.playtracker.core.host.IgdbPhase.configured(host)
+        "saved" -> {
+            val ids = args.getJSONArray("ids").let { a -> (0 until a.length()).map { a.getLong(it) } }
+            io.github.robhannan.playtracker.core.host.IgdbPhase.savedDetails(host, ids); null
+        }
+        "saved-one" -> { io.github.robhannan.playtracker.core.host.IgdbPhase.savedDetail(host, args.getLong("id")); null }
+        "saved-art" -> {
+            val entry = io.github.robhannan.playtracker.core.report.WantToPlay(
+                args.getString("title"), igdbId = if (args.has("igdb")) args.getLong("igdb") else null, year = if (args.has("year")) args.getInt("year") else null,
+            )
+            io.github.robhannan.playtracker.core.host.SgdbPhase.savedArt(host, entry, if (args.has("steam")) args.getString("steam") else null); null
+        }
+        "art" -> invalid {
+            val role = io.github.robhannan.playtracker.core.art.ArtRole.entries.first { it.wire == args.getString("role") }
+            JSONObject().put("images", JSONArray(io.github.robhannan.playtracker.core.host.SgdbPhase.artOptions(host, args.getLong("id"), role).map { it.payload() }))
+        }
+        "cover" -> {
+            val asked = JSONArray()
+            io.github.robhannan.playtracker.core.host.ReplayCover.connect = { u ->
+                asked.put(u)
+                object : java.net.HttpURLConnection(java.net.URL(u)) {
+                    override fun connect() {}
+                    override fun disconnect() {}
+                    override fun usingProxy() = false
+                    // A refused connection fails when the answer is read, as HttpsURLConnection connects lazily.
+                    override fun getResponseCode(): Int = if (args.optBoolean("fail")) throw java.io.IOException("refused") else args.getInt("status")
+                    override fun getContentType(): String? = if (args.has("type")) args.getString("type") else null
+                    override fun getContentLengthLong() = args.optLong("length", -1)
+                    override fun getInputStream(): java.io.InputStream = java.io.ByteArrayInputStream(ByteArray(args.getInt("size")) { (it % 251).toByte() })
+                }
+            }
+            val r = io.github.robhannan.playtracker.core.host.ReplayCover.get(if (args.has("src")) args.getString("src") else null)
+            val wire = r?.let { java.io.ByteArrayOutputStream().also { o -> it.writeTo(o) }.toByteArray() }
+            val head = wire?.let { w -> String(w, Charsets.ISO_8859_1).substringBefore("\r\n\r\n") }
+            JSONObject().put("asked", asked).put("head", head ?: JSONObject.NULL)
+                .put("bytes", wire?.let { w -> w.size - head!!.length - 4 } ?: JSONObject.NULL)
+                .put("sha", wire?.let { w -> MessageDigest.getInstance("SHA-256").digest(w).joinToString("") { "%02x".format(it) } } ?: JSONObject.NULL)
+        }
+        else -> error("unknown phase ${case.getString("phase")}")
+    }
+    val after = JSONObject().also { o -> secrets.forEach { (k, v) -> o.put(k, sha(v)) } }
+    File(dir, "after.json").writeText(
+        JSONObject().put("result", result ?: JSONObject.NULL).put("log", log).put("requests", http.requests).put("sleeps", sleeps)
+            .put("elapsed", clock.get()).put("secrets", after).toString(),
     )
 }

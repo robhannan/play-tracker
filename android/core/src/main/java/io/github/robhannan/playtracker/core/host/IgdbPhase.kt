@@ -1,3 +1,4 @@
+// Frozen for the Rust port (WP16, decision 11): change only with the matching Rust change.
 package io.github.robhannan.playtracker.core.host
 
 import io.github.robhannan.playtracker.core.db.Db
@@ -28,7 +29,8 @@ object IgdbPhase {
     const val STATE = "igdb"
 
     private val lock = ReentrantLock()
-    private val searchHttp = UrlHttp()
+    /** Test seam (WP16 R5c's differential): the report's requests' client. */
+    @Volatile var searchHttp: io.github.robhannan.playtracker.core.Http = UrlHttp()
 
     private fun blockedUntil(db: Db) = db.getState(STATE)?.optString("block_until")?.takeIf { it.isNotEmpty() }
         ?.let { runCatching { Instant.parse(it) }.getOrNull() }
@@ -59,7 +61,7 @@ object IgdbPhase {
             val secrets = c.secrets
             val creds = credentials(secrets) ?: throw InvalidObservation("IGDB isn’t set up: add its client ID and secret in Settings.")
             val db = c.db
-            val now = Instant.now()
+            val now = Platform.now()
             if (blockedUntil(db)?.isAfter(now) == true) throw InvalidObservation("IGDB requests are paused. Try again later.")
             val result = call(secrets, creds, now)
             result.blockUntil?.let { db.putState(STATE, JSONObject().put("block_until", it)) }
@@ -89,7 +91,7 @@ object IgdbPhase {
         try {
             val db = c.db
             val missing = Db.igdbMetaMissing(db.readableDatabase, ids)
-            val now = Instant.now()
+            val now = Platform.now()
             if (missing.isEmpty() || blockedUntil(db)?.isAfter(now) == true) return
             val secrets = c.secrets
             val creds = credentials(secrets) ?: return
@@ -109,7 +111,7 @@ object IgdbPhase {
      * (missing, from an older [io.github.robhannan.playtracker.core.igdb.IgdbMeta.VERSION], or past the refresh), so the job books 10-minute catch-up
      * runs until they are in; 0 when IGDB can't be asked (no keys, blocked). Searches for unmatched games never keep the catch-up going.
      */
-    fun run(c: Host, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()): Int {
+    fun run(c: Host, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Platform.now()): Int {
         if (!lock.tryLock()) return 0
         try {
             return collect(c, http, secrets, rxSoFar, wallLeftMs, now)
@@ -131,7 +133,7 @@ object IgdbPhase {
         val day = now.atZone(java.time.ZoneOffset.UTC).toLocalDate()
         val discover = bytes >= Discover.RESERVE_BYTES && DiscoverStore.due(db, day)
         if (plan.isEmpty && !discover) return 0
-        val startedAt = Instant.now()
+        val startedAt = Platform.now()
         val cpu0 = Platform.cpuMs()
         val rx0 = Platform.rxBytes()
         val tx0 = Platform.txBytes()
@@ -148,12 +150,12 @@ object IgdbPhase {
                     (out.error?.let { ", stopped: $it" } ?: "") + (if (out.notes.isEmpty()) "" else " (" + out.notes.joinToString("; ") + ")"),
             )
             db.recordRun(
-                STATE, startedAt.iso(), Instant.now().iso(), out.error == null, out.error, out.matched + out.details, Platform.cpuMs() - cpu0,
+                STATE, startedAt.iso(), Platform.now().iso(), out.error == null, out.error, out.matched + out.details, Platform.cpuMs() - cpu0,
                 byteDelta(rx0, Platform.rxBytes()), byteDelta(tx0, Platform.txBytes()),
             )
         } catch (e: Exception) {
             val what = "igdb: ${e.javaClass.simpleName}"
-            db.recordRun(STATE, startedAt.iso(), Instant.now().iso(), false, what, 0, Platform.cpuMs() - cpu0, byteDelta(rx0, Platform.rxBytes()), byteDelta(tx0, Platform.txBytes()))
+            db.recordRun(STATE, startedAt.iso(), Platform.now().iso(), false, what, 0, Platform.cpuMs() - cpu0, byteDelta(rx0, Platform.rxBytes()), byteDelta(tx0, Platform.txBytes()))
             Journal.log(what)
             return 0
         }

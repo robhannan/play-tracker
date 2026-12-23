@@ -4,6 +4,8 @@
 use crate::catalogue::Catalogue;
 use crate::http_client::{Cancel, UrlHttp};
 use crate::journal::StdoutJournal;
+use crate::live_catalogue::LiveCatalogue;
+use crate::replay_cover::{self, HttpsOpener};
 use crate::scheduler::Scheduler;
 use crate::secrets::FileSecrets;
 use crate::{Host, SecretStore, ServiceError, derive, sources};
@@ -32,7 +34,8 @@ pub struct ServerHost {
     journal: Arc<StdoutJournal>,
     scheduler: OnceLock<Arc<Scheduler>>,
     me: OnceLock<Weak<ServerHost>>,
-    catalogue: Unavailable,
+    catalogue: LiveCatalogue,
+    covers: HttpsOpener,
 }
 
 impl ServerHost {
@@ -58,9 +61,12 @@ impl ServerHost {
             journal,
             scheduler: OnceLock::new(),
             me: OnceLock::new(),
-            catalogue: Unavailable,
+            catalogue: LiveCatalogue::new(),
+            covers: HttpsOpener::new(),
         });
         let _ = host.me.set(Arc::downgrade(&host));
+        let weak: Weak<dyn Host> = Arc::downgrade(&host) as Weak<dyn Host>;
+        host.catalogue.attach(weak);
         Ok(host)
     }
 
@@ -147,6 +153,10 @@ impl Host for ServerHost {
             zone_from_settings: Zone::parse(self.secrets.get(zone::KEY).as_deref()).is_some(),
             default_zone: self.default_zone.clone(),
         })
+    }
+    /// `ReplayCover.get`.
+    fn replay_cover(&self, url: &str) -> Option<crate::Response> {
+        replay_cover::get(Some(url), &self.covers)
     }
     fn request_derive(&self) {
         if let Some(me) = self.arc() {

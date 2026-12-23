@@ -8,6 +8,7 @@
 pub mod decision;
 pub mod image_choice;
 pub mod sgdb;
+pub mod sgdb_run;
 pub mod uri;
 pub mod urls;
 

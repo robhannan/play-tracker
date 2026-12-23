@@ -3,6 +3,7 @@
 //! bulk ([`bulk_played`]). Queries are Apicalypse text sent as a POST body; the HTTP calls are R5's.
 
 pub mod bulk_played;
+pub mod client;
 pub mod discover;
 pub mod meta;
 pub mod pin;

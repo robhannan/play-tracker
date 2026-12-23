@@ -1,5 +1,5 @@
 //! `AchSteam.kt`: Steam's `GetPlayerAchievements` answer ([`parse`]), which games to ask about ([`plan`]) and the address
-//! ([`player_url`]). The fetch loop (`SteamAch.run`) is R5's.
+//! ([`player_url`]). The fetch loop (`SteamAch.run`) is [`super::runs::steam_ach`] (R5c).
 
 use super::contains_ignore_case;
 use super::items::{self, AchItem};
@@ -103,13 +103,13 @@ pub fn parse(status: i32, body: &str, app_id: Option<&str>, at: &str) -> Reply {
     }
 }
 
-struct Play {
-    appid: i64,
-    minutes: i32,
-    lp: i64,
+pub(crate) struct Play {
+    pub(crate) appid: i64,
+    pub(crate) minutes: i32,
+    pub(crate) lp: i64,
 }
 
-fn plays(play_state: Option<&JsonObject>) -> Vec<Play> {
+pub(crate) fn plays(play_state: Option<&JsonObject>) -> Vec<Play> {
     let Some(g) = play_state.and_then(|s| s.opt_object("games")) else {
         return Vec::new();
     };

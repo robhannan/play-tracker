@@ -1,3 +1,4 @@
+// Frozen for the Rust port (WP16, decision 11): change only with the matching Rust change.
 package io.github.robhannan.playtracker.core.host
 
 import io.github.robhannan.playtracker.core.Response
@@ -8,12 +9,15 @@ import javax.net.ssl.HttpsURLConnection
 
 /** Only for explicit PNG exports. Some art hosts allow display but not canvas access.
  * Stream the game's stored raster image without caching it or decoding it on the SHIELD. */
-internal object ReplayCover {
+object ReplayCover {
     private const val LIMIT = 5 * 1024 * 1024
+
+    /** Test seam (WP16 R5c's differential): opens the connection for a normalised address (always https). */
+    @Volatile var connect: (String) -> java.net.HttpURLConnection = { URL(it).openConnection() as HttpsURLConnection }
 
     fun get(src: String?): Response? {
         val url = ArtUrls.normalize(src) ?: return null
-        val conn = URL(url).openConnection() as HttpsURLConnection
+        val conn = connect(url)
         var streaming = false
         try {
             conn.instanceFollowRedirects = false

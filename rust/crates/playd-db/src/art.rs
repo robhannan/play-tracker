@@ -52,7 +52,7 @@ fn opt_long(r: &crate::Row, i: usize) -> Option<i64> {
     (!r.is_null(i)).then(|| r.long(i))
 }
 
-fn object(text: Option<String>) -> Option<JsonObject> {
+pub(crate) fn object(text: Option<String>) -> Option<JsonObject> {
     match serde_json::from_str::<Value>(&text?) {
         Ok(Value::Object(o)) => Some(o),
         _ => None,

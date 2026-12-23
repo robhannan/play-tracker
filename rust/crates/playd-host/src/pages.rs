@@ -62,6 +62,9 @@ pub fn get(head: &Head, host: &dyn Host) -> Result<Response> {
         let Some(key) = game_key::parse_path(base.unwrap_or(path)) else {
             return Ok(missing());
         };
+        if base.is_none() {
+            fetch_saved(host, &key)?;
+        }
         let detail = db.read(|c| {
             if base.is_some() {
                 return queries::load_game(c, now, &key);
@@ -129,4 +132,32 @@ pub fn get(head: &Head, host: &dyn Host) -> Result<Response> {
         200,
         replay_page::render(&replay::compute(&input, &zone), &input, &zone),
     ))
+}
+
+/// Opening a saved game's page is a request (`gamePage`'s `metadataFor` and `artFor`): its missing IGDB details and
+/// SteamGridDB art are fetched first (a few requests at most), then the page reads what is stored.
+fn fetch_saved(host: &dyn Host, key: &playd_core::report::report_data::KeyRef) -> Result<()> {
+    let db = host.db();
+    let entry = db.read(|c| -> Result<_> {
+        Ok(match key.source.as_str() {
+            want_to_play::PAGE_SOURCE => queries::wanted_games(c)?.into_iter().find(|e| e.page_key() == *key),
+            played_choice::PAGE_SOURCE => queries::played_games(c)?
+                .into_iter()
+                .find(|(_, e)| e.page_key() == *key)
+                .map(|(_, e)| e.artwork_entry()),
+            _ => None,
+        })
+    })?;
+    let Some(entry) = entry else { return Ok(()) };
+    let steam = match entry.igdb_id {
+        Some(id) => {
+            host.catalogue().saved_detail(id);
+            db.read(|c| queries::saved_igdb_detail(c, id))?
+                .info
+                .and_then(|i| i.steam_url)
+        }
+        None => None,
+    };
+    host.catalogue().saved_art(&entry, steam.as_deref());
+    Ok(())
 }
