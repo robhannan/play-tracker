@@ -20,19 +20,37 @@ The Rust example golden_api uses playd_host::receiver::serve. Both bind 127.0.0.
 assigned ports, sends identical bytes over a fresh connection per request, stops both processes and removes the directory.
 All times use the corpus clock and London zone. Only placeholder tokens and masked settings are supplied.
 
-## Coverage in R4a
+## Coverage
 
 - Both reports, all eight game fixtures, saved and played games, achievements, Replay years and cover selection, EA help,
   health, favicon, manifest, icons and platform logos. Check redirects, cookie derivation and flags, phone report sessions,
   authorisation failures, security headers, caching, malformed paths and wrong methods.
 - A fake search service exercises the shared browser action checks, including CSRF and Origin or Referer.
-  A counting observation sink exercises bearer scope, batch validation and storage failure. Cover bytes come from a fake
-  stream selected by the stored artwork URL. There are no real writes through these services.
+  Cover bytes come from a fake stream selected by the stored artwork URL.
 - Idle and malformed requests, 64 headers, 16 KiB head, missing or invalid length, transfer encoding, truncation,
   64 KiB action, 1 MiB ingest and 5,000 observations. Unit tests inject a read timeout without sleeping.
 - Compare status lines and headers, checking Content-Length against each byte body and its absence on the stream.
   Compare JSON parsed and everything else as bytes. The fixed token makes even CSRF identical. There is no nonce.
-  Also check the existing HTML files directly and verify all table rows stayed identical to the seed.
+  Check the existing HTML files directly and verify all tables against the seed before the write cases.
+- Real observation and restore transactions, duplicate sends, phone scope, runs, art and match replay, achievement
+  updates, hidden games and PNG re-encoding. Triggers on the disposable seed force a failure during insertion of a
+  later observation or achievement. The GPG failure leaves one failed run. All its data writes roll back.
+- Export checks close-delimited NDJSON one parsed row at a time in id order, with cursor headers, empty and
+  capped pages, and a page cut by UTF-8 byte length. GPG covers 2,000 games and 20,000 items. Icon tests compare
+  the actual stored and downloaded bytes for both a small image and an image spanning three IDAT chunks.
 
-R4b onward must compare both databases after each write, including failures, using the sorted-row and parsed-JSON
-rules in the parent README. See the R4a notes in section 8 of [the plan](../../../docs/PLAN.md) for route ownership.
+## Adding write cases
+
+Use `request` and `post` in `suite`, or pass them into a group like `storage_cases`. Every POST automatically
+compares all tables after the response and again after draining each host. Failed requests go through the same path.
+The runner also checks 4xx responses against the previous state. For a new kind of rejection that intentionally
+writes, assert its exact effect separately. Put large fixtures last to keep snapshot costs low.
+
+`snapshot` opens each file read-only. It includes every column, id and duplicate row, parses the columns in
+`JSON_COLUMNS` and keeps blobs as bytes. `compare` reports the stage, table, row and column at the first difference.
+Add new JSON columns to that set. Never rewrite ids, times or keys in the comparison.
+
+`GoldenApi.kt` and `golden_api.rs` keep a pending flag. Only the runner's stdin line `drain` consumes it.
+The hosts reply on stdout with `idle` or `derived` after the work finishes. Reserve stdout for the initial port
+and these acknowledgements. Keep synchronous actions synchronous. Use the corpus clock, zero CPU and elapsed time,
+and supply deterministic ids when constructing decisions. See section 8 of [the plan](../../../docs/PLAN.md).

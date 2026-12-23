@@ -1,3 +1,4 @@
+// Frozen for the Rust port (WP16, decision 11): change only with the matching Rust change.
 package io.github.robhannan.playtracker.core.db
 
 /** Local artwork only (`android_icons`, schema v18). Never exported, and the overview reads package names without loading any image bytes. */

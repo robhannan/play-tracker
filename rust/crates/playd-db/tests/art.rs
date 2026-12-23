@@ -103,7 +103,11 @@ fn replay_applies_pins_and_choices_once_and_marks_what_it_applied() {
         Ok::<_, Error>(())
     })
     .unwrap();
-    assert_eq!(db.write(replay_art).unwrap(), 4, "psn, steam, xbox and the IGDB pin");
+    assert_eq!(
+        db.write(|tx| replay_art(tx, t0())).unwrap(),
+        4,
+        "psn, steam, xbox and the IGDB pin"
+    );
     assert_eq!(
         sgdb_rows(&db),
         [
@@ -125,7 +129,7 @@ fn replay_applies_pins_and_choices_once_and_marks_what_it_applied() {
     assert_eq!(igdb[0].string(2).as_deref(), Some("astro-bot"));
     assert!(igdb[0].is_null(1));
     // Idempotent: nothing newer than the markers.
-    assert_eq!(db.write(replay_art).unwrap(), 0);
+    assert_eq!(db.write(|tx| replay_art(tx, t0())).unwrap(), 0);
     let marker = db.read(|c| get_state(c, ART_APPLIED)).unwrap().unwrap();
     assert_eq!(marker.get("id").and_then(|v| v.as_i64()), Some(4));
     // Choosing SteamGridDB again puts a matched row back to ok and forgets one without a match.
@@ -178,12 +182,12 @@ fn automatic_matching_never_overwrites_the_users_choice() {
     // A changed automatic match drops the old images.
     db.write(|tx| commit_sgdb(tx, &[auto(5)])).unwrap();
     assert!(db.query("SELECT 1 FROM art", &[]).unwrap().is_empty());
-    db.write(|tx| pin_sgdb(tx, std::slice::from_ref(&key), 777).map(|_| ()))
+    db.write(|tx| pin_sgdb(tx, std::slice::from_ref(&key), 777, t0()).map(|_| ()))
         .unwrap();
     db.write(|tx| commit_sgdb(tx, &[auto(17830)])).unwrap();
     assert_eq!(sgdb_rows(&db), [("620".into(), Some(777), "user".into(), "ok".into())]);
     // A cleared row is not updated by a run either.
-    db.write(|tx| set_art_choice(tx, std::slice::from_ref(&key), true).map(|_| ()))
+    db.write(|tx| set_art_choice(tx, std::slice::from_ref(&key), true, t0()).map(|_| ()))
         .unwrap();
     db.write(|tx| {
         commit_sgdb(
@@ -213,7 +217,7 @@ fn automatic_matching_never_overwrites_the_users_choice() {
         next_try: None,
         at: "2026-12-16T10:00:00Z".into(),
     };
-    db.write(|tx| pin_igdb(tx, std::slice::from_ref(&key), &IgdbRef::Id(72)).map(|_| ()))
+    db.write(|tx| pin_igdb(tx, std::slice::from_ref(&key), &IgdbRef::Id(72), t0()).map(|_| ()))
         .unwrap();
     db.write(|tx| commit_igdb(tx, &[igdb("exact", 1)])).unwrap();
     let r = db.query("SELECT igdb_id, how FROM igdb_game", &[]).unwrap();
@@ -304,7 +308,7 @@ fn the_igdb_plan_reads_merged_games_and_their_details() {
             dedupe_key: Some("t1".into()),
         };
         insert_rows(tx, &[psn])?;
-        pin_igdb(tx, &[GameKey::new("steam", "620")], &IgdbRef::Id(72))?;
+        pin_igdb(tx, &[GameKey::new("steam", "620")], &IgdbRef::Id(72),t0())?;
         Ok::<_, Error>(())
     })
     .unwrap();

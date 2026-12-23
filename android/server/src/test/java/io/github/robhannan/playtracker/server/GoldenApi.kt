@@ -1,10 +1,16 @@
 package io.github.robhannan.playtracker.server
 
 import io.github.robhannan.playtracker.core.*
+import io.github.robhannan.playtracker.core.ach.StoryResults
 import io.github.robhannan.playtracker.core.db.Db
+import io.github.robhannan.playtracker.core.db.DbStoryStore
+import io.github.robhannan.playtracker.core.db.PhoneIconRows
 import io.github.robhannan.playtracker.core.db.ReportQueries
+import io.github.robhannan.playtracker.core.host.DeriveRunner
 import io.github.robhannan.playtracker.core.host.Journal
+import io.github.robhannan.playtracker.core.host.PhoneIcons
 import io.github.robhannan.playtracker.core.host.Platform
+import io.github.robhannan.playtracker.core.host.ReceiverWrites
 import io.github.robhannan.playtracker.core.host.ReportWeb
 import io.github.robhannan.playtracker.core.report.*
 import io.github.robhannan.playtracker.core.setup.SignInCode
@@ -31,15 +37,22 @@ fun main(args: Array<String>) {
     val original = Golden.handmadeDb(seed, GoldenData.observations(), Golden.defaultFixtures())
     if (mode == "saved") {
         original.insertObservations(listOf(
-            WantToPlay("Harbour Lights", igdbId = 42).observation(Golden.NOW).copy(dedupeKey = "fixture-want"),
-            PlayedChoice(43, "Lunar Field", true, platforms = setOf(8)).observation(Golden.NOW).copy(dedupeKey = "fixture-played"),
+            WantToPlay("Harbour Lights", igdbId = 42).observation(Golden.NOW, "fixture-want"),
+            PlayedChoice(43, "Lunar Field", true, platforms = setOf(8)).observation(Golden.NOW, "fixture-played"),
         ))
     }
+    // Fail inside real transactions, after earlier statements have succeeded.
+    original.writableDatabase.execSQL("CREATE TRIGGER fail_row BEFORE INSERT ON observations " +
+        "WHEN NEW.dedupe_key = 'fixture-failure' BEGIN SELECT RAISE(ABORT, 'fixture'); END")
+    original.writableDatabase.execSQL("CREATE TRIGGER fail_item BEFORE INSERT ON ach_items " +
+        "WHEN NEW.ach_id = 'fixture-failure' BEGIN SELECT RAISE(ABORT, 'fixture'); END")
     (original.writableDatabase as AutoCloseable).close()
     seed.copyTo(File(dir, "rust.db"))
-    val db = Db(JdbcOpener(seed.copyTo(File(dir, "kotlin.db"))))
+    val db = Db(JdbcOpener(seed.copyTo(File(dir, "kotlin.db")))) { Golden.NOW }
     val sql = db.readableDatabase
     val now = Golden.NOW
+    val queued = java.util.concurrent.atomic.AtomicBoolean()
+    val writes = ReceiverWrites(db, { now }) { queued.set(true) }
     val hooks = WebHooks(
         now = { now },
         page = { csrf ->
@@ -63,18 +76,31 @@ fun main(args: Array<String>) {
                 Response(200, "", "image/jpeg", listOf("X-Content-Type-Options" to "nosniff"), stream = { it.write(byteArrayOf(0, -1, 42)) })
             else null
         },
+        readIcon = { PhoneIconRows.read(sql, it) },
+        storeIcon = { pkg, bytes -> PhoneIcons.store(sql, pkg, bytes, Icons::reencode) },
         gameSearch = { "fixture result for $it" },
     )
     ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).use { server ->
         println(server.localPort)
+        kotlin.concurrent.thread(isDaemon = true) {
+            while (readLine() == "drain") {
+                val pending = queued.getAndSet(false)
+                if (pending) {
+                    DeriveRunner.rebuild(sql)?.let {
+                        db.recordRun("derive", now.iso(), now.iso(), true, null, it.playDays, 0L)
+                    }
+                    StoryResults.recompute(DbStoryStore(sql), { 0L }, null, null)
+                }
+                println(if (pending) "derived" else "idle")
+            }
+        }
         while (true) server.accept().use { socket ->
             socket.soTimeout = 10_000
             val response = ReceiverLogic.handle(
                 socket.getInputStream().buffered(), { Golden.TOKEN.takeUnless { mode == "unprovisioned" } },
-                sink = { rows ->
-                    check(rows.none { it.dedupeKey == "fixture-failure" })
-                    IngestResult(rows.size, 0)
-                },
+                sink = writes::insert,
+                export = { since, limit -> Export.page(db, since, limit) },
+                gpg = writes::storeGpg,
                 web = hooks,
                 phoneToken = { "golden-phone-placeholder" }, signIn = if (home) { _ -> SignInCode.Result.Refused } else null,
             )

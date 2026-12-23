@@ -17,6 +17,7 @@
 
 pub mod art;
 pub mod derive;
+pub mod receiver;
 pub mod report_queries;
 mod row;
 pub mod schema;

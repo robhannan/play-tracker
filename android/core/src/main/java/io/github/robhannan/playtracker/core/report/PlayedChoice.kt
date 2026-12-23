@@ -31,9 +31,9 @@ data class PlayedChoice(val igdbId: Long, val title: String, val played: Boolean
             story = completion?.let { StoryDetail(it, emptyList()) })
     }
 
-    fun observation(at: Instant) = Observation("manual", Kind.PLAYED, at.iso(), null, null, null,
+    fun observation(at: Instant, id: String = UUID.randomUUID().toString()) = Observation("manual", Kind.PLAYED, at.iso(), null, null, null,
         JSONObject().put("igdbId", igdbId).put("title", title).put("played", played).put("coverId", coverId)
-            .put("platforms", JSONArray(platforms.toList())), "played:${UUID.randomUUID()}")
+            .put("platforms", JSONArray(platforms.toList())), "played:$id")
 
     companion object {
         /**

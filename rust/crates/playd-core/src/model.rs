@@ -237,6 +237,10 @@ impl Observation {
             Ok(Value::Array(a)) => a,
             _ => return Err(invalid("body is not a JSON array")),
         };
+        Self::parse_rows(&arr, for_receiver)
+    }
+
+    pub(crate) fn parse_rows(arr: &[Value], for_receiver: bool) -> Result<Vec<Observation>, InvalidObservation> {
         if arr.len() > MAX_BATCH {
             return Err(invalid("too many observations"));
         }

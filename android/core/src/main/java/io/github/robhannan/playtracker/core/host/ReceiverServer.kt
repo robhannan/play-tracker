@@ -2,6 +2,7 @@ package io.github.robhannan.playtracker.core.host
 
 import io.github.robhannan.playtracker.core.Export
 import io.github.robhannan.playtracker.core.Kind
+import io.github.robhannan.playtracker.core.Observation
 import io.github.robhannan.playtracker.core.ReceiverLogic
 import io.github.robhannan.playtracker.core.SourceContext
 import io.github.robhannan.playtracker.core.SourceException
@@ -60,28 +61,18 @@ class ReceiverServer(private val c: Host, private val port: Int = PORT) {
     private fun handle(s: Socket, web: WebHooks) {
         val secrets = c.secrets
         val db = c.db
+        val writes = ReceiverWrites(db, Instant::now) { DeriveRunner.request(c) }
         s.use {
             try {
                 it.soTimeout = 10_000
                 val resp = ReceiverLogic.handle(
                     BufferedInputStream(it.getInputStream()),
                     { secrets.get(SecretStore.RECEIVER_TOKEN) },
-                    { list ->
-                        db.insertObservations(list).also { r ->
-                            Journal.log("receiver: stored ${r.stored}, duplicates ${r.duplicates}")
-                            // The phone's sends show in the report's Sources section as its "last send" (WP14 part A): one runs row per accepted batch.
-                            if (list.any { o -> o.source == ReceiverLogic.PHONE_SOURCE }) {
-                                val now = Instant.now().iso()
-                                runCatching { db.recordRun(ReceiverLogic.PHONE_SOURCE, now, now, true, null, r.stored, null) }
-                            }
-                            if (r.stored > 0) DeriveRunner.request(c)
-                            if (r.stored > 0 && list.any { o -> o.kind == Kind.ART }) db.replayArt()  // a restore brings art choices back
-                        }
-                    },
+                    writes::insert,
                     web,
                     { since, limit -> Export.page(db, since, limit).also { p -> Journal.log("export: ${p.count} row(s) after $since") } },
                     { secrets.get(SecretStore.PHONE_TOKEN) },
-                    { parsed -> storeGpg(db, parsed) },
+                    writes::storeGpg,
                     { console -> c.bookRefresh(console) },
                     eaSession = { body -> storeEaSession(db, body) },
                     signIn = if (c.signInByCode) { code -> signIn(code, it.inetAddress.hostAddress) } else null,
@@ -109,27 +100,6 @@ class ReceiverServer(private val c: Host, private val port: Int = PORT) {
     }
 
     /**
-     * `POST /v1/gpg` (WP14 part B): the Mac's Google Play Games push, stored in one transaction ([Db.commitGpg]), then a `runs` row for source `gpg` (the
-     * Sources card's "Google Play Games" last send; count = achievements new to the db) and a derive request (which also brings the story results up to date,
-     * new items or not). A failure records a failed run with the exception's class name only, and the receiver answers 500.
-     */
-    private fun storeGpg(db: Db, parsed: AchGpg.Parsed): Int {
-        val started = Instant.now().iso()
-        val run = AchGpg.RUN_SOURCE
-        val s = try {
-            db.commitGpg(parsed)
-        } catch (e: Exception) {
-            runCatching { db.recordRun(run, started, Instant.now().iso(), false, "not stored: ${e.javaClass.simpleName}", null, null) }
-            Journal.log("gpg: not stored (${e.javaClass.simpleName}: ${e.message?.substringBefore(", while compiling")?.take(160)})")
-            throw e
-        }
-        Journal.log("gpg: ${parsed.games} game(s), ${parsed.achievements} achievement(s) (${s.newItems} new), ${parsed.skipped} skipped, last played ${s.observations.stored} new")
-        runCatching { db.recordRun(run, started, Instant.now().iso(), true, null, s.newItems, null) }
-        DeriveRunner.request(c)
-        return s.observations.stored
-    }
-
-    /**
      * `POST /v1/ea-session`: the phone's EA sign-in, checked with EA ([EaSignIn.accept]) and then kept in the secrets store. A good sign-in is recorded as
      * a good `ea` run (so Settings shows it signed in at once) and books a catch-up run, which brings in the EA playtime within minutes.
      */
@@ -152,5 +122,40 @@ class ReceiverServer(private val c: Host, private val port: Int = PORT) {
     companion object {
         const val PORT = 8473
         private const val MAX_CONCURRENT = 8
+    }
+}
+
+/** Shared by the socket receiver and the differential test with a controlled derive queue. */
+class ReceiverWrites(private val db: Db, private val clock: () -> Instant, private val request: () -> Unit) {
+    fun insert(list: List<Observation>) =
+        db.insertObservations(list).also { r ->
+            Journal.log("receiver: stored ${r.stored}, duplicates ${r.duplicates}")
+            if (list.any { it.source == ReceiverLogic.PHONE_SOURCE }) {
+                val now = clock().iso()
+                runCatching { db.recordRun(ReceiverLogic.PHONE_SOURCE, now, now, true, null, r.stored, null) }
+            }
+            if (r.stored > 0) request()
+            if (r.stored > 0 && list.any { it.kind == Kind.ART }) db.replayArt()
+        }
+
+    /**
+     * `POST /v1/gpg` (WP14 part B): the Mac's Google Play Games push, stored in one transaction ([Db.commitGpg]), then a `runs` row for source `gpg` (the
+     * Sources card's "Google Play Games" last send; count = achievements new to the db) and a derive request (which also brings the story results up to date,
+     * new items or not). A failure records a failed run with the exception's class name only, and the receiver answers 500.
+     */
+    fun storeGpg(parsed: AchGpg.Parsed): Int {
+        val started = clock().iso()
+        val run = AchGpg.RUN_SOURCE
+        val s = try {
+            db.commitGpg(parsed)
+        } catch (e: Exception) {
+            runCatching { db.recordRun(run, started, clock().iso(), false, "not stored: ${e.javaClass.simpleName}", null, null) }
+            Journal.log("gpg: not stored (${e.javaClass.simpleName}: ${e.message?.substringBefore(", while compiling")?.take(160)})")
+            throw e
+        }
+        Journal.log("gpg: ${parsed.games} game(s), ${parsed.achievements} achievement(s) (${s.newItems} new), ${parsed.skipped} skipped, last played ${s.observations.stored} new")
+        runCatching { db.recordRun(run, started, clock().iso(), true, null, s.newItems, null) }
+        request()
+        return s.observations.stored
     }
 }

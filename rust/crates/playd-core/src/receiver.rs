@@ -123,10 +123,10 @@ pub struct Failure(pub u16, pub &'static str);
 pub const UNAUTHORIZED: Failure = Failure(401, "unauthorized");
 
 pub fn session_value(token: &str) -> String {
-    hex(format!("play-tracker session\n{token}"))
+    sha256_hex(format!("play-tracker session\n{token}"))
 }
 pub fn csrf_value(token: &str) -> String {
-    hex(format!("play-tracker csrf\n{token}"))
+    sha256_hex(format!("play-tracker csrf\n{token}"))
 }
 
 pub fn matches_token(expected: &str, given: Option<&str>) -> bool {
@@ -158,7 +158,7 @@ pub fn reason(status: u16) -> &'static str {
         _ => "Error",
     }
 }
-fn hex(input: String) -> String {
+pub(crate) fn sha256_hex(input: String) -> String {
     use std::fmt::Write;
     let mut out = String::with_capacity(64);
     for byte in Sha256::digest(input) {

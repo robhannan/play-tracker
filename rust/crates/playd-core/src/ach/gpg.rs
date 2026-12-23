@@ -1,5 +1,5 @@
 //! `AchGpg.kt`: Google Play Games achievements as the Mac pushes them to `POST /v1/gpg` (WP14 part B), keyed
-//! `('android', <package>)`. Writing the result (`Db.commitGpg`) and the route are R4's and R5's.
+//! `('android', <package>)`.
 
 use super::items::{self, AchItem};
 use super::kt_take;
@@ -35,7 +35,7 @@ pub struct Parsed {
 }
 
 /// `[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+`, the whole text.
-fn is_package(s: &str) -> bool {
+pub fn is_package(s: &str) -> bool {
     let parts: Vec<&str> = s.split('.').collect();
     parts.len() >= 2
         && parts.iter().all(|p| {
