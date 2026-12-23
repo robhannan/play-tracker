@@ -5378,3 +5378,19 @@ gets "update it", not a skipped check. The main screen's pending count stays loc
 date, since the server's real clock answers; a clock 40 days ahead is refused, the position kept); the API golden suite
 checks the route's shape, unrecorded since the date changes; `cargo test` (722), clippy, fmt; the 3DS build and clippy.
 Needs the SHIELD on this build before the 3DS app: an older SHIELD answers 404 and the app says to update Playd.
+
+### WP17 · Library: imported 3DS days count as last played (2026-12-23)
+
+**Found.** Sorted by last played, the imported 3DS games sat at the bottom of the Library with the games that have no
+date, though they sorted correctly by first played. The 3DS history arrives as `import:3ds` daily observations, which
+derive stores as play days of basis `import` plus a lifetime row (the sum, first played the first day).
+`load_totals` (`playd-db/src/report_queries.rs`) reads tracked minutes, days and last played only from days whose basis
+is not `import`, so these games had a first played (the lifetime row) and no last played. The 3DS app sends no `total`,
+so the reported last-played fallback had nothing either.
+
+**Changed.** `load_totals` also takes each game and platform's latest `import` day, and uses it as last played when it is
+later than the tracked one. Tracked minutes, days and "tracked since" still leave imports out, so nothing is counted
+twice. This also gives Sony data-report games with no later tracked play their last imported day. The card's "Last
+played", the Library sort and the header's last-played pick all read this value. Test:
+`imported_days_set_last_played_but_not_tracked_time` (fails without the change). The golden pages don't change (the
+handmade database has no imported days). `cargo test` (workspace), clippy and fmt pass.

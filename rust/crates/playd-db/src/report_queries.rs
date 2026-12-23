@@ -698,6 +698,25 @@ fn load_totals(conn: &Connection, game_id: Option<i32>) -> Result<Vec<ReportTota
         a.days = r.int(5);
         a.known = r.int(6) == 1;
     }
+    // Imported days (the 3DS's history, Sony's data report) aren't tracked time, but they are play: the last one counts.
+    let import_filter = if game_id.is_none() {
+        " WHERE basis = 'import'".to_string()
+    } else {
+        format!("{filter} AND basis = 'import'")
+    };
+    for r in query(
+        conn,
+        &format!("SELECT game_id, platform, MAX(date) FROM play_days{import_filter} GROUP BY game_id, platform"),
+        &[],
+    )? {
+        let key = (r.int(0), text(&r, 1));
+        let Some(a) = m.get_mut(&key) else { continue };
+        if let Some(d) = r.string(2)
+            && a.last.as_ref().is_none_or(|l| d > *l)
+        {
+            a.last = Some(d);
+        }
+    }
     Ok(order
         .into_iter()
         .map(|k| {
