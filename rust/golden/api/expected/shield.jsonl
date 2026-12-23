@@ -465,7 +465,7 @@
 {"case":237,"drain":"derived"}
 {"+":["derive","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,96,0,null,null],"case":237,"stage":"after drain","table":"runs"}
 {"-":["derive",{"sig":"v2:37:37"}],"case":237,"stage":"after drain","table":"source_state"}
-{"+":["derive",{"sig":"v2:38:39"}],"case":237,"stage":"after drain","table":"source_state"}
+{"+":["derive",{"sig":"v3:38:39"}],"case":237,"stage":"after drain","table":"source_state"}
 {"bytes":244,"case":238,"headers":{"Cache-Control":"no-store","Connection":"close","Content-Type":"application/json"},"json":{"error":"storage failed"},"request":"POST /v1/observations HTTP/1.1","status":"HTTP/1.1 500 Internal Server Error"}
 {"case":238,"drain":"idle"}
 {"bytes":341,"case":239,"headers":{"Cache-Control":"no-store","Connection":"close","Content-Type":"application/json"},"json":{"error":"the phone token may only send android sessions"},"request":"POST /v1/observations HTTP/1.1","status":"HTTP/1.1 403 Forbidden"}
@@ -1504,8 +1504,8 @@
 {"-":[4,12,"android","2026-12-17T23:50:00Z","2026-12-18T00:25:00Z","exact"],"case":714,"stage":"after request","table":"sessions"}
 {"+":[3,11,"android","2026-12-16T08:00:00Z","2026-12-16T08:20:00Z","exact"],"case":714,"stage":"after request","table":"sessions"}
 {"+":[4,11,"android","2026-12-17T23:50:00Z","2026-12-18T00:25:00Z","exact"],"case":714,"stage":"after request","table":"sessions"}
-{"-":["derive",{"sig":"v2:38:39"}],"case":714,"stage":"after request","table":"source_state"}
-{"+":["derive",{"sig":"v2:39:75"}],"case":714,"stage":"after request","table":"source_state"}
+{"-":["derive",{"sig":"v3:38:39"}],"case":714,"stage":"after request","table":"source_state"}
+{"+":["derive",{"sig":"v3:39:75"}],"case":714,"stage":"after request","table":"source_state"}
 {"-":[11,"unknown",null,0,null,null,null,"no achievement data fetched yet","d553561b0db9f5595660"],"case":714,"stage":"after request","table":"story_result"}
 {"-":[12,"unknown",null,0,null,null,null,"no achievement data fetched yet","4e870ce3290842c94859"],"case":714,"stage":"after request","table":"story_result"}
 {"-":[5,"unknown",null,0,null,null,null,"no achievement data fetched yet","91d3848269daecff38c2"],"case":714,"stage":"after request","table":"story_result"}
@@ -1548,8 +1548,8 @@
 {"+":[79,"manual","alias","2026-12-18T21:00:04Z",null,null,null,{"a":{"source":"steam","source_game_id":"900001"},"action":"merge","b":{"source":"steam","source_game_id":"900005"}},"resolve:fixture-42"],"case":718,"stage":"after request","table":"observations"}
 {"added":23,"case":718,"removed":23,"sha256":"6380fc6b69c443ffef9e6d947f630be21deef140739d219fad14c9a15c1f9b30","stage":"after request","table":"play_days"}
 {"+":["derive","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,96,0,null,null],"case":718,"stage":"after request","table":"runs"}
-{"-":["derive",{"sig":"v2:39:75"}],"case":718,"stage":"after request","table":"source_state"}
-{"+":["derive",{"sig":"v2:43:79"}],"case":718,"stage":"after request","table":"source_state"}
+{"-":["derive",{"sig":"v3:39:75"}],"case":718,"stage":"after request","table":"source_state"}
+{"+":["derive",{"sig":"v3:43:79"}],"case":718,"stage":"after request","table":"source_state"}
 {"-":[2,"unknown",null,0,null,null,null,"no achievement data fetched yet","075191c487bcf91e14ef"],"case":718,"stage":"after request","table":"story_result"}
 {"-":[5,"unknown",null,0,null,null,null,"no achievement data fetched yet","c53689a11e449174e64a"],"case":718,"stage":"after request","table":"story_result"}
 {"-":[6,"unknown",null,0,null,null,null,"no achievement data fetched yet","b616c042ae66fb747700"],"case":718,"stage":"after request","table":"story_result"}
@@ -1606,8 +1606,8 @@
 {"+":[2,12,"mac","2026-12-17T18:00:00Z","2026-12-17T18:45:00Z","exact"],"case":719,"stage":"after request","table":"sessions"}
 {"+":[3,13,"android","2026-12-16T08:00:00Z","2026-12-16T08:20:00Z","exact"],"case":719,"stage":"after request","table":"sessions"}
 {"+":[4,13,"android","2026-12-17T23:50:00Z","2026-12-18T00:25:00Z","exact"],"case":719,"stage":"after request","table":"sessions"}
-{"-":["derive",{"sig":"v2:43:79"}],"case":719,"stage":"after request","table":"source_state"}
-{"+":["derive",{"sig":"v2:44:80"}],"case":719,"stage":"after request","table":"source_state"}
+{"-":["derive",{"sig":"v3:43:79"}],"case":719,"stage":"after request","table":"source_state"}
+{"+":["derive",{"sig":"v3:44:80"}],"case":719,"stage":"after request","table":"source_state"}
 {"-":[10,"unknown",null,0,null,null,null,"no achievement data fetched yet","ac4eae357aaf7147c45f"],"case":719,"stage":"after request","table":"story_result"}
 {"-":[11,"unknown",null,0,null,null,null,"no achievement data fetched yet","4e870ce3290842c94859"],"case":719,"stage":"after request","table":"story_result"}
 {"-":[2,"unknown",null,0,null,null,null,"no achievement data fetched yet","9223e92e9f6900436ca0"],"case":719,"stage":"after request","table":"story_result"}
@@ -1656,8 +1656,8 @@
 {"+":[2,13,"mac","2026-12-17T18:00:00Z","2026-12-17T18:45:00Z","exact"],"case":720,"stage":"after request","table":"sessions"}
 {"+":[3,14,"android","2026-12-16T08:00:00Z","2026-12-16T08:20:00Z","exact"],"case":720,"stage":"after request","table":"sessions"}
 {"+":[4,14,"android","2026-12-17T23:50:00Z","2026-12-18T00:25:00Z","exact"],"case":720,"stage":"after request","table":"sessions"}
-{"-":["derive",{"sig":"v2:44:80"}],"case":720,"stage":"after request","table":"source_state"}
-{"+":["derive",{"sig":"v2:46:82"}],"case":720,"stage":"after request","table":"source_state"}
+{"-":["derive",{"sig":"v3:44:80"}],"case":720,"stage":"after request","table":"source_state"}
+{"+":["derive",{"sig":"v3:46:82"}],"case":720,"stage":"after request","table":"source_state"}
 {"-":[1,"finished","high",1,null,"2026-12-09",null,"marked finished by hand","751373cc678530196ae9"],"case":720,"stage":"after request","table":"story_result"}
 {"-":[12,"unknown",null,0,null,null,null,"no achievement data fetched yet","ac4eae357aaf7147c45f"],"case":720,"stage":"after request","table":"story_result"}
 {"-":[13,"unknown",null,0,null,null,null,"no achievement data fetched yet","4e870ce3290842c94859"],"case":720,"stage":"after request","table":"story_result"}
@@ -1676,8 +1676,8 @@
 {"+":[83,"manual","alias","2026-12-18T21:00:08Z",null,null,null,{"a":{"source":"psn","source_game_id":"PPSA90001_00"},"action":"primary"},"resolve:fixture-46"],"case":721,"stage":"after request","table":"observations"}
 {"+":[84,"manual","alias","2026-12-18T21:00:09Z",null,null,null,{"a":{"source":"nintendo","source_game_id":"0100900000000004"},"action":"reset"},"resolve:fixture-47"],"case":721,"stage":"after request","table":"observations"}
 {"+":["derive","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,96,0,null,null],"case":721,"stage":"after request","table":"runs"}
-{"-":["derive",{"sig":"v2:46:82"}],"case":721,"stage":"after request","table":"source_state"}
-{"+":["derive",{"sig":"v2:48:84"}],"case":721,"stage":"after request","table":"source_state"}
+{"-":["derive",{"sig":"v3:46:82"}],"case":721,"stage":"after request","table":"source_state"}
+{"+":["derive",{"sig":"v3:48:84"}],"case":721,"stage":"after request","table":"source_state"}
 {"-":[2,"unknown",null,0,null,null,null,"no achievement data fetched yet","5387d269e8f48982b6c9"],"case":721,"stage":"after request","table":"story_result"}
 {"+":[2,"unknown",null,0,null,null,null,"no achievement data fetched yet","52b283a60934c508c5ce"],"case":721,"stage":"after request","table":"story_result"}
 {"case":721,"drain":"idle"}
@@ -1740,8 +1740,8 @@
 {"+":[2,11,"mac","2026-12-17T18:00:00Z","2026-12-17T18:45:00Z","exact"],"case":731,"stage":"after request","table":"sessions"}
 {"+":[3,12,"android","2026-12-16T08:00:00Z","2026-12-16T08:20:00Z","exact"],"case":731,"stage":"after request","table":"sessions"}
 {"+":[4,12,"android","2026-12-17T23:50:00Z","2026-12-18T00:25:00Z","exact"],"case":731,"stage":"after request","table":"sessions"}
-{"-":["derive",{"sig":"v2:48:84"}],"case":731,"stage":"after request","table":"source_state"}
-{"+":["derive",{"sig":"v2:49:85"}],"case":731,"stage":"after request","table":"source_state"}
+{"-":["derive",{"sig":"v3:48:84"}],"case":731,"stage":"after request","table":"source_state"}
+{"+":["derive",{"sig":"v3:49:85"}],"case":731,"stage":"after request","table":"source_state"}
 {"-":[10,"finished","high",0,"Crowned","2026-12-12T21:40:00Z",null,"names the story or campaign","43837102bc374a74e494"],"case":731,"stage":"after request","table":"story_result"}
 {"-":[11,"unknown",null,0,null,null,null,"no achievement data fetched yet","4c9a09805792943ceabb"],"case":731,"stage":"after request","table":"story_result"}
 {"-":[12,"unknown",null,0,null,null,null,"no achievement data fetched yet","685d59c3f92d6170def5"],"case":731,"stage":"after request","table":"story_result"}
@@ -1801,8 +1801,8 @@
 {"+":[2,12,"mac","2026-12-17T18:00:00Z","2026-12-17T18:45:00Z","exact"],"case":732,"stage":"after request","table":"sessions"}
 {"+":[3,13,"android","2026-12-16T08:00:00Z","2026-12-16T08:20:00Z","exact"],"case":732,"stage":"after request","table":"sessions"}
 {"+":[4,13,"android","2026-12-17T23:50:00Z","2026-12-18T00:25:00Z","exact"],"case":732,"stage":"after request","table":"sessions"}
-{"-":["derive",{"sig":"v2:49:85"}],"case":732,"stage":"after request","table":"source_state"}
-{"+":["derive",{"sig":"v2:50:86"}],"case":732,"stage":"after request","table":"source_state"}
+{"-":["derive",{"sig":"v3:49:85"}],"case":732,"stage":"after request","table":"source_state"}
+{"+":["derive",{"sig":"v3:50:86"}],"case":732,"stage":"after request","table":"source_state"}
 {"-":[10,"unknown",null,0,null,null,null,"no achievement data fetched yet","685d59c3f92d6170def5"],"case":732,"stage":"after request","table":"story_result"}
 {"-":[11,"unknown",null,0,null,null,null,"no achievement data fetched yet","ac4eae357aaf7147c45f"],"case":732,"stage":"after request","table":"story_result"}
 {"-":[12,"unknown",null,0,null,null,null,"no achievement data fetched yet","4e870ce3290842c94859"],"case":732,"stage":"after request","table":"story_result"}
@@ -1869,8 +1869,8 @@
 {"+":[2,13,"mac","2026-12-17T18:00:00Z","2026-12-17T18:45:00Z","exact"],"case":735,"stage":"after request","table":"sessions"}
 {"+":[3,14,"android","2026-12-16T08:00:00Z","2026-12-16T08:20:00Z","exact"],"case":735,"stage":"after request","table":"sessions"}
 {"+":[4,14,"android","2026-12-17T23:50:00Z","2026-12-18T00:25:00Z","exact"],"case":735,"stage":"after request","table":"sessions"}
-{"-":["derive",{"sig":"v2:50:86"}],"case":735,"stage":"after request","table":"source_state"}
-{"+":["derive",{"sig":"v2:51:87"}],"case":735,"stage":"after request","table":"source_state"}
+{"-":["derive",{"sig":"v3:50:86"}],"case":735,"stage":"after request","table":"source_state"}
+{"+":["derive",{"sig":"v3:51:87"}],"case":735,"stage":"after request","table":"source_state"}
 {"-":[10,"unknown",null,0,null,null,null,"no achievement data fetched yet","4c9a09805792943ceabb"],"case":735,"stage":"after request","table":"story_result"}
 {"-":[11,"unknown",null,0,null,null,null,"no achievement data fetched yet","685d59c3f92d6170def5"],"case":735,"stage":"after request","table":"story_result"}
 {"-":[12,"unknown",null,0,null,null,null,"no achievement data fetched yet","ac4eae357aaf7147c45f"],"case":735,"stage":"after request","table":"story_result"}
@@ -1967,8 +1967,8 @@
 {"+":[2,12,"mac","2026-12-17T18:00:00Z","2026-12-17T18:45:00Z","exact"],"case":737,"stage":"after request","table":"sessions"}
 {"+":[3,13,"android","2026-12-16T08:00:00Z","2026-12-16T08:20:00Z","exact"],"case":737,"stage":"after request","table":"sessions"}
 {"+":[4,13,"android","2026-12-17T23:50:00Z","2026-12-18T00:25:00Z","exact"],"case":737,"stage":"after request","table":"sessions"}
-{"-":["derive",{"sig":"v2:51:87"}],"case":737,"stage":"after request","table":"source_state"}
-{"+":["derive",{"sig":"v2:57:94"}],"case":737,"stage":"after request","table":"source_state"}
+{"-":["derive",{"sig":"v3:51:87"}],"case":737,"stage":"after request","table":"source_state"}
+{"+":["derive",{"sig":"v3:57:94"}],"case":737,"stage":"after request","table":"source_state"}
 {"-":[10,"unknown",null,0,null,null,null,"no achievement data fetched yet","823fc93394c4669dfbf7"],"case":737,"stage":"after request","table":"story_result"}
 {"-":[11,"unknown",null,0,null,null,null,"no achievement data fetched yet","4c9a09805792943ceabb"],"case":737,"stage":"after request","table":"story_result"}
 {"-":[12,"unknown",null,0,null,null,null,"no achievement data fetched yet","685d59c3f92d6170def5"],"case":737,"stage":"after request","table":"story_result"}
@@ -2109,8 +2109,8 @@
 {"+":[116,"manual","played","2026-12-18T21:00:11Z",null,null,null,{"igdbId":7001,"platforms":[167,130],"played":false,"title":"Harbour Lights"},"played:fixture-76"],"case":790,"stage":"after request","table":"observations"}
 {"+":[117,"manual","alias","2026-12-18T21:00:20Z",null,null,null,{"a":{"source":"nintendo","source_game_id":"0100900000000004"},"action":"primary"},"resolve:fixture-77"],"case":790,"stage":"after request","table":"observations"}
 {"+":["derive","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,96,0,null,null],"case":790,"stage":"after request","table":"runs"}
-{"-":["derive",{"sig":"v2:57:94"}],"case":790,"stage":"after request","table":"source_state"}
-{"+":["derive",{"sig":"v2:58:117"}],"case":790,"stage":"after request","table":"source_state"}
+{"-":["derive",{"sig":"v3:57:94"}],"case":790,"stage":"after request","table":"source_state"}
+{"+":["derive",{"sig":"v3:58:117"}],"case":790,"stage":"after request","table":"source_state"}
 {"-":[5,"unknown",null,0,null,null,null,"no achievement data fetched yet","c53689a11e449174e64a"],"case":790,"stage":"after request","table":"story_result"}
 {"+":[5,"finished","high",1,null,null,null,"marked finished by hand","637670faaece0d9d9e1f"],"case":790,"stage":"after request","table":"story_result"}
 {"case":790,"drain":"idle"}
@@ -2335,8 +2335,8 @@
 {"+":[142,"import:old","daily","2026-12-18T21:00:00Z",null,null,null,{},"day-1"],"case":890,"stage":"after request","table":"observations"}
 {"case":890,"drain":"derived"}
 {"+":["derive","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,96,0,null,null],"case":890,"stage":"after drain","table":"runs"}
-{"-":["derive",{"sig":"v2:58:117"}],"case":890,"stage":"after drain","table":"source_state"}
-{"+":["derive",{"sig":"v2:59:142"}],"case":890,"stage":"after drain","table":"source_state"}
+{"-":["derive",{"sig":"v3:58:117"}],"case":890,"stage":"after drain","table":"source_state"}
+{"+":["derive",{"sig":"v3:59:142"}],"case":890,"stage":"after drain","table":"source_state"}
 {"bytes":229,"case":891,"headers":{"Cache-Control":"no-store","Connection":"close","Content-Type":"application/json"},"json":{"error":"observation 0: source is not recognised"},"request":"POST /v1/restore HTTP/1.1","status":"HTTP/1.1 400 Bad Request"}
 {"case":891,"drain":"idle"}
 {"bytes":8414,"case":892,"headers":{"Cache-Control":"no-store","Connection":"close","Content-Type":"application/json"},"json":{"error":"observation 0: payload is too large"},"request":"POST /v1/restore HTTP/1.1","status":"HTTP/1.1 400 Bad Request"}
@@ -2346,8 +2346,8 @@
 {"+":["android","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,1,null,null,null],"case":893,"stage":"after request","table":"runs"}
 {"case":893,"drain":"derived"}
 {"+":["derive","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,96,0,null,null],"case":893,"stage":"after drain","table":"runs"}
-{"-":["derive",{"sig":"v2:59:142"}],"case":893,"stage":"after drain","table":"source_state"}
-{"+":["derive",{"sig":"v2:60:143"}],"case":893,"stage":"after drain","table":"source_state"}
+{"-":["derive",{"sig":"v3:59:142"}],"case":893,"stage":"after drain","table":"source_state"}
+{"+":["derive",{"sig":"v3:60:143"}],"case":893,"stage":"after drain","table":"source_state"}
 {"bytes":1248,"case":894,"headers":{"Cache-Control":"no-store","Connection":"close","Content-Type":"application/json"},"json":{"duplicates":0,"stored":10},"request":"POST /v1/restore HTTP/1.1","status":"HTTP/1.1 200 OK"}
 {"+":[144,"psn","session","2026-12-18T21:00:00Z",null,null,null,{},"restore-psn"],"case":894,"stage":"after request","table":"observations"}
 {"+":[145,"xbox","session","2026-12-18T21:00:00Z",null,null,null,{},"restore-xbox"],"case":894,"stage":"after request","table":"observations"}
@@ -2362,8 +2362,8 @@
 {"+":["android","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,10,null,null,null],"case":894,"stage":"after request","table":"runs"}
 {"case":894,"drain":"derived"}
 {"+":["derive","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,96,0,null,null],"case":894,"stage":"after drain","table":"runs"}
-{"-":["derive",{"sig":"v2:60:143"}],"case":894,"stage":"after drain","table":"source_state"}
-{"+":["derive",{"sig":"v2:70:153"}],"case":894,"stage":"after drain","table":"source_state"}
+{"-":["derive",{"sig":"v3:60:143"}],"case":894,"stage":"after drain","table":"source_state"}
+{"+":["derive",{"sig":"v3:70:153"}],"case":894,"stage":"after drain","table":"source_state"}
 {"bytes":594,"case":895,"headers":{"Cache-Control":"no-store","Connection":"close","Content-Type":"application/json"},"json":{"duplicates":1,"stored":1},"request":"POST /v1/observations HTTP/1.1","status":"HTTP/1.1 200 OK"}
 {"+":[154,"android","session","2026-12-18T21:00:00Z","com.example.night","Night","android",{"end":"2026-12-15T22:30:00Z","start":"2026-12-15T22:00:00Z"},"session2"],"case":895,"stage":"after request","table":"observations"}
 {"+":["android","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,1,null,null,null],"case":895,"stage":"after request","table":"runs"}
@@ -2373,8 +2373,8 @@
 {"+":[14,"android","2026-12-15",30,1,"sessions"],"case":895,"stage":"after drain","table":"play_days"}
 {"+":["derive","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,97,0,null,null],"case":895,"stage":"after drain","table":"runs"}
 {"+":[5,14,"android","2026-12-15T22:00:00Z","2026-12-15T22:30:00Z","exact"],"case":895,"stage":"after drain","table":"sessions"}
-{"-":["derive",{"sig":"v2:70:153"}],"case":895,"stage":"after drain","table":"source_state"}
-{"+":["derive",{"sig":"v2:71:154"}],"case":895,"stage":"after drain","table":"source_state"}
+{"-":["derive",{"sig":"v3:70:153"}],"case":895,"stage":"after drain","table":"source_state"}
+{"+":["derive",{"sig":"v3:71:154"}],"case":895,"stage":"after drain","table":"source_state"}
 {"+":[14,"unknown",null,0,null,null,null,"no achievement data fetched yet","57fc8583d042eeb77f0f"],"case":895,"stage":"after drain","table":"story_result"}
 {"bytes":349,"case":896,"headers":{"Cache-Control":"no-store","Connection":"close","Content-Type":"application/json"},"json":{"duplicates":1,"stored":0},"request":"POST /v1/observations HTTP/1.1","status":"HTTP/1.1 200 OK"}
 {"+":["android","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,0,null,null,null],"case":896,"stage":"after request","table":"runs"}
@@ -2387,16 +2387,16 @@
 {"-":[14,"android","2026-12-15",30,1,"sessions"],"case":897,"stage":"after drain","table":"play_days"}
 {"+":[14,"android","2026-12-15",60,1,"sessions"],"case":897,"stage":"after drain","table":"play_days"}
 {"+":["derive","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,97,0,null,null],"case":897,"stage":"after drain","table":"runs"}
-{"-":["derive",{"sig":"v2:71:154"}],"case":897,"stage":"after drain","table":"source_state"}
-{"+":["derive",{"sig":"v2:72:155"}],"case":897,"stage":"after drain","table":"source_state"}
+{"-":["derive",{"sig":"v3:71:154"}],"case":897,"stage":"after drain","table":"source_state"}
+{"+":["derive",{"sig":"v3:72:155"}],"case":897,"stage":"after drain","table":"source_state"}
 {"-":[14,"unknown",null,0,null,null,null,"no achievement data fetched yet","57fc8583d042eeb77f0f"],"case":897,"stage":"after drain","table":"story_result"}
 {"+":[14,"unknown",null,0,null,null,null,"no achievement data fetched yet","4daaaeba4442006e1a2a"],"case":897,"stage":"after drain","table":"story_result"}
 {"bytes":291,"case":898,"headers":{"Cache-Control":"no-store","Connection":"close","Content-Type":"application/json"},"json":{"duplicates":0,"stored":1},"request":"POST /v1/restore HTTP/1.1","status":"HTTP/1.1 200 OK"}
 {"+":[156,"import:old","total","2026-12-18T21:00:00Z",null,"星",null,{"minutes":10,"nested":[{"a":"</x>","q":1},null]},"restore:0c3d3a37977ca3f68928caaadf6e183dbced8ca3efa9a3c84107d671a80456b5"],"case":898,"stage":"after request","table":"observations"}
 {"case":898,"drain":"derived"}
 {"+":["derive","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,97,0,null,null],"case":898,"stage":"after drain","table":"runs"}
-{"-":["derive",{"sig":"v2:72:155"}],"case":898,"stage":"after drain","table":"source_state"}
-{"+":["derive",{"sig":"v2:73:156"}],"case":898,"stage":"after drain","table":"source_state"}
+{"-":["derive",{"sig":"v3:72:155"}],"case":898,"stage":"after drain","table":"source_state"}
+{"+":["derive",{"sig":"v3:73:156"}],"case":898,"stage":"after drain","table":"source_state"}
 {"bytes":291,"case":899,"headers":{"Cache-Control":"no-store","Connection":"close","Content-Type":"application/json"},"json":{"duplicates":1,"stored":0},"request":"POST /v1/restore HTTP/1.1","status":"HTTP/1.1 200 OK"}
 {"case":899,"drain":"idle"}
 {"bytes":87,"case":900,"headers":{"Cache-Control":"no-store","Connection":"close","Content-Type":"application/x-ndjson; charset=utf-8","X-Count":"156","X-Last-Id":"156","X-More":"0"},"json_sha256":"db00ed6ae514355617d2fd451c3c03eccb60a85528a1b2fc867d4581aed79602","length":39136,"request":"GET /v1/export HTTP/1.1","status":"HTTP/1.1 200 OK"}
@@ -2405,8 +2405,8 @@
 {"+":["android","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,1,null,null,null],"case":901,"stage":"after request","table":"runs"}
 {"case":901,"drain":"derived"}
 {"+":["derive","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,97,0,null,null],"case":901,"stage":"after drain","table":"runs"}
-{"-":["derive",{"sig":"v2:73:156"}],"case":901,"stage":"after drain","table":"source_state"}
-{"+":["derive",{"sig":"v2:74:157"}],"case":901,"stage":"after drain","table":"source_state"}
+{"-":["derive",{"sig":"v3:73:156"}],"case":901,"stage":"after drain","table":"source_state"}
+{"+":["derive",{"sig":"v3:74:157"}],"case":901,"stage":"after drain","table":"source_state"}
 {"bytes":555114,"case":902,"headers":{"Cache-Control":"no-store","Connection":"close","Content-Type":"application/json"},"json":{"duplicates":5000,"stored":0},"request":"POST /v1/restore HTTP/1.1","status":"HTTP/1.1 200 OK"}
 {"+":["android","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,0,null,null,null],"case":902,"stage":"after request","table":"runs"}
 {"case":902,"drain":"idle"}
@@ -2467,8 +2467,8 @@
 {"+":["derive","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,97,0,null,null],"case":913,"stage":"after drain","table":"runs"}
 {"-":[5,14,"android","2026-12-15T22:00:00Z","2026-12-15T22:30:00Z","exact"],"case":913,"stage":"after drain","table":"sessions"}
 {"+":[5,15,"android","2026-12-15T22:00:00Z","2026-12-15T22:30:00Z","exact"],"case":913,"stage":"after drain","table":"sessions"}
-{"-":["derive",{"sig":"v2:74:157"}],"case":913,"stage":"after drain","table":"source_state"}
-{"+":["derive",{"sig":"v2:75:162"}],"case":913,"stage":"after drain","table":"source_state"}
+{"-":["derive",{"sig":"v3:74:157"}],"case":913,"stage":"after drain","table":"source_state"}
+{"+":["derive",{"sig":"v3:75:162"}],"case":913,"stage":"after drain","table":"source_state"}
 {"-":[14,"unknown",null,0,null,null,null,"no achievement data fetched yet","4daaaeba4442006e1a2a"],"case":913,"stage":"after drain","table":"story_result"}
 {"+":[14,"unknown",null,0,null,null,null,"no achievement reads as the story's end","5b05be8f1b2d2f769987"],"case":913,"stage":"after drain","table":"story_result"}
 {"+":[15,"unknown",null,0,null,null,null,"no achievement data fetched yet","4daaaeba4442006e1a2a"],"case":913,"stage":"after drain","table":"story_result"}
@@ -2542,8 +2542,8 @@
 {"-":[15,"android","2026-12-15",60,1,"sessions"],"case":945,"stage":"after drain","table":"play_days"}
 {"+":[15,"android","2026-12-15",30,1,"sessions"],"case":945,"stage":"after drain","table":"play_days"}
 {"+":["derive","2026-12-18T21:00:00Z","2026-12-18T21:00:00Z",1,null,97,0,null,null],"case":945,"stage":"after drain","table":"runs"}
-{"-":["derive",{"sig":"v2:75:162"}],"case":945,"stage":"after drain","table":"source_state"}
-{"+":["derive",{"sig":"v2:76:163"}],"case":945,"stage":"after drain","table":"source_state"}
+{"-":["derive",{"sig":"v3:75:162"}],"case":945,"stage":"after drain","table":"source_state"}
+{"+":["derive",{"sig":"v3:76:163"}],"case":945,"stage":"after drain","table":"source_state"}
 {"-":[15,"unknown",null,0,null,null,null,"no achievement data fetched yet","4daaaeba4442006e1a2a"],"case":945,"stage":"after drain","table":"story_result"}
 {"+":[15,"unknown",null,0,null,null,null,"no achievement data fetched yet","87e678d62c3b9bdcdc2a"],"case":945,"stage":"after drain","table":"story_result"}
 {"bytes":581,"case":946,"headers":{"Cache-Control":"no-store","Connection":"close","Content-Type":"application/json"},"json":{"stored":1},"request":"POST /v1/android-icon/com.example.night HTTP/1.1","status":"HTTP/1.1 200 OK"}
