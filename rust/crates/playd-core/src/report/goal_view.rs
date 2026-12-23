@@ -6,7 +6,7 @@ use super::{
     report_data::{KeyRef, ReportGame, fmt},
 };
 use crate::{
-    goals::{GoalGroup, GoalSheet, GoalStatus, icons, text},
+    goals::{GoalDef, GoalGroup, GoalSheet, GoalStatus, icons, text},
     zone::Zone,
 };
 
@@ -97,11 +97,20 @@ fn goal(sb: &mut String, g: &GoalStatus, key: &KeyRef, zone: &Zone) {
     sb.a("</div></details></li>");
 }
 
+/// The Goals dialog's body (game_page.rs): one row per goal (name, optional total, icon, Story), Add goal, and a template
+/// picker. `goal-view.ts` adds, removes and fills rows; `report.ts` sends them as `goals` (rows keep their id, so a renamed
+/// goal keeps its progress; a new row's id is made from its name).
 pub fn controls(sb: &mut String, g: &ReportGame, s: Option<&GoalSheet>) {
     let Some(key) = g.keys.first() else { return };
-    let text = match s {
-        Some(sheet) => text::format(&sheet.goals.iter().map(|g| g.def.clone()).collect::<Vec<_>>()),
-        None => text::suggest(&g.name).map_or("", |t| t.text).to_string(),
+    let suggested = || text::suggest(&g.name).and_then(|t| text::parse(t.text).ok());
+    let goals: Vec<GoalDef> = match s {
+        Some(sheet) => sheet.goals.iter().map(|g| g.def.clone()).collect(),
+        // A suggested list has no progress yet, so its rows carry no ids.
+        None => suggested()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|d| GoalDef { id: String::new(), ..d })
+            .collect(),
     };
     sb.a(r#"<section id="goalsctl"><h2>Goals</h2><div class="edit glctl" data-game=""#)
         .a(esc(&html::key_str(&key.key_ref())))
@@ -110,21 +119,25 @@ pub fn controls(sb: &mut String, g: &ReportGame, s: Option<&GoalSheet>) {
         .a(if s.is_some() { "The current list" } else { "This list" })
         .a("</option>");
     for t in text::TEMPLATES {
-        sb.a(r#"<option data-text=""#)
-            .a(esc(t.text))
+        let rows = text::parse(t.text).unwrap_or_default();
+        sb.a(r#"<option data-goals=""#)
+            .a(esc(&rows_json(&rows)))
             .a("\">")
             .a(esc(t.title))
             .a("</option>");
     }
-    sb.a(r#"</select><label for="gltext" class="small">One goal per line</label>"#)
-        .a(r#"<textarea id="gltext" rows="11" maxlength="6000" spellcheck="false" placeholder="Story: Finish the game&#10;Find all collectibles / 100">"#)
-        .a(esc(&text))
-        .a("</textarea>");
-    sb.a(r#"<p class="muted small">Start a line with <code>Story:"#)
-        .a(r#"</code> for a story goal (done marks the story finished). End it with <code>/ 100"#)
-        .a(r#"</code> to give a total. Icons follow the words; pick one with <code>[name]</code> at the start: "#)
-        .a(icons::names().collect::<Vec<_>>().join(", "))
-        .a(". Progress stays with a goal while its name stays.</p>");
+    sb.a(r#"</select><ol class="glrows" aria-label="Goals">"#);
+    if goals.is_empty() {
+        row(sb, None);
+    }
+    for d in &goals {
+        row(sb, Some(d));
+    }
+    sb.a(r#"</ol><template id="glrow">"#);
+    row(sb, None);
+    sb.a(r#"</template><button type="button" class="quiet" data-act="goaladd">Add goal</button>"#)
+        .a(r#"<p class="muted small">Tick Story for the goals that finish the story; when they are all done, the story counts as completed. "#)
+        .a(r#"Give a total for things you count, such as 100 Gold Skulltulas. A goal keeps its progress when you rename it.</p>"#);
     sb.a(r#"<div class="stbtns"><button type="button" data-act="goallist">"#)
         .a(if s.is_some() { "Save goals" } else { "Track these goals" })
         .a("</button>");
@@ -132,6 +145,61 @@ pub fn controls(sb: &mut String, g: &ReportGame, s: Option<&GoalSheet>) {
         sb.a(r#"<button type="button" class="quiet" data-act="goalclear">Remove goals</button>"#);
     }
     sb.a(r#"</div><span class="msg" role="status"></span></div></section>"#);
+}
+
+/// The icon a row shows as chosen: empty (Automatic) when it is the one the words suggest.
+fn chosen_icon(d: &GoalDef) -> &str {
+    if d.icon == icons::guess(&d.name, d.group) {
+        ""
+    } else {
+        &d.icon
+    }
+}
+
+fn row(sb: &mut String, d: Option<&GoalDef>) {
+    sb.a(r#"<li class="glrow""#);
+    if let Some(d) = d.filter(|d| !d.id.is_empty()) {
+        sb.a(r#" data-id=""#).a(esc(&d.id)).a("\"");
+    }
+    sb.a(format!(
+        r#"><input type="text" name="name" aria-label="Goal" placeholder="Goal" maxlength="{}" value="{}">"#,
+        crate::goals::MAX_NAME,
+        esc(d.map_or("", |d| &d.name))
+    ));
+    sb.a(format!(
+        r#"<input type="number" name="total" aria-label="Total (optional)" placeholder="Total" min="1" max="{}" inputmode="numeric" value="{}">"#,
+        crate::goals::MAX_COUNT,
+        d.and_then(|d| d.total).map(|t| t.to_string()).unwrap_or_default()
+    ));
+    let icon = d.map_or("", chosen_icon);
+    sb.a(r#"<select name="icon" aria-label="Icon"><option value="">Automatic icon</option>"#);
+    for n in icons::names() {
+        sb.a(format!(
+            r#"<option value="{n}"{}>{}</option>"#,
+            if n == icon { " selected" } else { "" },
+            html::upper_first(n)
+        ));
+    }
+    sb.a(r#"</select><label class="glstory"><input type="checkbox" name="story""#)
+        .a(if d.is_some_and(|d| d.group == GoalGroup::Story) { " checked" } else { "" })
+        .a(r#"> Story</label><button type="button" class="quiet glrm" data-act="goalrm" aria-label="Remove goal" title="Remove goal">"#)
+        .a(r#"<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></li>"#);
+}
+
+/// A template's goals for `data-goals` (no ids: applying one keeps progress only where the names match, as before).
+fn rows_json(rows: &[GoalDef]) -> String {
+    let a: Vec<serde_json::Value> = rows
+        .iter()
+        .map(|d| {
+            serde_json::json!({
+                "name": d.name,
+                "story": d.group == GoalGroup::Story,
+                "total": d.total,
+                "icon": chosen_icon(d),
+            })
+        })
+        .collect();
+    serde_json::Value::Array(a).to_string()
 }
 
 pub const CSS: &str = r##"
@@ -160,5 +228,16 @@ pub const CSS: &str = r##"
 .gat input:invalid:not(:focus){color:transparent}.gat input:invalid:not(:focus)::-webkit-datetime-edit{color:transparent}.gat input:invalid:not(:focus)+.gph{display:block}
 .edit.gform .gck{display:inline-flex;align-items:center;gap:6px;padding:0;font-size:.88rem}
 .gform button{min-height:var(--control)}.gform .msg:empty{display:none}.gform p{margin:0}
-.glctl{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.glctl textarea{width:100%;max-width:560px;font:.88rem ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:8px}
+.glctl{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+/* In a column the shared flex:1 1 200px would be a height: controls placed straight in one keep their own size. */
+:is(.glctl,.stctl)>:is(input,select){flex:none;width:100%;max-width:560px}:is(.glctl,.stctl)>select[multiple]{height:auto}
+.glrows{list-style:none;margin:6px 0 0;padding:0;width:100%;display:flex;flex-direction:column;gap:10px}
+.glrow{display:grid;grid-template-columns:minmax(0,1fr) 6.5em minmax(0,9.5em) auto var(--control);gap:8px;align-items:center}
+.glrow input[type=text],.glrow select{min-width:0;width:100%}
+.glrow input[type=number]{width:100%;flex:none}
+.glstory{display:inline-flex;align-items:center;gap:6px;font-size:.88rem;white-space:nowrap}
+.glrm{width:var(--control);height:var(--control);padding:0;display:grid;place-items:center;border-radius:50%}
+.glrm svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+@media(max-width:600px){.glrow{grid-template-columns:minmax(0,1fr) 5.5em auto;padding-bottom:10px;border-bottom:1px solid var(--border)}
+ .glrow input[type=text]{grid-column:1/3}.glrow .glrm{grid-area:1/3;justify-self:center}.glrow input[type=number]{grid-area:2/2}.glrow select{grid-area:2/1}.glstory{grid-area:2/3;justify-self:center}}
 "##;

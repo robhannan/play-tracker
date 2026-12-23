@@ -278,6 +278,7 @@ fn parse_strict(o: &JsonObject) -> Result<GoalDecision, InvalidObservation> {
                         .ok_or_else(|| invalid(format!("goal {i} is not an object")))?;
                     goals.push(def(g)?);
                 }
+                new_ids(&mut goals);
                 goals
             } else if o.has("text") {
                 text::parse(&o.opt_string("text"))?
@@ -337,8 +338,9 @@ fn def(o: &JsonObject) -> Result<GoalDef, InvalidObservation> {
     if name.is_empty() || utf16_len(name) > MAX_NAME {
         return Err(invalid("a goal has no name"));
     }
-    let id = o.opt_string("id");
-    if !is_id(&id) {
+    // A goal added on the game page has no id yet: `new_ids` makes one from its name.
+    let id = o.opt_string_or("id", "");
+    if !id.is_empty() && !is_id(&id) {
         return Err(invalid("a goal has no id"));
     }
     let group = GoalGroup::parse(&o.opt_string("group")).unwrap_or(GoalGroup::Full);
@@ -355,6 +357,26 @@ fn def(o: &JsonObject) -> Result<GoalDef, InvalidObservation> {
         icon,
         total: count(o, "total", 1)?,
     })
+}
+
+/// Ids for goals that came without one: the slug of the name, as the text form makes them, with `-2`, `-3`… when the
+/// list already uses it.
+fn new_ids(goals: &mut [GoalDef]) {
+    let mut used: std::collections::HashSet<String> = goals
+        .iter()
+        .filter(|g| !g.id.is_empty())
+        .map(|g| g.id.clone())
+        .collect();
+    for g in goals.iter_mut().filter(|g| g.id.is_empty()) {
+        let base = text::slug(&g.name);
+        let mut id = base.clone();
+        let mut i = 2;
+        while !used.insert(id.clone()) {
+            id = format!("{base}-{i}");
+            i += 1;
+        }
+        g.id = id;
+    }
 }
 
 /// `parseBody`: the body of `POST /v1/goals`, where a list may be given as `text`. The error is a 400.

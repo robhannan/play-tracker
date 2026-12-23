@@ -2842,6 +2842,16 @@ its own date field (`#dlcdate`), because it no longer shares a section with the 
 section in view, Back and Escape close it without moving the page, and no script errors. Tests: `game_page.rs` (dialogs, attention line), golden
 pages re-blessed.
 
+**Goal rows (same day).** The Goals dialog lost its one-goal-per-line text box (`Story:`, `/ 100`, `[icon]`), which was out of place among the
+other controls. Each goal is a row: name, optional total, icon (Automatic or one of `icons::names`), a Story tick and remove; "Add goal" appends one
+(at most 40). A template fills the rows (`data-goals` JSON), and "The current list" puts back the rows the page came with. Save sends the `goals`
+array that `POST /v1/goals` already took instead of `text`. A row from the saved list sends its id, so renaming a goal now keeps its progress (the
+text form made ids from names, so a rename started over). A new row sends no id, and the server makes one from the name as the text form did
+(`goals::new_ids`: slug, then `-2`, `-3`… past the ids in use). `text` still parses, for API callers and old pages. The column containers
+`.glctl`/`.stctl` now hold their direct inputs and selects at their own height: the shared `flex:1 1 200px` made "Start from" 200 px tall, as it
+had the DLC date. The `/ea-signin` page shares the report CSS, so the recorded API suite (`golden/api`) is re-blessed with it (page sizes and hashes
+only; no stored data changed). Checked in Chrome at 412 and 1100 px: add, remove, template and "current list" rows, and the body Save sends.
+
 ### EA app source (2026-12-21)
 
 **What it reads.** The EA app's own GraphQL API at `service-aggregation-layer.juno.ea.com` (unofficial, read-only queries; shapes taken from

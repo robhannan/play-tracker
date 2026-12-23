@@ -585,7 +585,11 @@ fn custom_goals_offer_a_template_then_replace_the_story_and_show_progress() {
     has(
         &html,
         &[
-            ">Story: Defeat Ganon and save Hyrule\nFind all Pieces of Heart",
+            r#"<li class="glrow"><input type="text" name="name" aria-label="Goal" placeholder="Goal" maxlength="80" value="Defeat Ganon and save Hyrule">"#,
+            r#"name="story" checked> Story</label>"#,
+            r#"value="Find all Pieces of Heart">"#,
+            r#"<template id="glrow"><li class="glrow"><input type="text" name="name" aria-label="Goal" placeholder="Goal" maxlength="80" value="">"#,
+            "data-act=\"goaladd\">Add goal</button>",
             "Track these goals",
             "Track goals</a>",
         ],
@@ -619,12 +623,16 @@ fn custom_goals_offer_a_template_then_replace_the_story_and_show_progress() {
             "57/100",
             "name=\"at\" value=\"2026-12-17T15:55\"",
             "data-goal=\"find-all-pieces-of-heart\"",
+            r#"<li class="glrow" data-id="find-all-pieces-of-heart">"#,
             "Save goals",
             "Edit goals</a>",
             "data-act=\"goalclear\"",
         ],
     );
-    lacks(body(&html), &["<section id=\"story\"", "<section id=\"achievements\""]);
+    lacks(
+        body(&html),
+        &["<section id=\"story\"", "<section id=\"achievements\"", "<textarea"],
+    );
 }
 
 fn portal() -> IgdbDetail {
