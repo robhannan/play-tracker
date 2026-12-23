@@ -88,7 +88,7 @@ fn empty_game_and_untrusted_titles() {
 }
 
 #[test]
-fn merged_names_and_primary_key_controls_are_inside_advanced() {
+fn merged_names_and_primary_key_controls_are_in_the_linked_platforms_dialog() {
     let mut d = detail();
     d.game.keys.push(key_how("psn", "A", "name"));
     d.facts = vec![
@@ -96,9 +96,12 @@ fn merged_names_and_primary_key_controls_are_inside_advanced() {
         fact("psn", "A", "ps5", "Other & title", "{}"),
     ];
     let html = page(&d);
-    let advanced = after(body(&html), r#"<details class="adv" id="advanced">"#);
+    let keys = before(
+        after(body(&html), r#"<dialog class="sheet" aria-label="Linked platforms">"#),
+        "</dialog>",
+    );
     has(
-        advanced,
+        keys,
         &[
             "merged by name",
             "data-act=\"split\"",
@@ -106,11 +109,19 @@ fn merged_names_and_primary_key_controls_are_inside_advanced() {
             "Make Other &amp; title the primary name",
             ">primary</span>",
             "id=\"keys\"",
-            "id=\"art\"",
         ],
     );
-    lacks(advanced, &["data-act=\"primary\" data-k=\"steam|42\""]);
-    assert!(html.find("id=\"history\"") < html.find("id=\"advanced\""));
+    lacks(keys, &["data-act=\"primary\" data-k=\"steam|42\"", "id=\"art\""]);
+    has(
+        body(&html),
+        &[
+            r##"<a href="#keys" aria-haspopup="dialog">Manage linked platforms</a>"##,
+            r##"<a href="#art" aria-haspopup="dialog">Change artwork</a>"##,
+            r#"<dialog class="sheet" aria-label="Artwork">"#,
+        ],
+    );
+    lacks(body(&html), &["<details class=\"adv\"", "id=\"advanced\""]);
+    assert!(html.find("id=\"history\"") < html.find("<dialog class=\"sheet\""));
     d.facts[1].title = Some("Game".into());
     assert!(!body(&page(&d)).contains("Make primary"));
 }
@@ -819,7 +830,7 @@ fn artwork_controls_open_for_attention_and_allow_automatic_reset() {
     has(
         body(&html),
         &[
-            "id=\"advanced\" open",
+            "SteamGridDB doesn't know the ID set for this game. <a href=\"#art\" aria-haspopup=\"dialog\">Change artwork</a>",
             "Cover from IGDB.",
             "Use platform art",
             "Use automatic poster",

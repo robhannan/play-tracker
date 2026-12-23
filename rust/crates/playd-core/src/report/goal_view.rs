@@ -39,7 +39,7 @@ pub fn section(sb: &mut String, s: Option<&GoalSheet>, key: Option<&KeyRef>, zon
         }
         sb.a("</ul>");
     }
-    sb.a(r#"<p class="muted small">Tap a goal to update it. Change the list under Advanced.</p></section>"#);
+    sb.a(r##"<p class="muted small">Tap a goal to update it. <a href="#goalsctl" aria-haspopup="dialog">Change the list</a>.</p></section>"##);
 }
 
 fn goal(sb: &mut String, g: &GoalStatus, key: &KeyRef, zone: &Zone) {

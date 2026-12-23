@@ -2,7 +2,7 @@
 
 use super::{
     ach_view,
-    art_view::{GameArt, SgdbMatchInfo},
+    art_view::{GameArt, SgdbAttention, SgdbMatchInfo},
     favicon, game_header, game_key, goal_view,
     html::{self, Push, esc},
     igdb_view, library_icons, motion, overview, platform_icons, played_platforms,
@@ -168,12 +168,15 @@ pub fn render(d: &GameDetail, csrf: &str, zone: &Zone) -> String {
                 &key.source_game_id,
                 "saved",
             )]));
-            sb.a(r#"<details class="adv" id="advanced"><summary>Advanced: artwork</summary><section id="art"><h2>Artwork</h2>"#);
-            if let Some(art) = &d.art {
-                artwork_picker(&mut sb, art, &keys, true);
-            }
-            sgdb_form(&mut sb, d.art.as_ref().and_then(|a| a.match_.as_ref()), &g.name, &keys);
-            sb.a("</section></details>");
+            sb.a(r##"<p class="edit-links"><a href="#art" aria-haspopup="dialog">Change artwork</a></p>"##);
+            sheet(&mut sb, "Artwork", |sb| {
+                sb.a(r#"<section id="art"><h2>Artwork</h2>"#);
+                if let Some(art) = &d.art {
+                    artwork_picker(sb, art, &keys, true);
+                }
+                sgdb_form(sb, d.art.as_ref().and_then(|a| a.match_.as_ref()), &g.name, &keys);
+                sb.a("</section>");
+            });
         }
         return finish(sb);
     }
@@ -301,7 +304,8 @@ pub fn render(d: &GameDetail, csrf: &str, zone: &Zone) -> String {
         .a(r#"">Hide game</button><span class="muted small">Exclude all linked platforms from reports and totals. Restore from Hidden games on the report."#)
         .a(r#"</span><span class="msg" role="status"></span></div>"#);
     }
-    advanced(&mut sb, d, both);
+    attention(&mut sb, d);
+    edit_sheets(&mut sb, d, both);
     if !g.keys.is_empty() && platforms.iter().any(|p| platform_icons::ids().contains(&p.as_str())) {
         sb.a(played_platforms::dialog(Some(&played_platforms::tracked_options(
             d, &platforms,
@@ -1043,15 +1047,68 @@ fn art_section(sb: &mut String, d: &GameDetail) {
     sb.a("</section>");
 }
 
-fn advanced(sb: &mut String, d: &GameDetail, both: bool) {
+/// One edit dialog, opened from the header's More menu (or any `#id` link to a section inside it) by `game-header.ts`.
+fn sheet(sb: &mut String, label: &str, body: impl FnOnce(&mut String)) {
+    sb.a(format!(
+        r#"<dialog class="sheet" aria-label="{label}"><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>"#
+    ));
+    body(sb);
+    sb.a("</dialog>");
+}
+
+/// Artwork or game details that need a pick: a line that opens the dialog to make it (the badge on the poster says the same).
+fn attention(sb: &mut String, d: &GameDetail) {
+    let Some(a) = d.art.as_ref().and_then(|a| a.attention) else {
+        return;
+    };
+    let (text, links): (&str, &[(&str, &str)]) = match a {
+        SgdbAttention::Ambiguous => (
+            "SteamGridDB has more than one match for this game.",
+            &[("art", "Choose artwork")],
+        ),
+        SgdbAttention::FailedPin => (
+            "SteamGridDB doesn't know the ID set for this game.",
+            &[("art", "Change artwork")],
+        ),
+        SgdbAttention::IgdbAmbiguous => (
+            "IGDB has more than one match for this game.",
+            &[("igdb", "Choose game details")],
+        ),
+        SgdbAttention::IgdbFailedPin => (
+            "IGDB doesn't know the ID set for this game.",
+            &[("igdb", "Match game details")],
+        ),
+        SgdbAttention::Both => (
+            "SteamGridDB and IGDB both have more than one match, or an unknown ID.",
+            &[("art", "Choose artwork"), ("igdb", "Choose game details")],
+        ),
+    };
+    sb.a(r#"<p class="edit-links attn">"#).a(text);
+    for (id, label) in links {
+        sb.a(format!(r##" <a href="#{id}" aria-haspopup="dialog">{label}</a>"##));
+    }
+    sb.a("</p>");
+}
+
+/// The header's More menu edits in dialogs: story and DLC, 100%, goals, game details, artwork and linked platforms.
+fn edit_sheets(sb: &mut String, d: &GameDetail, both: bool) {
     let g = &d.game;
-    sb.a(r#"<details class="adv" id="advanced""#)
-        .a(if d.art.as_ref().is_some_and(|a| a.attention.is_some()) {
-            " open"
-        } else {
-            ""
-        })
-        .a("><summary>Advanced: keys, merging, story and goals</summary>");
+    if !g.keys.is_empty() {
+        sheet(sb, "Story completion", |sb| {
+            story_view::controls(sb, g, d.story.as_ref(), &dlc::names_for(d.info()))
+        });
+        sheet(sb, "100% completion", |sb| story_view::perfect_controls(sb, g));
+        sheet(sb, "Goals", |sb| goal_view::controls(sb, g, d.goals.as_ref()));
+    }
+    sheet(sb, "Game details", |sb| {
+        igdb_view::match_box(sb, d.igdb.as_ref(), &g.name, &g.keys)
+    });
+    sheet(sb, "Artwork", |sb| art_section(sb, d));
+    sheet(sb, "Linked platforms", |sb| keys_section(sb, d, both));
+}
+
+fn keys_section(sb: &mut String, d: &GameDetail, both: bool) {
+    let g = &d.game;
     let by = |how: &str| g.keys.iter().filter(|k| k.how == how).cloned().collect::<Vec<_>>();
     let name = by("name");
     let user = by("user");
@@ -1062,13 +1119,14 @@ fn advanced(sb: &mut String, d: &GameDetail, both: bool) {
     if !user.is_empty() {
         how.push(r#"<span class="pill">edited by you</span>"#);
     }
+    sb.a(format!(
+        r#"<section id="keys"><h2>Linked platforms <span class="sub">{}</span></h2>"#,
+        g.keys.len()
+    ));
     if !how.is_empty() {
         sb.a("<p>").a(how.join(" ")).a("</p>");
     }
-    sb.a(format!(
-        r#"<section id="keys"><h2>Keys <span class="sub">{}</span></h2><ul class="kl">"#,
-        g.keys.len()
-    ));
+    sb.a(r#"<ul class="kl">"#);
     let mut keys: Vec<_> = g.keys.iter().collect();
     keys.sort_by_key(|k| (&k.source, &k.source_game_id));
     // A primary-name choice requires distinct titles from the latest titled totals.
@@ -1133,11 +1191,6 @@ fn advanced(sb: &mut String, d: &GameDetail, both: bool) {
         .a(r#"</p>"#);
     }
     sb.a("</section>");
-    story_view::controls(sb, g, d.story.as_ref(), &dlc::names_for(d.info()));
-    goal_view::controls(sb, g, d.goals.as_ref());
-    igdb_view::match_box(sb, d.igdb.as_ref(), &g.name, &g.keys);
-    art_section(sb, d);
-    sb.a("</details>");
 }
 
 pub const CSS: &str = r##"
@@ -1151,13 +1204,22 @@ pub const CSS: &str = r##"
 .art-options img{height:auto;aspect-ratio:var(--ratio,920/430);margin-bottom:5px}
 .art-row[data-role=poster]{--ratio:2/3;--card:108px}.art-row[data-role=icon]{--ratio:1;--card:88px}
 .art-row[data-role=logo] img{background:#24232c}.art-row[data-role=backdrop]{--ratio:3/1;--card:220px}
-main>section,.col>section,details.adv section{border:none;border-radius:var(--panel);box-shadow:none;padding:clamp(16px,3vw,24px)}
+main>section,.col>section,.sheet section{border:none;border-radius:var(--panel);box-shadow:none;padding:clamp(16px,3vw,24px)}
 main h2{font-size:clamp(1.2rem,2.5vw,1.4rem);font-weight:700;letter-spacing:-.4px;align-items:center}
 main h2 .sub{letter-spacing:0}
 .edit label[for=stdate]{flex-basis:100%;margin-top:6px}
-details.adv,.tracking{margin:18px 0;border-block:1px solid var(--border)}
-:is(.adv,.tracking)>summary{font-size:1rem;padding-block:16px}
-:is(.adv,.tracking)>summary:after{top:22px}
+.stctl label span{color:var(--muted);font-weight:400}
+.tracking{margin:18px 0;border-block:1px solid var(--border)}
+.tracking>summary{font-size:1rem;padding-block:16px}
+.tracking>summary:after{top:22px}
+.edit-links{margin:18px 0;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.edit-links.attn{color:var(--muted);font-size:.92rem}
+.sheet{padding:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:22px;width:min(94%,760px);max-width:760px;max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;box-shadow:0 20px 64px #0006}
+.sheet::backdrop{background:#090616a6;backdrop-filter:blur(5px)}
+.sheet-close{position:sticky;top:12px;float:right;z-index:3;margin:12px 12px 0 0;width:40px;height:40px;display:grid;place-items:center;padding:0;border-radius:50%;background:var(--raised);border:1px solid var(--border);color:var(--text)}
+.sheet-close svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.sheet section{background:none;margin:0}
+@media(max-width:540px){.sheet{width:100%;max-width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0}}
 #platform-facts .card{border:0;padding:14px}
 #platform-facts .cards:empty{display:none}
 .overview .card{background:none;padding:8px 0;border:0}
