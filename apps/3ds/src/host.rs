@@ -66,7 +66,11 @@ impl System for HostSystem {
     }
 
     fn post(&mut self, url: &str, token: Option<&str>, body: &[u8]) -> Result<(u16, Vec<u8>), SysError> {
-        post(url, token, body).map_err(SysError::new)
+        request(url, token, Some(body)).map_err(SysError::new)
+    }
+
+    fn get(&mut self, url: &str) -> Result<(u16, Vec<u8>), SysError> {
+        request(url, None, None).map_err(SysError::new)
     }
 
     fn now(&self) -> Now {
@@ -78,9 +82,9 @@ impl System for HostSystem {
     }
 }
 
-/// An HTTP/1.1 POST over a plain socket, as httpc sends it on the console: JSON, an optional bearer token, no
-/// keep-alive, 15 s timeouts.
-pub fn post(url: &str, token: Option<&str>, body: &[u8]) -> Result<(u16, Vec<u8>), String> {
+/// An HTTP/1.1 request over a plain socket, as httpc sends it on the console: a POST of JSON (a GET without a body), an
+/// optional bearer token, no keep-alive, 15 s timeouts.
+pub fn request(url: &str, token: Option<&str>, body: Option<&[u8]>) -> Result<(u16, Vec<u8>), String> {
     let rest = url.strip_prefix("http://").ok_or("only http:// addresses")?;
     let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
     let mut s = TcpStream::connect(authority).map_err(|e| format!("connect {authority}: {e}"))?;
@@ -88,17 +92,20 @@ pub fn post(url: &str, token: Option<&str>, body: &[u8]) -> Result<(u16, Vec<u8>
     s.set_read_timeout(timeout)
         .and(s.set_write_timeout(timeout))
         .map_err(|e| e.to_string())?;
-    let mut req = format!(
-        "POST {path} HTTP/1.1\r\nHost: {authority}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
-         Connection: close\r\nUser-Agent: Playd-3DS\r\n",
-        body.len()
-    );
+    let mut req = match body {
+        Some(body) => format!(
+            "POST {path} HTTP/1.1\r\nHost: {authority}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
+             Connection: close\r\nUser-Agent: Playd-3DS\r\n",
+            body.len()
+        ),
+        None => format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\nUser-Agent: Playd-3DS\r\n"),
+    };
     if let Some(t) = token {
         req += &format!("Authorization: Bearer {t}\r\n");
     }
     req += "\r\n";
     s.write_all(req.as_bytes())
-        .and(s.write_all(body))
+        .and(s.write_all(body.unwrap_or_default()))
         .map_err(|e| format!("send: {e}"))?;
     let mut answer = Vec::new();
     s.read_to_end(&mut answer).map_err(|e| format!("receive: {e}"))?;

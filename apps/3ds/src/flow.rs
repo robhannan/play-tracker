@@ -5,7 +5,7 @@
 //! - [`Planner`]: turns the history and name cache into `import:3ds` observations and says how far it got;
 //!   `planner::Shared` is the one over the shared crate `rust/crates/playd-3ds`.
 
-use crate::clock::{Now, clock_problem};
+use crate::clock::{Date, Now, clock_disagrees, clock_problem};
 use crate::pairing;
 use crate::state::AppState;
 
@@ -98,6 +98,8 @@ pub trait System {
     fn save_state(&mut self, bytes: &[u8]) -> Result<(), SysError>;
     /// A plain-HTTP POST of a JSON body; returns the status and the response body.
     fn post(&mut self, url: &str, token: Option<&str>, body: &[u8]) -> Result<(u16, Vec<u8>), SysError>;
+    /// A plain-HTTP GET; returns the status and the response body.
+    fn get(&mut self, url: &str) -> Result<(u16, Vec<u8>), SysError>;
     fn now(&self) -> Now;
     fn wifi(&self) -> Result<Wifi, SysError>;
 }
@@ -237,6 +239,33 @@ impl Uploaded {
     }
 }
 
+/// Compares the console clock with Playd's today before anything is sent ([`clock_disagrees`]).
+fn check_clock_with_playd(sys: &mut dyn System, address: &str, now: Now) -> Result<(), String> {
+    let (status, body) = sys
+        .get(&pairing::time_url(address))
+        .map_err(|e| format!("Couldn't reach Playd at {address}: {e}. Nothing was sent."))?;
+    let today = match status {
+        200 => pairing::json_string_field(&body, "today").and_then(|t| Date::parse(&t)),
+        404 => {
+            return Err(format!(
+                "Playd at {address} is too old to check the 3DS clock: update it, then upload again. Nothing was \
+                 sent."
+            ));
+        }
+        s => {
+            return Err(format!(
+                "Playd answered {s} for the time: {}. Nothing was sent.",
+                snippet(&body)
+            ));
+        }
+    };
+    let today = today.ok_or_else(|| format!("Playd's time didn't read as a date: {}", snippet(&body)))?;
+    match clock_disagrees(now, today) {
+        Some(problem) => Err(problem),
+        None => Ok(()),
+    }
+}
+
 /// Uploads what's new. The position moves only after every batch is stored, so a failure resends next time (the
 /// receiver counts the repeats as duplicates). A refused token (401/403) is forgotten, so the app asks to pair again.
 pub fn upload(sys: &mut dyn System, planner: &dyn Planner, state: &mut AppState) -> Result<Uploaded, String> {
@@ -248,6 +277,7 @@ pub fn upload(sys: &mut dyn System, planner: &dyn Planner, state: &mut AppState)
         return Err(problem);
     }
     require_wifi(sys)?;
+    check_clock_with_playd(sys, &address, now)?;
     let history = sys
         .history()
         .map_err(|e| format!("Couldn't read the play history: {e}"))?;
@@ -384,6 +414,9 @@ mod tests {
         now: Now,
         replies: Vec<(u16, &'static str)>,
         posts: Vec<(String, Option<String>, Vec<u8>)>,
+        /// The answer to `GET /v1/time` (status 0: a network error); Playd's today matches `now` by default.
+        time: (u16, &'static str),
+        gets: Vec<String>,
         save_fails: bool,
         /// None: the two-event history below.
         history: Option<History>,
@@ -401,6 +434,8 @@ mod tests {
                 },
                 replies: vec![],
                 posts: vec![],
+                time: (200, r#"{"today":"2026-12-23"}"#),
+                gets: vec![],
                 save_fails: false,
                 history: None,
                 names: Some(NameCache {
@@ -451,6 +486,13 @@ mod tests {
                 return Err(SysError::code("httpc", 0xD840A02B));
             }
             Ok((s, b.as_bytes().to_vec()))
+        }
+        fn get(&mut self, url: &str) -> Result<(u16, Vec<u8>), SysError> {
+            self.gets.push(url.into());
+            match self.time {
+                (0, _) => Err(SysError::code("httpc", 0xD840A02B)),
+                (s, b) => Ok((s, b.as_bytes().to_vec())),
+            }
         }
         fn now(&self) -> Now {
             self.now
@@ -592,6 +634,48 @@ mod tests {
                     .unwrap_err()
                     .contains("Not paired")
             );
+        }
+    }
+
+    #[test]
+    fn checks_the_clock_with_playd_before_sending_anything() {
+        // Playd's today is 2026-12-23 (the fake's default); the console's clock jumped to 2050.
+        let mut sys = Fake::new();
+        sys.now = Now {
+            minutes_since_2000: days_since_2000(Date { y: 2050, m: 12, d: 30 }) * 1440,
+        };
+        let mut state = paired();
+        let e = upload(&mut sys, &TwoBatches, &mut state).unwrap_err();
+        assert!(
+            e.contains("2050-12-30") && e.contains("Playd says today is 2026-12-23"),
+            "{e}"
+        );
+        assert_eq!(sys.gets, ["http://192.168.1.20:8473/v1/time"]);
+        assert!(sys.posts.is_empty());
+        assert_eq!((state, sys.state), (paired(), None));
+
+        // A day apart (time zones, midnight) is fine.
+        let mut sys = Fake::new();
+        sys.time = (200, r#"{"today":"2026-12-22"}"#);
+        sys.replies = vec![
+            (200, r#"{"stored":3,"duplicates":0}"#),
+            (200, r#"{"stored":2,"duplicates":0}"#),
+        ];
+        upload(&mut sys, &TwoBatches, &mut paired()).unwrap();
+        assert_eq!(sys.posts.len(), 2);
+
+        // A Playd without /v1/time, an unreadable answer, no answer: nothing is sent.
+        for (time, expected) in [
+            ((404, "{}"), "too old to check the 3DS clock"),
+            ((200, r#"{"today":"soon"}"#), "didn't read as a date"),
+            ((500, "boom"), "500 for the time: boom"),
+            ((0, ""), "Couldn't reach Playd"),
+        ] {
+            let mut sys = Fake::new();
+            sys.time = time;
+            let e = upload(&mut sys, &TwoBatches, &mut paired()).unwrap_err();
+            assert!(e.contains(expected), "{e}");
+            assert!(sys.posts.is_empty());
         }
     }
 

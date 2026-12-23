@@ -163,6 +163,11 @@ fn route(head: &Head, input: &mut impl Read, host: Arc<dyn Host>) -> Result<Resp
             crate::storage::store_gpg(host.as_ref(), &parsed)
         }
         ("GET", "/v1/health") => Ok(Response::json(200, json!({"ok":true}))),
+        // Today in Playd's time zone, for the 3DS app to check the console clock before an upload (no auth, no data).
+        ("GET", "/v1/time") => Ok(Response::json(
+            200,
+            json!({"today": host.zone().date(host.now().second).to_string()}),
+        )),
         ("GET", "/ea-signin") => Ok(Response::page(200, html::ea_sign_in_help())),
         ("GET", _) => {
             if let Some(asset) = Response::asset(path) {

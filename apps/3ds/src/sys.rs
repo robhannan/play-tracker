@@ -220,7 +220,11 @@ impl System for CtrSystem {
     }
 
     fn post(&mut self, url: &str, token: Option<&str>, body: &[u8]) -> Result<(u16, Vec<u8>), SysError> {
-        http_post(url, token, body)
+        http_request(url, token, Some(body))
+    }
+
+    fn get(&mut self, url: &str) -> Result<(u16, Vec<u8>), SysError> {
+        http_request(url, None, None)
     }
 
     fn now(&self) -> Now {
@@ -429,8 +433,15 @@ fn write_file(archive: c::FS_Archive, file: &str, bytes: &[u8]) -> Result<(), Sy
     }
 }
 
-/// Plain-HTTP POST through httpc: JSON body, optional bearer token, 15 s to the status line and per read.
-fn http_post(url: &str, token: Option<&str>, body: &[u8]) -> Result<(u16, Vec<u8>), SysError> {
+/// Plain HTTP through httpc: a POST of a JSON body, or a GET when there is none; optional bearer token, 15 s to the
+/// status line and per read.
+fn http_request(url: &str, token: Option<&str>, body: Option<&[u8]>) -> Result<(u16, Vec<u8>), SysError> {
+    let method = if body.is_some() {
+        c::HTTPC_METHOD_POST
+    } else {
+        c::HTTPC_METHOD_GET
+    };
+    let body = body.unwrap_or_default();
     let url_c = CString::new(url).map_err(|_| SysError::new("bad URL"))?;
     let auth = token
         .map(|t| CString::new(format!("Bearer {t}")))
@@ -451,7 +462,7 @@ fn http_post(url: &str, token: Option<&str>, body: &[u8]) -> Result<(u16, Vec<u8
     unsafe {
         check("open http:C", c::httpcInit(HTTP_BODY_MAX as u32))?;
         let mut ctx: c::httpcContext = std::mem::zeroed();
-        let opened = c::httpcOpenContext(&mut ctx, c::HTTPC_METHOD_POST, url_c.as_ptr(), 0);
+        let opened = c::httpcOpenContext(&mut ctx, method, url_c.as_ptr(), 0);
         if opened < 0 {
             c::httpcExit();
             return Err(SysError::code(format!("open a request to {url}"), opened as u32));
@@ -465,20 +476,22 @@ fn http_post(url: &str, token: Option<&str>, body: &[u8]) -> Result<(u16, Vec<u8
                 "header",
                 c::httpcAddRequestHeaderField(&mut ctx, c"User-Agent".as_ptr(), c"playd-3ds/0.1".as_ptr()),
             )?;
-            check(
-                "header",
-                c::httpcAddRequestHeaderField(&mut ctx, c"Content-Type".as_ptr(), c"application/json".as_ptr()),
-            )?;
+            if method == c::HTTPC_METHOD_POST {
+                check(
+                    "header",
+                    c::httpcAddRequestHeaderField(&mut ctx, c"Content-Type".as_ptr(), c"application/json".as_ptr()),
+                )?;
+                check(
+                    "body",
+                    c::httpcAddPostDataRaw(&mut ctx, words.as_ptr(), body.len() as u32),
+                )?;
+            }
             if let Some(auth) = &auth {
                 check(
                     "header",
                     c::httpcAddRequestHeaderField(&mut ctx, c"Authorization".as_ptr(), auth.as_ptr()),
                 )?;
             }
-            check(
-                "body",
-                c::httpcAddPostDataRaw(&mut ctx, words.as_ptr(), body.len() as u32),
-            )?;
             check("send the request", c::httpcBeginRequest(&mut ctx))?;
             let mut status = 0u32;
             let rc = c::httpcGetResponseStatusCodeTimeout(&mut ctx, &mut status, CONNECT_TIMEOUT_NS);
