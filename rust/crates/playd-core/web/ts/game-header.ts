@@ -1,4 +1,4 @@
-// The game page header (game_header.rs): the More menu and the edit dialogs it opens, Share, and the rating, favourite and bookmark
+// The game page header (game_header.rs): the More menu and the edit dialogs it opens, Share, and Play again, and the rating and favourite
 // buttons.
 // Uses api.ts (key, post), which Html.JS puts first on the game page.
 //
@@ -120,7 +120,7 @@
 
   const buttons = head.querySelectorAll<HTMLButtonElement>("[data-pref]");
   const saved = (head.dataset.saved || "").split(" ");
-  const max: Record<PrefName, number> = { rating: 5, favourite: 1, bookmark: 1 };
+  const max: Record<PrefName, number> = { rating: 5, favourite: 1 };
 
   const { current, display } = preferenceControls(buttons);
 
@@ -129,9 +129,7 @@
     display(pref, n, animate ? before : undefined);
     return post({ game: key(head.dataset.key || ""), pref, value: n }, "/v1/prefs").then((r) => {
       if (!r.ok) throw new Error(r.j.error || "error");
-      if (pref !== "bookmark") {
-        try { sessionStorage.setItem("playedGameChanged", "1"); } catch { /* storage blocked */ }
-      }
+      try { sessionStorage.setItem("playedGameChanged", "1"); } catch { /* storage blocked */ }
     }).catch((e: Error) => {
       display(pref, before);
       toast("Couldn't save. " + (e.message === "Failed to fetch" || !e.message ? "Playd didn't answer." : e.message));
@@ -144,9 +142,31 @@
       const pref = b.dataset.pref as PrefName;
       const before = current(pref);
       const n = before === Number(b.value) ? 0 : Number(b.value);
-      store(pref, n, before, pref !== "bookmark").catch(() => {});
+      store(pref, n, before, true).catch(() => {});
     };
   });
+
+  // Play again (game_header.rs) puts the game on Start Playing or takes it off: shown at once, put back with a toast on failure.
+  const again = head.querySelector<HTMLButtonElement>("#playagain");
+  if (again) {
+    const show = (on: boolean) => {
+      again.setAttribute("aria-pressed", String(on));
+      again.title = "Play again · " + (on ? "On Start Playing" : "Add to Start Playing");
+    };
+    again.onclick = () => {
+      if (again.getAttribute("aria-busy") === "true") return;
+      const on = again.getAttribute("aria-pressed") !== "true";
+      show(on);
+      again.setAttribute("aria-busy", "true");
+      post({ ...JSON.parse(again.dataset.choice!), add: on }, "/v1/want").then((r) => {
+        if (!r.ok) throw new Error(r.j.error || "");
+        try { sessionStorage.setItem("playedGameChanged", "1"); } catch { /* storage blocked */ }
+      }).catch((e: Error) => {
+        show(!on);
+        toast("Couldn't save. " + (e.message === "Failed to fetch" || !e.message ? "Playd didn't answer." : e.message));
+      }).finally(() => again.removeAttribute("aria-busy"));
+    };
+  }
 
   // One-time move of choices an older page kept in localStorage.
   (Object.keys(max) as PrefName[]).forEach((pref) => {

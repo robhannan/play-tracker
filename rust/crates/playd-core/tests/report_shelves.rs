@@ -400,3 +400,32 @@ fn undated_manual_finish_needs_recent_decision_and_current_completion() {
         .insert(1, StoryBrief::new(Finished, Some("2026-12-18".into()), true));
     assert!(prompts(&d).is_empty());
 }
+
+#[test]
+fn start_playing_links_a_game_played_by_hand_to_its_played_page() {
+    let mut d = games("2026-12-21T12:00:00Z", 1, "Game");
+    let played = PlayedChoice {
+        igdb_id: 7,
+        title: "Old Game".into(),
+        played: true,
+        cover_id: None,
+        platforms: vec![],
+    };
+    d.played_games = vec![played.clone()];
+    d.wanted_games = vec![WantToPlay {
+        igdb_id: Some(7),
+        ..WantToPlay::new("Old Game")
+    }];
+    let h = render(&d, "csrf");
+    assert!(h.contains(&format!(
+        r#"href="{}">Old Game</a>"#,
+        game_key::href(&played.page_key())
+    )));
+    d.played_games[0].played = false;
+    let h = render(&d, "csrf");
+    let saved = WantToPlay {
+        igdb_id: Some(7),
+        ..WantToPlay::new("Old Game")
+    };
+    assert!(h.contains(&format!(r#"href="{}">Old Game</a>"#, game_key::href(&saved.page_key()))));
+}

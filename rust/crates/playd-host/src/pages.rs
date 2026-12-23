@@ -98,7 +98,10 @@ pub fn get(head: &Head, host: &dyn Host) -> Result<Response> {
                         .into_iter()
                         .find(|(k, _)| k == &key)
                         .map(|(_, r)| r);
-                    Ok(Some(entry.detail(now, metadata, prefs, completion, art)))
+                    let mut detail = entry.detail(now, metadata, prefs, completion, art);
+                    detail.wanted =
+                        want_to_play::match_(&queries::wanted_games(c)?, &entry.title, Some(entry.igdb_id)).cloned();
+                    Ok(Some(detail))
                 }
                 _ => queries::load_game(c, now, &key),
             }

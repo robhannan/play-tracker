@@ -5,6 +5,7 @@ use super::{
     html::{self, Push, esc},
     igdb_view, overview, played_platforms,
     report_data::{GameDetail, fmt},
+    want_to_play::WantToPlay,
 };
 use crate::{
     ach::story_results::StoryState,
@@ -35,7 +36,6 @@ pub const PREFERENCE_CSS: &str = r#"
 static CUP: LazyLock<String> =
     LazyLock::new(|| icon("M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7M18 5h4q0 7-5 7M12 15v5M8 21h8"));
 static HISTORY: LazyLock<String> = LazyLock::new(|| icon("M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2"));
-static BOOKMARK: LazyLock<String> = LazyLock::new(|| icon("M5 21V4q0-1 1-1h12q1 0 1 1v17l-7-4Z"));
 static VIDEO: LazyLock<String> =
     LazyLock::new(|| icon("M2 12Q2 5 5 5Q12 4 19 5Q22 5 22 12T19 19Q12 20 5 19Q2 19 2 12ZM10 9v6l5-3Z"));
 static SHARE: LazyLock<String> = LazyLock::new(|| {
@@ -172,7 +172,7 @@ pub fn render(
         sb.a(r##"<div class="tools"><a href="#story">"##)
             .a(&*CALENDAR_CHECK)
             .a(" Story completion</a>");
-        preference(sb, Pref::Bookmark, "Bookmark", &BOOKMARK, &d.prefs, 1);
+        play_again(sb, d);
         trailer_button(sb, trailer);
         sb.a(r##"<details class="more"><summary aria-label="More actions">•••</summary><div><a href="#art" aria-haspopup="dialog">Change artwork</a>"##)
             // Unmarks it as Discover's Played list does (game-header.ts). Asked in the menu, not with `confirm()`.
@@ -236,7 +236,7 @@ pub fn render(
         sb.a(r##"</div><div class="tools"><a href="#history">"##)
             .a(&*HISTORY)
             .a(" Play history</a>");
-        preference(sb, Pref::Bookmark, "Bookmark", &BOOKMARK, &d.prefs, 1);
+        play_again(sb, d);
         trailer_button(sb, trailer);
         sb.a(r#"<details class="more"><summary aria-label="More actions">•••</summary><div>"#);
         if !g.keys.is_empty() {
@@ -251,10 +251,6 @@ pub fn render(
             sb.a(r##"<a href="#merge" aria-haspopup="dialog">Merge with another game</a>"##);
         }
         sb.a(r##"<a href="#platform-facts">View source data</a>"##);
-        if let Some(mut w) = d.wanted.clone() {
-            w.add = false;
-            html::want_button(sb, &w, false);
-        }
         sb.a("</div></details></div></div>");
     }
     sb.a(r#"<div class="rating" role="group" aria-label="Your rating and favourite">"#);
@@ -265,6 +261,25 @@ pub fn render(
     sb.a("</div>");
     igdb_view::summary(sb, info);
     sb.a(r#"</section></div><div class="toast" role="status" aria-live="polite"></div>"#);
+}
+
+/// Play again: puts a played game on Start Playing, or takes it off. game-header.ts shows the change at once and posts
+/// `/v1/want`; a game already there sends its saved pick, so the drop matches it.
+fn play_again(sb: &mut String, d: &GameDetail) {
+    let on = d.wanted.is_some();
+    let mut choice = d.wanted.clone().unwrap_or_else(|| WantToPlay {
+        igdb_id: d.art.as_ref().and_then(|a| a.igdb_id),
+        cover_id: d.historical.as_ref().and_then(|h| h.cover_id.clone()),
+        year: d.info().and_then(|i| i.release_date()).map(|r| r.year),
+        ..WantToPlay::new(&d.game.name)
+    });
+    choice.add = true;
+    sb.a(format!(
+        r#"<button id="playagain" data-choice="{}" aria-label="Play again" title="Play again · {}" aria-pressed="{on}">{}</button>"#,
+        esc(&choice.payload_text()),
+        if on { "On Start Playing" } else { "Add to Start Playing" },
+        brand::PLAYD_REPLAY
+    ));
 }
 
 fn trailer_button(sb: &mut String, trailer: Option<&crate::igdb::meta::IgdbTrailer>) {
@@ -324,7 +339,8 @@ pub const CSS: &str = r##"
 .more .unplay-ask button.quiet{color:var(--text);font-weight:600}.more .unplay-ask [data-unplay-yes]{color:#ff8fa3}
 .rating{grid-area:3/1;justify-content:center;margin-top:18px;align-self:start}
 .rating button{position:relative;width:min(16%,38px)}
-.gamehead [aria-pressed=true] svg{fill:currentColor}
+.gamehead [data-pref][aria-pressed=true] svg{fill:currentColor}
+#playagain svg{width:22px;height:22px}#playagain path[stroke-width]{stroke-width:7}.gamehead #playagain[aria-pressed=true]{color:#b49cff}
 [data-pref=favourite]{margin-left:4px}.gamehead [data-pref=favourite][aria-pressed=true]{color:#fc8198}
 .band>.sum1,.band>.sumw{grid-area:2/2/4;margin:20px 0 0;align-self:start}
 .gamehead [data-pref=rating][aria-pressed=true]{color:#ffce68}
