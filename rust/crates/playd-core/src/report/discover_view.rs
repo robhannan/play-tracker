@@ -6,10 +6,11 @@ pub const CSS: &str = r#"
 #discover .discover-foot button.quiet[data-open]{display:flex;align-items:center;gap:8px;width:100%;min-height:56px;padding:0;border:0;border-radius:0;background:none;color:var(--text);font-size:1rem;font-weight:600;text-align:left}
 #discover .discover-foot button.quiet[data-open]:after{content:"";width:7px;height:7px;margin:0 5px 0 auto;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(-45deg)}
 .discover-foot span{color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
-.hidden-list{padding:22px 20px 14px}
+/* The heading and note stay put; only the titles scroll. */
+.pick-scroll.hidden-list{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:22px 20px 14px}
 .hidden-list h3{display:block;margin:0 52px 6px 0;font-size:1.35rem;letter-spacing:-.4px}
 .hidden-list>p{margin:0 0 10px;font-size:.88rem}
-.hidden-list ul{list-style:none;margin:0;padding:0}
+.hidden-list ul{list-style:none;margin:0;padding:0;min-height:0;overflow:auto;overscroll-behavior:contain}
 .hidden-list li{display:flex;align-items:center;gap:10px;justify-content:space-between;border-top:1px solid var(--border);font-size:.92rem;padding:2px 0}
 .hidden-list li button{background:none;border:0;color:var(--accent);padding:0 4px 0 10px;min-height:44px;font-size:.86rem}
 .hidden-list li button:hover{text-decoration:underline}
