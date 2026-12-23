@@ -256,7 +256,8 @@ play-tracker/
       host/                 the host suite: run.py, expected/<section>.json, kotlin-secrets/ (R5)
   mac-agent/                Swift package: play-tracker-agent, Makefile, LaunchAgent template (WP5, backup in WP10)
   apps/3ds/                 the 3DS uploader (WP17): its own Cargo project (nightly, armv6k-nintendo-3ds, ctru-rs), build.sh → .3dsx and .cia;
-                            README.md has the build, the system access and the on-device checklist
+                            uses crates/playd-3ds; on the Mac its binary is a runner for e2e.py (the flow against a local playd serve);
+                            README.md has the build, the system access, how uploads work and the on-device checklist
   tools/                    Mac-side tools: push-secret, get-receiver-token, set-mac-agent-token, open-report, restore, story-pin, story-coverage (cargo),
                             import-psn-gdpr, import-play-activity.ts, auth-nintendo.ts, auth-ea.swift, psn-spike.ts, perf-check, keychain.swift
   tv/                       webOS watcher: play-tracker-tv.js (asks for an early run when a console stops; WP6 step 5), install.sh, start.sh, test.js
@@ -1185,8 +1186,10 @@ token: it pairs for a narrow 3DS token instead (4.4, "3DS token").
   the SHIELD's status screen, exchanged at `POST /v1/pair-3ds`; tests and golden suites. Done 2026-12-23 (section 8, "WP17 · S1").
 - **S2 · Shared Rust crate for the 3DS logic.** The parsing of `PlayHistory.dat` and the title cache and the day building of
   `tools/import-3ds`, in a `no_std`-friendly crate the 3DS app and a Mac test share, checked against `tools/import-3ds` on the same input.
+  Done 2026-12-23 (section 8, "WP17 · S2").
 - **S3 · The 3DS app.** Enter the address and code once, keep the token in the app's own save data, send only days after the last upload
-  (not the current day), refuse while the clock looks wrong; plain `http://` on the LAN.
+  (not the current day), refuse while the clock looks wrong; plain `http://` on the LAN. S3a (skeleton, system access) and S3b (the upload
+  over the shared crate, run end to end on the Mac against a real server) done 2026-12-23 (section 8, "WP17 · S3a", "WP17 · S3b").
 - **S4 · On-device check with the user.** Install the CIA, pair, send, and see the days and the 3DS's "Last send" in the report.
 
 ## 6. Order of work
@@ -1233,7 +1236,7 @@ WP17 3DS uploader: after WP11's 3DS import; S1 to S4 in order
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
 | WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82). Step 3b (`:server`) built, tested and run on the Mac against the SHIELD's observations (PR #85). Step 4 (sign-in codes, secrets CLI) built and tested on the Mac (PR #86). Step 5 (image, compose file, CI, README) built and run in Docker on the Mac against the SHIELD's observations, inside the server budget (PR #87). Step 6 (Settings "This server", sign-in and pairing codes, `PLAYD_URL`, neutral wording) built and tested on the Mac. Step 6 merged (PR #88). The time zone setting built and tested on the Mac. Still open: checking the phone app and the Mac agent against a server |
 | WP16 Rust rewrite | Started 2026-12-22 (decisions 10 and 11). R0 to R6 and R8 merged 2026-12-23; R7 replaced by decision 13; the Kotlin `:core` and `:server` deleted in the cleanup after R8 (tests and golden files Rust-owned, the Rust image is `latest`). The R8 SHIELD install is the user's |
-| WP17 3DS uploader | S1 (server token and pairing code) built and tested on the Mac 2026-12-23; S2 to S4 open |
+| WP17 3DS uploader | S1 (server token and pairing code), S2 (shared crate) and S3 (the app: `out/Playd.cia`, the upload flow run end to end on the Mac against a real server, also with the real backup) built and tested on the Mac 2026-12-23; S4 (on the console, with the user: `apps/3ds/README.md`'s checklist) open |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
 Parental Controls app linked plus a Nintendo sign-in (WP4); a short test session per platform (WP1–WP6); whether the TV
@@ -5167,4 +5170,92 @@ only on the Mac; S3 builds it for `armv6k-nintendo-3ds`.
 - **Open.** On the console: the `ptm:play` commands (and whether GetPlayHistory's end index is start + count), the
   shared extdata path form and folder, whether a CIA's save needs formatting, httpc's POST size limit (S3b should batch).
   The `Planner` position should name the last event sent rather than an index into the ring, which shifts once it wraps.
+
+### WP17 · S3b · The 3DS app uploads with the shared crate (2026-12-23)
+
+**Merged in.** This step sits on `t3/3ds-import-activity-log-dates` with S1 (PR #117), S2 (PR #118) and S3a (PR #119) merged
+(only docs/PLAN.md conflicted: section 8's three entries are kept in order; Cargo.lock merged cleanly).
+
+**Planner.** `apps/3ds/src/planner.rs` (`Shared`) implements S3a's `Planner` over `rust/crates/playd-3ds` (path dependency):
+`history::entries` on the `ptm:play` buffer, `history::plan`, `upload::pending`, `names::console_names` on the `idbt.dat`/`idb.dat`
+bytes FS gives, `observations::build` per request. The crate builds for `armv6k-nintendo-3ds` with the app's nightly `build-std`
+unchanged (nothing in it needed fixing for the target). The decisions, as given:
+- **Position = S2's `sent_through`,** saved as `position=YYYY-MM-DD` (replacing S3a's planned event index; a date survives the
+  ring wrapping). It moves only after every request of the upload got 200; an empty plan still moves it (to the day before
+  the history's last). An unparseable position counts as none (a resend meets only duplicates). `Clock::BeforeLaunch` and
+  `Clock::Behind` are errors telling the user to set the date and time ("Nothing was sent"); S3a's own clock checks (now before
+  2011-02-26, now behind the last upload) stay in front of them.
+- **Unnamed titles are sent** with `"title":null`, never skipped. When the name cache can't be read (the FS call fails, or
+  the bytes don't parse) the days are still sent, all without names, and the message says so.
+- **200 observations a request** (`planner::BATCH`, about 60 KB; the real backup's 1,100 days are 6 requests); the crate's
+  `CHUNK` (500) stays the Mac tool's.
+- **Answers.** Upload 401/403: the token is forgotten (state saved without it), "press X to pair again", the position kept.
+  Pairing 401: "Wrong or expired code: get a new one in Playd …"; 429: "Too many tries: wait a minute". Network errors and
+  other statuses: "Nothing is lost: try again later", position unchanged. After an upload: days sent, stored, already there,
+  and a note on unnamed titles or an unreadable name cache.
+- **Playd's own title is not play.** Installed as a CIA, the uploader (`000400000FA7D200`, an application id) is logged in the
+  history like a game and would upload itself. `history::is_game` now leaves out `history::PLAYD_APP`, in the crate, so the app
+  and `tools/import-3ds` agree (test: `plan_sends_game_days_only_…` has two minutes of it, counted as not a game).
+
+**The receiver now reads an unread body before closing (playd-host `receiver::handle`).** Found by the end-to-end run: a 401 to
+`POST /v1/observations` is answered before the body is read; closing the socket with the body unread made the kernel reset
+the connection, and the client (which, like httpc, sends the whole body and then reads) got "connection reset" instead of the
+401, so the app would have said "try again later" forever instead of "pair again". `handle` counts what the route read and,
+after the answer is written, reads and drops the rest of a declared body (at most `MAX_BODY`), so no reset. Responses are
+unchanged (both golden suites match). New test `three_ds::a_refused_large_body_still_gets_its_answer` (200 rows with a wrong
+token and the phone token on `/v1/gpg`, 20 times each): fails with "Connection reset by peer" without the change.
+
+**End to end on the Mac, no console.** On the Mac the app's binary is a runner (`src/host.rs`, not in the console build): a
+`System` over files (the PTM save or bare entries, the `f000000b` folder, a state folder) and `std::net` (HTTP/1.1 POST as httpc
+sends it), with `pair`, `upload`, `pending` and `entries` commands. `apps/3ds/e2e.py` builds `playd` from `rust/`, runs `playd
+serve` on a free port with a temporary data directory and a key made there (`PLAYD_URL` a made-up private address), gets the
+receiver token with `playd token` (kept in memory) and makes codes as Settings' "Pair a 3DS" does (`POST /v1/server`
+`pair-3ds`, the receiver token standing in for the report cookie, as `three_ds.rs` does). Run 2026-12-23, all 28 checks passed,
+on the made-up inputs of `rust/golden/3ds/input/`:
+a wrong code 401 → the wrong-code message; pairing with the code typed in lower case with a space; first upload "10 game days
+sent, 10 stored, 0 already there" plus "1 title(s) have no name"; the database has 10 `import:3ds` rows, "Cart" with its three
+days (89 minutes the first), the homebrew day `import:3ds:00040000000f8000:2012-06-03` with a null title; position
+2014-12-31. A second upload: "Nothing new", nothing posted, still 10 rows. A resend with the position lost: "10 game days sent,
+0 stored, 10 already there". New made-up events on 2015-01-02: only 2015-01-01 (the day that was incomplete) goes out, 1 row,
+50 minutes; events on 2015-01-03: only 2015-01-02, 1 row (Cart, 60 minutes); 12 rows, position 2015-01-02. A history ending
+behind the position: refused ("clock went back … Set the date and time"), nothing sent; a clock behind the last upload:
+refused. No `--names`: the day is sent with a null title and the message says the name cache couldn't be read. The 3DS
+token: 401 on `/v1/gpg` and `/v1/restore` (receiver-only), 403 for a row with platform `switch`. `playd secret set 3ds.token`
+(a new value): the next upload gets 401, "press X to pair again", the token is forgotten and the position kept; after pairing
+with a new code the waiting day goes out.
+Then **the real backup**, read only from `~/play-tracker-data/3ds/extract/` (`ptm-00010022.disa`, `f000000b/`), into a second
+throwaway server: "1100 game days sent, 1100 stored, 0 already there"; the database holds 1,100 observations of 93 games, 6 of
+them with a null title (2 unnamed games); a second upload: "Nothing new". This matches S2's dry run of the Mac tool (93 games,
+1,100 days, 1,094 observations with names, 2 titles unnamed): the 1,094 named rows plus the 6 days of the 2 unnamed titles, now
+sent rather than skipped. Every temporary directory (data, key, the app's state with the throwaway token) was deleted by the
+script; nothing of the backup entered the repo.
+
+**Styling (user request).** `src/text.rs` (pure, 4 tests): word wrap at spaces for the 50/40-column screens (a word longer
+than a line is cut; line breaks kept; characters, not bytes), the title bar (white on magenta, SGR `37;45`, padded to 50
+columns, placed with `ESC[1;1H` and followed by `ESC[3;1H`, so the console's own wrap doesn't decide the layout), and tones:
+green (32) for success and "ok"/"Connected", yellow (33) for what the user can fix (pairing, clock, Wi-Fi, name notes), red (31)
+for failures, bold (1) for a pending count above 0. Only codes libctru documents: its colored-text example lists 0, 2, 7,
+30–37 and 40–47 and `ESC[r;cH`; bold is a flag of libctru 2.7's `console.h` (an unsupported SGR code is ignored). Not checked on
+a console: whether a line of exactly 50 (40) characters followed by a newline leaves a blank line (libctru wraps before the next
+character, as libnds does, as far as known): on the checklist. The icon is unchanged: the built SMDH's icon bytes equal
+`smdhtool`'s from `apps/3ds/icon.png`, and both `out/Playd.3dsx` and `out/Playd.cia` contain them.
+
+**Artifacts.** `out/Playd.3dsx` 462,088 bytes, `out/Playd.cia` 361,920 bytes (S3a: 411,596 and 326,080).
+
+**Checks (2026-12-23).** `apps/3ds`: `build.sh test` 29 passed (14 new: planner 6, flow 4, text 4),
+`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (Mac) and `cargo 3ds clippy --release -- -D warnings`
+(armv6k-nintendo-3ds) clean; `python3 apps/3ds/e2e.py` (and `--real`) as above. `rust/`: `cargo test --locked` 721 passed,
+`cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`; `python3 golden/api/run.py` (shield 961, saved 5,
+unprovisioned 14 matched); `python3 golden/host/run.py` (all sections matched); `crates/playd-android/jvm-check/run.sh` ("jni
+check: ok" with JDK 17; with Homebrew's JDK 27 first on the PATH it exits 1 on the JDK's own "restricted method" warnings,
+which the script's `warning` grep catches: an environment matter, the same without this change); `node --test
+tools/import-3ds.test.ts` 3 passed. Broken on purpose, each failing tests: the position saved before returning a failed
+request's error (`a_failed_batch_keeps_the_position`, `a_failed_request_of_a_long_upload_keeps_the_position`); unnamed
+titles left out of the plan (6 tests, among them `the_first_upload_sends_every_complete_day_unnamed_titles_as_null`); Playd's
+own title counted as a game (`plan_sends_game_days_only_…`); the receiver change removed (`a_refused_large_body_…`).
+
+**Open (S4, only the console can say).** The `ptm:play` commands and the name cache path (S3a's list); httpc's POST of a
+~60 KB body and its reading of the answer; how long the first upload takes; whether a refused token's 401 reaches httpc (the
+receiver fix is for this); the colours, the title bar and the wrap at exactly 40/50 characters; that FBI installs the CIA and the
+HOME Menu shows the icon. Nothing has run on a console; the SHIELD, the TV and the 3DS were not touched.
 

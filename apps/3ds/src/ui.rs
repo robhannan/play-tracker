@@ -1,4 +1,4 @@
-//! The text UI: status on the top screen, messages on the bottom one.
+//! The text UI: status on the top screen, messages on the bottom one, word-wrapped and coloured by `text`.
 //! A = upload now, X = pair, Y = check system access, START = exit.
 
 use std::borrow::Cow;
@@ -7,10 +7,13 @@ use ctru::applets::swkbd::{Button, Kind, SoftwareKeyboard};
 use ctru::console::Console;
 use ctru::prelude::*;
 
-use crate::flow::{self, NotYet, Planner, System};
+use crate::clock::clock_problem;
+use crate::flow::{self, Planner, System};
 use crate::pairing;
+use crate::planner::Shared;
 use crate::state::AppState;
 use crate::sys::CtrSystem;
+use crate::text::{self, BOTTOM_WIDTH, TOP_WIDTH, Tone, paint, wrap};
 
 pub fn run() {
     let apt = Apt::new().expect("APT");
@@ -21,11 +24,11 @@ pub fn run() {
     let bottom = Console::new(gfx.bottom_screen.borrow_mut());
 
     let mut sys = CtrSystem::new();
-    let planner = NotYet;
+    let planner = Shared;
     let mut state = match flow::load(&mut sys) {
         Ok(s) => s,
         Err(e) => {
-            say(&bottom, &e);
+            say(&bottom, &[(Tone::Bad, e)]);
             AppState::default()
         }
     };
@@ -39,16 +42,14 @@ pub fn run() {
             break;
         }
         if keys.contains(KeyPad::A) {
-            say(&bottom, "Uploading…");
+            say(&bottom, &[(Tone::Plain, "Uploading…".into())]);
             match flow::upload(&mut sys, &planner, &mut state) {
-                Ok(done) => say(
-                    &bottom,
-                    &format!(
-                        "Done: {} days, {} new, {} already there.",
-                        done.days, done.stored, done.duplicates
-                    ),
-                ),
-                Err(e) => say(&bottom, &e),
+                Ok(done) => {
+                    let mut parts = vec![(Tone::Good, done.headline())];
+                    parts.extend(done.note().map(|n| (Tone::Warn, n)));
+                    say(&bottom, &parts)
+                }
+                Err(e) => say(&bottom, &[(text::error_tone(&e), e)]),
             }
             pending = pending_days(&mut sys, &planner, &state);
             draw(&top, &sys, &state, &pending);
@@ -56,60 +57,96 @@ pub fn run() {
         if keys.contains(KeyPad::X) {
             let message = pair(&apt, &gfx, &mut sys, &mut state);
             draw(&top, &sys, &state, &pending);
-            say(&bottom, &message);
+            say(&bottom, &[message]);
         }
         if keys.contains(KeyPad::Y) {
-            say(&bottom, "Checking system access…");
-            let lines = flow::check(&mut sys);
-            bottom.select();
-            bottom.clear();
-            for line in lines {
-                println!("{line}\n");
-            }
+            say(&bottom, &[(Tone::Plain, "Checking system access…".into())]);
+            let lines: Vec<_> = flow::check(&mut sys)
+                .into_iter()
+                .map(|l| (text::check_tone(&l), l))
+                .collect();
+            say(&bottom, &lines);
         }
         gfx.wait_for_vblank();
     }
 }
 
-fn pending_days(sys: &mut CtrSystem, planner: &dyn Planner, state: &AppState) -> String {
+/// The status line's pending days: the count (bold when there is something to send), or why it is unknown.
+fn pending_days(sys: &mut CtrSystem, planner: &dyn Planner, state: &AppState) -> (Tone, String) {
     let now = sys.now();
     match sys.history() {
         Ok(h) => match planner.pending_days(&h, state.position.as_deref(), now) {
-            Ok(n) => n.to_string(),
-            Err(_) => format!("? ({} events in the history)", h.len()),
+            Ok(0) => (Tone::Plain, "0".into()),
+            Ok(n) => (Tone::Strong, n.to_string()),
+            // A clock problem: the upload (A) says what to do.
+            Err(_) => (Tone::Warn, format!("? (set the clock?) {} events", h.len())),
         },
-        Err(e) => format!("? (history: {e})"),
+        Err(e) => (Tone::Bad, format!("? (history: {e})")),
     }
 }
 
-fn draw(top: &Console, sys: &CtrSystem, state: &AppState, pending: &str) {
+/// Prints `label` and `value` (in its tone), wrapped to the top screen.
+fn line(label: &str, tone: Tone, value: &str) {
+    let lines = wrap(&format!("{label}{value}"), TOP_WIDTH);
+    for (i, l) in lines.iter().enumerate() {
+        match (i, l.strip_prefix(label)) {
+            (0, Some(rest)) => println!("{label}{}", paint(tone, rest)),
+            _ => println!("{}", paint(tone, l)),
+        }
+    }
+}
+
+fn draw(top: &Console, sys: &CtrSystem, state: &AppState, pending: &(Tone, String)) {
     top.select();
     top.clear();
-    println!("Playd for 3DS {}\n", env!("CARGO_PKG_VERSION"));
+    print!(
+        "{}",
+        text::title_bar(&format!("Playd for 3DS {}", env!("CARGO_PKG_VERSION")), TOP_WIDTH)
+    );
     if sys.homebrew {
-        println!("Test run (.3dsx): nothing is kept after exit.\n");
+        line("", Tone::Warn, "Test run (.3dsx): nothing is kept after exit.");
+        println!();
     }
     match &state.address {
-        Some(a) if state.is_paired() => println!("Paired with {a}"),
-        _ => println!("Not paired: press X"),
+        Some(a) if state.is_paired() => line("", Tone::Good, &format!("Paired with {a}")),
+        _ => line("", Tone::Warn, "Not paired: press X"),
     }
-    println!("Last upload: {}", state.last_summary.as_deref().unwrap_or("never"));
-    println!("Pending days: {pending}");
-    println!("Clock: {}\n", sys.now().display());
+    line(
+        "Last upload: ",
+        Tone::Plain,
+        state.last_summary.as_deref().unwrap_or("never"),
+    );
+    line("Pending days: ", pending.0, &pending.1);
+    let now = sys.now();
+    let clock = if clock_problem(now, state.last_upload_minutes).is_some() {
+        Tone::Warn
+    } else {
+        Tone::Plain
+    };
+    line("Clock: ", clock, &now.display());
+    println!();
     println!(" A      upload now");
     println!(" X      pair with Playd");
     println!(" Y      check system access");
     println!(" START  exit");
 }
 
-fn say(bottom: &Console, message: &str) {
+/// Clears the bottom screen and shows the parts, each wrapped to its width and in its tone, a blank line between.
+fn say(bottom: &Console, parts: &[(Tone, String)]) {
     bottom.select();
     bottom.clear();
-    println!("{message}");
+    for (i, (tone, message)) in parts.iter().enumerate() {
+        if i > 0 {
+            println!();
+        }
+        for l in wrap(message, BOTTOM_WIDTH) {
+            println!("{}", paint(*tone, &l));
+        }
+    }
 }
 
 /// Asks for the address and the code, then pairs. Returns the message to show.
-fn pair(apt: &Apt, gfx: &Gfx, sys: &mut CtrSystem, state: &mut AppState) -> String {
+fn pair(apt: &Apt, gfx: &Gfx, sys: &mut CtrSystem, state: &mut AppState) -> (Tone, String) {
     let initial = state
         .address
         .clone()
@@ -122,15 +159,18 @@ fn pair(apt: &Apt, gfx: &Gfx, sys: &mut CtrSystem, state: &mut AppState) -> Stri
         "Playd's address, e.g. http://192.168.1.20:8473",
         64,
     ) else {
-        return "Pairing cancelled.".into();
+        return (Tone::Plain, "Pairing cancelled.".into());
     };
     if let Err(e) = pairing::normalise_address(&address) {
-        return e;
+        return (Tone::Warn, e);
     }
     let Some(code) = ask(apt, gfx, Kind::Qwerty, "", "The 8-character code from Playd", 12) else {
-        return "Pairing cancelled.".into();
+        return (Tone::Plain, "Pairing cancelled.".into());
     };
-    flow::pair(sys, state, &address, &code).unwrap_or_else(|e| e)
+    match flow::pair(sys, state, &address, &code) {
+        Ok(m) => (Tone::Good, m),
+        Err(e) => (text::error_tone(&e), e),
+    }
 }
 
 fn ask(apt: &Apt, gfx: &Gfx, kind: Kind, initial: &str, hint: &str, max_len: u16) -> Option<String> {

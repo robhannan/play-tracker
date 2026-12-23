@@ -12,7 +12,8 @@
 //! clock that went backwards, or a HOME Menu start that follows no applet (a boot after the battery ran out).
 //!
 //! Only games are sent: title id high 00040000 (applications), 00040002 (demos), 00048000 (DS cartridges, game code in
-//! the low word) and 00048004 (DSiWare). System apps, applets and the HOME Menu are counted, not sent. Days before the 3DS
+//! the low word) and 00048004 (DSiWare). System apps, applets, the HOME Menu and Playd's own uploader ([`PLAYD_APP`])
+//! are counted, not sent. Days before the 3DS
 //! launch (2011-02-26) or after the history's last day are a wrong clock (a reset clock reads 2011-01-01). The history's
 //! last day is incomplete and is not sent either, so a later run adds it.
 
@@ -223,9 +224,13 @@ pub struct Plan {
     pub last_day: u64,
 }
 
-/// Is `tid` a game (sent), rather than a system app or applet?
+/// Playd's own 3DS app (`apps/3ds`, installed as a CIA): an application by its title id, logged like a game, but not
+/// play.
+pub const PLAYD_APP: u64 = 0x0004_0000_0FA7_D200;
+
+/// Is `tid` a game (sent), rather than a system app, an applet or Playd's own app?
 pub fn is_game(tid: u64) -> bool {
-    GAME_HIGH.contains(&high(tid))
+    GAME_HIGH.contains(&high(tid)) && tid != PLAYD_APP
 }
 
 /// The game days to send, and the seconds left out: not a game, a wrong clock, the history's last (incomplete) day.

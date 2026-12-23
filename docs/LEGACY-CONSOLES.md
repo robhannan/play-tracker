@@ -57,6 +57,9 @@ Shared rules that apply to all of it:
     Installed as a CIA the app has its own save data, encrypted to the console: keep the token there, not in a plain
     SD file.
   - Refuse to upload while the clock looks wrong (before 2011-02-26, or behind the last upload) and say to set it.
+  - Built in WP17 S3 (`apps/3ds/`, PLAN.md section 8, "WP17 · S3b"): reads the history through the `ptm:play` service
+    (the PTM save as a fallback), sends titles the name cache doesn't name with no title, in requests of 200, and never
+    counts its own title (`000400000FA7D200`) as play.
   - WPA2 only: a WPA3-only network won't do.
 
 ### Verified from a NAND backup (2026-12-23)

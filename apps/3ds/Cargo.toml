@@ -17,6 +17,10 @@ path = "src/main.rs"
 [package.metadata.cargo-3ds]
 icon_path = "icon.png"
 
+[dependencies]
+# The play-time rules, names and observations, shared with tools/import-3ds (WP17 S2). Standard library only.
+playd-3ds = { path = "../../rust/crates/playd-3ds" }
+
 # Only the console build links libctru; on the Mac `cargo test` runs the portable modules (state, pairing, clock, flow).
 [target.'cfg(target_os = "horizon")'.dependencies]
 # No `rev`: pthread-3ds and shim-3ds name the same git repo without one, and Cargo allows one ctru-sys (`links = "ctru"`).

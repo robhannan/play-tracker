@@ -78,14 +78,42 @@ fn handle(socket: TcpStream, host: Arc<dyn Host>) -> io::Result<()> {
     socket.set_read_timeout(timeout)?;
     socket.set_write_timeout(timeout)?;
     let mut reader = BufReader::new(&socket);
-    let response = match read_head(&mut reader) {
+    let (response, unread) = match read_head(&mut reader) {
         Ok(None) => return Ok(()),
-        Err(f) => Response::from(f),
-        Ok(Some(head)) => route(&head, &mut reader, host).unwrap_or_else(|r| r),
+        Err(f) => (Response::from(f), 0),
+        Ok(Some(head)) => {
+            let mut input = Counted {
+                inner: &mut reader,
+                read: 0,
+            };
+            let response = route(&head, &mut input, host).unwrap_or_else(|r| r);
+            let declared = head.length(MAX_BODY).unwrap_or(0) as u64;
+            (response, declared.saturating_sub(input.read))
+        }
     };
     let mut out = BufWriter::new(&socket);
     response.write_to(&mut out)?;
-    out.flush()
+    out.flush()?;
+    // A body the route never read (a 401 or 403 answered before reading it): read it now, after the answer is out, so
+    // closing doesn't reset the connection and lose the answer (the 3DS sends the whole body first, then reads; WP17).
+    if unread > 0 {
+        let _ = io::copy(&mut reader.take(unread), &mut io::sink());
+    }
+    Ok(())
+}
+
+/// Counts the bytes a route reads after the head.
+struct Counted<'a, R> {
+    inner: &'a mut R,
+    read: u64,
+}
+
+impl<R: Read> Read for Counted<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.read += n as u64;
+        Ok(n)
+    }
 }
 
 fn read_head(input: &mut impl Read) -> Result<Option<Head>, Failure> {

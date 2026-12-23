@@ -179,6 +179,8 @@ fn plan_events() -> Vec<playd_3ds::Event> {
         ev(GAME, "2017-10-19", "13:00", 1),
         ev(GAME2, "2017-10-19", "13:00", 0), // under a minute
         ev(GAME2, "2017-10-19", "13:00", 1),
+        ev(playd_3ds::history::PLAYD_APP, "2017-10-19", "14:00", 0), // the uploader itself: not play
+        ev(playd_3ds::history::PLAYD_APP, "2017-10-19", "14:02", 1),
         ev(GAME2, "2017-10-20", "09:00", 0), // the last day
         ev(GAME2, "2017-10-20", "10:00", 1),
     ]
@@ -197,7 +199,7 @@ fn plan_sends_game_days_only_not_system_apps_not_a_wrong_clock_not_the_historys_
         }]
     );
     assert_eq!(p.last_date, Some(d("2017-10-20")));
-    assert_eq!(p.not_game, 3 * 60);
+    assert_eq!(p.not_game, (3 + 2) * 60);
     assert_eq!(p.wrong_clock, (30 + 20) * 60);
     assert_eq!(p.last_day, 3600);
     let empty = plan(&[]);

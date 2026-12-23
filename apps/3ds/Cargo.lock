@@ -278,11 +278,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "playd-3ds"
+version = "0.1.0"
+
+[[package]]
 name = "playd-3ds-app"
 version = "0.1.0"
 dependencies = [
  "ctru-rs",
  "ctru-sys",
+ "playd-3ds",
 ]
 
 [[package]]
