@@ -1,14 +1,25 @@
-"""WP16 HTTP differential tests. No external server, credentials or database arguments."""
+"""The receiver's black-box suite (WP16 R4): the Rust receiver against recorded answers. No external server, credentials or
+database arguments.
+
+    python3 rust/golden/api/run.py            compare with rust/golden/api/expected/<mode>.jsonl
+    python3 rust/golden/api/run.py --bless    rewrite them from this run (then review `git diff rust/golden/api`)
+
+The recordings were first written by the Kotlin receiver (GoldenApi.kt, removed after R8); see README.md.
+"""
+import base64
 import hashlib
 import json
 import os
 import select
+import shutil
 import socket
 import sqlite3
 import subprocess
 import struct
+import sys
 import tempfile
 import zlib
+from collections import Counter
 from urllib.parse import parse_qs, urlparse
 from contextlib import contextmanager, closing
 from decimal import Decimal
@@ -17,6 +28,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 RUST = ROOT / "rust"
 PAGES = RUST / "golden/pages"
+API = RUST / "golden/api"
+RESOURCES = RUST / "crates/playd-core/web/assets"
+HOST = "rust"  # the host's files in the temporary directory: <HOST>.db and <HOST>.fakes.json
 CTX = json.loads((PAGES / "context.json").read_bytes())
 TOKEN = CTX["receiver_token"]
 SESSION = hashlib.sha256(("play-tracker session\n" + TOKEN).encode()).hexdigest()
@@ -75,32 +89,32 @@ def exchange(port, wire, status):
     return line, headers, body
 
 
-def suite(servers, mode, directory):
-    ports, processes = zip(*servers)
+def suite(server, mode, directory, rec):
+    port, process = server
     seed = snapshot(directory / "handmade.db")
-    state = compare(directory, "initial")
+    state = compare(directory, "initial", rec)
     assert state == seed
     count = 0
 
     def check(wire, status):
         nonlocal count, state
         count += 1
+        rec.case = count
         try:
-            a, b = [exchange(port, wire, status) for port in ports]
+            result = exchange(port, wire, status)
+            rec.response(wire, status, result)
             if status is None:
                 return
-            assert a[:2] == b[:2], (a[:2], b[:2])
-            assert a[2] == b[2], (str(a[2])[:150], str(b[2])[:150])
             if wire.startswith(b"POST "):
-                immediate = compare(directory, "after request")
+                immediate = compare(directory, "after request", rec)
                 if 400 <= status < 500:
                     assert immediate == state, "rejected write changed storage"
-                pending = [drain(proc) for proc in processes]
-                assert pending[0] == pending[1], pending
-                state = compare(directory, "after drain")
-                if pending[0] == b"idle":
+                pending = drain(process)
+                rec.line({"drain": pending.decode()})
+                state = compare(directory, "after drain", rec)
+                if pending == b"idle":
                     assert immediate == state, "unrequested derive"
-            return a[1:]
+            return result[1:]
         except Exception as exc:
             raise AssertionError(f"case {count}, {wire.splitlines()[:1]}") from exc
 
@@ -174,7 +188,7 @@ def suite(servers, mode, directory):
     for suffix in ["", "0", "x", "999"]:
         request("/replay/cover/" + suffix, 404, COOKIE)
     assert request("/replay/cover/7", 200, COOKIE)[1] == bytes([0, 255, 42])
-    resources = ROOT / "android/core/src/main/resources/io/github/robhannan/playtracker/core/report"
+    resources = RESOURCES
     assets = ["/favicon.svg", "/manifest.webmanifest"]
     assets += ["/" + p.relative_to(resources).as_posix() for pattern in ("app-icon-*.png", "platforms/*")
                for p in sorted(resources.glob(pattern)) if p.suffix in (".png", ".svg")]
@@ -198,7 +212,7 @@ def suite(servers, mode, directory):
     for headers in [FULL, BROWSER, COOKIE | CSRF | {"Host": "playd.test", "Referer": "https://playd.test/game/1"}]:
         assert "Query " in post(search, 200, headers, term)[1]["html"]
     post(search, 400, FULL, b"{}")
-    assert compare(directory, "R4a reads") == seed
+    assert compare(directory, "R4a reads", rec) == seed
     obs = "/v1/observations"
     for path, limit, content in [(search, 65536, term), (obs, 1048576, b"[]")]:
         for extra in [{}, {"Content-Length": "-1"}, {"Content-Length": "bad"},
@@ -232,7 +246,7 @@ def setup_cases(request, post, directory, mode):
     ea, refresh = "/v1/ea-session", "/v1/refresh"
 
     def stored():
-        return json.loads((directory / "kotlin.fakes.json").read_bytes())
+        return json.loads((directory / f"{HOST}.fakes.json").read_bytes())
 
     def send(path, value, status=200, headers=BROWSER, writes=False):
         before = fakes(directory)
@@ -492,10 +506,10 @@ def catalogue_cases(request, post, directory):
                 {"save": [{"id": "x"}]}, {"save": [{"id": 1003}] * 201}]:
         send(bulk, bad, 400)
     # A failed completion row rolls back the played rows of the same save, and no details are fetched.
-    before = snapshot(directory / "kotlin.db")
+    before = snapshot(directory / f"{HOST}.db")
     send(bulk, {"save": [{"id": 1007}]}, 400)
     send(bulk, {"save": [{"id": 1005}, {"id": 1009, "completed": True}]}, 500)
-    assert before == snapshot(directory / "kotlin.db")
+    assert before == snapshot(directory / f"{HOST}.db")
     reload("/game/played%7C1001", "/game/played%7C1008")
 
     # Library matches and tastes, through restored decisions: an IGDB pin, a SteamGridDB pin and ratings.
@@ -556,10 +570,10 @@ def storage_cases(request, post, directory, row):
     # Failed inserts must undo the preceding successful statement too.
     earlier = row | {"dedupe_key": "rollback"}
     for path in [obs, restore]:
-        before = snapshot(directory / "kotlin.db")
+        before = snapshot(directory / f"{HOST}.db")
         send(path, [earlier, row | {"dedupe_key": "fixture-failure"}], 500)
         send(path, [earlier, row | {"source": "unknown"}], 400)
-        assert before == snapshot(directory / "kotlin.db")
+        assert before == snapshot(directory / f"{HOST}.db")
     send(obs, [row | {"dedupe_key": None}], 400)
     send(obs, [row | {"source": "import:old"}], 400)
     send(obs, [row | {"source": "tv", "kind": "console_on", "dedupe_key": "tv-1"}])
@@ -600,9 +614,9 @@ def storage_cases(request, post, directory, row):
             "total": 2, "last_played": "2026-12-15T20:00:00Z"}
     item = {"app_id": "11", "id": "win", "name": "First win", "xp": 100, "rarity": 12.5,
             "unlocked_at": game["last_played"], "icon": "https://lh3.googleusercontent.com/a1"}
-    before = snapshot(directory / "kotlin.db")
+    before = snapshot(directory / f"{HOST}.db")
     send(gpg, {"games": [game], "achievements": [item, item | {"id": "fixture-failure"}]}, 500)
-    after = snapshot(directory / "kotlin.db")
+    after = snapshot(directory / f"{HOST}.db")
     assert len(after.pop("runs")[1]) == len(before.pop("runs")[1]) + 1 and before == after
     for stored in [1, 0]:
         assert send(gpg, {"games": [game, game], "achievements": [item, item, None]}) == {
@@ -870,36 +884,171 @@ def snapshot(file):
         return result
 
 
-def compare(directory, stage):
-    a, b = [snapshot(directory / file) for file in ("kotlin.db", "rust.db")]
-    assert a.keys() == b.keys(), stage
-    for table, (columns, rows) in a.items():
-        other_columns, other = b[table]
-        assert columns == other_columns and len(rows) == len(other), (stage, table, len(rows), len(other))
-        for n, (left, right) in enumerate(zip(rows, other)):
-            for col, x, y in zip(columns, left, right):
-                assert x == y, (stage, table, n, col, repr(x)[:180], repr(y)[:180])
-    left, right = fakes(directory, "kotlin"), fakes(directory, "rust")
-    for part in sorted(left.keys() | right.keys()):
-        x, y = left.get(part), right.get(part)
-        if x != y and x and y and x[0] == y[0] and x[0] in ("array", "object"):
-            # Point at the first differing entry, not the start of the whole part.
-            n = next((i for i, (p, q) in enumerate(zip(x[1], y[1])) if p != q), min(len(x[1]), len(y[1])))
-            x, y = (n, x[1][n:n + 1]), (n, y[1][n:n + 1])
-        assert x == y, (stage, "fakes", part, repr(x)[:300], repr(y)[:300])
-    return a
+def compare(directory, stage, rec):
+    """The host's tables and fakes, recorded as what changed since the last recorded state."""
+    db = snapshot(directory / f"{HOST}.db")
+    rec.state(stage, db, fakes(directory))
+    return db
 
 
-def fakes(directory, name="kotlin"):
-    """The test hosts' fake secret store, bookings and outbound requests (R4e), canonical per part. Secrets holding
-    JSON text are compared parsed: org.json writes HashMap order."""
-    data = json.loads((directory / f"{name}.fakes.json").read_bytes(), parse_float=Decimal)
+def fakes(directory):
+    """The test host's fake secret store, bookings and outbound requests (R4e), canonical per part. Secrets holding
+    JSON text are compared parsed."""
+    data = json.loads((directory / f"{HOST}.fakes.json").read_bytes(), parse_float=Decimal)
     for key, value in data["secrets"].items():
         try:
             data["secrets"][key] = canonical_json(json.loads(value, parse_float=Decimal))
         except ValueError:
             pass
     return {part: canonical_json(value) for part, value in data.items()}
+
+
+def plain(value):
+    """A canonical value (canonical_json, snapshot rows) as JSON: objects with sorted keys, true and false as themselves, a
+    fractional Decimal as {"decimal": text}, a blob as {"blob": base64} (or its SHA-256 and length when long)."""
+    if isinstance(value, tuple) and len(value) == 2 and value[0] == "object" and isinstance(value[1], tuple):
+        return {k: plain(v) for k, v in value[1]}
+    if isinstance(value, tuple) and len(value) == 2 and value[0] == "array" and isinstance(value[1], tuple):
+        return [plain(v) for v in value[1]]
+    if isinstance(value, tuple) and len(value) == 2 and value[0] == "bool":
+        return value[1]
+    if isinstance(value, list):
+        return [plain(v) for v in value]
+    if isinstance(value, Decimal):
+        return {"decimal": str(value)}
+    if isinstance(value, bytes):
+        if len(value) <= 96:
+            return {"blob": base64.b64encode(value).decode()}
+        return {"blob_sha256": hashlib.sha256(value).hexdigest(), "length": len(value)}
+    if isinstance(value, float) and value.is_integer():
+        return {"real": repr(value)}  # SQLite REAL 2.0 is not INTEGER 2
+    return value
+
+
+def body_json(value):
+    """A response's parsed JSON with numbers by value (2.0 is 2), as the two hosts were compared."""
+    if isinstance(value, dict):
+        return {k: body_json(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [body_json(v) for v in value]
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
+def dumps(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
+class Recorder:
+    """The run as JSON Lines: per request its first line, status, headers and body (JSON parsed, its strings up to INLINE
+    characters and the whole up to LINE; text up to INLINE characters; anything longer or binary by SHA-256 and length),
+    then per checkpoint the rows each table gained or lost and the fakes that changed (a table change of more than ROWS
+    rows by count and SHA-256). Comparing stops at the first line that differs; blessing writes the lines."""
+    INLINE = 600
+    LINE = 6000
+    ROWS = 40
+
+    def shrink(self, value):
+        """Long strings in a JSON body (the HTML of a search answer) by SHA-256 and length."""
+        if isinstance(value, dict):
+            return {k: self.shrink(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [self.shrink(v) for v in value]
+        if isinstance(value, str) and len(value) > self.INLINE:
+            return f"<{len(value)} characters, sha256 {hashlib.sha256(value.encode()).hexdigest()}>"
+        return value
+
+    def __init__(self, mode, bless):
+        self.file = API / "expected" / f"{mode}.jsonl"
+        self.bless = bless
+        self.lines = []
+        self.expected = None if bless else self.file.read_text(encoding="utf-8").splitlines()
+        self.db = {}
+        self.fakes = {}
+        self.case = 0
+
+    def line(self, value):
+        text = dumps({"case": self.case, **value})
+        if self.expected is not None:
+            n = len(self.lines)
+            want = self.expected[n] if n < len(self.expected) else "(end of the recording)"
+            if text != want:
+                context = "\n".join(self.lines[-3:])
+                raise AssertionError(f"{self.file.relative_to(ROOT)} line {n + 1} differs\n"
+                                     f"before:   {context[-1500:]}\nexpected: {want[:3000]}\nactual:   {text[:3000]}\n"
+                                     "(an intended change: run with --bless and review the diff)")
+        self.lines.append(text)
+
+    def response(self, wire, status, result):
+        first = wire.split(b"\n", 1)[0].rstrip(b"\r")
+        # Not the bytes' hash: a restore sends back what the export answered, in that host's key order.
+        request = {"request": first.decode("latin-1")[:200], "bytes": len(wire)}
+        if result is None:
+            self.line(request | {"status": None})
+            return
+        line, headers, body = result
+        if isinstance(body, (dict, list)) or headers.get("Content-Type") in ("application/json", "application/manifest+json"):
+            shown = {"json": self.shrink(body_json(body))}
+            if len(dumps(shown)) > self.LINE:
+                shown = {"json_sha256": hashlib.sha256(dumps(shown).encode()).hexdigest(), "length": len(dumps(shown))}
+        else:
+            try:
+                text = body.decode("utf-8")
+            except UnicodeDecodeError:
+                text = None
+            if text is not None and len(text) <= self.INLINE:
+                shown = {"text": text}
+            else:
+                shown = {"sha256": hashlib.sha256(body).hexdigest(), "length": len(body)}
+        self.line(request | {"status": line, "headers": headers} | shown)
+
+    def state(self, stage, db, fakes):
+        for table in sorted(db.keys() | self.db.keys()):
+            columns, rows = db.get(table, ((), []))
+            old_columns, old = self.db.get(table, ((), []))
+            if columns != old_columns:
+                self.line({"stage": stage, "table": table, "columns": list(columns)})
+            new_rows = Counter(dumps([plain(v) for v in r]) for r in rows)
+            old_rows = Counter(dumps([plain(v) for v in r]) for r in old)
+            gone, added = sorted((old_rows - new_rows).elements()), sorted((new_rows - old_rows).elements())
+            if len(gone) + len(added) > self.ROWS:
+                digest = hashlib.sha256("\n".join(["-"] + gone + ["+"] + added).encode()).hexdigest()
+                self.line({"stage": stage, "table": table, "removed": len(gone), "added": len(added), "sha256": digest})
+                continue
+            for r in gone:
+                self.line({"stage": stage, "table": table, "-": json.loads(r)})
+            for r in added:
+                self.line({"stage": stage, "table": table, "+": json.loads(r)})
+        self.db = db
+        for part in sorted(fakes.keys() | self.fakes.keys()):
+            new, old = fakes.get(part), self.fakes.get(part)
+            if new == old:
+                continue
+            if (new and old and new[0] == old[0] == "array" and new[1][:len(old[1])] == old[1]):
+                for item in new[1][len(old[1]):]:
+                    self.line({"stage": stage, "fakes": part, "append": plain(item)})
+            else:
+                self.line({"stage": stage, "fakes": part, "=": plain(new)})
+        self.fakes = fakes
+
+    def finish(self):
+        if self.bless:
+            self.file.parent.mkdir(exist_ok=True)
+            self.file.write_text("".join(line + "\n" for line in self.lines), encoding="utf-8")
+            return
+        assert len(self.lines) == len(self.expected), (
+            f"{self.file.relative_to(ROOT)}: the run ended after {len(self.lines)} of {len(self.expected)} lines")
+
+
+def seed(mode, directory):
+    """The seed database: rust/golden/api/seed/<handmade|saved>.sql, the database the Kotlin GoldenApi.kt built (the
+    hand-made corpus data, Discover's shelves from catalogue.json, the failure triggers; "saved" adds two saved games)."""
+    sql = (API / "seed" / ("saved.sql" if mode == "saved" else "handmade.sql")).read_text(encoding="utf-8")
+    with closing(sqlite3.connect(directory / "handmade.db")) as db:
+        db.executescript(sql)
+        db.commit()
+    shutil.copyfile(directory / "handmade.db", directory / f"{HOST}.db")
 
 
 def drain(proc):
@@ -915,22 +1064,26 @@ def drain(proc):
 def main():
     if not __debug__:
         raise SystemExit("Assertions required")
-    cp = subprocess.check_output(["./gradlew", "-q", "-Pplayd.serverOnly=true", ":server:apiClasspath"],
-                                 cwd=ROOT / "android", text=True).splitlines()[-1]
-    java = Path(os.environ["JAVA_HOME"]) / "bin/java" if "JAVA_HOME" in os.environ else "java"
-    kotlin = [java, "-cp", cp, "io.github.robhannan.playtracker.server.GoldenApiKt"]
+    bless = sys.argv[1:] == ["--bless"]
+    if sys.argv[1:] not in ([], ["--bless"]):
+        raise SystemExit("usage: run.py [--bless]")
     build = subprocess.check_output(["cargo", "build", "--locked", "--example", "golden_api", "--message-format=json"],
                                     cwd=RUST, text=True)
     rust = [next(m["executable"] for m in map(json.loads, build.splitlines()) if m.get("executable"))]
     for mode in ("home", "shield", "saved", "unprovisioned"):
         with tempfile.TemporaryDirectory(prefix="playd-api-") as tmp:
             directory = Path(tmp)
-            with server(kotlin + [mode], directory) as jvm, server(rust + [mode], directory) as native:
-                count = suite((jvm, native), mode, directory)
-                final = compare(directory, "final")
+            seed(mode, directory)
+            rec = Recorder(mode, bless)
+            with server(rust + [mode], directory) as host:
+                count = suite(host, mode, directory, rec)
+                rec.case = "end"
+                final = compare(directory, "final", rec)
                 if mode in ("saved", "unprovisioned"):
                     assert final == snapshot(directory / "handmade.db")
-                print(f"{mode} matched {count} API cases and database states")
+            rec.finish()
+            print(f"{mode}: {count} API cases and database states {'recorded' if bless else 'matched'} "
+                  f"({len(rec.lines)} lines)")
 
 
 if __name__ == "__main__":

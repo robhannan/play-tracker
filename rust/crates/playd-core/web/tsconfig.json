@@ -1,0 +1,18 @@
+{
+  // The report's page scripts: browser scripts (no imports or exports), each compiled to one .js file that
+  // playd-core's build.rs includes as a constant (web_scripts.rs). The phone and Mac browsers are current, so ES2022 is fine.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "removeComments": true,
+    "noEmitOnError": true,
+    "rootDir": "ts",
+    "outDir": "build/ts"
+  },
+  "include": ["ts/**/*.ts"]
+}

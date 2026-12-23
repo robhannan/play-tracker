@@ -1,4 +1,5 @@
-//! Test-only host for golden/api. No external network services or production configuration.
+//! Test-only host for golden/api (`rust/golden/api/run.py`): serves the seed database the runner copies to `<dir>/rust.db`.
+//! No external network services or production configuration.
 use playd_core::{
     ach::story_results,
     art::{ArtRole, image_choice::ImageChoice, sgdb},

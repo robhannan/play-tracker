@@ -1,16 +1,22 @@
-//! The golden-test harness (WP16): reads `rust/golden/`, what the Kotlin code produces for fixed inputs, and compares the Rust
-//! output with it by the rules of `rust/golden/README.md`. A dev-dependency only: every crate's tests use it, nothing ships it.
+//! The golden-test harness (WP16): reads `rust/golden/`, the expected output for fixed inputs (first written by the Kotlin
+//! code, Rust-owned since it was removed after R8), and compares the Rust output with it by the rules of
+//! `rust/golden/README.md`. A dev-dependency only: every crate's tests use it, nothing ships it.
 //!
 //! - **Files.** [`path`], [`read_text`], [`read_json`], [`read_jsonl`] take a path relative to `rust/golden/`
 //!   (`"derive/handmade/games.jsonl"`).
 //! - **Tables** ([`assert_table`], [`compare_rows`]): rows as JSON objects (column name to value, SQLite's own types), compared
 //!   as a multiset, order ignored. Columns that hold JSON text are compared parsed ([`TableRules::json_columns`]). One table
 //!   per call, so a test can check `games` without `story_result`.
-//! - **JSON** ([`assert_json`], [`json_diff`]): parsed, key order and spacing ignored, numbers by value (`2.0` equals `2`).
+//! - **JSON** ([`assert_json_file`], [`assert_json`], [`json_diff`]): parsed, key order and spacing ignored, numbers by value
+//!   (`2.0` equals `2`).
 //! - **HTML** ([`assert_html`]): byte for byte after the README's normalising (the CSRF meta value; there is no CSP nonce yet).
 //!
 //! Every failure panics with a readable diff: which rows are missing or extra, and for a row that only changed, which
 //! columns; for JSON the path of each difference; for HTML the first differing line with its neighbours.
+//!
+//! **Blessing.** With `PLAYD_BLESS=1` in the environment, [`assert_table`], [`assert_json_file`] and [`assert_html`] write
+//! what the Rust code produced into the golden file instead of failing, and only when it differs by the comparison rules
+//! (so blessing an unchanged tree changes nothing). `git diff rust/golden` then shows what changed for review.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -43,12 +49,10 @@ pub fn read_json(rel: &str) -> Value {
     serde_json::from_str(&read_text(rel)).unwrap_or_else(|e| panic!("golden file {rel} is not JSON: {e}"))
 }
 
-/// A Kotlin test fixture, read where the Kotlin tests read it (`android/core/src/testFixtures/resources/<rel>`, e.g.
-/// `"ach/steam_player.json"`), so the ported unit tests share the fixtures instead of copying them (added in R2c).
+/// A source answer fixture (`rust/golden/fixtures/<rel>`, e.g. `"ach/steam_player.json"`): the trimmed, anonymised API
+/// answers the tests and the corpus's `inputs` read (moved from the Kotlin `android/core` test fixtures after R8).
 pub fn read_fixture(rel: &str) -> String {
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../android/core/src/testFixtures/resources")
-        .join(rel);
+    let p = dir().join("fixtures").join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("fixture {}: {e}", p.display()))
 }
 
@@ -66,6 +70,17 @@ pub fn read_jsonl(rel: &str) -> Vec<Row> {
         .collect()
 }
 
+/// `PLAYD_BLESS=1`: an intended change; the `assert_*` functions that name a golden file rewrite it instead of failing.
+pub fn blessing() -> bool {
+    std::env::var_os("PLAYD_BLESS").is_some_and(|v| v == "1")
+}
+
+fn write_golden(rel: &str, text: &str) {
+    let p = path(rel);
+    std::fs::write(&p, text).unwrap_or_else(|e| panic!("bless {}: {e}", p.display()));
+    eprintln!("blessed rust/golden/{rel}");
+}
+
 // ---- tables ----
 
 /// How the rows of one table compare.
@@ -79,10 +94,32 @@ pub struct TableRules<'a> {
 }
 
 /// Compares `actual` with the golden table at `rel` (`derive/handmade/play_days.jsonl`); panics with a diff.
+/// Blessing writes the file's rows that are still there in their order, then the new rows by their canonical text.
 pub fn assert_table(rel: &str, actual: &[Row], rules: &TableRules<'_>) {
     let expected = read_jsonl(rel);
     if let Err(diff) = compare_rows(&expected, actual, rules) {
-        panic!("table {rel} differs from the Kotlin output\n{diff}");
+        if !blessing() {
+            panic!("table {rel} differs from the golden file (an intended change: PLAYD_BLESS=1)\n{diff}");
+        }
+        let canon = |r: &Row| canonical(&Value::Object(normalise_row(r, rules)));
+        let mut left: BTreeMap<String, Vec<&Row>> = BTreeMap::new();
+        for r in actual {
+            left.entry(canon(r)).or_default().push(r);
+        }
+        let mut lines = Vec::new();
+        for r in &expected {
+            if let Some(rows) = left.get_mut(&canon(r)).filter(|v| !v.is_empty()) {
+                lines.push(serde_json::to_string(rows.remove(0)).expect("a row"));
+            }
+        }
+        let mut added: Vec<String> = left
+            .into_values()
+            .flatten()
+            .map(|r| serde_json::to_string(r).expect("a row"))
+            .collect();
+        added.sort();
+        lines.extend(added);
+        write_golden(rel, &lines.iter().map(|l| format!("{l}\n")).collect::<String>());
     }
 }
 
@@ -226,11 +263,29 @@ fn show(v: Option<&Value>) -> String {
 
 // ---- JSON ----
 
+/// Compares `actual` with the value at the JSON pointer `pointer` (`""` for the whole file, `"/parsed"`) of the golden file
+/// `rel`; panics with every difference's path. Blessing sets that value and writes the file (two-space indent, keys sorted).
+pub fn assert_json_file(rel: &str, pointer: &str, actual: &Value) {
+    let mut file = read_json(rel);
+    let expected = file
+        .pointer(pointer)
+        .unwrap_or_else(|| panic!("golden file {rel}: nothing at {pointer:?}"));
+    if json_diff(actual, expected).is_empty() {
+        return;
+    }
+    if !blessing() {
+        assert_json(&format!("{rel} {pointer}"), actual, expected);
+    }
+    *file.pointer_mut(pointer).expect("checked above") = actual.clone();
+    let text = serde_json::to_string_pretty(&file).expect("JSON");
+    write_golden(rel, &format!("{text}\n"));
+}
+
 /// Compares two JSON values parsed; panics with every difference's path.
 pub fn assert_json(what: &str, actual: &Value, expected: &Value) {
     let diff = json_diff(actual, expected);
     if !diff.is_empty() {
-        let mut out = format!("{what} differs from the Kotlin output ({} differences)\n", diff.len());
+        let mut out = format!("{what} differs from the expected value ({} differences)\n", diff.len());
         for d in diff.iter().take(SHOWN) {
             let _ = writeln!(out, "  {d}");
         }
@@ -365,11 +420,14 @@ pub fn normalise_html(html: &str) -> String {
 }
 
 /// Compares a rendered page with the golden page at `rel` (`pages/report.html`) byte for byte after [`normalise_html`].
+/// Blessing writes the page as rendered.
 pub fn assert_html(rel: &str, actual: &str) {
     let expected = normalise_html(&read_text(rel));
-    let actual = normalise_html(actual);
-    if let Some(diff) = text_diff(&expected, &actual) {
-        panic!("page {rel} differs from the Kotlin output\n{diff}");
+    if let Some(diff) = text_diff(&expected, &normalise_html(actual)) {
+        if !blessing() {
+            panic!("page {rel} differs from the golden file (an intended change: PLAYD_BLESS=1)\n{diff}");
+        }
+        write_golden(rel, actual);
     }
 }
 

@@ -1,5 +1,5 @@
 //! The Kotlin unit tests that pin the source parsers' rules (WP16 R2b), one module per Kotlin test class, each test named
-//! after its Kotlin one in snake case. They read the same fixtures (`android/core/src/testFixtures/resources`).
+//! after its Kotlin one in snake case. They read the same fixtures (`rust/golden/fixtures`).
 //!
 //! Not here: the tests of each source's `collect` with a scripted HTTP (`SteamSource`, `XboxSource`: `playd-host/tests/sources.rs`, R5b), `Fixes` and the
 //! report pages (R3), the receiver routes (R4), derive (R2a) and `XboxDates` (R2c).
@@ -13,9 +13,7 @@ use playd_core::sources::Secrets;
 use playd_core::zone::Instant;
 
 fn fixture(rel: &str) -> String {
-    let p = playd_golden::dir()
-        .join("../../android/core/src/testFixtures/resources")
-        .join(rel);
+    let p = playd_golden::dir().join("fixtures").join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 

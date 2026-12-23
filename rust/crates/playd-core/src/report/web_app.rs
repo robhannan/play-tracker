@@ -1,5 +1,5 @@
 //! `report/WebApp.kt`: the web app manifest and its icons, so a phone's browser can install the report. The PNGs are
-//! the Kotlin class-path resources, embedded from the same files.
+//! embedded from `web/assets/`.
 
 pub const PATH: &str = "/manifest.webmanifest";
 pub const LINK: &str = r#"<link rel="manifest" href="/manifest.webmanifest">"#;
@@ -17,33 +17,25 @@ const ICON_LIST: [(&str, i32, &str, &[u8]); 4] = [
         "app-icon-192.png",
         192,
         "any",
-        include_bytes!(
-            "../../../../../android/core/src/main/resources/io/github/robhannan/playtracker/core/report/app-icon-192.png"
-        ),
+        include_bytes!("../../web/assets/app-icon-192.png"),
     ),
     (
         "app-icon-maskable-192.png",
         192,
         "maskable",
-        include_bytes!(
-            "../../../../../android/core/src/main/resources/io/github/robhannan/playtracker/core/report/app-icon-maskable-192.png"
-        ),
+        include_bytes!("../../web/assets/app-icon-maskable-192.png"),
     ),
     (
         "app-icon-512.png",
         512,
         "any",
-        include_bytes!(
-            "../../../../../android/core/src/main/resources/io/github/robhannan/playtracker/core/report/app-icon-512.png"
-        ),
+        include_bytes!("../../web/assets/app-icon-512.png"),
     ),
     (
         "app-icon-maskable-512.png",
         512,
         "maskable",
-        include_bytes!(
-            "../../../../../android/core/src/main/resources/io/github/robhannan/playtracker/core/report/app-icon-maskable-512.png"
-        ),
+        include_bytes!("../../web/assets/app-icon-maskable-512.png"),
     ),
 ];
 

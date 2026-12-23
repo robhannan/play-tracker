@@ -1,6 +1,7 @@
-// The schema's SQL, copied verbatim from `android/core/.../core/db/Db.kt` (`SCHEMA_V1`, `MIGRATION_V<n>_SQL`).
+// The schema's SQL, copied verbatim from the Kotlin `Db.kt` (`SCHEMA_V1`, `MIGRATION_V<n>_SQL`; removed after R8).
 // The text is part of the contract: SQLite keeps each CREATE statement as written (and ALTER TABLE ADD COLUMN edits
-// that text), so `sqlite_master` matches the Kotlin code's only if these strings match byte for byte. Do not reformat.
+// that text), so `sqlite_master` of a database the Kotlin code made matches only if these strings match byte for byte
+// (rust/golden/schema/v19.sql). Do not reformat; add a migration for a change.
 
 /// Version 1: the tables up to `source_state`.
 pub(crate) const SCHEMA_V1: &[&str] = &[

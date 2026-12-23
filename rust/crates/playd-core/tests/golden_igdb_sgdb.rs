@@ -8,13 +8,11 @@ use playd_core::igdb::parse as igdb;
 use playd_core::igdb::run::parse_token;
 use playd_core::json::Value;
 use playd_core::zone::Instant;
-use playd_golden::{assert_json, read_json};
+use playd_golden::{assert_json_file, read_json};
 
-/// `android/core/src/testFixtures/resources`, where the corpus's `inputs` are.
+/// `rust/golden/fixtures`, where the corpus's `inputs` are.
 fn fixture(rel: &str) -> String {
-    let p = playd_golden::dir()
-        .join("../../android/core/src/testFixtures/resources")
-        .join(rel);
+    let p = playd_golden::dir().join("fixtures").join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
@@ -124,23 +122,24 @@ fn igdb_case(name: &str, input: &str, case: &Value) -> Value {
 
 fn sgdb_case(name: &str, input: &str, case: &Value) {
     let what = format!("sgdb/{name}");
+    let rel = format!("parsers/sgdb/{name}.json");
     match name {
         "game-portal2" | "notfound" => {
             let parsed = sgdb::parse::game(input).as_ref().map_or(Value::Null, game);
-            assert_json(&what, &parsed, &case["parsed"]);
+            assert_json_file(&rel, "/parsed", &parsed);
         }
         _ if name.starts_with("search-") => {
             let found = sgdb::parse::search(input);
-            assert_json(&what, &list(found.clone(), game), &case["parsed"]);
+            assert_json_file(&rel, "/parsed", &list(found.clone(), game));
             let choose = &case["choose"];
             let title = choose["name"].as_str().unwrap();
             let r = sgdb::matching::choose(title, None, &found.unwrap_or_default());
-            assert_json(&format!("{what} choose"), &chosen(&r), &choose["result"]);
+            assert_json_file(&rel, "/choose/result", &chosen(&r));
         }
         _ => {
             let (kind, _) = name.split_once('-').unwrap();
             let images = sgdb::parse::images(input);
-            assert_json(&what, &list(images.clone(), image), &case["parsed"]);
+            assert_json_file(&rel, "/parsed", &list(images.clone(), image));
             let pick = images.map(|i| match kind {
                 "grids" => sgdb::pick::poster(&i),
                 "heroes" => sgdb::pick::backdrop(&i),
@@ -148,7 +147,7 @@ fn sgdb_case(name: &str, input: &str, case: &Value) {
                 "icons" => sgdb::pick::icon(&i),
                 _ => panic!("{what}: a case this test does not know"),
             });
-            assert_json(&format!("{what} pick"), &stored(pick.flatten()), &case["pick"]);
+            assert_json_file(&rel, "/pick", &stored(pick.flatten()));
         }
     }
 }
@@ -183,7 +182,7 @@ fn igdb_cases_match_the_corpus() {
         assert_eq!(case["case"], Value::from(name.clone()));
         assert_eq!(case["observations"], Value::Array(vec![]));
         let parsed = igdb_case(&name, &input(&case), &case);
-        assert_json(&format!("igdb/{name}"), &parsed, &case["parsed"]);
+        assert_json_file(&format!("parsers/igdb/{name}.json"), "/parsed", &parsed);
     }
 }
 

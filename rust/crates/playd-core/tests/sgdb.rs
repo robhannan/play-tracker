@@ -18,9 +18,7 @@ fn now() -> Instant {
 }
 
 fn res(n: &str) -> String {
-    let p = playd_golden::dir()
-        .join("../../android/core/src/testFixtures/resources/sgdb")
-        .join(n);
+    let p = playd_golden::dir().join("fixtures/sgdb").join(n);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 

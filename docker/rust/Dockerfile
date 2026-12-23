@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
-# Playd on a home server in Rust (WP16 R6): one static musl binary on an empty base, for linux/amd64 and linux/arm64.
-#   docker build -f docker/rust/Dockerfile -t playd:rust .       (from the repository root; the context is filtered by
+# Playd on a home server (WP16 R6): one static musl binary on an empty base, for linux/amd64 and linux/arm64.
+#   docker build -f docker/rust/Dockerfile -t playd .            (from the repository root; the context is filtered by
 #                                                                 docker/rust/Dockerfile.dockerignore)
-# Same user, paths, port, volumes, entry point and command as the Kotlin image (../../Dockerfile, kept for rollback until
-# after R7), so compose.yaml runs either one by its image tag.
+# compose.yaml builds and runs it. User 10001, /data and /keys volumes, port 8473, entry point `playd`, command `serve`:
+# the same as the Kotlin image it replaced (removed after R8), so a home server's volumes carry over.
 #
 # Both architectures are cross-compiled on the builder's own platform (no QEMU): zig is the C compiler for SQLite, ring and
 # zlib (docker/rust/zig-cc) and rustc's own lld links against the musl libc the Rust targets ship (docker/rust/build.sh).
@@ -33,7 +33,8 @@ ENV PATH=/opt/zig:$PATH RUSTUP_TOOLCHAIN=1.100.0
 RUN rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
 WORKDIR /src
 COPY brand/ brand/
-COPY android/ android/
+COPY android/app/src/main/res/values/colors.xml android/app/src/main/res/values/colors.xml
+COPY android/app/src/main/res/values-night/colors.xml android/app/src/main/res/values-night/colors.xml
 COPY docker/rust/ docker/rust/
 COPY rust/ rust/
 RUN --mount=type=cache,target=/usr/local/cargo/registry \

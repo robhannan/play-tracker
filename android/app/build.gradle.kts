@@ -43,15 +43,16 @@ android {
     sourceSets["main"].jniLibs.directories.add(rustJniLibs.get().asFile.path)
 }
 
-// The logic, report, receiver and database are the Rust workspace's (WP16 R8; :core stays for the Kotlin :server until after R7): cargoAndroid
+// The logic, report, receiver and database are the Rust workspace's (WP16 R8): cargoAndroid
 // builds rust/crates/playd-android for aarch64-linux-android with the NDK (rust/crates/playd-android/build-android.sh) into build/rustJniLibs,
 // which the APK packs as lib/arm64-v8a/libplayd_android.so. Cargo decides what to rebuild; an unchanged tree takes about a second.
 val cargoAndroid by tasks.registering(Exec::class) {
     description = "Builds the Rust library (libplayd_android.so) for the SHIELD"
     val repo = rootProject.projectDir.parentFile
     val ndk = androidComponents.sdkComponents.ndkDirectory
-    inputs.files(fileTree(repo.resolve("rust")) { exclude("target/**", "golden/**") })
-    inputs.files(fileTree(repo.resolve("android/core/src/main/ts")), repo.resolve("android/core/package-lock.json"), fileTree(repo.resolve("brand")))
+    // rust/ includes the report's page scripts and assets (rust/crates/playd-core/web).
+    inputs.files(fileTree(repo.resolve("rust")) { exclude("target/**", "golden/**", "**/node_modules/**") })
+    inputs.files(fileTree(repo.resolve("brand")))
     inputs.files(file("src/main/res/values/colors.xml"), file("src/main/res/values-night/colors.xml"))
     outputs.dir(rustJniLibs)
     // Cargo from the PATH, else rustup's usual place (a Gradle daemon started outside a login shell may not have ~/.cargo/bin).
@@ -64,5 +65,5 @@ val cargoAndroid by tasks.registering(Exec::class) {
 tasks.named("preBuild") { dependsOn(cargoAndroid) }
 
 dependencies {
-    // No libraries and no :core: the shell talks to the Rust library through Native.kt (JNI).
+    // No libraries: the shell talks to the Rust library through Native.kt (JNI).
 }
