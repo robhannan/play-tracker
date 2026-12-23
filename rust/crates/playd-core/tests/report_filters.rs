@@ -5,7 +5,7 @@ use playd_core::igdb::meta::IgdbBrief;
 use playd_core::prefs::GamePrefs;
 use playd_core::report::{
     art_view::{ArtRef, GameArt, SgdbAttention, SgdbInfo},
-    html, platform_charts,
+    game_filter, html, platform_charts,
     played_choice::PlayedChoice,
     report_data::{ReportData, ReportDay, StoryBrief},
 };
@@ -314,6 +314,28 @@ fn controls_only_offer_platforms_present() {
     assert!(render(&d, "c").contains("</i>PC</button>"));
     d.totals.push(total(1, "pc", Some(60), 0, None, None, None));
     contains_all(&render(&d, "c"), &["PC (Steam)</button>", "PC (Xbox)</button>"]);
+}
+#[test]
+fn platform_dropdown_groups_played_only_platforms_by_family_newest_first() {
+    let keys = [
+        "igdb-8", "android", "igdb-21", "steam", "igdb-39", "ps5", "igdb-12", "switch", "xbox", "igdb-999",
+    ];
+    let keys: Vec<String> = keys.iter().map(|k| k.to_string()).collect();
+    let mut h = String::new();
+    game_filter::controls(&mut h, &keys, &[], false, false, &[]);
+    let device = &h[h.find("id=\"device\"").unwrap()..];
+    let device = &device[..device.find("</select>").unwrap()];
+    let values: Vec<&str> = device
+        .split("<option value=\"")
+        .skip(1)
+        .map(|o| &o[..o.find('"').unwrap()])
+        .collect();
+    assert_eq!(
+        values,
+        [
+            "", "ps5", "igdb-8", "switch", "igdb-21", "xbox", "igdb-12", "steam", "android", "igdb-39", "igdb-999"
+        ]
+    );
 }
 #[test]
 fn script_and_date_thresholds_are_present() {
