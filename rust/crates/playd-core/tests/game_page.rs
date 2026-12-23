@@ -499,7 +499,7 @@ fn story_icons_manual_decisions_and_opt_in_extra_groups() {
         &[
             "finished on 1 Dec 2026",
             "Ending achievement</div><strong>-",
-            "Reset to automatic",
+            "data-act=\"storyreset\">Automatic</button>",
             "Remove manual 100%",
             "title=\"Marked by hand\"",
         ],

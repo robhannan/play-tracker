@@ -214,31 +214,31 @@ pub fn controls(sb: &mut String, g: &ReportGame, s: Option<&StoryDetail>, addons
     } else {
         sb.a(r##"<p class="muted small">No achievements are stored for this game yet, so there is nothing to pick from.</p>"##);
     }
-    sb.a(r##"<div class="stbtns"><button type="button" class="quiet" data-act="storyno">No story</button>"##)
-        .a(r##"<button type="button" class="quiet" data-act="storynot">Not completed</button>"##);
+    sb.a(r##"<div class="stbtns"><label class="small" for="stdate">Completed on <span>(optional)</span></label><input type="date" id="stdate"></div>"##)
+        .a(r##"<div class="stbtns"><button type="button" data-act="storyfin">Completed</button>"##)
+        .a(r##"<button type="button" class="quiet" data-act="storynot">Not completed</button>"##)
+        .a(r##"<button type="button" class="quiet" data-act="storyno">No story</button>"##);
     if s.is_some_and(|s| s.result.manual) {
-        sb.a(r##"<button type="button" class="quiet" data-act="storyreset">Reset to automatic</button>"##);
+        sb.a(r##"<button type="button" class="quiet" data-act="storyreset">Automatic</button>"##);
     }
-    sb.a(r##"</div><div class="stbtns stdone"><label class="small" for="stdate">Completed on <span>(optional)</span></label>"##)
-        .a(r##"<input type="date" id="stdate"><button type="button" data-act="storyfin">Mark as completed</button></div>"##)
-        .a(r##"<span class="msg" role="status"></span><p class="muted small">Your choice stays until you reset it.</p></div></section>"##);
+    sb.a(r##"</div><span class="msg" role="status"></span><p class="muted small">Your choice stays until you choose Automatic.</p></div></section>"##);
     sb.a(format!(
         r#"<section id="dlcctl"><h2>DLC campaigns</h2><div class="edit stctl" data-game="{key}">"#
     ));
-    sb.a(r##"<p class="small muted">Tracked separately from the story and from 100%. A DLC counts only when an ending is earned or you mark it as completed."##).a(r##"</p>"##);
+    sb.a(r##"<p class="small muted">Tracked separately from the story and from 100%. A DLC counts only when an ending is earned or you mark it Completed."##).a(r##"</p>"##);
     if let Some(rows) = s.map(|s| &s.result.dlc).filter(|r| !r.is_empty()) {
         sb.a(r##"<ul class="kvs stm dlcrows">"##);
         for r in rows {
             let n = esc(&r.name);
             sb.a(format!(r#"<li data-dlc="{n}"><span>{n}</span><span class="stbtns">"#));
             if !r.manual || !r.finished {
-                sb.a(r##"<button type="button" class="quiet" data-act="dlcfin">Mark as completed</button>"##);
+                sb.a(r##"<button type="button" class="quiet" data-act="dlcfin">Completed</button>"##);
             }
             if !r.manual || r.finished {
                 sb.a(r##"<button type="button" class="quiet" data-act="dlcnot">Not completed</button>"##);
             }
             if r.manual {
-                sb.a(r##"<button type="button" class="quiet" data-act="dlcreset">Reset</button>"##);
+                sb.a(r##"<button type="button" class="quiet" data-act="dlcreset">Automatic</button>"##);
             }
             sb.a(r##"<button type="button" class="quiet" data-act="dlcremove">Remove</button></span></li>"##);
         }
@@ -254,16 +254,16 @@ pub fn controls(sb: &mut String, g: &ReportGame, s: Option<&StoryDetail>, addons
         }
         sb.a("</datalist>");
     }
+    sb.a(r##"<div class="stbtns"><label for="dlcdate" class="small">Completed on <span>(optional)</span></label><input type="date" id="dlcdate"></div>"##);
     sb.a(r##"<div class="stbtns">"##);
     if any {
         sb.a(r##"<button type="button" data-act="dlctrack">Track with the picked ending</button>"##);
     }
-    sb.a(r##"<button type="button" class="quiet" data-act="dlcfin">Mark as completed</button>"##)
+    sb.a(r##"<button type="button" class="quiet" data-act="dlcfin">Completed</button>"##)
         .a(r##"<button type="button" class="quiet" data-act="dlcnot">Not completed</button></div>"##)
-        .a(r##"<label for="dlcdate" class="small">Completed on <span>(optional)</span></label><input type="date" id="dlcdate">"##)
-        .a(r##"<p class="muted small">Pick the DLC's ending in the Story picker above (several with "All are required" when each must be earned). "##)
-        .a(r##"Mark as completed uses the date above, for a new campaign or one in the list."##)
-        .a(r##"</p><span class="msg" role="status"></span></div></section>"##);
+        .a(r##"<span class="msg" role="status"></span><p class="muted small">Pick the DLC's ending in the Story picker above (several with "All are required" when each must be earned). "##)
+        .a(r##"The date applies to the campaign named here or to one in the list."##)
+        .a(r##"</p></div></section>"##);
 }
 
 /// The 100% dialog's body (game_page.rs).

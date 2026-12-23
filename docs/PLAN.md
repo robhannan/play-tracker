@@ -2834,9 +2834,11 @@ IGDB that needs a pick used to open Advanced; it now gets a line in its place wi
 which have no menu, get a "Change artwork" link. `.gamehead` has `z-index:1` so the menu sits above the page. "View source data" stays a jump to
 the on-page "From the platforms" section.
 
-Wording follows the rest of the app ("Completed"): "Finished by hand" became "Mark as completed", with "Completed on (optional)" next to it, and
-"Not finished" became "Not completed". DLC rows say "Mark as completed" too. DLC has its own date field (`#dlcdate`) because it no longer shares a
-section with the Story date. Checked in Chrome at 400 and 1200 px on `golden/pages/game-story.html`: every menu item opens its dialog with the
+Each dialog has a sticky title bar (its name and the close button) that hides the first section's own heading, so content doesn't scroll under
+the button. Wording follows the rest of the app ("Completed"): the Story buttons are one row, Completed, Not completed, No story and Automatic
+(was "Finished by hand", "Not finished", "No story", "Reset to automatic"), under an optional "Completed on" date. DLC uses the same words and has
+its own date field (`#dlcdate`), because it no longer shares a section with the Story date. A date input needs a row (`.stbtns`): in the column
+`.stctl` the shared `flex:1 1 200px` turned into a 200 px tall input (seen on a phone, 2026-12-23). Checked in Chrome at 400 and 1200 px on `golden/pages/game-story.html`: every menu item opens its dialog with the
 section in view, Back and Escape close it without moving the page, and no script errors. Tests: `game_page.rs` (dialogs, attention line), golden
 pages re-blessed.
 

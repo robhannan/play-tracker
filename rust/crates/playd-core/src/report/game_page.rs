@@ -1050,7 +1050,7 @@ fn art_section(sb: &mut String, d: &GameDetail) {
 /// One edit dialog, opened from the header's More menu (or any `#id` link to a section inside it) by `game-header.ts`.
 fn sheet(sb: &mut String, label: &str, body: impl FnOnce(&mut String)) {
     sb.a(format!(
-        r#"<dialog class="sheet" aria-label="{label}"><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>"#
+        r#"<dialog class="sheet" aria-label="{label}"><div class="sheet-bar"><h2>{label}</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div>"#
     ));
     body(sb);
     sb.a("</dialog>");
@@ -1207,7 +1207,7 @@ pub const CSS: &str = r##"
 main>section,.col>section,.sheet section{border:none;border-radius:var(--panel);box-shadow:none;padding:clamp(16px,3vw,24px)}
 main h2{font-size:clamp(1.2rem,2.5vw,1.4rem);font-weight:700;letter-spacing:-.4px;align-items:center}
 main h2 .sub{letter-spacing:0}
-.edit label[for=stdate]{flex-basis:100%;margin-top:6px}
+.stctl .stbtns>label{flex-basis:100%;margin-top:6px}
 .stctl label span{color:var(--muted);font-weight:400}
 .tracking{margin:18px 0;border-block:1px solid var(--border)}
 .tracking>summary{font-size:1rem;padding-block:16px}
@@ -1216,7 +1216,10 @@ main h2 .sub{letter-spacing:0}
 .edit-links.attn{color:var(--muted);font-size:.92rem}
 .sheet{padding:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:22px;width:min(94%,760px);max-width:760px;max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;box-shadow:0 20px 64px #0006}
 .sheet::backdrop{background:#090616a6;backdrop-filter:blur(5px)}
-.sheet-close{position:sticky;top:12px;float:right;z-index:3;margin:12px 12px 0 0;width:40px;height:40px;display:grid;place-items:center;padding:0;border-radius:50%;background:var(--raised);border:1px solid var(--border);color:var(--text)}
+.sheet-bar{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 12px 12px clamp(16px,3vw,24px);background:var(--surface);border-bottom:1px solid var(--border)}
+.sheet-bar h2{margin:0;font-size:1.2rem}
+.sheet-bar+section>h2:first-child{display:none}
+.sheet-close{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border-radius:50%;background:var(--raised);border:1px solid var(--border);color:var(--text)}
 .sheet-close svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .sheet section{background:none;margin:0}
 @media(max-width:540px){.sheet{width:100%;max-width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0}}
