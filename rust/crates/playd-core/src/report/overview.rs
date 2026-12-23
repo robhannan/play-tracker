@@ -244,10 +244,9 @@ pub const CSS: &str = r##"
 #settings .diagnostic summary{color:var(--bad);font-size:.86rem}
 #settings .diagnostic{margin-bottom:-8px}
 #settings .diagnostic[open]{margin-bottom:6px}
-.dismissed summary span{background:var(--raised);color:var(--muted);font-size:.8rem;font-weight:600;padding:2px 8px;border-radius:20px;letter-spacing:0;font-variant-numeric:tabular-nums}
-.dismissed,#games>:is(.guide,.merge){margin:24px 0 16px;border-block:1px solid var(--border)}
-.dismissed summary,#games>:is(.guide,.merge)>summary{display:flex;align-items:center;gap:10px;list-style:none;color:var(--text);font-size:1rem;font-weight:600;min-height:56px}
-.dismissed summary::-webkit-details-marker,#games>:is(.guide,.merge)>summary::-webkit-details-marker{display:none}
+#games>:is(.guide,.merge){margin:24px 0 16px;border-block:1px solid var(--border)}
+#games>:is(.guide,.merge)>summary{display:flex;align-items:center;gap:10px;list-style:none;color:var(--text);font-size:1rem;font-weight:600;min-height:56px}
+#games>:is(.guide,.merge)>summary::-webkit-details-marker{display:none}
 #games>:is(.guide,.merge)>summary:after{content:"";width:7px;height:7px;margin:0 5px 4px auto;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
 #games>:is(.guide,.merge)[open]>summary:after{transform:rotate(225deg);margin-bottom:-4px}
 #totals .gc{position:relative;gap:var(--row-gap);padding:var(--row-pad) 0;align-items:flex-start}

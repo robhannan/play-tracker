@@ -574,10 +574,9 @@ button.link{border:0;padding:0 2px;font-weight:500;text-decoration:underline}
 #settings .diagnostic summary{color:var(--bad);font-size:.86rem}
 #settings .diagnostic{margin-bottom:-8px}
 #settings .diagnostic[open]{margin-bottom:6px}
-.dismissed summary span{background:var(--raised);color:var(--muted);font-size:.8rem;font-weight:600;padding:2px 8px;border-radius:20px;letter-spacing:0;font-variant-numeric:tabular-nums}
-.dismissed,#games>:is(.guide,.merge){margin:24px 0 16px;border-block:1px solid var(--border)}
-.dismissed summary,#games>:is(.guide,.merge)>summary{display:flex;align-items:center;gap:10px;list-style:none;color:var(--text);font-size:1rem;font-weight:600;min-height:56px}
-.dismissed summary::-webkit-details-marker,#games>:is(.guide,.merge)>summary::-webkit-details-marker{display:none}
+#games>:is(.guide,.merge){margin:24px 0 16px;border-block:1px solid var(--border)}
+#games>:is(.guide,.merge)>summary{display:flex;align-items:center;gap:10px;list-style:none;color:var(--text);font-size:1rem;font-weight:600;min-height:56px}
+#games>:is(.guide,.merge)>summary::-webkit-details-marker{display:none}
 #games>:is(.guide,.merge)>summary:after{content:"";width:7px;height:7px;margin:0 5px 4px auto;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
 #games>:is(.guide,.merge)[open]>summary:after{transform:rotate(225deg);margin-bottom:-4px}
 #totals .gc{position:relative;gap:var(--row-gap);padding:var(--row-pad) 0;align-items:flex-start}
@@ -683,11 +682,16 @@ button.link{border:0;padding:0 2px;font-weight:500;text-decoration:underline}
 @media print{.rating-prompt{display:none}}
 body:has(input:focus,textarea:focus,select:focus) .rating-prompt{display:none}
 
-.dismissed summary svg{margin-left:auto;color:var(--muted)}
-.dismissed[open] summary svg{transform:rotate(180deg)}
-.dismissed>div{display:flex;align-items:center;gap:10px;justify-content:space-between;border-top:1px solid var(--border);font-size:.9rem;padding:4px 0}
-.dismissed button{background:none;border:0;color:var(--accent);padding:0 4px 0 10px;min-height:44px;font-size:.84rem}
-.dismissed button:hover{text-decoration:underline}
+.discover-foot{margin:32px 0 8px}
+#discover .discover-foot button.quiet[data-open]{min-height:44px;padding:6px 16px;border:1px solid var(--border);border-radius:22px;background:transparent;color:var(--accent);font-size:.88rem;font-weight:600}
+.discover-foot span{color:var(--muted);font-variant-numeric:tabular-nums;margin-left:4px}
+.hidden-list{padding:22px 20px 14px}
+.hidden-list h3{display:block;margin:0 52px 6px 0;font-size:1.35rem;letter-spacing:-.4px}
+.hidden-list>p{margin:0 0 10px;font-size:.88rem}
+.hidden-list ul{list-style:none;margin:0;padding:0}
+.hidden-list li{display:flex;align-items:center;gap:10px;justify-content:space-between;border-top:1px solid var(--border);font-size:.92rem;padding:2px 0}
+.hidden-list li button{background:none;border:0;color:var(--accent);padding:0 4px 0 10px;min-height:44px;font-size:.86rem}
+.hidden-list li button:hover{text-decoration:underline}
 #chart-period{flex:0 1 auto;font-size:.85rem;font-weight:500}
 #discover button[data-open]:hover b{color:var(--accent)}
 #discover .discover-strip button{min-width:0;overflow-wrap:anywhere}
@@ -2748,7 +2752,7 @@ function choosePlayedPlatforms(button, name, save) {
     const discover = document.getElementById("discover-content");
     const status = document.getElementById("discover-status");
     const dialog = document.getElementById("pick-dialog");
-    let loaded = false, loading = false, gamesChanged = false;
+    let loaded = false, loading = false;
     async function loadDiscover(action = {}) {
         if (loading)
             return;
@@ -2759,31 +2763,25 @@ function choosePlayedPlatforms(button, name, save) {
             const { ok, j } = await post(action, "/v1/discover");
             if (!ok || !j.html)
                 throw new Error();
-            const undo = action.unplay ? "unplay" : "restore";
-            const selector = '[data-list="' + undo + '"]';
-            const previous = discover.querySelector(selector + "[open]");
-            const top = previous?.getBoundingClientRect().top;
-            const buttons = Array.from(previous?.querySelectorAll("[data-" + undo + "]") ?? []);
-            const index = buttons.findIndex(button => button.dataset[undo] === action[undo]);
+            const buttons = Array.from(dialog.querySelectorAll("[data-restore]"));
+            const index = buttons.findIndex(button => button.dataset.restore === action.restore);
             const next = document.createElement("template");
             next.innerHTML = j.html;
-            next.content.querySelectorAll("[data-list]").forEach(section => {
-                section.open = !!discover.querySelector('[data-list="' + section.dataset.list + '"][open]');
-            });
-            const list = next.content.querySelector(selector);
             const slide = Array.from(discover.querySelector(".spotlights")?.firstElementChild?.children ?? []).findIndex(el => !el.hidden);
             discover.replaceChildren(next.content);
             const hero = discover.querySelector(".spotlights");
             if (hero)
                 carousel(hero, Math.max(slide, 0));
-            if (action[undo] && report.dataset.view === "discover") {
-                if (list && top !== undefined) {
-                    const remaining = list.querySelectorAll("[data-" + undo + "]");
-                    remaining[Math.min(index, remaining.length - 1)]?.focus({ preventScroll: true });
-                    window.scrollBy(0, list.getBoundingClientRect().top - top);
+            if (action.restore && dialog.open) {
+                const list = document.getElementById("pick-hidden");
+                if (list) {
+                    dialog.querySelector("div").replaceChildren(list.content.cloneNode(true));
+                    const remaining = dialog.querySelectorAll("[data-restore]");
+                    remaining[Math.min(index, remaining.length - 1)]?.focus();
                 }
                 else {
-                    status.textContent = action.unplay ? "No games marked as played." : "All games restored.";
+                    dialog.close();
+                    status.textContent = "All games restored.";
                 }
             }
             loaded = true;
@@ -2791,11 +2789,6 @@ function choosePlayedPlatforms(button, name, save) {
                 clearSearch();
                 panel.hidden = false;
                 message.textContent = "Marked as not interested.";
-            }
-            if (action.unplay) {
-                gamesChanged = true;
-                if (report.dataset.view === "games")
-                    location.reload();
             }
         }
         catch {
@@ -2822,10 +2815,6 @@ function choosePlayedPlatforms(button, name, save) {
         const button = event.target.closest("button");
         if (!button || loading)
             return;
-        if (button.dataset.unplay)
-            void loadDiscover({ unplay: button.dataset.unplay });
-        if (button.dataset.restore)
-            void loadDiscover({ restore: button.dataset.restore });
         if (button.dataset.open)
             showPick(button.dataset.open, "discover");
     });
@@ -2839,18 +2828,16 @@ function choosePlayedPlatforms(button, name, save) {
         const button = event.target.closest("button");
         if (!button || loading)
             return;
-        const { dismiss } = button.dataset;
+        const { dismiss, restore } = button.dataset;
         if (dismiss) {
             dialog.close();
             void loadDiscover({ dismiss });
         }
+        if (restore)
+            void loadDiscover({ restore });
     });
     function showView(id) {
         const games = id === "games" || id.startsWith("games?") || id === "hidden-games" || id === "q";
-        if (games && gamesChanged) {
-            location.reload();
-            return;
-        }
         const settings = id === "settings" || id === "sources";
         report.dataset.view = games ? "games" : settings ? "settings" : id === "discover" ? "discover" : "home";
         if (id === "discover" && !loaded)

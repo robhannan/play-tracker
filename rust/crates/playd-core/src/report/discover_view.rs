@@ -1,11 +1,16 @@
 //! DiscoverView.kt. Cached recommendation shelves, charts and toolbar search.
 
 pub const CSS: &str = r#"
-.dismissed summary svg{margin-left:auto;color:var(--muted)}
-.dismissed[open] summary svg{transform:rotate(180deg)}
-.dismissed>div{display:flex;align-items:center;gap:10px;justify-content:space-between;border-top:1px solid var(--border);font-size:.9rem;padding:4px 0}
-.dismissed button{background:none;border:0;color:var(--accent);padding:0 4px 0 10px;min-height:44px;font-size:.84rem}
-.dismissed button:hover{text-decoration:underline}
+.discover-foot{margin:32px 0 8px}
+#discover .discover-foot button.quiet[data-open]{min-height:44px;padding:6px 16px;border:1px solid var(--border);border-radius:22px;background:transparent;color:var(--accent);font-size:.88rem;font-weight:600}
+.discover-foot span{color:var(--muted);font-variant-numeric:tabular-nums;margin-left:4px}
+.hidden-list{padding:22px 20px 14px}
+.hidden-list h3{display:block;margin:0 52px 6px 0;font-size:1.35rem;letter-spacing:-.4px}
+.hidden-list>p{margin:0 0 10px;font-size:.88rem}
+.hidden-list ul{list-style:none;margin:0;padding:0}
+.hidden-list li{display:flex;align-items:center;gap:10px;justify-content:space-between;border-top:1px solid var(--border);font-size:.92rem;padding:2px 0}
+.hidden-list li button{background:none;border:0;color:var(--accent);padding:0 4px 0 10px;min-height:44px;font-size:.86rem}
+.hidden-list li button:hover{text-decoration:underline}
 #chart-period{flex:0 1 auto;font-size:.85rem;font-weight:500}
 #discover button[data-open]:hover b{color:var(--accent)}
 #discover .discover-strip button{min-width:0;overflow-wrap:anywhere}
@@ -400,20 +405,27 @@ impl<'a> Shelves<'a> {
     }
 }
 
-fn decisions(b: &mut String, label: &str, entries: &[(String, String)], action: &str, undo: &str) {
+/// Not interested: a quiet button at the foot of Discover and the list it opens in the pick dialog.
+fn not_interested(b: &mut String, entries: &[(String, String)]) {
     if entries.is_empty() {
         return;
     }
-    b.a(format!(r#"<details class="dismissed" data-list="{action}"><summary>{label} <span>{}</span>
-                <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>"#, entries.len()));
+    b.a(format!(
+        r#"<p class="discover-foot"><button type="button" class="quiet" data-open="hidden" aria-haspopup="dialog">Not interested <span>{}</span></button></p>"#,
+        entries.len()
+    ));
+    b.a(
+        r#"<template id="pick-hidden"><div class="pick-scroll hidden-list"><h3 id="pick-name">Not interested</h3>
+                <p class="muted">Discover leaves these out. Restore one to see it again.</p><ul>"#,
+    );
     for (id, title) in entries {
         let name = esc(title);
         b.a(format!(
-            r#"<div><span>{name}</span><button data-{action}="{}" aria-label="{undo} {name}">{undo}</button></div>"#,
+            r#"<li><span>{name}</span><button data-restore="{}" aria-label="Restore {name}">Restore</button></li>"#,
             esc(id)
         ));
     }
-    b.a("</details>");
+    b.a("</ul></div></template>");
 }
 
 pub fn render(
@@ -566,8 +578,6 @@ pub fn render(
     });
     view.shelf("From developers you love", &from_devs, |g| developer(g).unwrap());
     let mut b = view.html;
-    let played: Vec<_> = played.iter().map(|(i, s)| (i.to_string(), s.clone())).collect();
-    decisions(&mut b, "Played", &played, "unplay", "Unmark");
     let mut order = jvm_json::Obj::new();
     for key in hidden.keys() {
         order.put(key, Value::Null);
@@ -577,7 +587,7 @@ pub fn render(
         .iter()
         .map(|(k, _)| (k.clone(), hidden.opt_string(k)))
         .collect();
-    decisions(&mut b, "Not interested", &dismissed, "restore", "Restore");
+    not_interested(&mut b, &dismissed);
     if hero.is_some() {
         b.a(r#"<p class="small muted">Games and artwork from IGDB. Release dates may vary by region.</p>"#);
     }

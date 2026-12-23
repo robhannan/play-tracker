@@ -82,8 +82,8 @@
   const discover = document.getElementById("discover-content")!;
   const status = document.getElementById("discover-status")!;
   const dialog = document.getElementById("pick-dialog") as HTMLDialogElement;
-  let loaded = false, loading = false, gamesChanged = false;
-  async function loadDiscover(action: { dismiss?: string; restore?: string; unplay?: string } = {}): Promise<void> {
+  let loaded = false, loading = false;
+  async function loadDiscover(action: { dismiss?: string; restore?: string } = {}): Promise<void> {
     if (loading) return;
     const searchRequest = dialog.dataset.origin === "search" && action.dismiss ? request : undefined;
     loading = true;
@@ -91,31 +91,25 @@
     try {
       const { ok, j } = await post(action, "/v1/discover");
       if (!ok || !j.html) throw new Error();
-      const undo = action.unplay ? "unplay" : "restore";
-      const selector = '[data-list="' + undo + '"]';
-      const previous = discover.querySelector<HTMLDetailsElement>(selector + "[open]");
-      const top = previous?.getBoundingClientRect().top;
-      const buttons = Array.from(previous?.querySelectorAll<HTMLButtonElement>("[data-" + undo + "]") ?? []);
-      const index = buttons.findIndex(button => button.dataset[undo] === action[undo]);
-      // Open before insertion so restoring one title doesn't replay the disclosure animation.
+      const buttons = Array.from(dialog.querySelectorAll<HTMLButtonElement>("[data-restore]"));
+      const index = buttons.findIndex(button => button.dataset.restore === action.restore);
       const next = document.createElement("template");
       next.innerHTML = j.html;
-      next.content.querySelectorAll<HTMLDetailsElement>("[data-list]").forEach(section => {
-        section.open = !!discover.querySelector('[data-list="' + section.dataset.list + '"][open]');
-      });
-      const list = next.content.querySelector<HTMLDetailsElement>(selector);
       // Keep the hero on the same slide after a reload, so a decision about one shelf doesn't jump the carousel back.
       const slide = Array.from(discover.querySelector(".spotlights")?.firstElementChild?.children ?? []).findIndex(el => !(el as HTMLElement).hidden);
       discover.replaceChildren(next.content);
       const hero = discover.querySelector<HTMLElement>(".spotlights");
       if (hero) carousel(hero, Math.max(slide, 0));
-      if (action[undo] && report.dataset.view === "discover") {
-        if (list && top !== undefined) {
-          const remaining = list.querySelectorAll<HTMLButtonElement>("[data-" + undo + "]");
-          remaining[Math.min(index, remaining.length - 1)]?.focus({ preventScroll: true });
-          window.scrollBy(0, list.getBoundingClientRect().top - top);
+      if (action.restore && dialog.open) {
+        // The Not interested dialog stays open on the refreshed list, with focus on the next title.
+        const list = document.getElementById("pick-hidden") as HTMLTemplateElement | null;
+        if (list) {
+          dialog.querySelector("div")!.replaceChildren(list.content.cloneNode(true));
+          const remaining = dialog.querySelectorAll<HTMLButtonElement>("[data-restore]");
+          remaining[Math.min(index, remaining.length - 1)]?.focus();
         } else {
-          status.textContent = action.unplay ? "No games marked as played." : "All games restored.";
+          dialog.close();
+          status.textContent = "All games restored.";
         }
       }
       loaded = true;
@@ -123,11 +117,6 @@
         clearSearch();
         panel.hidden = false;
         message.textContent = "Marked as not interested.";
-      }
-      // The Games filter indexes server-rendered cards once. Refresh on the next visit, including a tab switch during the write.
-      if (action.unplay) {
-        gamesChanged = true;
-        if (report.dataset.view === "games") location.reload();
       }
     } catch {
       if (!loaded) discover.replaceChildren();
@@ -149,8 +138,6 @@
   discover.addEventListener("click", (event) => {
     const button = (event.target as Element).closest("button");
     if (!button || loading) return;
-    if (button.dataset.unplay) void loadDiscover({ unplay: button.dataset.unplay });
-    if (button.dataset.restore) void loadDiscover({ restore: button.dataset.restore });
     if (button.dataset.open) showPick(button.dataset.open, "discover");
   });
   function showPick(id: string, origin: "search" | "discover"): void {
@@ -162,18 +149,15 @@
   dialog.addEventListener("click", (event) => {
     const button = (event.target as Element).closest("button");
     if (!button || loading) return;
-    const { dismiss } = button.dataset;
+    const { dismiss, restore } = button.dataset;
     if (dismiss) {
       dialog.close();
       void loadDiscover({ dismiss });
     }
+    if (restore) void loadDiscover({ restore });
   });
   function showView(id: string): void {
     const games = id === "games" || id.startsWith("games?") || id === "hidden-games" || id === "q";
-    if (games && gamesChanged) {
-      location.reload();
-      return;
-    }
     const settings = id === "settings" || id === "sources";
     report.dataset.view = games ? "games" : settings ? "settings" : id === "discover" ? "discover" : "home";
     if (id === "discover" && !loaded) void loadDiscover();
