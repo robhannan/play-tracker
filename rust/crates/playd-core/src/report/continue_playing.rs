@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::Value;
 
-use super::report_data::{KeyRef, ReportData, ReportGame, fmt};
 use super::game_key;
+use super::report_data::{KeyRef, ReportData, ReportGame, fmt};
 use crate::json::{JsonObject, OrgJson};
 use crate::model::{InvalidObservation, Kind, Observation};
 use crate::text;
@@ -85,9 +85,7 @@ pub fn ranked<'a>(data: &'a ReportData, zone: &Zone) -> Vec<Entry<'a>> {
 pub fn active<'a>(data: &ReportData, recent: &[Entry<'a>]) -> Vec<Entry<'a>> {
     recent
         .iter()
-        .filter(|e| {
-            e.game.keys.iter().all(|k| !data.dropped_keys.contains(&k.key_ref()))
-        })
+        .filter(|e| e.game.keys.iter().all(|k| !data.dropped_keys.contains(&k.key_ref())))
         .cloned()
         .collect()
 }
