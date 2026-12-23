@@ -99,3 +99,27 @@ fn igdb_uses_the_pin_and_links_related_games_only_once_outside_the_current_game(
     assert_eq!(saved.library[&11], GameKey::new("steam", "1"));
     assert!(saved.selected.is_none());
 }
+
+#[test]
+fn merge_candidates_are_the_other_games_by_their_first_key() {
+    use playd_core::model::GameKey;
+    let scratch = common::Scratch::new("merge-candidates");
+    let db = scratch.open();
+    db.write(|tx| -> playd_db::Result<()> {
+        tx.execute_batch(
+            "INSERT INTO games VALUES(1,'This'),(2,'Other');
+             INSERT INTO game_aliases VALUES('steam','1',1,'name'),('mac','this',1,'name'),('xbox','9',2,'auto'),('psn','2',2,'name');",
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let choices = db
+        .read(|c| report_queries::merge_candidates(c, &GameKey::new("steam", "1")))
+        .unwrap();
+    assert_eq!(choices.len(), 1);
+    assert_eq!(
+        (choices[0].name.as_str(), &choices[0].key),
+        ("Other", &GameKey::new("psn", "2"))
+    );
+    assert!(!choices[0].played && choices[0].art.is_none());
+}

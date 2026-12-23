@@ -4,8 +4,8 @@ use playd_core::ach::{row::AchRow, story_results::StoryState};
 use playd_core::igdb::meta::IgdbBrief;
 use playd_core::prefs::GamePrefs;
 use playd_core::report::{
-    art_view::{GameArt, SgdbAttention, SgdbInfo},
-    platform_charts,
+    art_view::{ArtRef, GameArt, SgdbAttention, SgdbInfo},
+    html, platform_charts,
     played_choice::PlayedChoice,
     report_data::{ReportData, ReportDay, StoryBrief},
 };
@@ -157,21 +157,41 @@ fn quick_filters_use_explicit_favourites_including_historical_games() {
 }
 #[test]
 fn games_added_by_hand_can_be_merged_into_a_tracked_game() {
-    let mut d = library(&["Final Fantasy VII (2013)"]);
-    d.played_games.push(PlayedChoice {
+    let played = PlayedChoice {
         igdb_id: 427,
         title: "Final Fantasy VII".into(),
         platforms: vec![7],
         ..historical()
-    });
-    let h = render(&d, "c");
+    };
+    let tracked = html::MergeChoice {
+        name: "Final Fantasy VII (2013)".into(),
+        key: key("steam", "1").key_ref(),
+        art: Some(ArtRef::new(
+            "https://cdn2.steamgriddb.com/thumb/ff7.png",
+            600,
+            900,
+            None,
+        )),
+        played: false,
+    };
+    let hand = html::MergeChoice {
+        name: played.title.clone(),
+        key: played.page_key(),
+        art: None,
+        played: true,
+    };
+    let h = html::merge_options(&[tracked, hand]);
     contains_all(
-        before(after(&h, "<select id=\"ma\""), "</select>"),
+        &h,
         &[
-            " data-played>Final Fantasy VII</option>",
-            "Final Fantasy VII (2013)</option>",
+            r#"<li hidden><button type="button" class="merge-hit" data-k="steam|1" data-name="Final Fantasy VII (2013)" aria-pressed="false"><span class="tile art "#,
+            r#"<img src="https://cdn2.steamgriddb.com/thumb/ff7.png""#,
+            r#"<span class="mh-name">Final Fantasy VII (2013)</span></button></li>"#,
+            r#"<span class="mh-name">Final Fantasy VII<small class="muted">Added by hand</small></span>"#,
         ],
     );
+    assert!(h.find("(2013)").unwrap() > h.find(r#"data-name="Final Fantasy VII""#).unwrap());
+    assert!(!render(&library(&["Tracked"]), "c").contains("Merge two games"));
 }
 #[test]
 fn historical_games_carry_their_igdb_release_date_and_genres() {

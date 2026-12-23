@@ -1487,40 +1487,41 @@ fn games_section(
     sb.a("</div>").a(game_filter::EMPTY);
     sb.a("<details class=\"guide\"><summary>How playtime is counted</summary><p class=\"muted small\">Total is time before tracking began plus time tracked since. \"Last played\" is the latest day tracked here or reported by a platform. A \"+\" means at least that much (the Switch's Play Activity only gives \"N hours or more\"). \"Time unknown\" means the platform does not report it (many Xbox 360 era titles), which is not zero; for those, \"Played 2010–2012\" and the sort by first or last played use the dates of earned achievements, which are only a rough guide.</p></details>");
 
-    // Merge two games by hand.
-    sb.a("<details class=\"merge\"><summary>Merge two games by hand</summary><div class=\"ctl\">");
-    sb.a("<select id=\"ma\" aria-label=\"First game\">");
-    // Tracked games, and games added by hand (merging one into a tracked game folds it in).
-    let mut options: Vec<(String, String, String)> = data
-        .games
-        .iter()
-        .filter_map(|g| {
-            g.keys
-                .first()
-                .map(|k| (g.name.clone(), key_str(&k.key_ref()), g.id.to_string()))
-        })
-        .chain(
-            historical
-                .iter()
-                .map(|h| (h.title.clone(), key_str(&h.page_key()), String::new())),
-        )
-        .collect();
-    options.sort_by(|a, b| cmp_utf16(&lowercase(&a.0), &lowercase(&b.0)));
-    for (name, key, id) in options {
-        sb.a("<option value=\"")
-            .a(esc(&key))
-            .a("\" data-g=\"")
-            .a(if id.is_empty() { esc(&key) } else { id.clone() })
-            .a("\"");
-        if id.is_empty() {
-            sb.a(" data-played");
-        }
-        sb.a(">").a(esc(&name)).a("</option>");
-    }
-    sb.a("</select><select id=\"mb\" aria-label=\"Second game\"></select><button type=\"button\" data-act=\"merge\">Merge</button></div>");
-    sb.a("<p class=\"msg\" role=\"status\"></p><p class=\"muted small\">Merging joins the two games and everything tracked for them. Undo it with \"Reset\" on the merged game. A game added by hand is folded into the tracked one: its platforms join that game's, and its rating, favourite and Completed carry over when that game has none.</p></details>");
     hidden_games(sb, data);
     sb.a("</section>");
+}
+
+/// One row of the game page's "Merge with another game" search: a tracked game by its first key, or a game added by hand.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MergeChoice {
+    pub name: String,
+    pub key: KeyRef,
+    /// The tile art the report's card shows.
+    pub art: Option<ArtRef>,
+    pub played: bool,
+}
+
+/// The game page's "Merge with another game" search list (`POST /v1/merge-options`), sorted by name: each row is the
+/// game's report tile and name. Every row starts hidden; report.ts shows the ones that match what is typed, and the
+/// tiles' lazy images load only for rows that show.
+pub fn merge_options(choices: &[MergeChoice]) -> String {
+    let mut sorted: Vec<&MergeChoice> = choices.iter().collect();
+    sorted.sort_by(|a, b| cmp_utf16(&lowercase(&a.name), &lowercase(&b.name)));
+    let mut sb = String::new();
+    for c in sorted {
+        let name = esc(&c.name);
+        sb.a(format!(
+            r#"<li hidden><button type="button" class="merge-hit" data-k="{}" data-name="{name}" aria-pressed="false">"#,
+            esc(&key_str(&c.key))
+        ));
+        tile(&mut sb, &c.name, "", false, c.art.as_ref(), None);
+        sb.a(format!(r#"<span class="mh-name">{name}"#));
+        if c.played {
+            sb.a(r#"<small class="muted">Added by hand</small>"#);
+        }
+        sb.a("</span></button></li>");
+    }
+    sb
 }
 
 /// `replaceFirstChar { it.uppercase() }`.

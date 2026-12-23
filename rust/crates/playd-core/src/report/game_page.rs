@@ -7,7 +7,7 @@ use super::{
     html::{self, Push, esc},
     igdb_view, library_icons, motion, overview, platform_icons, played_platforms,
     rating_prompt::start_of_day,
-    report_data::{GameDetail, ReportDay, ReportFact, ReportKey, ReportSession, ReportTotal, fmt, weeks},
+    report_data::{GameDetail, KeyRef, ReportDay, ReportFact, ReportKey, ReportSession, ReportTotal, fmt, weeks},
     story_view, web_scripts,
 };
 use crate::{
@@ -1105,6 +1105,22 @@ fn edit_sheets(sb: &mut String, d: &GameDetail, both: bool) {
     });
     sheet(sb, "Artwork", |sb| art_section(sb, d));
     sheet(sb, "Linked platforms", |sb| keys_section(sb, d, both));
+    if let Some(k) = g.keys.first() {
+        sheet(sb, "Merge with another game", |sb| {
+            merge_section(sb, &g.name, &k.key_ref())
+        });
+    }
+}
+
+/// Merge this game with another tracked game or one added by hand, found by a live search. The list loads once when the
+/// dialog opens (report.ts, `POST /v1/merge-options`), so the page doesn't carry the whole library, and typing filters it.
+fn merge_section(sb: &mut String, name: &str, key: &KeyRef) {
+    sb.a(format!(
+        r#"<section id="merge" data-key="{}"><input type="search" id="merge-q" placeholder="Loading games…" aria-label="Search for a game to merge with {}" aria-controls="merge-hits" autocomplete="off" enterkeyhint="search" disabled><ul id="merge-hits"></ul><p class="msg" role="status"></p><div class="edit"><button type="button" data-act="merge" disabled>Merge</button></div>"#,
+        esc(&html::key_str(key)),
+        esc(name)
+    ));
+    sb.a(r#"<p class="muted small">Merging joins the two games and everything tracked for them. Undo it with "Reset" in Linked platforms. A game added by hand is folded into this one: its platforms join this game's, and its rating, favourite and Completed carry over when this game has none.</p></section>"#);
 }
 
 fn keys_section(sb: &mut String, d: &GameDetail, both: bool) {
@@ -1187,13 +1203,21 @@ fn keys_section(sb: &mut String, d: &GameDetail, both: bool) {
         html::edit_buttons(sb, &name, &user);
         sb.a(r#"</div><p class="muted small">Split detaches the name-merged keys into a game of their own; Reset gives the automatic rules back."#).a(r#"</p>"#);
     } else {
-        sb.a(r#"<p class="muted small">Each key is one game on one platform's store. This game is not merged by name and has not been edited. To join it with another game, use "Merge two games by hand" on the report."#)
+        sb.a(r#"<p class="muted small">Each key is one game on one platform's store. This game is not merged by name and has not been edited. To join it with another game, use Merge with another game in the ••• menu."#)
         .a(r#"</p>"#);
     }
     sb.a("</section>");
 }
 
 pub const CSS: &str = r##"
+#merge-q{width:100%;margin:4px 0}
+#merge-hits{list-style:none;margin:6px 0;padding:0;max-height:min(50vh,360px);overflow-y:auto}
+#merge-hits button{display:flex;width:100%;align-items:center;gap:12px;text-align:left;background:transparent;color:var(--text);border:0;border-radius:var(--r);padding:6px 8px;min-height:var(--control);font-weight:500}
+#merge-hits .tile{width:42px;height:62px;border-radius:7px}
+#merge-hits .mh-name{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+#merge-hits button:hover{background:var(--surface)}
+#merge-hits button[aria-pressed=true]{background:var(--btn);color:var(--btnfg)}
+#merge-hits button[aria-pressed=true] small{color:inherit}
 .art-picker{margin:16px 0}
 .art-picker .art-row{display:grid;grid-template-columns:clamp(80px,22vw,136px) minmax(0,1fr);gap:8px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--border)}
 .art-row h3{font-size:1rem;margin:0 0 6px}.art-row .msg,.art-results{grid-column:1/-1}.art-row .msg:empty{display:none}

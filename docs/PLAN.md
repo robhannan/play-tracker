@@ -492,6 +492,7 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | `POST /v1/want/move` | same as `/v1/want` | Send `{"move":"14","before":"12"}` using saved page IDs, or set `before` to null to move to the end. Both IDs must be current and distinct. Records one manual `want` observation with that payload. |
 | `POST /v1/discover` | same as `/v1/want` | Send `{}` to read cached shelves or an IGDB id in `played`, `unplay`, `dismiss` or `restore` to update Discover preferences. The `played` action accepts an optional `platforms` array. Returns escaped markup in `html`. Send `editPlayed` with the IGDB id and `platforms` to replace the selection on an active Played entry, returning empty `html`. |
 | `POST /v1/played/bulk` | same as `/v1/want` | Add played games (Library). `{"browse":<IGDB platform id>,"offset":0,"filter":""}` answers a page of 40 of the platform's most-rated games as escaped markup (`{html, more}`); `{"match":"<pasted text>","platform":"<default id or empty>","start":0}` matches 5 of the pasted lines from `start` in one IGDB multiquery (`{html, total, next}`, `next` null at the end); `{"save":[{"id":7,"platforms":[8],"completed":true}]}` (at most 200) stores one `played` observation per game not already played, plus the game page's undated `finished` story decision for each new game marked `completed`, in one transaction (`{stored}`). A save may name only games a browse or match answer showed (kept in memory, 2000 at most). 400 with a message for a bad body, an unknown platform, too many lines, or IGDB unavailable, busy or unconfigured. |
+| `POST /v1/merge-options` | same as `/v1/want` | The game page's "Merge with another game" choices. `{"key":"<source>|<source_game_id>"}` (one of the game's keys) answers the search list's rows in `html` (`<li hidden>` around a `.merge-hit` button with `data-k` and `data-name`, the report's tile and the name): every other tracked game by name with its first key, and the games added by hand ("Added by hand"), sorted by name. Reads only. 400 for a body without a key. |
 | `POST /v1/want/search` | same as `/v1/want` | Send `{"title":"Outer Wilds"}` to search IGDB. Returns JSON containing escaped result markup in `html` for up to ten choices. No play or list writes. |
 | `POST /v1/want` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A `want` decision with a title of 1–512 characters and a boolean `add`. A selection may also include the IGDB fields above. Same body limits as goals. Returns `{"stored":1}` or 400 for invalid input. |
 | `POST /v1/goals` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/story`) | A goal decision (`Goals.parseBody`, 64 KB, `Content-Length` required): the payload of a `goal` observation (4.2), where a list may be sent as `"text"` (one goal per line, `GoalText`). `Db.storeGoal` requires a known game key and, for progress, a goal of the current list (400 otherwise); a new list, or progress on a story goal, also stores the `story` decision the list implies (`finished` on the day of the last story goal, else `not_finished`) when it differs from the one in force, then recomputes that game's story. Answers `{"stored":1}` |
@@ -2633,7 +2634,7 @@ An IGDB pick that isn't out yet gets a purple pill on its poster and a slightly 
 
 ### WP9 · Continue Playing and Start Playing
 
-Start Playing retains the existing `want` records. Drop removes a Start Playing selection independently of Continue Playing. Continue Playing excludes finished stories and manual or earned 100% games. It includes played games without a known story state. Known dates sort newest first with session times and observed play as tie-breakers. Undated games follow alphabetically. Dropped games are excluded from the shelf and its count. No change to derive or the schema.
+Start Playing retains the existing `want` records. Drop removes a Start Playing selection independently of Continue Playing. Continue Playing includes every played game, finished stories and manual or earned 100% games too (the completion filter was removed 2026-12-23). Known dates sort newest first with session times and observed play as tie-breakers. Undated games follow alphabetically. Dropped games are excluded from the shelf and its count. No change to derive or the schema.
 
 The report reuses the titles, links and artwork from Games, capturing the original order before client-side filtering. The summary shows Continue Playing as wide cards with playtime and Start Playing as portrait covers. Continue Playing adds ten cards at a time as the reader scrolls. The three-dot menus offer Drop. The days-played bar opens the daily breakdown for the selected Monday–Sunday week. Each date with a weekly play row counts once, including play of unknown duration. Import-only dates remain in Activity. Checked in Chrome with simulated responses at 390 and 1030 px, including independent drops and opening search.
 
@@ -2851,6 +2852,30 @@ text form made ids from names, so a rename started over). A new row sends no id,
 `.glctl`/`.stctl` now hold their direct inputs and selects at their own height: the shared `flex:1 1 200px` made "Start from" 200 px tall, as it
 had the DLC date. The `/ea-signin` page shares the report CSS, so the recorded API suite (`golden/api`) is re-blessed with it (page sizes and hashes
 only; no stored data changed). Checked in Chrome at 412 and 1100 px: add, remove, template and "current list" rows, and the body Save sends.
+
+### WP9 · Merge from the game page (2026-12-23)
+
+"Merge two games by hand" moved from the bottom of the report (a collapsed section with two pickers listing the whole library) to the game page's
+••• menu: "Merge with another game" opens a dialog (`game_page.rs` `merge_section`) with a live search, since one side is the game whose page it
+is. The list loads once when the dialog first opens (`report.ts`, `POST /v1/merge-options`, `report_queries::merge_candidates`), so a game page
+doesn't carry the whole library on every visit, and typing filters it in the browser with no further requests: every typed word must appear in
+the name, ignoring case and accents, and at most 30 rows show. It holds the same games the report's pickers did (every other tracked game by its
+first key, and the games added by hand, marked "Added by hand"). Each row has the game's report tile: a tracked game's tile art, a hand-added game's
+picked poster or IGDB cover, else the monogram. The tiles' images are lazy, so only rows that show load one; building the list reads every game's
+art once (`load_art`, as the report does) per dialog opening. Tapping a row picks it (Enter picks the first), the button becomes "Merge with
+<name>", and Merge sends the same `/v1/resolve` `merge` with this game's first key as `a`; the page reloads on success. The menu item is only on tracked games' pages: a played-only page has no menu, and its game can still be folded in from the tracked
+game's page. Linked platforms' hint now points to the menu. The report keeps `details.merge` styling for Hidden games, which shares the class.
+Tests: `merge_options` (order, row markup with tile, played marker) and `merge_candidates` (excludes the current game, first key per game); golden pages re-blessed.
+Checked in Chrome against a local `playd serve`: merging two tracked games, and a tracked game with one added by hand, reloads the page with the
+keys joined.
+
+**Saving from a dialog hung in the phone app (same day).** Merging Fallout 3 into its GOTY edition from the Playd phone app stored the merge, but the
+saving overlay never went away. Inspected over wireless debugging (the app's WebView, Chrome 159): the dialog had closed and its history entry was
+gone, the `popstate` listener had fired, yet the page had not reloaded. A probe on the same page confirmed it: in this WebView a
+`location.reload()` called inside a `popstate` handler is ignored, and the same call from a `setTimeout` right after the event reloads. Desktop
+Chrome reloads either way, which is why the dialogs work in browsers. This hit every game page dialog's save in the app (story, goals, artwork,
+linked platforms), not just merging. `report.ts` `send()` now leaves from a `setTimeout(…, 0)` after `popstate`, with a 1 s timer in case
+`popstate` never comes.
 
 ### EA app source (2026-12-21)
 
