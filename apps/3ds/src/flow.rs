@@ -367,7 +367,7 @@ fn snippet(body: &[u8]) -> String {
     let text = String::from_utf8_lossy(body);
     let text = text.trim();
     if text.chars().count() > 100 {
-        format!("{}…", text.chars().take(100).collect::<String>())
+        format!("{}...", text.chars().take(100).collect::<String>())
     } else {
         text.into()
     }

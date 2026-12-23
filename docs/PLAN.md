@@ -5297,3 +5297,26 @@ start-up changes above stay: they cost nothing and the screen now says where any
 **Getting builds onto the console.** FBI's remote install (Receive URLs over the network) failed twice with 0xD8A0A028 (HTTP
 invalid state), clock right or wrong. ftpd (already on the card, port 5000) works: `curl -T out/Playd.cia
 ftp://<3ds-ip>:5000/cias/`, read back and compared, then install in FBI.
+
+**Pairing and the first upload, four more console-only problems** (each fixed in turn, the CIA sent with ftpd):
+- *X froze the console, the `.3dsx` too:* opening `soc:U` (for the console's address, to suggest Playd's) was the first
+  suspect and is gone (the address box starts at `http://192.168.1.`), but the freeze was in the keyboard launch.
+- *The keyboard launch froze with libctru's own `swkbdInputText` as well* (FBI's keyboard worked): the app had set
+  `srvSetBlockingPolicy(true)` (above), and libctru's APT code opens an `APT:U` session per command, which may find the
+  port full while an applet starts. Removed; libctru's default (wait) stays. The keyboard is libctru's `swkbdInputText`
+  now, not ctru-rs's Rust copy, which never sets the initial text's offset (the address box came up empty).
+- *Then a data abort* (Luma's screen, FAR 0x1F4C7800, PC in libctru's `aptConvertScreenForCapture`): starting an applet
+  captures the screen and reads the displayed framebuffer from VRAM, which the RSF didn't map. `MemoryMapping:
+  1f000000-1f5fffff:r`, as in the usual homebrew template.
+- *Pairing then failed at the body* (0xD8A0A003 from `httpcAddPostDataRaw`): `httpcInit(0)` gives http:C no shared memory,
+  and a real 3DS puts a request body there. 256 KiB now (a batch of 200 days is about 60 KB; a larger body is an error).
+- Also: the console font has no "…", so the screens say "...".
+
+**Result on the console (2026-12-23 16:51).** Paired with the SHIELD (`http://192.168.1.40:8473`, code from "Pair 3DS");
+the upload sent 1,100 game days, 1,100 stored, 0 already there; pending 0 after. 2 titles had no name in the console's
+cache (the Mac's backup run had 6). The 3DS clock had jumped to 2038 and 2050 before this and was set right; the
+2038/2050 events are dropped as after the history's last day.
+
+**Open.** A clock set far ahead at upload time would set `sent_through` ahead and block later uploads as "clock behind":
+compare with the receiver's clock (its HTTP `Date`) before sending. The test titles ("Playd test", "Playd A"–"E",
+unique ids 0xFA7D3–0xFA7D8) can be deleted in FBI.

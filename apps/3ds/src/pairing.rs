@@ -59,7 +59,8 @@ pub fn normalise_address(input: &str) -> Result<String, String> {
     Ok(format!("http://{host}:{port}"))
 }
 
-/// What the keyboard starts with: the console's own network with the last number left to type.
+/// What the keyboard starts with: the console's own network with the last number left to type. The console's address
+/// isn't looked up on the 3DS: opening soc:U for it froze a real console (WP17 S4), so the app passes `None`.
 pub fn suggested_address(console_ip: Option<[u8; 4]>) -> String {
     match console_ip {
         Some([a, b, c, _]) if a != 0 => format!("http://{a}.{b}.{c}."),

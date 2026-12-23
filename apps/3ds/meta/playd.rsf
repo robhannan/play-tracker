@@ -50,6 +50,10 @@ AccessControlInfo:
   RunnableOnSleep         : false
   SpecialMemoryArrange    : true
   CanAccessCore2          : true
+  MemoryMapping:
+    # VRAM, read-only. Opening the keyboard (any applet) captures the screen, and libctru's aptConvertScreenForCapture
+    # reads the displayed framebuffer from VRAM: without this a real 3DS took a data abort there (WP17 S4).
+    - 1f000000-1f5fffff:r
   UseOtherVariationSaveData : false
   SystemSaveDataId1       : 0x00010022 # PTM's save, for the PlayHistory.dat fallback
   SystemCallAccess:
@@ -175,7 +179,6 @@ AccessControlInfo:
     - ptm:u
     - http:C    # uploads
     - ac:u      # Wi-Fi state
-    - soc:U     # the console's own address, to suggest Playd's
 
 SystemControlInfo:
   SaveDataSize: 256K

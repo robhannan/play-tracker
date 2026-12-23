@@ -37,6 +37,9 @@ const NOT_FORMATTED: [u32; 2] = [0xC8A0_4554, 0xC8A0_4555];
 const CONNECT_TIMEOUT_NS: u64 = 15_000_000_000;
 const READ_TIMEOUT_NS: u64 = 15_000_000_000;
 const MAX_REPLY: usize = 64 * 1024;
+/// http:C's shared memory, where a request body goes. With none (`httpcInit(0)`) a real 3DS refuses every body
+/// (0xD8A0A003 at httpcAddPostDataRaw, WP17 S4); Azahar doesn't use it. A batch of 200 days is about 60 KB.
+const HTTP_BODY_MAX: usize = 256 * 1024;
 
 fn check(what: &str, rc: c::Result) -> Result<(), SysError> {
     if rc < 0 {
@@ -64,14 +67,6 @@ impl CtrSystem {
             homebrew,
             memory_state: None,
         }
-    }
-
-    /// The console's IPv4 address on the LAN, to suggest Playd's. Needs soc:U, opened only for this.
-    pub fn console_ip(&self) -> Option<[u8; 4]> {
-        let soc = ctru::services::soc::Soc::new().ok()?;
-        let ip = soc.host_address().octets();
-        drop(soc);
-        Some(ip)
     }
 
     fn history_from_ptm(&mut self) -> Result<History, SysError> {
@@ -441,6 +436,12 @@ fn http_post(url: &str, token: Option<&str>, body: &[u8]) -> Result<(u16, Vec<u8
         .map(|t| CString::new(format!("Bearer {t}")))
         .transpose()
         .map_err(|_| SysError::new("bad token"))?;
+    if body.len() > HTTP_BODY_MAX {
+        return Err(SysError::new(format!(
+            "the request is {} bytes, more than the {HTTP_BODY_MAX} http:C was opened with",
+            body.len()
+        )));
+    }
     // httpcAddPostDataRaw takes a u32 pointer: give it an aligned copy.
     let mut words = vec![0u32; body.len().div_ceil(4)];
     // SAFETY: `words` has room for `body`.
@@ -448,7 +449,7 @@ fn http_post(url: &str, token: Option<&str>, body: &[u8]) -> Result<(u16, Vec<u8
 
     // SAFETY: every pointer passed lives until httpcCloseContext; the context is closed on every path.
     unsafe {
-        check("open http:C", c::httpcInit(0))?;
+        check("open http:C", c::httpcInit(HTTP_BODY_MAX as u32))?;
         let mut ctx: c::httpcContext = std::mem::zeroed();
         let opened = c::httpcOpenContext(&mut ctx, c::HTTPC_METHOD_POST, url_c.as_ptr(), 0);
         if opened < 0 {
