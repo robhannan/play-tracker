@@ -718,7 +718,8 @@ The riskiest source: unofficial, and Switch 2 support is unverified. Do the spik
      snapshots are play on the local date of the later `last_played`. If the window spans several days (the SHIELD was
      off, the API was down), spread the delta evenly over the dates from the earlier `last_played` to the later one.
      Ignore and log negative deltas. A game's first snapshot is a **lifetime total** (`lifetime_totals`), not play that
-     day.
+     day. A `last_played` that is missing, or no later than the earlier snapshot's observation, is stale: the whole delta
+     goes on the local date of the later snapshot (2026-12-23, see "Derive: stale Steam last played" in section 8).
   2. `daily` observations map straight to `play_days`. `session` observations sum into `play_days`
      (`basis = 'sessions'`); where a day has both sessions and a delta for the same game and platform, sessions win
      (covers Steam-on-Mac, WP5 step 5).
@@ -4936,3 +4937,23 @@ are checked by CI's `rust-image.yml` smoke job on the PR. The publish tags only 
 **Left as history.** Sections 4.2 to 4.5 and the WP texts still name Kotlin files (`core/Model.kt`, `android/Secrets.kt`, …) where they
 describe contracts as built; the Rust modules keep the meanings (each says which Kotlin file it ports). Updating those names is
 documentation work for later.
+
+### WP7 · Derive: stale Steam last played (2026-12-23)
+
+**Found.** Super Battle Golf, played on the Deck on 2026-12-22 just before Castle Crashers, was missing from that day. Steam
+did report it: the 21:18 run stored a Deck total of 972 minutes, up from 939 on 2026-12-15. But the hourly
+`GetRecentlyPlayedGames` answer has no `rtime_last_played`, so `sources/steam.rs` (as `SteamParse.diff` did) carries the
+stored one forward, 2026-09-26. Derive put the delta on the later snapshot's `last_played`, so the 33 minutes landed on 26
+September. Castle Crashers was right only because it had no stored last-played (first Steam play), so derive used the
+snapshot's own time. Any Steam game picked up again after a gap had the same fault.
+
+**Changed** (`playd-core/src/derive/totals.rs`). When the later snapshot's `last_played` is missing or no later than the
+earlier snapshot's observation, the whole delta goes on the local date of the later snapshot. It is no longer spread back to
+the earlier snapshot either, because snapshots are stored only on a change (the earlier one may be weeks old) while
+sources are polled hourly. A fresh `last_played` behaves as before, including the spread over days without runs. The
+derive signature is now `v3:` (`playd-db/src/derive.rs`), so the first derive after the install rebuilds every day from
+the observations and moves the 33 minutes to 2026-12-22. Test:
+`a_stale_or_missing_last_played_dates_the_delta_by_the_snapshot_that_saw_it`. The golden recordings change only in that
+signature (`api/run.py --bless`, `host/run.py --bless`).
+
+**Limit.** A play that ends just before midnight and is first seen by the run after it is dated the next day.

@@ -63,7 +63,7 @@ pub(crate) fn read_kinds(conn: &Connection, kinds_sql: &str) -> Result<Vec<Obser
     Ok(out)
 }
 
-/// `Db.signature`: the derive inputs' count and largest id (`v2:<count>:<max id>`), so a change rebuilds.
+/// `Db.signature`: the derive inputs' count and largest id (`v3:<count>:<max id>`; v3 = stale `last_played` dated by the snapshot, 2026-12-23), so a change rebuilds.
 pub fn signature(conn: &Connection) -> Result<String> {
     let r = query(
         conn,
@@ -73,7 +73,7 @@ pub fn signature(conn: &Connection) -> Result<String> {
         ),
         &[],
     )?;
-    Ok(format!("v2:{}:{}", r[0].long(0), r[0].long(1)))
+    Ok(format!("v3:{}:{}", r[0].long(0), r[0].long(1)))
 }
 
 /// `Db.derivedSignature`: the signature the derived tables were built at (`source_state` row `derive`), `""` when its JSON

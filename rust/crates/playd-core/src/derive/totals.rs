@@ -4,7 +4,9 @@
 //! (minutes - previous minutes) on the local date of its `last_played`; when the window since the previous snapshot spans
 //! several local dates, the delta is spread evenly over them (integer minutes; the remainder goes one minute each to the
 //! latest dates, so the sum always matches). The window starts at the previous `last_played`, but no earlier than the
-//! previous snapshot's observation. A fall in minutes is ignored and logged, and the lower value becomes the baseline.
+//! previous snapshot's observation. When `last_played` is absent, or no later than the previous snapshot's observation
+//! (stale: carried forward by the source), the whole delta goes on the local date of the snapshot that saw it.
+//! A fall in minutes is ignored and logged, and the lower value becomes the baseline.
 //! Unknown minutes (null) give a marker day (0 minutes, not known) for a later `last_played`.
 //!
 //! Imports (`import:<name>` sources): their totals never make a delta or a marker day; the series' lifetime is its latest
@@ -211,7 +213,21 @@ pub fn compute(observations: &[Observation], log: &mut dyn FnMut(&str), zone: &Z
             if d == 0 {
                 continue;
             }
-            let end_day = zone.epoch_day(if s.last_played != NONE { s.last_played } else { s.at });
+            // A `last_played` no later than the previous snapshot can't be this play's: it is unknown or stale (Steam's
+            // hourly GetRecentlyPlayedGames has no `rtime_last_played`, so the source carries the old one forward). Then the
+            // play is dated by the snapshot that saw it, not spread back to the previous one: snapshots are stored only on a
+            // change, so that one may be weeks old, while sources are polled hourly.
+            if s.last_played == NONE || s.last_played <= p.at {
+                days.push(DayEntry {
+                    key: key.clone(),
+                    date: day_string(zone.epoch_day(s.at)),
+                    minutes: d,
+                    known: true,
+                    basis: Basis::Delta,
+                });
+                continue;
+            }
+            let end_day = zone.epoch_day(s.last_played);
             let start_day = zone.epoch_day((if p.last_played != NONE { p.last_played } else { p.at }).max(p.at));
             if start_day >= end_day {
                 days.push(DayEntry {

@@ -262,7 +262,7 @@
     "state"
    ],
    [
-    "('derive', '{\"sig\": \"v2:3:3\"}')",
+    "('derive', '{\"sig\": \"v3:3:3\"}')",
     "('ea', '{\"games\": {\"mass-effect-legendary-edition\": \"Mass Effect Legendary Edition\", \"star-wars-jedi-fallen-order\": \"STAR WARS Jedi: Fallen Order\", \"unravel-two\": \"Unravel Two\"}, \"minutes\": {\"mass-effect-legendary-edition\": 0, \"star-wars-jedi-fallen-order\": 210}, \"owned_at\": \"2026-12-15T10:00:00Z\"}')",
     "('fake', '{\"runs\": 1}')"
    ]

@@ -299,14 +299,14 @@ fn the_signature_counts_derive_inputs_and_is_kept_with_the_tables() {
     let scratch = Scratch::new("sig");
     let db = scratch.open();
     db.write(|tx| -> Result<(), Error> {
-        assert_eq!(signature(tx)?, "v2:0:0");
+        assert_eq!(signature(tx)?, "v3:0:0");
         assert_eq!(derived_signature(tx)?, None);
         tx.execute_batch(
             "INSERT INTO observations(source, kind, observed_at, payload) VALUES('x','goal','2026-12-01T00:00:00Z','{}');
              INSERT INTO observations(source, kind, observed_at, source_game_id, payload) VALUES('steam','total','2026-12-01T00:00:00Z','1','{\"minutes\":5}');
              INSERT INTO source_state(source, state) VALUES('derive', 'not json');",
         )?;
-        assert_eq!(signature(tx)?, "v2:1:2");
+        assert_eq!(signature(tx)?, "v3:1:2");
         assert_eq!(derived_signature(tx)?, None);
         tx.execute("UPDATE source_state SET state = '{}' WHERE source = 'derive'", [])?;
         assert_eq!(derived_signature(tx)?, Some(String::new()));
@@ -315,10 +315,10 @@ fn the_signature_counts_derive_inputs_and_is_kept_with_the_tables() {
     .unwrap();
     rebuild(&db);
     db.write(|tx| -> Result<(), Error> {
-        assert_eq!(derived_signature(tx)?, Some("v2:1:2".into()));
+        assert_eq!(derived_signature(tx)?, Some("v3:1:2".into()));
         assert_eq!(
             strings(tx, "SELECT state FROM source_state WHERE source = 'derive'"),
-            ["{\"sig\":\"v2:1:2\"}"]
+            ["{\"sig\":\"v3:1:2\"}"]
         );
         Ok(())
     })

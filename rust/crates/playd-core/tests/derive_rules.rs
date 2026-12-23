@@ -433,6 +433,41 @@ fn window_starts_at_the_previous_observation_not_an_old_last_played() {
 }
 
 #[test]
+fn a_stale_or_missing_last_played_dates_the_delta_by_the_snapshot_that_saw_it() {
+    // Steam's hourly list has no last-played, so the source carries the old one forward: a session after a gap must not
+    // land on the previous session's day (Super Battle Golf, 2026-12-22, went onto 2026-09-26), nor spread over the week
+    // since the previous snapshot.
+    let mut t = T::default();
+    let o = [
+        t.total(
+            "steam",
+            "4069520",
+            "G",
+            "deck",
+            "2026-12-15T18:12:31Z",
+            Some(939),
+            Some("2026-09-26T22:27:54Z"),
+        ),
+        t.total(
+            "steam",
+            "4069520",
+            "G",
+            "deck",
+            "2026-12-22T21:18:43Z",
+            Some(972),
+            Some("2026-09-26T22:27:54Z"),
+        ),
+    ];
+    assert_eq!(dm(&t.run(&o)), [s2("2026-12-22", 33)]);
+    // No last-played at all: the same, not spread from a snapshot days earlier.
+    let o2 = [
+        t.total("steam", "204360", "H", "deck", "2026-12-15T21:18:43Z", Some(3), None),
+        t.total("steam", "204360", "H", "deck", "2026-12-22T22:38:08Z", Some(63), None),
+    ];
+    assert_eq!(dm(&t.run(&o2)), [s2("2026-12-22", 60)]);
+}
+
+#[test]
 fn total_corrected_downward_is_ignored_and_logged_then_growth_counts_from_the_lower_value() {
     let mut t = T::default();
     let o = [
