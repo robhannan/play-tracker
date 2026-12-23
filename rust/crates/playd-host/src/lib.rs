@@ -7,9 +7,11 @@ pub mod derive;
 pub mod http_client;
 mod icons;
 pub mod journal;
+pub mod live_catalogue;
 mod pages;
 pub mod phases;
 pub mod receiver;
+pub mod replay_cover;
 mod response;
 pub mod scheduler;
 pub mod secrets;
@@ -67,6 +69,11 @@ pub trait Host: Send + Sync + 'static {
     /// The process's CPU milliseconds for run records (`Platform.cpu`: 0 unless the platform supplies it).
     fn cpu_ms(&self) -> i64 {
         0
+    }
+    /// `Thread.sleep` between requests to one service (`Platform.sleep`): the collect phases' spacing. Test hosts record
+    /// it and move their clock on instead.
+    fn sleep_ms(&self, ms: u64) {
+        std::thread::sleep(std::time::Duration::from_millis(ms))
     }
     /// Monotonic milliseconds for the story budget (`Platform.elapsed`).
     fn elapsed_ms(&self) -> i64 {

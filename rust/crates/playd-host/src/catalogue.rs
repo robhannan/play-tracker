@@ -48,6 +48,10 @@ pub trait Catalogue: Send + Sync {
     fn saved_details(&self, ids: &[i64]);
     /// `SgdbPhase.artOptions`: SteamGridDB game `id`'s images for `role`, without storing a pick.
     fn art_options(&self, id: i64, role: ArtRole) -> Result<Vec<ImageChoice>, ServiceError>;
+    /// `IgdbPhase.savedDetail`: a saved game's page fetches its missing details before reading them. Best effort.
+    fn saved_detail(&self, _id: i64) {}
+    /// `SgdbPhase.savedArt`: a saved game's page fetches its missing SteamGridDB art before reading it. Best effort.
+    fn saved_art(&self, _entry: &playd_core::report::want_to_play::WantToPlay, _steam_url: Option<&str>) {}
 }
 
 pub const PATHS: [&str; 9] = [

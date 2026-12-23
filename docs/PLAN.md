@@ -4395,3 +4395,112 @@ When `commit_ach_rows` lands, the probe's `Watch` can stop draining the rows, so
   - the 68 source cases: 167 requests, with 89 spaced gaps checked.
 - No device, real credential, user database, Keychain or live source was used. Secrets and tokens in the probes are
   `FIXTURE-…` values, compared by SHA-256 in the output.
+
+### WP16 · R5c · Collect phases and catalogue (2026-12-23)
+
+**What was done.** The three collect phases, the real `Catalogue` and `ReplayCover` are now in Rust, with Kotlin's
+requests, table writes, `runs` rows, error texts, budgets, pauses and log lines.
+- **Achievement runs** (`playd-core::ach::runs`, from `AchSteam.kt`, `AchPsn.kt`, `AchItems.kt`, `AchItemsPsn.kt` and
+  `XboxDates.kt`). They cover:
+  - `SteamAch`, plus `SteamItems` with its icons and rarity passes;
+  - `PsnAch` over `HttpApi`, `PsnItems` and `PsnItemsAuth`'s token refresh (one request a second);
+  - `XboxDates` with the hand-over.
+  Each takes the host's sleep, so tests and the probe record waits rather than sleep through them.
+- **Achievement storage** (`playd-db::ach`, `Db.kt`). The achievement, item, icon, rarity and unlock-date writes, the item
+  candidates, the stored dates and `last_run`.
+- **Achievements phase** (`phases::achievements`, `AchPhase.kt`). It has:
+  - the 36 s deadline less what the run used, with 8 s kept back;
+  - the Steam, PSN, PSN items and Xbox blocks in Kotlin's order, each within `AchBudget`;
+  - each commit in its own write, failing as "X not stored: Class";
+  - the per-block log lines and a `runs` row with CPU time and byte deltas.
+  It returns the item backlog that books a catch-up. `commit_ach_rows` stores Xbox's hand-over rows. Story recompute is
+  derive's, as before.
+- **SteamGridDB** (`playd-core::art::sgdb_run`, `phases::sgdb`; `SgdbRun` in `Sgdb.kt` and `SgdbPhase.kt`). The phase:
+  - takes a lock shared with the catalogue;
+  - skips when the key is missing or the API is paused;
+  - limits itself to `bytes_for(rx, 950000, 200000)`, skipping under 20,000 bytes, 40 requests, and the lesser of 20 s
+    and what the run has left less 6 s;
+  - plans 200 games and commits;
+  - sets or clears the pause from 401, 429 and `Retry-After`;
+  - writes its log line and a `runs` row.
+- **IGDB** (`playd-core::igdb::client`, `phases::igdb`; `IgdbRun.kt` and `IgdbPhase.kt`). The client:
+  - requests a token, stores it and renews it a day before it ends;
+  - renews once on a 401; a second 401 or a refused token gives a 12 h pause;
+  - stops on 429, server errors and network errors;
+  - runs pinned details, slug pins, the external-id batches of 40, then rounds of one details batch of 25 and ten
+    searches, within 30 requests, 300,000 bytes and 20 s.
+  The phase:
+  - plans from Start Playing's saved ids;
+  - returns the due count when it has under 30,000 bytes;
+  - runs Discover's refresh (`DiscoverStore.refresh`/`due`, ported into `phases::discover_refresh`) once a UTC day when
+    90,000 bytes remain, sharing the run's budget and stops. When a request stopped the run, Discover writes nothing.
+  `igdb_meta` text is written with keys in JVM `HashMap` order, because `igdbPlan` matches a prefix of it with LIKE.
+- **Catalogue** (`live_catalogue.rs`; the `Catalogue` parts of `IgdbPhase.kt` and `SgdbPhase.kt`). IGDB and SteamGridDB
+  each have their own client, as Kotlin's `searchHttp` and `reportHttp` do. It provides:
+  - `igdb_ask` with Kotlin's busy, not-set-up and paused messages;
+  - `igdb_configured`;
+  - `saved_details` (12 requests, 1.5 MB, 15 s, batches of 50);
+  - `saved_detail` (4 requests, 300,000 bytes, 8 s);
+  - `saved_art` (5 requests, 200,000 bytes, 8 s);
+  - `art_options` (1 request).
+  Each shares the phase's lock and pause. The game page now calls `saved_detail` and `saved_art` before it reads, as
+  Kotlin's does. `ServerHost` uses `LiveCatalogue` in place of `Unavailable` (the type is kept, because R5a's probe uses
+  it).
+- **ReplayCover** (`replay_cover.rs`, `ReplayCover.kt`). It:
+  - normalises the URL;
+  - uses HTTPS only, follows no redirects, connects within 4 s and reads within 5 s, with the JVM's headers;
+  - requires status 200 and a declared length of at most 5 MiB;
+  - trims and lower-cases the type and checks it against the image list;
+  - streams at most 5 MiB with `nosniff`.
+  Four unit tests.
+
+**Decisions.**
+- `Host::sleep_ms` (default `thread::sleep`) is the one place phases wait. Kotlin's `Platform` gains matching `now` and
+  `sleep` seams.
+- The phases and the catalogue share process-wide `try_lock` mutexes (`SGDB_LOCK`, `IGDB_LOCK`). A poisoned lock is still
+  taken, because a panicked phase must not stop the next run.
+- Report requests use the host's elapsed clock for `IgdbLimits`; Kotlin uses `System.currentTimeMillis`. Only the
+  20 s cap reads it.
+
+**Kotlin changes.**
+- Test seams only, each defaulting to today's behaviour:
+  - `Platform.now` and `Platform.sleep`;
+  - `AchPhase` passes `Platform.sleep` to every run;
+  - `SgdbPhase` and `IgdbPhase` read `Platform.now`;
+  - `SgdbPhase.reportHttp` and `IgdbPhase.searchHttp` are settable;
+  - `ReplayCover` is public with a settable `connect`.
+- `HostProbe.kt` gains a "phase" section.
+- **Newly frozen:** `Ach.kt`, `AchSteam.kt`, `AchPsn.kt`, `AchItems.kt`, `AchItemsPsn.kt`, `XboxDates.kt`, `Sgdb.kt`,
+  `IgdbRun.kt`, `DiscoverStore.kt`, `AchPhase.kt`, `SgdbPhase.kt`, `IgdbPhase.kt` and `ReplayCover.kt`.
+
+**Unverified edges.**
+- Two PSN state orders follow JVM `HashMap` iteration (`jvm_hash_order`): hash ties in the legacy `rq` state, and the
+  order of duplicate Steam play ids. Neither occurs in the fixtures.
+- ReplayCover's TLS was not tried against a real host; only the faked connection was compared.
+- `saved_igdb_detail.detail_json` text differs between the sides, but each reads back its own. The pages compared equal.
+- When `savedArt` throws, Kotlin returns an empty `GameArt()`; Rust shows the cached art.
+- `replay_art` reads Kotlin's own `Instant.now` inside `Db`. The cases have no art observations, so this was not
+  compared.
+
+**Checks.**
+- In rust/: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (662
+  passed, including 12 new IGDB, 10 SteamGridDB and 10 achievement run tests ported from `IgdbTest`, `SgdbTest`,
+  `AchItemsTest` and the Xbox tests) and `cargo deny check` passed.
+- In android/ with JDK 17: `./gradlew -Pplayd.serverOnly=true :core:test :server:test :server:golden` passed (791 core
+  passed, 11 skipped; 31 server passed). Regeneration left the corpus unchanged.
+- `python3 rust/golden/api/run.py` matched 1,987 cases (1,011 home, 957 SHIELD, five saved, 14 unprovisioned).
+- `python3 rust/golden/host/run.py` matched R5a's cases unchanged, and 75 phase and catalogue cases (381 rows):
+  - 22 achievement cases: Steam (private profile, 429, network, slow, bad JSON, bytes spent, wall time, items), PSN
+    (hand-over, 401, items refresh, paging, rejected, no refresh, 404) and Xbox (items, low quota, 401, paging);
+  - 13 SteamGridDB and 13 IGDB cases: no credentials, success, stored token, 401, 429 with and without `Retry-After`,
+    server errors, paused and pause over, byte and time budgets, request caps, bad JSON and Discover;
+  - 16 catalogue cases: ask, configured, saved details, saved art and art options;
+  - 11 ReplayCover cases: types, SVG, a missing type, redirects, declared and streamed size, upgrade, another host, none
+    and an I/O error.
+  Each compared the tables, the log, the requests (secrets masked), the sleeps and the secrets by SHA-256.
+- No device, real credential, user database, Keychain or live source was used.
+
+After rebasing onto R5b: `rust/golden/host/run.py` keeps R5b's section, then R5c's, whose `ok` helper is renamed `phase_ok`
+(Python would otherwise bind R5b's cases to it) and which shares R5b's `FIXTURES`. Together `cargo test --locked` passed 673,
+`api/run.py` matched 1,987 cases, `host/run.py` matched every R5a case, R5b's 68 source cases and R5c's 75 phase and catalogue
+cases, and `:app:compileDebugKotlin` passed.

@@ -1,3 +1,4 @@
+// Frozen for the Rust port (WP16, decision 11): change only with the matching Rust change.
 package io.github.robhannan.playtracker.core.host
 
 import io.github.robhannan.playtracker.core.db.Db
@@ -29,7 +30,8 @@ object SgdbPhase {
     const val STATE = "sgdb"
 
     private val lock = ReentrantLock()
-    private val reportHttp = UrlHttp()
+    /** Test seam (WP16 R5c's differential): the report's requests' client. */
+    @Volatile var reportHttp: io.github.robhannan.playtracker.core.Http = UrlHttp()
 
     private fun blockedUntil(db: Db) = db.getState(STATE)?.optString("block_until")?.takeIf { it.isNotEmpty() }
         ?.let { runCatching { Instant.parse(it) }.getOrNull() }
@@ -39,7 +41,7 @@ object SgdbPhase {
         val db = c.db
         if (!lock.tryLock()) throw InvalidObservation("Artwork is refreshing. Try again shortly.")
         try {
-            val now = Instant.now()
+            val now = Platform.now()
             if (blockedUntil(db)?.isAfter(now) == true) throw InvalidObservation("SteamGridDB is temporarily unavailable.")
             val key = c.secrets.get("steamgriddb.apikey")?.trim().orEmpty()
             if (key.isEmpty()) throw InvalidObservation("SteamGridDB is not configured.")
@@ -61,7 +63,7 @@ object SgdbPhase {
         if (!lock.tryLock()) return cached().second
         try {
             val (input, art) = cached()
-            val now = Instant.now()
+            val now = Platform.now()
             val plan = SgdbPlanner.plan(listOf(input), now)
             if (plan.isEmpty() || blockedUntil(db)?.isAfter(now) == true) return art
             val key = c.secrets.get("steamgriddb.apikey")?.trim().orEmpty()
@@ -79,7 +81,7 @@ object SgdbPhase {
     }
 
     /** [rxSoFar]: bytes the job already received; [wallLeftMs]: what is left of the job's 60 s. */
-    fun run(c: Host, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Instant.now()) {
+    fun run(c: Host, http: Http, secrets: Secrets, rxSoFar: Long, wallLeftMs: Long, now: Instant = Platform.now()) {
         if (!lock.tryLock()) return
         try {
             collect(c, http, secrets, rxSoFar, wallLeftMs, now)
@@ -99,7 +101,7 @@ object SgdbPhase {
         if (bytes < 20_000L) return
         val plan = SgdbPlanner.plan(db.sgdbGames(), now)
         if (plan.isEmpty()) return
-        val startedAt = Instant.now()
+        val startedAt = Platform.now()
         val cpu0 = Platform.cpuMs()
         val rx0 = Platform.rxBytes()
         val tx0 = Platform.txBytes()
@@ -117,12 +119,12 @@ object SgdbPhase {
             )
             val stored = out.matched + out.images
             db.recordRun(
-                STATE, startedAt.iso(), Instant.now().iso(), error == null, error, stored, Platform.cpuMs() - cpu0,
+                STATE, startedAt.iso(), Platform.now().iso(), error == null, error, stored, Platform.cpuMs() - cpu0,
                 byteDelta(rx0, Platform.rxBytes()), byteDelta(tx0, Platform.txBytes()),
             )
         } catch (e: Exception) {
             val what = "steamgriddb: ${e.javaClass.simpleName}"
-            db.recordRun(STATE, startedAt.iso(), Instant.now().iso(), false, what, 0, Platform.cpuMs() - cpu0, byteDelta(rx0, Platform.rxBytes()), byteDelta(tx0, Platform.txBytes()))
+            db.recordRun(STATE, startedAt.iso(), Platform.now().iso(), false, what, 0, Platform.cpuMs() - cpu0, byteDelta(rx0, Platform.rxBytes()), byteDelta(tx0, Platform.txBytes()))
             Journal.log(what)
         }
     }

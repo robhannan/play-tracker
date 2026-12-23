@@ -74,6 +74,9 @@ object Platform {
     @Volatile var cpu: () -> Long = { 0L }
     @Volatile var rx: () -> Long = { -1L }
     @Volatile var tx: () -> Long = { -1L }
+    /** Test seam (WP16 R5c's differential): the phases' wall clock and the spacing between their requests. */
+    @Volatile var now: () -> java.time.Instant = { java.time.Instant.now() }
+    @Volatile var sleep: (Long) -> Unit = { Thread.sleep(it) }
 
     fun elapsedMs(): Long = elapsed()
     fun cpuMs(): Long = cpu()

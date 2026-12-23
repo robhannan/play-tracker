@@ -513,6 +513,221 @@ def source_runs(s, tmp):
     return total, requests, gaps
 
 
+# ---- WP16 R5c: the collect phases and the catalogue ----
+
+NOW = "2026-12-15T10:00:00Z"
+STEAM = {"steam.apikey": "FAKE0STEAM0KEY0FAKE0STEAM0KEY000", "steam.id": "76561190000000000"}
+SGDB = {"steamgriddb.apikey": "fake-sgdb-key-for-tests"}
+IGDB = {"igdb.clientid": "fake-igdb-client", "igdb.secret": "fake-igdb-secret"}
+MASKS = {"igdb-token": "test-token-not-real", "psn-access": "FAKE-PSN-ACCESS", "psn-access2": "FAKE-PSN-ACCESS-2",
+         "psn-refresh2": "FAKE-PSN-REFRESH-2", "xuid": "FAKE-XUID-0001"}
+
+
+def state(source, value):
+    return f"INSERT OR REPLACE INTO source_state(source, state) VALUES('{source}', '{json.dumps(value)}')"
+
+
+def game(gid, name, source, sid, day="2026-12-14", platform=None):
+    return [f"INSERT INTO games(id, name) VALUES({gid}, '{name}')",
+            f"INSERT INTO game_aliases(source, source_game_id, game_id, how) VALUES('{source}', '{sid}', {gid}, 'id')",
+            f"INSERT INTO play_days(game_id, platform, date, minutes, minutes_known, basis) "
+            f"VALUES({gid}, '{platform or source}', '{day}', 60, 1, 'exact')"]
+
+
+def ach_row(source, sid, earned, total, detail=None):
+    d = "NULL" if detail is None else "'" + json.dumps(detail) + "'"
+    return (f"INSERT INTO achievements(source, source_game_id, earned, total, detail_json, fetched_at, status) "
+            f"VALUES('{source}', '{sid}', {earned}, {total}, {d}, '2026-12-01T00:00:00Z', 'ok')")
+
+
+def phase_ok(file=None, body=None, **kw):
+    a = {"status": kw.pop("status", 200)}
+    if file:
+        a["file"] = file
+    if body is not None:
+        a["body"] = body
+    a.update(kw)
+    return a
+
+
+STEAM_PLAY = state("steam", {"games": {"4000": {"steam": 120, "lp": 1700500000}, "4001": {"steam": 30, "lp": 1700000000},
+                                       "4002": {"deck": 5, "lp": 1600000000}}})
+PSN_TROPHY_TITLES = json.dumps({"trophyTitles": [
+    {"npServiceName": "trophy2", "npCommunicationId": "NPWR00001_00", "trophyTitleName": "Example Quest",
+     "trophyTitlePlatform": "PS5", "hasTrophyGroups": False, "definedTrophies": {"bronze": 3, "silver": 1, "gold": 0, "platinum": 0},
+     "progress": 40, "earnedTrophies": {"bronze": 2, "silver": 0, "gold": 0, "platinum": 0},
+     "lastUpdatedDateTime": "2026-12-14T20:00:00Z"}], "totalItemCount": 1})
+PSN_TOKEN = json.dumps({"access_token": "FAKE-PSN-ACCESS-2", "token_type": "bearer", "expires_in": 3599,
+                        "refresh_token": "FAKE-PSN-REFRESH-2", "refresh_token_expires_in": 5183999, "scope": "psn:mobile.v2.core"})
+XBOX_HISTORY = json.dumps({"content": {"xuid": "FAKE-XUID-0001", "titles": [
+    {"titleId": "1000000001", "name": "Synthetic Racer", "type": "Game", "devices": ["XboxSeries"],
+     "titleHistory": {"lastTimePlayed": "2026-12-14T20:00:00.0000000Z"},
+     "achievement": {"currentAchievements": 3, "totalAchievements": 10, "currentGamerscore": 30, "totalGamerscore": 1000, "progressPercentage": 30}},
+    {"titleId": "1000000002", "name": "Synthetic Arcade 360", "type": "Game", "devices": ["Xbox360"],
+     "titleHistory": {"lastTimePlayed": "2026-12-13T20:00:00.0000000Z"},
+     "achievement": {"currentAchievements": 2, "totalAchievements": 12, "currentGamerscore": 20, "totalGamerscore": 200, "progressPercentage": 16}}]}})
+SGDB_GAMES = game(1, "Portal 2", "steam", "620") + game(2, "Astro Bot", "psn", "PPSA01325_00", "2026-12-13", "ps5")
+DISCOVER_DONE = state("discover_date", {"day": "2026-12-15"})
+
+
+def phase_cases():
+    """(name, case) pairs: each phase's success, paging, no credentials, pause, 401/429/Retry-After, budget and bad JSON."""
+    c = []
+
+    def add(name, phase, secrets=None, answers=(), seed=(), **kw):
+        c.append((name, dict({"phase": phase, "now": NOW, "secrets": secrets or {}, "answers": list(answers),
+                              "seed": list(seed), "masks": MASKS}, **kw)))
+
+    # Achievements
+    add("ach-nothing", "ach", STEAM)
+    add("ach-steam", "ach", STEAM, [phase_ok("ach/steam_player.json"), phase_ok("ach/steam_player.json"), phase_ok("ach/steam_percent.json"),
+                                     phase_ok("ach/steam_schema.json")], [STEAM_PLAY])
+    add("ach-steam-private", "ach", STEAM, [phase_ok(body='{"playerstats":{"error":"Profile is not public","success":false}}', status=403)],
+        [STEAM_PLAY])
+    add("ach-steam-429", "ach", STEAM, [{"kind": "429", "retry": 60}], [STEAM_PLAY])
+    add("ach-steam-net", "ach", STEAM, [phase_ok("ach/steam_player.json"), {"kind": "net", "what": "SocketTimeoutException"}], [STEAM_PLAY])
+    add("ach-steam-slow", "ach", STEAM, [phase_ok("ach/steam_player.json", ms=30_000), phase_ok("ach/steam_player.json")], [STEAM_PLAY])
+    add("ach-steam-bad-json", "ach", STEAM, [phase_ok(body="<html>not json</html>")], [STEAM_PLAY])
+    add("ach-steam-bytes-spent", "ach", STEAM, [phase_ok("ach/steam_player.json")], [STEAM_PLAY], rx=2_000_000)
+    add("ach-steam-wall", "ach", STEAM, [phase_ok("ach/steam_player.json")], [STEAM_PLAY], wall=18_000)
+    items_seed = [ach_row("steam", "4000", 2, 4), ach_row("steam", "4003", 1, 5)] + game(3, "Made Up", "steam", "4003")
+    add("ach-steam-items", "ach", STEAM, [phase_ok("ach/steam_player.json"), phase_ok("ach/steam_player.json"), phase_ok("ach/steam_percent.json"),
+                                           phase_ok("ach/steam_schema.json"), phase_ok("ach/steam_schema.json")], items_seed)
+    mapping = json.dumps({"titles": [{"npTitleId": "PPSA00006_00", "trophyTitles": [
+        {"npServiceName": "trophy2", "npCommunicationId": "NPWR00006_00", "trophyTitleName": "Sixth", "trophyTitlePlatform": "PS5",
+         "definedTrophies": {"bronze": 10, "silver": 2, "gold": 1, "platinum": 1}, "progress": 12,
+         "earnedTrophies": {"bronze": 2, "silver": 0, "gold": 0, "platinum": 0}, "lastUpdatedDateTime": "2026-12-10T10:00:00Z"}]},
+        {"npTitleId": "CUSA00004_00"}]})
+    add("ach-psn-handoff", "ach", {}, [phase_ok(body=mapping, match="npTitleIds"), phase_ok(body=PSN_TROPHY_TITLES), phase_ok("ach/psn_defs.json"),
+                                       phase_ok("ach/psn_earned.json")],
+        psn={"access": "FAKE-PSN-ACCESS", "titles": "psn/titles.json"})
+    add("ach-psn-401", "ach", {}, [phase_ok(body="", status=401)], psn={"access": "FAKE-PSN-ACCESS", "titles": "psn/titles.json"})
+    psn_items = [ach_row("psn", "PPSA00001_00", 2, 4, {"np": "NPWR00001_00", "plat": "ps5"}),
+                 state("psn", {"refresh_exp": "2027-03-01T00:00:00Z", "titles_at": "2026-12-15T07:00:00Z"})]
+    psn_secret = {"psn.refresh": "FAKE-PSN-REFRESH-1"}
+    add("ach-psn-items-refresh", "ach", psn_secret, [phase_ok(body=PSN_TOKEN), phase_ok("ach/psn_defs.json"), phase_ok("ach/psn_earned.json")], psn_items)
+    add("ach-psn-items-paged", "ach", psn_secret,
+        [phase_ok(body=PSN_TOKEN), phase_ok(body='{"trophies":[{"trophyId":0,"trophyName":"A","trophyType":"bronze"}],"nextOffset":1,"totalItemCount":2}'),
+         phase_ok(body='{"trophies":[{"trophyId":1,"trophyName":"B","trophyType":"gold"}],"totalItemCount":2}'), phase_ok("ach/psn_earned.json")],
+        psn_items)
+    add("ach-psn-items-rejected", "ach", psn_secret, [phase_ok(body='{"error":"invalid_grant"}', status=400)], psn_items)
+    add("ach-psn-items-no-refresh", "ach", {}, [], psn_items)
+    add("ach-psn-items-404", "ach", psn_secret, [phase_ok(body=PSN_TOKEN), phase_ok(body="", status=404)], psn_items)
+    xbox_state = state("xbox", {"t": {"1000000001": {"lp": 1}, "1000000002": {"lp": 1}}})
+    xb = {"body": XBOX_HISTORY, "xuid": "FAKE-XUID-0001", "remaining": 100}
+    xkey = {"xbox.openxbl": "fake-openxbl-key"}
+    add("ach-xbox", "ach", xkey, [phase_ok("ach/xbox_one.json", headers={"x-ratelimit-remaining": "99"}),
+                                  phase_ok("ach/xbox_360.json", headers={"x-ratelimit-remaining": "98"})], [xbox_state], xbox=xb)
+    add("ach-xbox-items", "ach", xkey, [phase_ok("ach/xbox_one.json"), phase_ok("ach/xbox_360.json")],
+        [xbox_state, ach_row("xbox", "1000000001", 3, 10)] + game(4, "Synthetic Racer", "xbox", "1000000001"), xbox=xb)
+    add("ach-xbox-low-quota", "ach", xkey, [], [xbox_state], xbox=dict(xb, remaining=19))
+    add("ach-xbox-401", "ach", xkey, [phase_ok(body="", status=401)], [xbox_state], xbox=xb)
+    add("ach-xbox-paged", "ach", xkey,
+        [phase_ok(body='{"content":{"achievements":[{"progressState":"Achieved","progression":{"timeUnlocked":"2023-05-01T10:00:00Z"},"name":"A"}]},"pagingInfo":{"continuationToken":"tok 1"}}'),
+         phase_ok("ach/xbox_one.json"), phase_ok(body="not json")], [xbox_state], xbox=xb)
+
+    # SteamGridDB
+    sgdb_answers = [phase_ok("sgdb/game-portal2.json", match="/games/steam/620"), phase_ok("sgdb/search-astro.json", match="/autocomplete/"),
+                    phase_ok("sgdb/grids-portal2.json", match="/grids/game/17830"), phase_ok("sgdb/logos-portal2.json", match="/logos/game/17830"),
+                    phase_ok("sgdb/heroes-portal2.json", match="/heroes/game/17830"), phase_ok("sgdb/icons-portal2.json", match="/icons/game/17830"),
+                    phase_ok("sgdb/grids-astro.json", match="/grids/"), phase_ok("sgdb/logos-astro.json", match="/logos/"),
+                    phase_ok("sgdb/heroes-astro.json", match="/heroes/"), phase_ok("sgdb/icons-astro.json", match="/icons/")]
+    add("sgdb-no-key", "sgdb", {}, sgdb_answers, SGDB_GAMES)
+    add("sgdb-run", "sgdb", SGDB, sgdb_answers, SGDB_GAMES)
+    add("sgdb-401", "sgdb", SGDB, [phase_ok(body='{"success":false,"errors":["Unauthorized"]}', status=401)], SGDB_GAMES)
+    add("sgdb-429", "sgdb", SGDB, [{"kind": "429", "retry": 1200}], SGDB_GAMES)
+    add("sgdb-429-no-retry", "sgdb", SGDB, [phase_ok("sgdb/search-portal2.json"), {"kind": "429"}], SGDB_GAMES)
+    add("sgdb-500s", "sgdb", SGDB, [phase_ok(body="", status=500), phase_ok(body="", status=502)], SGDB_GAMES)
+    add("sgdb-paused", "sgdb", SGDB, sgdb_answers, SGDB_GAMES + [state("sgdb", {"block_until": "2026-12-15T12:00:00Z"})])
+    add("sgdb-pause-over", "sgdb", SGDB, sgdb_answers, SGDB_GAMES + [state("sgdb", {"block_until": "2026-12-15T09:00:00Z"})])
+    add("sgdb-bytes", "sgdb", SGDB, sgdb_answers, SGDB_GAMES, rx=940_000)
+    add("sgdb-slow", "sgdb", SGDB, [dict(a, ms=4_000) for a in sgdb_answers], SGDB_GAMES)
+    add("sgdb-capped", "sgdb", SGDB, sgdb_answers, SGDB_GAMES, rx=948_000)
+    add("sgdb-bad-json", "sgdb", SGDB, [phase_ok(body="{"), phase_ok(body="[]")], SGDB_GAMES)
+    add("sgdb-empty", "sgdb", SGDB, sgdb_answers)
+
+    # IGDB
+    igdb_seed = game(1, "Portal 2", "steam", "620") + game(5, "The Legend of Zelda: Ocarina of Time", "switch", "oot") + [DISCOVER_DONE]
+    igdb_answers = [phase_ok("igdb/token.json"), phase_ok("igdb/ext_steam.json"), phase_ok("igdb/games.json"), phase_ok("igdb/ttb.json"), phase_ok("igdb/search_oot.json"),
+                    phase_ok("igdb/games.json"), phase_ok("igdb/ttb.json")]
+    add("igdb-no-creds", "igdb", {}, igdb_answers, igdb_seed)
+    add("igdb-run", "igdb", IGDB, igdb_answers, igdb_seed)
+    stored = dict(IGDB, **{"igdb.token": "test-token-not-real", "igdb.token.expires": "1893456000"})
+    add("igdb-stored-token", "igdb", stored, igdb_answers[1:], igdb_seed)
+    add("igdb-token-401", "igdb", stored, [phase_ok(body="", status=401), phase_ok("igdb/token.json"), phase_ok("igdb/ext_steam.json")], igdb_seed)
+    add("igdb-429", "igdb", IGDB, [phase_ok("igdb/token.json"), {"kind": "429", "retry": 3600}], igdb_seed)
+    add("igdb-429-no-retry", "igdb", IGDB, [phase_ok("igdb/token.json"), {"kind": "429"}], igdb_seed)
+    add("igdb-bad-creds", "igdb", IGDB, [phase_ok(body='{"message":"invalid client secret","status":403}', status=403)], igdb_seed)
+    add("igdb-bad-json", "igdb", IGDB, [phase_ok("igdb/token.json"), phase_ok(body="not json"), phase_ok(body="{}")], igdb_seed)
+    add("igdb-paused", "igdb", IGDB, igdb_answers, igdb_seed + [state("igdb", {"block_until": "2026-12-15T11:00:00Z"})])
+    add("igdb-bytes", "igdb", IGDB, igdb_answers, igdb_seed, rx=930_000)
+    add("igdb-slow", "igdb", IGDB, [phase_ok("igdb/token.json", ms=25_000)] + igdb_answers[1:], igdb_seed)
+    add("igdb-discover", "igdb", IGDB, [phase_ok(body='[{"game_id":72,"value":9.5},{"game_id":1029,"value":3.0}]', match="popularity_primitives"),
+                                        phase_ok("igdb/token.json"), phase_ok(body="[]"), phase_ok(body="[]"), phase_ok(body="[]"), phase_ok("igdb/games.json"),
+                                        phase_ok("igdb/games.json"), phase_ok(body="not json")],
+        igdb_seed[:-1])
+    add("igdb-discover-only", "igdb", stored, [phase_ok(body="[]")] * 8, [])
+
+    # The catalogue (the report's requests)
+    add("ask-not-set-up", "ask", {}, args={"endpoint": "games", "query": "fields name; limit 1;"})
+    add("ask-ok", "ask", IGDB, [phase_ok("igdb/token.json"), phase_ok("igdb/search_oot.json")],
+        args={"endpoint": "games", "query": 'search "ocarina"; fields name; limit 10;'})
+    add("ask-paused", "ask", IGDB, seed=[state("igdb", {"block_until": "2026-12-15T11:00:00Z"})],
+        args={"endpoint": "games", "query": "fields name;"})
+    add("ask-429", "ask", IGDB, [phase_ok("igdb/token.json"), {"kind": "429", "retry": 90}], args={"endpoint": "games", "query": "fields name;"})
+    add("ask-net", "ask", stored, [{"kind": "net", "what": "UnknownHostException"}], args={"endpoint": "multiquery", "query": "x"})
+    add("configured", "configured", IGDB)
+    add("saved-details", "saved", IGDB, [phase_ok("igdb/token.json"), phase_ok("igdb/games.json"), phase_ok("igdb/ttb.json")], args={"ids": [72, 303811, 72]})
+    add("saved-details-none", "saved", IGDB, [], seed=["INSERT INTO igdb_meta(id, json, fetched_at) VALUES(72, '{}', '2026-12-01T00:00:00Z')"],
+        args={"ids": [72]})
+    add("saved-detail-one", "saved-one", stored, [phase_ok("igdb/games.json"), phase_ok("igdb/ttb.json")], args={"id": 72})
+    sgdb_match = ["INSERT INTO sgdb_game(source, source_game_id, status, sgdb_id, name, tries, how) VALUES('steam', '620', 'ok', 17830, 'Portal 2', 0, 'steam')"]
+    add("art-not-configured", "art", {}, args={"id": 17830, "role": "poster"})
+    add("art-reload", "art", SGDB, args={"id": 17830, "role": "poster"})
+    add("art-ok", "art", SGDB, [phase_ok("sgdb/grids-portal2.json")], sgdb_match, args={"id": 17830, "role": "poster"})
+    add("art-logo-404", "art", SGDB, [phase_ok("sgdb/notfound.json", status=404)], sgdb_match, args={"id": 17830, "role": "logo"})
+    add("art-401", "art", SGDB, [phase_ok(body="", status=401)], sgdb_match, args={"id": 17830, "role": "backdrop"})
+    add("art-paused", "art", SGDB, [], sgdb_match + [state("sgdb", {"block_until": "2026-12-15T12:00:00Z"})], args={"id": 17830, "role": "poster"})
+    add("saved-art", "saved-art", SGDB, sgdb_answers,
+        args={"title": "Portal 2", "igdb": 72, "year": 2011, "steam": "https://store.steampowered.com/app/620/"})
+
+    # Replay covers (`/replay/cover/<id>`'s stream), on a fake connection
+    src = "https://cdn2.steamgriddb.com/grid/7668636048c4fbe8df8ffb388679e933.png"
+    for name, args in [("cover-png", {"src": src, "status": 200, "type": "image/png", "length": 3000, "size": 3000}),
+                       ("cover-type-params", {"src": src, "status": 200, "type": " Image/JPEG; charset=binary", "size": 20}),
+                       ("cover-svg", {"src": src, "status": 200, "type": "image/svg+xml", "size": 20}),
+                       ("cover-no-type", {"src": src, "status": 200, "size": 20}),
+                       ("cover-redirect", {"src": src, "status": 302, "type": "image/png", "size": 0}),
+                       ("cover-declared-big", {"src": src, "status": 200, "type": "image/webp", "length": 5 * 1024 * 1024 + 1, "size": 1}),
+                       ("cover-streamed-big", {"src": src, "status": 200, "type": "image/avif", "size": 5 * 1024 * 1024 + 7}),
+                       ("cover-upgraded", {"src": "http://cdn2.steamgriddb.com/grid/a.gif?x=1", "status": 200, "type": "image/gif", "size": 9}),
+                       ("cover-other-host", {"src": "https://example.com/a.png", "status": 200, "type": "image/png", "size": 9}),
+                       ("cover-none", {"status": 200, "type": "image/png", "size": 9}),
+                       ("cover-io-error", {"src": src, "fail": True, "status": 200, "size": 0})]:
+        add(name, "cover", args=args)
+    return c
+
+
+def phases(s, tmp):
+    rows = 0
+    cases = phase_cases()
+    for name, case in cases:
+        dirs = []
+        for side, cmd in (("kt", s.kt_probe), ("rs", s.rs_probe)):
+            d = tmp / f"phase-{name}-{side}"
+            d.mkdir()
+            (d / "case.json").write_text(json.dumps(case))
+            probe(cmd, "phase", str(d), str(FIXTURES))
+            dirs.append(d)
+        a, b = (json.loads((d / "after.json").read_text()) for d in dirs)
+        assert a == b, (name, json.dumps({k: (a[k], b[k]) for k in a if a.get(k) != b.get(k)})[:6000])
+        sa, sb = (snapshot(d / "play.db") for d in dirs)
+        differ = [t for t in sa if sa[t] != sb.get(t)]
+        assert sa.keys() == sb.keys() and not differ, (name, {t: (sa[t], sb.get(t)) for t in differ})
+        rows += sum(len(v[1]) for v in sa.values())
+    return len(cases), rows
+
+
 def main():
     if not __debug__:
         raise SystemExit("Assertions required")
@@ -531,6 +746,8 @@ def main():
         cases, requests, gaps = source_runs(s, tmp)
         print(f"sources matched {cases} cases ({requests} requests, {gaps} spaced gaps checked): tables, log, requests, sleeps, "
               "bookings, hand-overs, ach rows and secrets")
+        n, rows = phases(s, tmp)
+        print(f"phases and catalogue matched {n} cases ({rows} rows), the logs, requests, sleeps and secrets")
 
 
 if __name__ == "__main__":
