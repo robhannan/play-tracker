@@ -5259,3 +5259,24 @@ own title counted as a game (`plan_sends_game_days_only_…`); the receiver chan
 receiver fix is for this); the colours, the title bar and the wrap at exactly 40/50 characters; that FBI installs the CIA and the
 HOME Menu shows the icon. Nothing has run on a console; the SHIELD, the TV and the 3DS were not touched.
 
+
+### WP17 · S4 · The CIA hung on the boot logo (2026-12-23)
+
+**Seen.** On the user's 3DS XL (Luma3DS), the installed CIA showed the "homebrew" boot logo (`Logo: Homebrew` in the RSF)
+and never drew its screen; no Luma crash screen. Attaching devkitARM gdb to Rosalina's debugger (`target extended-remote
+<3ds-ip>:4003`) crashed Rosalina itself (data abort) and the console had to shut down: don't use the console's debugger.
+
+**Emulator.** Azahar 2127.1.1 (portable, in a temp folder) runs both the `.3dsx` and the installed CIA past start-up to the
+main screen (title bar, colours, the `ptm:play` calls Azahar leaves unimplemented). So the code and the CIA's exheader start
+fine; the hang is something only the console does.
+
+**Likely cause, not confirmed on the console.** The app opened services and read its save and the play history before
+presenting its first frame, so any wait there leaves the boot logo up. libctru's `srvGetServiceHandle` blocks by default
+while a service's port is full (session limit), and Azahar has no such limit; `ptm:play` (the Activity Log's service, with
+few sessions) is the prime suspect.
+
+**Fix** (`apps/3ds/src/ui.rs`). `srvSetBlockingPolicy(true)` before any service is opened, so a busy service is an error
+(and a busy `ptm:play` falls back to `PlayHistory.dat` in PTM's save, which the RSF already allows); and the screens are
+presented first, with each start-up step on the bottom screen ("Opening the app's save data…", "Reading the play
+history…"), so if anything else stalls on the console the screen says where. Checked: `build.sh test` (29 pass), fmt,
+clippy for the 3DS target, and the CIA in Azahar reaching the main screen. The console run is the real check.

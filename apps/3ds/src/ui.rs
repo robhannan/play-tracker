@@ -16,6 +16,11 @@ use crate::sys::CtrSystem;
 use crate::text::{self, BOTTOM_WIDTH, TOP_WIDTH, Tone, paint, wrap};
 
 pub fn run() {
+    // Ask for services without waiting: by default libctru's srvGetServiceHandle blocks while a service's port is
+    // full, and on the console that left the app stuck on the boot logo (WP17 S4). Non-blocking, a busy service is an
+    // error the app reports (and, for ptm:play, falls back from to PTM's save).
+    // SAFETY: a plain libctru setting, before any service is opened here.
+    unsafe { ctru_sys::srvSetBlockingPolicy(true) };
     let apt = Apt::new().expect("APT");
     let mut hid = Hid::new().expect("HID");
     let gfx = Gfx::new().expect("GFX");
@@ -23,17 +28,22 @@ pub fn run() {
     let top = Console::new(gfx.top_screen.borrow_mut());
     let bottom = Console::new(gfx.bottom_screen.borrow_mut());
 
+    // Show the screens before touching any system service, and say each start-up step, so a step that stalls on
+    // the console is visible instead of the boot logo staying up.
+    starting(&top, &bottom, &gfx, "Opening the app's save data…");
     let mut sys = CtrSystem::new();
     let planner = Shared;
-    let mut state = match flow::load(&mut sys) {
-        Ok(s) => s,
-        Err(e) => {
-            say(&bottom, &[(Tone::Bad, e)]);
-            AppState::default()
-        }
+    let (mut state, load_error) = match flow::load(&mut sys) {
+        Ok(s) => (s, None),
+        Err(e) => (AppState::default(), Some(e)),
     };
+    starting(&top, &bottom, &gfx, "Reading the play history…");
     let mut pending = pending_days(&mut sys, &planner, &state);
     draw(&top, &sys, &state, &pending);
+    match load_error {
+        Some(e) => say(&bottom, &[(Tone::Bad, e)]),
+        None => say(&bottom, &[]),
+    }
 
     while apt.main_loop() {
         hid.scan_input();
@@ -69,6 +79,24 @@ pub fn run() {
         }
         gfx.wait_for_vblank();
     }
+}
+
+/// A start-up screen: the title and what the app is doing now, presented at once (the console's text is drawn into
+/// the framebuffers, which show only after a flush and swap).
+fn starting(top: &Console, bottom: &Console, gfx: &Gfx, step: &str) {
+    top.select();
+    top.clear();
+    print!(
+        "{}",
+        text::title_bar(&format!("Playd for 3DS {}", env!("CARGO_PKG_VERSION")), TOP_WIDTH)
+    );
+    say(bottom, &[(Tone::Plain, step.to_string())]);
+    // SAFETY: plain libctru calls on the screens Gfx set up.
+    unsafe {
+        ctru_sys::gfxFlushBuffers();
+        ctru_sys::gfxSwapBuffers();
+    }
+    gfx.wait_for_vblank();
 }
 
 /// The status line's pending days: the count (bold when there is something to send), or why it is unknown.
