@@ -682,9 +682,11 @@ button.link{border:0;padding:0 2px;font-weight:500;text-decoration:underline}
 @media print{.rating-prompt{display:none}}
 body:has(input:focus,textarea:focus,select:focus) .rating-prompt{display:none}
 
-.discover-foot{margin:32px 0 8px}
-#discover .discover-foot button.quiet[data-open]{min-height:44px;padding:6px 16px;border:1px solid var(--border);border-radius:22px;background:transparent;color:var(--accent);font-size:.88rem;font-weight:600}
-.discover-foot span{color:var(--muted);font-variant-numeric:tabular-nums;margin-left:4px}
+/* The same row as the Library's Hidden games, with the chevron pointing at the dialog it opens. */
+.discover-foot{margin:32px 0 16px;border-block:1px solid var(--border)}
+#discover .discover-foot button.quiet[data-open]{display:flex;align-items:center;gap:8px;width:100%;min-height:56px;padding:0;border:0;border-radius:0;background:none;color:var(--text);font-size:1rem;font-weight:600;text-align:left}
+#discover .discover-foot button.quiet[data-open]:after{content:"";width:7px;height:7px;margin:0 5px 0 auto;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(-45deg)}
+.discover-foot span{color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
 .hidden-list{padding:22px 20px 14px}
 .hidden-list h3{display:block;margin:0 52px 6px 0;font-size:1.35rem;letter-spacing:-.4px}
 .hidden-list>p{margin:0 0 10px;font-size:.88rem}
