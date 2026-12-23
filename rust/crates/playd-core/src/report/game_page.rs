@@ -1212,10 +1212,12 @@ fn keys_section(sb: &mut String, d: &GameDetail, both: bool) {
 pub const CSS: &str = r##"
 #merge-q{width:100%;margin:4px 0}
 #merge-hits{list-style:none;margin:6px 0;padding:0;max-height:min(50vh,360px);overflow-y:auto}
-#merge-hits button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:transparent;color:var(--text);border:0;border-radius:var(--r);padding:10px 12px;min-height:var(--control);font-weight:500}
+#merge-hits button{display:flex;width:100%;align-items:center;gap:12px;text-align:left;background:transparent;color:var(--text);border:0;border-radius:var(--r);padding:6px 8px;min-height:var(--control);font-weight:500}
+#merge-hits .tile{width:42px;height:62px;border-radius:7px}
+#merge-hits .mh-name{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
 #merge-hits button:hover{background:var(--surface)}
 #merge-hits button[aria-pressed=true]{background:var(--btn);color:var(--btnfg)}
-#merge-hits button[aria-pressed=true] span{color:inherit}
+#merge-hits button[aria-pressed=true] small{color:inherit}
 .art-picker{margin:16px 0}
 .art-picker .art-row{display:grid;grid-template-columns:clamp(80px,22vw,136px) minmax(0,1fr);gap:8px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--border)}
 .art-row h3{font-size:1rem;margin:0 0 6px}.art-row .msg,.art-results{grid-column:1/-1}.art-row .msg:empty{display:none}

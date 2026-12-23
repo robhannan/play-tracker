@@ -1491,27 +1491,35 @@ fn games_section(
     sb.a("</section>");
 }
 
-/// The game page's "Merge with another game" search list (`POST /v1/merge-options`): tracked games by name with their
-/// first key, and games added by hand (merging one into a tracked game folds it in), sorted by name. Every row starts
-/// hidden; report.ts shows the ones that match what is typed.
-pub fn merge_options(games: &[(String, KeyRef)], played: &[PlayedChoice]) -> String {
-    let mut options: Vec<(String, String, bool)> = games
-        .iter()
-        .map(|(name, k)| (name.clone(), key_str(k), false))
-        .chain(played.iter().map(|h| (h.title.clone(), key_str(&h.page_key()), true)))
-        .collect();
-    options.sort_by(|a, b| cmp_utf16(&lowercase(&a.0), &lowercase(&b.0)));
+/// One row of the game page's "Merge with another game" search: a tracked game by its first key, or a game added by hand.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MergeChoice {
+    pub name: String,
+    pub key: KeyRef,
+    /// The tile art the report's card shows.
+    pub art: Option<ArtRef>,
+    pub played: bool,
+}
+
+/// The game page's "Merge with another game" search list (`POST /v1/merge-options`), sorted by name: each row is the
+/// game's report tile and name. Every row starts hidden; report.ts shows the ones that match what is typed, and the
+/// tiles' lazy images load only for rows that show.
+pub fn merge_options(choices: &[MergeChoice]) -> String {
+    let mut sorted: Vec<&MergeChoice> = choices.iter().collect();
+    sorted.sort_by(|a, b| cmp_utf16(&lowercase(&a.name), &lowercase(&b.name)));
     let mut sb = String::new();
-    for (name, key, played) in options {
-        let name = esc(&name);
+    for c in sorted {
+        let name = esc(&c.name);
         sb.a(format!(
-            r#"<li hidden><button type="button" class="merge-hit" data-k="{}" data-name="{name}" aria-pressed="false">{name}"#,
-            esc(&key)
+            r#"<li hidden><button type="button" class="merge-hit" data-k="{}" data-name="{name}" aria-pressed="false">"#,
+            esc(&key_str(&c.key))
         ));
-        if played {
-            sb.a(r#"<span class="muted small">Added by hand</span>"#);
+        tile(&mut sb, &c.name, "", false, c.art.as_ref(), None);
+        sb.a(format!(r#"<span class="mh-name">{name}"#));
+        if c.played {
+            sb.a(r#"<small class="muted">Added by hand</small>"#);
         }
-        sb.a("</button></li>");
+        sb.a("</span></button></li>");
     }
     sb
 }

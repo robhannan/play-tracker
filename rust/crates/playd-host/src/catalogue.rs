@@ -127,11 +127,8 @@ pub fn route(head: &Head, input: &mut impl Read, host: &dyn Host, path: &str) ->
                 .map(|o| o.opt_string_or("key", ""))
                 .and_then(|k| k.split_once('|').map(|(s, id)| KeyRef::new(s, id)))
                 .ok_or_else(|| bad("Invalid game"))?;
-            let (games, played) = read(host, |c| report_queries::merge_candidates(c, &current))?;
-            Ok(Response::json(
-                200,
-                json!({"html":html::merge_options(&games, &played)}),
-            ))
+            let choices = read(host, |c| report_queries::merge_candidates(c, &current))?;
+            Ok(Response::json(200, json!({"html":html::merge_options(&choices)})))
         }
         _ => art_options(host, &body, path == "/v1/thumbnails"),
     }

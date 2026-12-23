@@ -113,9 +113,13 @@ fn merge_candidates_are_the_other_games_by_their_first_key() {
         Ok(())
     })
     .unwrap();
-    let (games, played) = db
+    let choices = db
         .read(|c| report_queries::merge_candidates(c, &GameKey::new("steam", "1")))
         .unwrap();
-    assert_eq!(games, vec![("Other".to_string(), GameKey::new("psn", "2"))]);
-    assert!(played.is_empty());
+    assert_eq!(choices.len(), 1);
+    assert_eq!(
+        (choices[0].name.as_str(), &choices[0].key),
+        ("Other", &GameKey::new("psn", "2"))
+    );
+    assert!(!choices[0].played && choices[0].art.is_none());
 }

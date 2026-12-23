@@ -776,11 +776,13 @@ fn items_to_resolve_render_with_the_assign_action() {
 
 #[test]
 fn the_merge_choices_list_games_by_name() {
-    let games = [
-        ("B".to_string(), key("steam", "1").key_ref()),
-        ("a".to_string(), key("steam", "2").key_ref()),
-    ];
-    let options = playd_core::report::html::merge_options(&games, &[]);
+    let choice = |name: &str, id: &str| playd_core::report::html::MergeChoice {
+        name: name.into(),
+        key: key("steam", id).key_ref(),
+        art: None,
+        played: false,
+    };
+    let options = playd_core::report::html::merge_options(&[choice("B", "1"), choice("a", "2")]);
     assert!(options.find(">a<") < options.find(">B<"));
     assert!(options.find(">a<").is_some());
 }
