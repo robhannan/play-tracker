@@ -2,6 +2,7 @@ package io.github.robhannan.playtracker.phone.android
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -12,11 +13,15 @@ import android.view.Window
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.webkit.CookieManager
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.window.OnBackInvokedDispatcher
+import android.widget.EditText
 import android.widget.FrameLayout
 import io.github.robhannan.playtracker.phone.core.EaSignIn
 import io.github.robhannan.playtracker.phone.R
@@ -32,7 +37,8 @@ import io.github.robhannan.playtracker.phone.core.ReportSession
  * receiver token never reaches the phone. Not paired, or the pairing refused: a panel says to pair, with a button to the phone tracking screen.
  *
  * The WebView stays on that one origin: any other address (store pages, SteamGridDB) opens in the browser. JavaScript is on (the report's scripts);
- * file and content access are off; no JavaScript interface is added.
+ * file and content access are off; no JavaScript interface is added. The page's `confirm`, `alert` and `prompt` show as native dialogs ([Chrome]):
+ * a WebView without a WebChromeClient answers them at once (`confirm` is false) and shows nothing.
  */
 class ReportActivity : Activity() {
     private lateinit var web: WebView
@@ -56,6 +62,7 @@ class ReportActivity : Activity() {
             settings.allowContentAccess = false
             settings.setSupportMultipleWindows(false)
             webViewClient = Client()
+            webChromeClient = Chrome()
         }
         panel = StatusPanel(this)
         val root = FrameLayout(this).apply {
@@ -194,6 +201,35 @@ class ReportActivity : Activity() {
             if (request.isForMainFrame) runOnUiThread {
                 showPanel("Could not reach the SHIELD", "Lost ${origin?.removePrefix("http://")}. Check Wi-Fi, or that Tailscale is on, and try again.", "Try again") { signIn() }
             }
+        }
+    }
+
+    /** The page's own dialogs (goals removal, Share's copy fallback). Dismissing one counts as Cancel. */
+    private inner class Chrome : WebChromeClient() {
+        override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean = dialog(result) {
+            setMessage(message).setPositiveButton(android.R.string.ok) { _, _ -> result.confirm() }
+        }
+
+        override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean = dialog(result) {
+            setMessage(message)
+                .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm() }
+                .setNegativeButton(android.R.string.cancel) { _, _ -> result.cancel() }
+        }
+
+        override fun onJsPrompt(view: WebView, url: String, message: String, defaultValue: String?, result: JsPromptResult): Boolean {
+            val input = EditText(this@ReportActivity).apply { setText(defaultValue.orEmpty()); setSelectAllOnFocus(true) }
+            return dialog(result) {
+                setMessage(message).setView(input)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm(input.text.toString()) }
+                    .setNegativeButton(android.R.string.cancel) { _, _ -> result.cancel() }
+            }
+        }
+
+        /** Shows the dialog when the screen can, answering [result] exactly once; otherwise cancels at once. */
+        private fun dialog(result: JsResult, build: AlertDialog.Builder.() -> AlertDialog.Builder): Boolean {
+            if (isFinishing || isDestroyed) { result.cancel(); return true }
+            AlertDialog.Builder(this@ReportActivity).build().setOnCancelListener { result.cancel() }.show()
+            return true
         }
     }
 

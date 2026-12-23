@@ -2877,6 +2877,19 @@ Chrome reloads either way, which is why the dialogs work in browsers. This hit e
 linked platforms), not just merging. `report.ts` `send()` now leaves from a `setTimeout(…, 0)` after `popstate`, with a 1 s timer in case
 `popstate` never comes.
 
+### WP9 · Remove a played game from its page (2026-12-23)
+
+A game marked played by hand could only be unmarked from Discover's collapsed "Played" list, at the bottom of that page. A played-only page
+now has **Remove from played** beside "Change artwork" at the bottom (`game_page.rs`, a `button.link` styled as the link next to it). A tap
+turns it into "Remove from played? Remove · Cancel" on the page; on Remove, `game-header.ts` sends the request Discover's Unmark sends (`POST /v1/discover {unplay: <igdb id>}`, which stores a
+`played:false` row) and goes to `/`. Nothing is deleted: the page's rating, favourite and completion stay stored but stop counting while the
+game isn't marked played, and come back if it is marked again. Start Playing pages, which share that row, don't get the link.
+The first version asked with `confirm()`, and in the phone app the link did nothing: `ReportActivity`'s WebView has no `WebChromeClient`, and
+without one a WebView answers `confirm()` with false and shows nothing. The goals editor's "Remove the goals and their progress?" and Share's
+`window.prompt` fallback had the same problem in the app, so `ReportActivity` now has a `WebChromeClient` (`Chrome`) that shows `alert`,
+`confirm` and `prompt` as platform `AlertDialog`s (back or a tap outside counts as Cancel). The played link keeps its on-page question,
+which needs no phone app update.
+
 ### EA app source (2026-12-21)
 
 **What it reads.** The EA app's own GraphQL API at `service-aggregation-layer.juno.ea.com` (unofficial, read-only queries; shapes taken from
