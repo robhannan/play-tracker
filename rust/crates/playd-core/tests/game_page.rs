@@ -795,7 +795,8 @@ fn historical_ratings_and_completion_use_the_played_key() {
             "Played · Time unknown",
             "start|7",
             "class=\"toast\"",
-            r#"Change artwork</a><button type="button" class="link" data-unplay="7">Remove from played</button></p>"#,
+            r#"Change artwork</a><button type="button" class="link" data-unplay="7">Remove from played</button><span class="unplay-ask""#,
+            "data-unplay-yes>Remove</button>",
         ],
     );
     assert_eq!(

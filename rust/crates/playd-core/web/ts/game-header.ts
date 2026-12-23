@@ -89,24 +89,34 @@
   }
 
   // A game marked played by hand (the link beside "Change artwork"): unmark it with the request Discover's Played list sends, then go
-  // back to the library. Nothing is deleted; its rating and completion return if it is marked again.
+  // back to the library. Nothing is deleted; its rating and completion return if it is marked again. The question is asked on the page
+  // because the phone app's WebView answers confirm() with false without showing it.
   const unplay = document.querySelector<HTMLButtonElement>("[data-unplay]");
-  if (unplay) unplay.onclick = async () => {
-    const heading = head.querySelector("h1")!;
-    const title = heading.querySelector("img")?.alt || heading.textContent || "this game";
-    if (!confirm("Remove " + title + " from your played games?")) return;
-    unplay.disabled = true;
-    try {
-      const r = await post({ unplay: unplay.dataset.unplay }, "/v1/discover");
-      if (!r.ok) throw new Error(r.j.error || "");
-      try { sessionStorage.setItem("playedGameChanged", "1"); } catch { /* storage blocked */ }
-      location.assign("/");
-    } catch (e) {
-      unplay.disabled = false;
-      const m = (e as Error).message;
-      toast("Couldn't remove. " + (m === "Failed to fetch" || !m ? "Playd didn't answer." : m));
-    }
-  };
+  const ask = document.querySelector<HTMLElement>(".unplay-ask");
+  if (unplay && ask) {
+    const yes = ask.querySelector<HTMLButtonElement>("[data-unplay-yes]")!;
+    const no = ask.querySelector<HTMLButtonElement>("[data-unplay-no]")!;
+    const asking = (on: boolean) => {
+      unplay.hidden = on;
+      ask.hidden = !on;
+      (on ? no : unplay).focus();
+    };
+    unplay.onclick = () => asking(true);
+    no.onclick = () => asking(false);
+    yes.onclick = async () => {
+      yes.disabled = no.disabled = true;
+      try {
+        const r = await post({ unplay: unplay.dataset.unplay }, "/v1/discover");
+        if (!r.ok) throw new Error(r.j.error || "");
+        try { sessionStorage.setItem("playedGameChanged", "1"); } catch { /* storage blocked */ }
+        location.assign("/");
+      } catch (e) {
+        yes.disabled = no.disabled = false;
+        const m = (e as Error).message;
+        toast("Couldn't remove. " + (m === "Failed to fetch" || !m ? "Playd didn't answer." : m));
+      }
+    };
+  }
 
   const buttons = head.querySelectorAll<HTMLButtonElement>("[data-pref]");
   const saved = (head.dataset.saved || "").split(" ");
