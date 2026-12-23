@@ -448,7 +448,7 @@ object ReceiverLogic {
      * is parsed here ([AchGpg.parse]; a bad one is a 400 with a safe message) and [store] writes it, returning how many observations were new. Answers
      * `{"games":n,"achievements":n,"skipped":n,"stored":n}`.
      */
-    private fun gpgRoute(head: RequestHead, input: InputStream, tok: String?, store: (AchGpg.Parsed) -> Int): Response {
+    private fun gpgRoute(head: RequestHead, input: InputStream, tok: String?, web: WebHooks?, store: (AchGpg.Parsed) -> Int): Response {
         if (!tokenMatches(tok, bearer(head.headers["authorization"]))) return Response(401, """{"error":"unauthorized"}""")
         if (head.headers.containsKey("transfer-encoding")) return Response(411, """{"error":"content-length required"}""")
         val length = head.headers["content-length"]?.toLongOrNull()
@@ -457,7 +457,7 @@ object ReceiverLogic {
         val (body, err) = readBody(input, length.toInt())
         if (body == null) return err!!
         val parsed = try {
-            AchGpg.parse(String(body, Charsets.UTF_8), java.time.Instant.now())
+            AchGpg.parse(String(body, Charsets.UTF_8), web?.now?.invoke() ?: java.time.Instant.now())
         } catch (e: InvalidObservation) {
             return Response(400, org.json.JSONObject().put("error", e.message).toString())
         }
@@ -655,7 +655,7 @@ object ReceiverLogic {
             """{"stored":1}"""
         }
         if (export != null && head.method == "GET" && head.path == "/v1/export") return exportRoute(head, token(), export)
-        if (gpg != null && head.method == "POST" && head.path == "/v1/gpg") return gpgRoute(head, input, token(), gpg)
+        if (gpg != null && head.method == "POST" && head.path == "/v1/gpg") return gpgRoute(head, input, token(), web, gpg)
         if (web != null && head.method == "POST" && head.path == "/v1/report-session") return reportSession(head, token(), phoneToken())
         if (eaSession != null && head.method == "POST" && head.path == io.github.robhannan.playtracker.core.sources.EaSignIn.PATH) return eaSessionRoute(head, input, phoneToken(), eaSession)
         if (web != null && head.method == "GET" && head.path == io.github.robhannan.playtracker.core.sources.EaSignIn.PAGE) return Response(200, Html.eaSignInHelp(), "text/html; charset=utf-8", HTML_HEADERS)

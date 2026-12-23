@@ -38,13 +38,13 @@ pub fn serve(listener: TcpListener, host: Arc<dyn Host>) -> io::Result<()> {
         let host = host.clone();
         thread::Builder::new().name("receiver-req".into()).spawn(move || {
             let _worker = worker;
-            let _ = handle(socket, host.as_ref());
+            let _ = handle(socket, host);
         })?;
     }
     Ok(())
 }
 
-fn handle(socket: TcpStream, host: &dyn Host) -> io::Result<()> {
+fn handle(socket: TcpStream, host: Arc<dyn Host>) -> io::Result<()> {
     let timeout = Some(Duration::from_secs(10));
     socket.set_read_timeout(timeout)?;
     socket.set_write_timeout(timeout)?;
@@ -77,7 +77,7 @@ fn read_head(input: &mut impl Read) -> Result<Option<Head>, Failure> {
     Err(bad)
 }
 
-fn body(head: &Head, input: &mut impl Read, max: usize) -> Result<Vec<u8>, Failure> {
+pub(crate) fn body(head: &Head, input: &mut impl Read, max: usize) -> Result<Vec<u8>, Failure> {
     let mut bytes = vec![0; head.length(max)?];
     input.read_exact(&mut bytes).map_err(|e| match e.kind() {
         io::ErrorKind::UnexpectedEof => Failure(400, "truncated body"),
@@ -86,16 +86,29 @@ fn body(head: &Head, input: &mut impl Read, max: usize) -> Result<Vec<u8>, Failu
     Ok(bytes)
 }
 
-fn route(head: &Head, input: &mut impl Read, host: &dyn Host) -> Result<Response, Response> {
+fn route(head: &Head, input: &mut impl Read, host: Arc<dyn Host>) -> Result<Response, Response> {
     let path = head.path();
+    if let Some(pkg) = path.strip_prefix("/v1/android-icon/") {
+        return crate::icons::route(head, input, host.as_ref(), pkg);
+    }
     match (head.method.as_str(), path) {
+        ("GET", "/v1/export") => crate::storage::export(head, host),
+        ("POST", "/v1/gpg") => {
+            if !matches_token(&host.receiver_token(), head.bearer()) {
+                return Err(UNAUTHORIZED.into());
+            }
+            let bytes = body(head, input, MAX_BODY)?;
+            let parsed = playd_core::ach::gpg::parse(&String::from_utf8_lossy(&bytes), host.now())
+                .map_err(|e| Response::error(400, &e.0))?;
+            crate::storage::store_gpg(host.as_ref(), &parsed)
+        }
         ("GET", "/v1/health") => Ok(Response::json(200, json!({"ok":true}))),
         ("GET", "/ea-signin") => Ok(Response::page(200, html::ea_sign_in_help())),
         ("GET", _) => {
             if let Some(asset) = Response::asset(path) {
                 return Ok(asset);
             }
-            pages::get(head, host).map_err(|_| Response::error(500, "storage failed"))
+            pages::get(head, host.as_ref()).map_err(|_| Response::error(500, "storage failed"))
         }
         ("POST", "/v1/report-session") => {
             let token = host.receiver_token();
@@ -114,18 +127,25 @@ fn route(head: &Head, input: &mut impl Read, host: &dyn Host) -> Result<Response
                 want_to_play::search_term(&String::from_utf8_lossy(&bytes)).map_err(|e| Response::error(400, &e.0))?;
             Ok(Response::json(200, json!({"html":host.search(&term)?})))
         }
-        ("POST", "/v1/observations") => {
+        ("POST", "/v1/observations" | "/v1/restore") => {
+            let restore = path == "/v1/restore";
             let phone = !matches_token(&host.receiver_token(), head.bearer());
-            if phone && !matches_token(&host.phone_token(), head.bearer()) {
+            if phone && (restore || !matches_token(&host.phone_token(), head.bearer())) {
                 return Err(UNAUTHORIZED.into());
             }
             let bytes = body(head, input, MAX_BODY)?;
-            let rows = Observation::parse_array(&String::from_utf8_lossy(&bytes), true)
-                .map_err(|e| Response::error(400, &e.0))?;
+            let text = String::from_utf8_lossy(&bytes);
+            let rows = if restore {
+                playd_core::restore::parse(&text)
+            } else {
+                Observation::parse_array(&text, true)
+            }
+            .map_err(|e| Response::error(400, &e.0))?;
             if phone && rows.iter().any(|r| r.source != "android" || r.kind != Kind::Session) {
                 return Err(Response::error(403, "the phone token may only send android sessions"));
             }
-            let result = host.ingest(rows)?;
+            let result =
+                crate::storage::ingest(host.as_ref(), &rows).map_err(|_| Response::error(500, "storage failed"))?;
             Ok(Response::json(
                 200,
                 json!({"stored":result.stored,"duplicates":result.duplicates}),

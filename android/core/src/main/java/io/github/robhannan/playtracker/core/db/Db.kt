@@ -11,6 +11,7 @@ import io.github.robhannan.playtracker.core.IngestResult
 import io.github.robhannan.playtracker.core.InvalidObservation
 import io.github.robhannan.playtracker.core.RowSizes
 import io.github.robhannan.playtracker.core.StoredRow
+import io.github.robhannan.playtracker.core.iso
 import io.github.robhannan.playtracker.core.Kind
 import io.github.robhannan.playtracker.core.Observation
 import io.github.robhannan.playtracker.core.ach.AchRow
@@ -61,7 +62,7 @@ class RunRow(
 )
 
 /** databases/play.db, schema 4.2. Version 1 is the whole schema; later changes add entries to [MIGRATIONS] (2: test-data cleanup, 3: runs.rx_bytes and tx_bytes, 4: lifetime_totals.at_least, 5: the `art` table, 6: the `achievements` table, 7: `art` holds image URLs only, plus `sgdb_game`, 8: `ach_dates`, 9: drop `ach_dates` "none" rows, 10: drop the WP0 test session, 11: existing art choices and SteamGridDB pins become `art` observations, 12: IGDB game details, `igdb_game` and `igdb_meta`, 13: `ach_items`, per-achievement items for story completion, 14: `story_result`, the precomputed story answer per game, 15: `ach_items.icon` and `icon_locked`, achievement icon addresses, 16: rebuild exact sessions, 17: IGDB covers, 18: Android icons, 19: `art.full_url`, SteamGridDB's full-size poster). */
-class Db(private val opener: SqlOpener) : ExportSource {
+class Db(private val opener: SqlOpener, private val artClock: () -> Instant = Instant::now) : ExportSource {
     /** The open database (core/db/SqlDb.java): on the SHIELD Android's SQLite (android/AndroidSql.kt), on the home server JDBC (WP15). */
     val readableDatabase: SqlDb get() = opener.readable
     val writableDatabase: SqlDb get() = opener.writable
@@ -611,10 +612,10 @@ class Db(private val opener: SqlOpener) : ExportSource {
                 db.execSQL("DELETE FROM art WHERE origin = 'sgdb' AND source = ? AND source_game_id = ?", a)
                 db.execSQL(
                     "INSERT INTO sgdb_game(source, source_game_id, sgdb_id, name, how, status, tries, next_try, checked_at) " +
-                        "VALUES(?, ?, ?, NULL, 'user', 'ok', 0, strftime('%Y-%m-%dT%H:%M:%SZ','now'), strftime('%Y-%m-%dT%H:%M:%SZ','now')) " +
+                        "VALUES(?, ?, ?, NULL, 'user', 'ok', 0, ?4, ?4) " +
                         "ON CONFLICT(source, source_game_id) DO UPDATE SET sgdb_id = excluded.sgdb_id, name = NULL, how = 'user', status = 'ok', tries = 0, " +
                         "next_try = excluded.next_try, checked_at = excluded.checked_at",
-                    arrayOf<Any?>(k.source, k.sourceGameId, sgdbId),
+                    arrayOf<Any?>(k.source, k.sourceGameId, sgdbId, artClock().iso()),
                 )
                 n++
             }
@@ -639,8 +640,8 @@ class Db(private val opener: SqlOpener) : ExportSource {
                 val a = arrayOf(k.source, k.sourceGameId)
                 if (usePlatform) {
                     db.execSQL(
-                        "INSERT INTO sgdb_game(source, source_game_id, status, how, checked_at) VALUES(?, ?, 'cleared', 'user', strftime('%Y-%m-%dT%H:%M:%SZ','now')) " +
-                            "ON CONFLICT(source, source_game_id) DO UPDATE SET status = 'cleared', next_try = NULL", a,
+                        "INSERT INTO sgdb_game(source, source_game_id, status, how, checked_at) VALUES(?, ?, 'cleared', 'user', ?) " +
+                            "ON CONFLICT(source, source_game_id) DO UPDATE SET status = 'cleared', next_try = NULL", a + artClock().iso(),
                     )
                 } else {
                     db.execSQL("UPDATE sgdb_game SET status = 'ok', next_try = NULL WHERE status = 'cleared' AND sgdb_id IS NOT NULL AND source = ? AND source_game_id = ?", a)
@@ -768,10 +769,10 @@ class Db(private val opener: SqlOpener) : ExportSource {
         try {
             for (k in keys) db.execSQL(
                 "INSERT INTO igdb_game(source, source_game_id, igdb_id, name, how, status, tries, next_try, checked_at) " +
-                    "VALUES(?, ?, ?, ?, 'user', 'ok', 0, NULL, strftime('%Y-%m-%dT%H:%M:%SZ','now')) " +
+                    "VALUES(?, ?, ?, ?, 'user', 'ok', 0, NULL, ?) " +
                     "ON CONFLICT(source, source_game_id) DO UPDATE SET igdb_id = excluded.igdb_id, name = excluded.name, how = 'user', status = 'ok', tries = 0, " +
                     "next_try = NULL, checked_at = excluded.checked_at",
-                arrayOf<Any?>(k.source, k.sourceGameId, id, slug),
+                arrayOf<Any?>(k.source, k.sourceGameId, id, slug, artClock().iso()),
             )
             db.setTransactionSuccessful()
         } finally {

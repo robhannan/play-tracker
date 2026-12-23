@@ -6,8 +6,11 @@ import select
 import socket
 import sqlite3
 import subprocess
+import struct
 import tempfile
+import zlib
 from contextlib import contextmanager, closing
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -26,11 +29,11 @@ BROWSER = COOKIE | ORIGIN | CSRF
 
 @contextmanager
 def server(command, directory):
-    with subprocess.Popen([*command, directory], cwd=ROOT, stdout=subprocess.PIPE) as proc:
+    with subprocess.Popen([*command, directory], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         try:
             if not select.select([proc.stdout], [], [], 30)[0]:
                 raise TimeoutError(command[0])
-            yield int(proc.stdout.readline())
+            yield int(proc.stdout.readline()), proc
         finally:
             proc.terminate()
             try:
@@ -56,7 +59,14 @@ def exchange(port, wire, status):
     if "Content-Length" in headers:
         assert int(headers["Content-Length"]) == len(body)
     else:
-        assert headers["Content-Type"] == "image/jpeg"
+        assert headers["Content-Type"] in ("image/jpeg", "application/x-ndjson; charset=utf-8")
+    if headers["Content-Type"].startswith("application/x-ndjson"):
+        assert "Content-Length" not in headers and (not body or body.endswith(b"\n"))
+        body = [json.loads(line) for line in body.splitlines()]
+        assert len(body) == int(headers["X-Count"])
+        if body:
+            assert int(headers["X-Last-Id"]) == body[-1]["id"]
+            assert all(x["id"] < y["id"] for x, y in zip(body, body[1:]))
     if headers["Content-Type"] in ("application/json", "application/manifest+json"):
         # JSON lengths can differ with escaping or whitespace. Check each against its own bytes.
         del headers["Content-Length"]
@@ -64,11 +74,15 @@ def exchange(port, wire, status):
     return line, headers, body
 
 
-def suite(ports, mode):
+def suite(servers, mode, directory):
+    ports, processes = zip(*servers)
+    seed = snapshot(directory / "handmade.db")
+    state = compare(directory, "initial")
+    assert state == seed
     count = 0
 
     def check(wire, status):
-        nonlocal count
+        nonlocal count, state
         count += 1
         try:
             a, b = [exchange(port, wire, status) for port in ports]
@@ -76,6 +90,15 @@ def suite(ports, mode):
                 return
             assert a[:2] == b[:2], (a[:2], b[:2])
             assert a[2] == b[2], (str(a[2])[:150], str(b[2])[:150])
+            if wire.startswith(b"POST "):
+                immediate = compare(directory, "after request")
+                if 400 <= status < 500:
+                    assert immediate == state, "rejected write changed storage"
+                pending = [drain(proc) for proc in processes]
+                assert pending[0] == pending[1], pending
+                state = compare(directory, "after drain")
+                if pending[0] == b"idle":
+                    assert immediate == state, "unrequested derive"
             return a[1:]
         except Exception as exc:
             raise AssertionError(f"case {count}, {wire.splitlines()[:1]}") from exc
@@ -173,6 +196,7 @@ def suite(ports, mode):
     for headers in [FULL, BROWSER, COOKIE | CSRF | {"Host": "playd.test", "Referer": "https://playd.test/game/1"}]:
         assert post(search, 200, headers, term)[1] == {"html": "fixture result for Game"}
     post(search, 400, FULL, b"{}")
+    assert compare(directory, "R4a reads") == seed
     obs = "/v1/observations"
     for path, limit, content in [(search, 65536, term), (obs, 1048576, b"[]")]:
         for extra in [{}, {"Content-Length": "-1"}, {"Content-Length": "bad"},
@@ -190,13 +214,215 @@ def suite(ports, mode):
     post(obs, 403, PHONE, json.dumps([row | {"kind": "total"}]).encode())
     for n, code in [(5000, 200), (5001, 400)]:
         post(obs, code, FULL, json.dumps([row] * n).encode())
+    storage_cases(request, post, directory, row)
     return count
 
 
+def storage_cases(request, post, directory, row):
+    obs = "/v1/observations"
+
+    def send(path, value, status=200, headers=FULL):
+        return post(path, status, headers, json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode())[1]
+
+    restore, export, gpg = "/v1/restore", "/v1/export", "/v1/gpg"
+    for headers in [{}, PHONE, BROWSER]:
+        request(export, 401, headers)
+        for path in [restore, gpg]:
+            post(path, 401, headers)
+    for path, content in [(restore, b"[]"), (gpg, b"{}")]:
+        request(path, 404, FULL)
+        post(path, 411, FULL)
+        post(path, 411, FULL | {"Transfer-Encoding": "chunked"}, content)
+        post(path, 413, FULL | {"Content-Length": 1048577})
+        post(path, 400, FULL | {"Content-Length": 10}, content)
+        post(path, 200, FULL, content.ljust(1048576))
+    post(export, 404, FULL)
+    for query in ["since=-1", "since=bad", "since=9223372036854775808", "limit=0", "limit=2147483648", "limit="]:
+        request(export + "?" + query, 400, FULL)
+    h, first = request(export + "?limit=2", 200, FULL)
+    assert h["X-More"] == "1" and len(first) == 2
+    assert send(restore, first) == {"stored": 0, "duplicates": 2}
+    h, rest = request(export + "?since=" + h["X-Last-Id"], 200, FULL)
+    assert rest[0]["id"] > first[-1]["id"] and h["X-More"] == "0"
+    h, empty = request(export + "?since=9223372036854775807", 200, FULL)
+    assert not empty and h["X-More"] == "0" and h["X-Last-Id"] == "9223372036854775807"
+
+    # Failed inserts must undo the preceding successful statement too.
+    earlier = row | {"dedupe_key": "rollback"}
+    for path in [obs, restore]:
+        before = snapshot(directory / "kotlin.db")
+        send(path, [earlier, row | {"dedupe_key": "fixture-failure"}], 500)
+        send(path, [earlier, row | {"source": "unknown"}], 400)
+        assert before == snapshot(directory / "kotlin.db")
+    send(obs, [row | {"dedupe_key": None}], 400)
+    send(obs, [row | {"source": "import:old"}], 400)
+    send(obs, [row | {"source": "tv", "kind": "console_on", "dedupe_key": "tv-1"}])
+    send(obs, [row | {"source": "import:old", "kind": "daily", "dedupe_key": "day-1"}])
+    send(restore, [row | {"source": "import:INVALID"}], 400)
+    send(restore, [row | {"payload": {"s": "x" * 8185}}], 400)
+    send(restore, [row | {"payload": {"s": "x" * 8184}, "dedupe_key": "max-payload"}])
+    send(restore, [row | {"source": s, "dedupe_key": "restore-" + s}
+                   for s in ("psn", "xbox", "steam", "ea", "nintendo", "mac", "tv", "android", "gpg", "manual")])
+    play = row | {"dedupe_key": "session2", "title": "Night", "platform": "android",
+                  "source_game_id": "com.example.night", "payload": {
+                      "start": "2026-12-15T22:00:00Z", "end": "2026-12-15T22:30:00Z"}}
+    assert send(obs, [play, play], headers=PHONE) == {"stored": 1, "duplicates": 1}
+    assert send(obs, [play], headers=PHONE) == {"stored": 0, "duplicates": 1}
+    send(obs, [play, play | {"source": "mac", "dedupe_key": "desktop"}])
+    legacy = row | {"id": 900000, "source": "import:old", "kind": "total", "dedupe_key": None,
+                    "title": "星", "payload": {"minutes": 10, "nested": [{"q": 1, "a": "</x>"}, None]}}
+    for stored in [1, 0]:
+        assert send(restore, [legacy]) == {"stored": stored, "duplicates": 1 - stored}
+    last = request(export, 200, FULL)[1][-1]
+    assert last["id"] != legacy["id"] and last["dedupe_key"].startswith("restore:") and last["payload"] == legacy["payload"]
+    assert send(restore, [row | {"extra": {"other": 1}}, legacy, legacy | {"title": "Two"}]) == {
+        "stored": 1, "duplicates": 2}
+    for n, code in [(5000, 200), (5001, 400)]:
+        send(restore, [row] * n, code)
+    key = {"source": "steam", "source_game_id": "480"}
+    art = row | {"kind": "art", "source": "manual", "dedupe_key": None}
+    send(restore, [art | {"payload": {"key": key, "use": "sgdb", "sgdb_id": 12}},
+                   art | {"payload": {"key": key, "use": "igdb", "igdb_slug": "example"}},
+                   art | {"payload": {"key": key | {"source_game_id": "900001"}, "use": "platform"}}])
+    send(restore, [art | {"observed_at": "2020-01-01T00:00:00Z", "payload": {"key": key, "use": "platform"}}])
+
+    for field, cap in [("games", 2000), ("achievements", 20000)]:
+        send(gpg, {field: {}}, 400)
+        assert send(gpg, {field: [None] * cap})["skipped"] == cap
+        send(gpg, {field: [None] * (cap + 1)}, 400)
+    game = {"package": "com.example.cards", "app_id": "11", "name": "Cards", "unlocked": 1,
+            "total": 2, "last_played": "2026-12-15T20:00:00Z"}
+    item = {"app_id": "11", "id": "win", "name": "First win", "xp": 100, "rarity": 12.5,
+            "unlocked_at": game["last_played"], "icon": "https://lh3.googleusercontent.com/a1"}
+    before = snapshot(directory / "kotlin.db")
+    send(gpg, {"games": [game], "achievements": [item, item | {"id": "fixture-failure"}]}, 500)
+    after = snapshot(directory / "kotlin.db")
+    assert len(after.pop("runs")[1]) == len(before.pop("runs")[1]) + 1 and before == after
+    for stored in [1, 0]:
+        assert send(gpg, {"games": [game, game], "achievements": [item, item, None]}) == {
+            "games": 1, "achievements": 1, "skipped": 3, "stored": stored}
+    send(gpg, {"games": [game], "achievements": [item | {"icon": None, "rarity": None}],
+               "fetched_at": "2026-12-16T10:00:00Z"})
+    send(gpg, {"games": [game | {"unlocked": 2}], "achievements": [item | {"id": "end", "name": "Finish the story"}]})
+
+    icon = "/v1/android-icon/com.example.night"
+    upload = PHONE | {"Content-Type": "image/png"}
+    request(icon, 404, COOKIE)
+    for headers in [{}, FULL, PHONE]:
+        request(icon, 401, headers)
+    for headers in [{}, FULL, BROWSER]:
+        post(icon, 401, headers)
+    for suffix in ["", "a", "a.3", "a.b/c", "a." + "b" * 254]:
+        request("/v1/android-icon/" + suffix, 400)
+    request(icon, 404, method="PUT")
+    post(icon, 400, PHONE)
+    post(icon, 411, upload)
+    post(icon, 411, upload, b"")
+    post(icon, 411, upload | {"Transfer-Encoding": "chunked"}, b"x")
+    post(icon, 413, upload | {"Content-Length": 96 * 1024 + 1})
+    post(icon, 400, upload | {"Content-Length": 20}, b"abc")
+    for bad in [b"bad", png(143), png(145), png(144)[:40]]:
+        post(icon, 400, upload, bad)
+    post(icon + "unknown", 400, upload, png(144))
+    post(icon, 200, upload, png(144).ljust(96 * 1024, b"X"))
+    h, image = request(icon, 200, COOKIE)
+    assert h["Cache-Control"] == "private, max-age=3600" and h["X-Content-Type-Options"] == "nosniff"
+    assert image.startswith(b"\x89PNG") and len(image) < 96 * 1024
+    post(icon, 200, upload, png(144, noise=True))
+    assert request(icon, 200, COOKIE)[1].count(b"IDAT") == 3
+    send(restore, [art | {"kind": "visibility", "title": "Night", "payload": {
+        "hidden": True, "keys": [{"source": "android", "source_game_id": "com.example.night"}]}}])
+    post(icon, 200, upload, png(144, 43))
+    assert request(icon, 200, COOKIE)[1] != image
+
+    # Large cases last, to keep the per-request full database comparisons cheap.
+    cursor = request(export, 200, FULL)[0]["X-Last-Id"]
+
+    def bulk(start, n, payload):
+        rows = [art | {"dedupe_key": f"page-{i}", "payload": payload} for i in range(start, start + n)]
+        assert send(restore, rows)["stored"] == n
+
+    bulk(0, 5000, {})
+    bulk(5000, 1, {})
+    h, page = request(export + "?limit=9999&since=" + cursor, 200, FULL)
+    assert len(page) == 5000 and h["X-More"] == "1"
+    cursor = request(export + "?since=" + h["X-Last-Id"], 200, FULL)[0]["X-Last-Id"]
+    for i in range(3):
+        bulk(6000 + i * 100, 100, {"note": "é" * 4000})
+    h, page = request(export + "?since=" + cursor, 200, FULL)
+    assert 200 < len(page) < 300 and h["X-More"] == "1"
+    h, tail = request(export + "?since=" + h["X-Last-Id"], 200, FULL)
+    assert len(page) + len(tail) == 300 and h["X-More"] == "0"
+
+
+def png(size, red=20, noise=False):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    pixels = (b"\0" + bytes([red, 120, 40, 180]) * size) * size
+    if noise:
+        pixels = b"".join(b"\0" + hashlib.shake_256(bytes([i])).digest(size * 4) for i in range(size))
+    header = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b"")
+
+
+JSON_COLUMNS = {("observations", "payload"), ("source_state", "state"), ("achievements", "detail_json"),
+                ("story_result", "members"), ("igdb_meta", "json")}
+
+
+def canonical_json(value):
+    # Keep JSON true distinct from 1 and compare numbers by value without rounding through a float.
+    if isinstance(value, dict):
+        return ("object", tuple((k, canonical_json(v)) for k, v in sorted(value.items())))
+    if isinstance(value, list):
+        return ("array", tuple(map(canonical_json, value)))
+    if isinstance(value, bool):
+        return ("bool", value)
+    if isinstance(value, Decimal) and value == value.to_integral_value():
+        return int(value)
+    return value
+
+
 def snapshot(file):
+    """Retain column names, every id, duplicate rows and raw SQLite blobs."""
     with closing(sqlite3.connect(file.as_uri() + "?mode=ro", uri=True)) as db:
-        tables = db.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        return {name: sorted(db.execute(f'SELECT * FROM "{name}"'), key=repr) for name, in tables}
+        db.execute("BEGIN")
+        result = {}
+        for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+            cursor = db.execute(f'SELECT * FROM "{name}"')
+            columns = tuple(field[0] for field in cursor.description)
+            indices = [i for i, col in enumerate(columns) if (name, col) in JSON_COLUMNS]
+            rows = []
+            for row in cursor:
+                values = list(row)
+                for i in indices:
+                    if values[i] is not None:
+                        values[i] = canonical_json(json.loads(values[i], parse_float=Decimal))
+                rows.append(tuple(values))
+            result[name] = columns, sorted(rows, key=repr)
+        return result
+
+
+def compare(directory, stage):
+    a, b = [snapshot(directory / file) for file in ("kotlin.db", "rust.db")]
+    assert a.keys() == b.keys(), stage
+    for table, (columns, rows) in a.items():
+        other_columns, other = b[table]
+        assert columns == other_columns and len(rows) == len(other), (stage, table, len(rows), len(other))
+        for n, (left, right) in enumerate(zip(rows, other)):
+            for col, x, y in zip(columns, left, right):
+                assert x == y, (stage, table, n, col, repr(x)[:180], repr(y)[:180])
+    return a
+
+
+def drain(proc):
+    proc.stdin.write(b"drain\n")
+    proc.stdin.flush()
+    if not select.select([proc.stdout], [], [], 30)[0]:
+        raise TimeoutError("derive")
+    state = proc.stdout.readline().strip()
+    assert state in (b"derived", b"idle"), state
+    return state
 
 
 def main():
@@ -213,10 +439,11 @@ def main():
         with tempfile.TemporaryDirectory(prefix="playd-api-") as tmp:
             directory = Path(tmp)
             with server(kotlin + [mode], directory) as jvm, server(rust + [mode], directory) as native:
-                count = suite((jvm, native), mode)
-                seed = snapshot(directory / "handmade.db")
-                assert seed == snapshot(directory / "kotlin.db") == snapshot(directory / "rust.db")
-                print(f"{mode} matched {count} API cases, both databases unchanged")
+                count = suite((jvm, native), mode, directory)
+                final = compare(directory, "final")
+                if mode in ("saved", "unprovisioned"):
+                    assert final == snapshot(directory / "handmade.db")
+                print(f"{mode} matched {count} API cases and database states")
 
 
 if __name__ == "__main__":

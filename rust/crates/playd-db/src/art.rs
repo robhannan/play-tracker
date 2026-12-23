@@ -177,13 +177,13 @@ pub fn store_art_choice(tx: &Tx, now: Instant, make: impl FnOnce(Instant) -> Vec
     let rows = tx.query("SELECT MAX(observed_at) FROM observations WHERE kind = 'art'", &[])?;
     let start = after(rows.first().and_then(|r| r.string(0)), now);
     insert_rows(tx, &make(start))?;
-    replay_art(tx)?;
+    replay_art(tx, now)?;
     Ok(())
 }
 
 /// `Db.replayArt`: brings `sgdb_game`, the SteamGridDB `art` rows and `igdb_game` in line with the stored `art`
 /// observations newer than the applied markers. Idempotent. Returns how many keys it applied.
-pub fn replay_art(tx: &Tx) -> Result<usize> {
+pub fn replay_art(tx: &Tx, now: Instant) -> Result<usize> {
     let applied = get_state(tx, ART_APPLIED)?.map_or(0, |o| o.opt_long_or("id", 0));
     let applied_igdb = get_state(tx, IGDB_APPLIED)?.map_or(0, |o| o.opt_long_or("id", 0));
     let mut rows = Vec::new();
@@ -224,12 +224,12 @@ pub fn replay_art(tx: &Tx) -> Result<usize> {
     };
     for d in &todo {
         match d.sgdb_id {
-            Some(id) => pin_sgdb(tx, std::slice::from_ref(&d.key), id)?,
-            None => set_art_choice(tx, std::slice::from_ref(&d.key), d.use_platform)?,
+            Some(id) => pin_sgdb(tx, std::slice::from_ref(&d.key), id, now)?,
+            None => set_art_choice(tx, std::slice::from_ref(&d.key), d.use_platform, now)?,
         };
     }
     for p in &todo_igdb {
-        pin_igdb(tx, std::slice::from_ref(&p.key), &p.ref_)?;
+        pin_igdb(tx, std::slice::from_ref(&p.key), &p.ref_, now)?;
     }
     let marker = |id: i64| {
         let mut o = JsonObject::new();
@@ -562,7 +562,7 @@ pub fn commit_sgdb(conn: &Connection, writes: &[SgdbWrite]) -> Result<()> {
 }
 
 /// `Db.pinSgdb`: the user says the game of `keys` is SteamGridDB game `sgdb_id`. Returns the number of keys handled.
-pub fn pin_sgdb(conn: &Connection, keys: &[GameKey], sgdb_id: i64) -> Result<usize> {
+pub fn pin_sgdb(conn: &Connection, keys: &[GameKey], sgdb_id: i64, now: Instant) -> Result<usize> {
     for k in keys {
         conn.execute(
             "DELETE FROM art WHERE origin = 'sgdb' AND source = ? AND source_game_id = ?",
@@ -570,10 +570,10 @@ pub fn pin_sgdb(conn: &Connection, keys: &[GameKey], sgdb_id: i64) -> Result<usi
         )?;
         conn.execute(
             "INSERT INTO sgdb_game(source, source_game_id, sgdb_id, name, how, status, tries, next_try, checked_at) \
-             VALUES(?, ?, ?, NULL, 'user', 'ok', 0, strftime('%Y-%m-%dT%H:%M:%SZ','now'), strftime('%Y-%m-%dT%H:%M:%SZ','now')) \
+             VALUES(?, ?, ?, NULL, 'user', 'ok', 0, ?4, ?4) \
              ON CONFLICT(source, source_game_id) DO UPDATE SET sgdb_id = excluded.sgdb_id, name = NULL, how = 'user', status = 'ok', tries = 0, \
              next_try = excluded.next_try, checked_at = excluded.checked_at",
-            params![k.source, k.source_game_id, sgdb_id],
+            params![k.source, k.source_game_id, sgdb_id, now.iso()],
         )?;
     }
     Ok(keys.len())
@@ -581,13 +581,13 @@ pub fn pin_sgdb(conn: &Connection, keys: &[GameKey], sgdb_id: i64) -> Result<usi
 
 /// `Db.setArtChoice`: `use_platform` marks every key `cleared`; the reverse puts matched rows back to `ok` and forgets
 /// rows that had none. Returns the number of keys handled.
-pub fn set_art_choice(conn: &Connection, keys: &[GameKey], use_platform: bool) -> Result<usize> {
+pub fn set_art_choice(conn: &Connection, keys: &[GameKey], use_platform: bool, now: Instant) -> Result<usize> {
     for k in keys {
         if use_platform {
             conn.execute(
-                "INSERT INTO sgdb_game(source, source_game_id, status, how, checked_at) VALUES(?, ?, 'cleared', 'user', strftime('%Y-%m-%dT%H:%M:%SZ','now')) \
+                "INSERT INTO sgdb_game(source, source_game_id, status, how, checked_at) VALUES(?, ?, 'cleared', 'user', ?) \
                  ON CONFLICT(source, source_game_id) DO UPDATE SET status = 'cleared', next_try = NULL",
-                params![k.source, k.source_game_id],
+                params![k.source, k.source_game_id, now.iso()],
             )?;
         } else {
             conn.execute(
@@ -785,7 +785,7 @@ pub fn commit_igdb(conn: &Connection, writes: &[IgdbWrite]) -> Result<()> {
 }
 
 /// `Db.pinIgdb`: the user says the game of `keys` is IGDB game `ref_` (an id, or a slug looked up by the next run).
-pub fn pin_igdb(conn: &Connection, keys: &[GameKey], ref_: &IgdbRef) -> Result<usize> {
+pub fn pin_igdb(conn: &Connection, keys: &[GameKey], ref_: &IgdbRef, now: Instant) -> Result<usize> {
     let (id, slug) = match ref_ {
         IgdbRef::Id(id) => (Some(*id), None),
         IgdbRef::Slug(s) => (None, Some(s.as_str())),
@@ -793,10 +793,10 @@ pub fn pin_igdb(conn: &Connection, keys: &[GameKey], ref_: &IgdbRef) -> Result<u
     for k in keys {
         conn.execute(
             "INSERT INTO igdb_game(source, source_game_id, igdb_id, name, how, status, tries, next_try, checked_at) \
-             VALUES(?, ?, ?, ?, 'user', 'ok', 0, NULL, strftime('%Y-%m-%dT%H:%M:%SZ','now')) \
+             VALUES(?, ?, ?, ?, 'user', 'ok', 0, NULL, ?) \
              ON CONFLICT(source, source_game_id) DO UPDATE SET igdb_id = excluded.igdb_id, name = excluded.name, how = 'user', status = 'ok', tries = 0, \
              next_try = NULL, checked_at = excluded.checked_at",
-            params![k.source, k.source_game_id, id, slug],
+            params![k.source, k.source_game_id, id, slug, now.iso()],
         )?;
     }
     Ok(keys.len())

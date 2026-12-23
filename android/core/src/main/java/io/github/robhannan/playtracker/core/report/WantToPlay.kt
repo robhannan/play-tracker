@@ -30,7 +30,7 @@ data class WantToPlay(
     fun payload(): JSONObject = JSONObject().put("title", title).put("add", add)
         .put("igdbId", igdbId).put("coverId", coverId).put("year", year)
 
-    fun observation(at: Instant) = Observation("manual", Kind.WANT, at.iso(), null, null, null, payload(), "want:${UUID.randomUUID()}")
+    fun observation(at: Instant, id: String = UUID.randomUUID().toString()) = Observation("manual", Kind.WANT, at.iso(), null, null, null, payload(), "want:$id")
 
     // A report address and artwork cache key only. Never add this key to game_aliases or the user's play history.
     val pageKey: KeyRef get() = KeyRef(PAGE_SOURCE, igdbId?.toString() ?: plainId(title))

@@ -1,10 +1,11 @@
 //! Playd's host. The embedding application supplies the listener and services.
+mod icons;
 mod pages;
 pub mod receiver;
 mod response;
+mod storage;
 
 use playd_core::{
-    model::Observation,
     report::{html::SetupShown, server_panel::ServerStatus},
     zone::{Instant, Zone},
 };
@@ -28,13 +29,7 @@ pub trait Host: Send + Sync + 'static {
         None
     }
     fn search(&self, title: &str) -> Result<String, ServiceError>;
-    /// The service owns the transaction, Android run record and derive scheduling.
-    fn ingest(&self, rows: Vec<Observation>) -> Result<Ingest, ServiceError>;
-}
-
-pub struct Ingest {
-    pub stored: usize,
-    pub duplicates: usize,
+    fn request_derive(&self);
 }
 
 pub enum ServiceError {

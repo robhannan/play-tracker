@@ -10,6 +10,8 @@ publish.workspace = true
 playd-core.workspace = true
 playd-db = { path = "../playd-db" }
 serde_json.workspace = true
+png.workspace = true
+flate2.workspace = true
 
 [dev-dependencies]
 playd-golden.workspace = true

@@ -20,6 +20,9 @@ unicode-normalization = { version = "=0.1.26", default-features = false, feature
 # SHA-256 for story_result.sig (StoryResults.signature, WP16 R2c), the sign-in code's hash and the Nintendo sign-in's
 # PKCE challenge (WP16 R2d), and later the restore key; no default features (no OIDs).
 sha2 = { version = "=0.11.3", default-features = false }
+# Phone icons. Match ImageIO's deflater byte for byte. 1.1.9 shares png's miniz_oxide version.
+png = "=0.18.1"
+flate2 = { version = "=1.1.9", default-features = false, features = ["zlib"] }
 # The workspace's own crates.
 playd-core = { path = "crates/playd-core" }
 playd-golden = { path = "crates/playd-golden" }

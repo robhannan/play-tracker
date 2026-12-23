@@ -3933,3 +3933,42 @@ creation, including dedupe keys. Keep the page corpus and its comparison rules u
 31 server passed). Regeneration left the corpus unchanged. `python3 rust/golden/api/run.py` matched 494 cases
 (242 each for home and SHIELD, five saved and five unprovisioned), with both copies unchanged in every mode.
 No device, real credential, user database or live source was used.
+
+### WP16 · R4b · Ingest, backup and phone data (2026-12-23)
+
+- The Rust receiver now writes observations and restores through the same transaction. Only a new row requests
+  derive. An accepted batch containing Android data gets one Android run even on an all-duplicate retry, with
+  the number stored across the whole batch. A restore with new rows and any art decision replays the SGDB
+  and IGDB choices and advances their separate markers. The data commit, run and art replay are separate as in Kotlin.
+- Export estimates the page from SQLite blob lengths plus 160 bytes per row, reads one extra id for `X-More`,
+  then streams the chosen id range. An append between the headers and body cannot change that range. Restore
+  ignores exported ids. For a missing key the hash includes the JVM's payload text, including insertion order
+  within a HashMap bucket. The restore parser recovers that order from the input for nested objects too.
+  The shared JVM writer has the same limitation as R3 for pathological treeified HashMap buckets.
+- GPG totals, achievement summaries and items share a transaction. A successful push queues derive and story
+  even without new totals. The run counts new items, while the response counts new observations. An aborted
+  item insert rolls everything back before the failed run is recorded. SQL and request data stay out of that error.
+- Phone uploads check the package against aliases and hidden keys, then decode and re-encode a 144×144 PNG.
+  GET requires the report cookie. The suite checks bytes in SQLite and on the wire. The phone draws ARGB_8888.
+  Direct-colour PNGs use ImageIO's unfiltered rows, level-four zlib and 32 KiB chunks. The pure Rust deflater
+  produced different bytes. WP16's `png` =0.18.1 and `flate2` =1.1.9 with the zlib backend share one
+  `miniz_oxide` version, keeping the duplicate ban. R6 should check static zlib linkage in the musl builds.
+  Byte equivalence for unusual palette and transparency conversions outside the phone fixtures is unverified.
+- Newly frozen Kotlin files are `Export.kt`, `db/PhoneIconRows.kt` and `host/PhoneIcons.kt`. Model still has
+  source interfaces, and Db, ReceiverHttp and ReceiverServer have other writes and host work left. No image,
+  production entry point, device, real credentials, live source or user database was involved.
+
+**For R4c–e.** Add cases through `suite`'s `request` and `post` in `rust/golden/api/run.py`. After every POST,
+including rejected ones, `compare` reads every table in both disposable copies, with sorted rows, ids, parsed
+JSON columns and exact blobs. It runs again after `drain` on the two child processes' stdin. Both must report
+the same queue state. Kotlin `ReceiverWrites` takes a clock and request callback. Rust uses `Host::now` and
+`Host::request_derive`. In the test hosts a flag defers work until drain, then the normal signature check,
+rebuild, derive run and story recompute execute with the London corpus clock and zero CPU time. Keep synchronous
+rebuilds inside their route. Supply ids at decision creation as in the saved fixture. The seed triggers abort
+on observation key or item id `fixture-failure`, so rollback tests can fail after earlier inserts succeed.
+
+**Checks.** In rust/, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
+`cargo test --locked` (572 passed) and `cargo deny check` passed. In android/ with JDK 17,
+`./gradlew -Pplayd.serverOnly=true :core:test :server:test :server:golden` passed (780 core passed, 11 skipped,
+31 server passed). Regeneration left the corpus unchanged. `python3 rust/golden/api/run.py` matched 708 cases
+(349 each for home and SHIELD, five saved and five unprovisioned).
