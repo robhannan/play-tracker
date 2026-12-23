@@ -1,12 +1,58 @@
-// The goal editor's fields (GoalView.kt): a template fills the list; done, its time, "time not known" and the counts keep each other consistent.
+// The goal editors (goal_view.rs). The list: one row per goal, Add goal, remove, and a template that replaces the rows ("The current list"
+// puts back the rows the page came with). A goal's progress: done, its time, "time not known" and the counts keep each other consistent.
 // Saving is report.ts (goalsave, goallist).
+
+(function () {
+  const rows = document.querySelector<HTMLOListElement>(".glrows");
+  const blank = document.getElementById("glrow") as HTMLTemplateElement | null;
+  if (!rows || !blank) return;
+  const MAX = 40;
+  const original = Array.from(rows.children).map((r) => r.cloneNode(true) as HTMLElement);
+  const add = document.querySelector<HTMLButtonElement>("[data-act=goaladd]")!;
+  const sync = () => { add.disabled = rows.children.length >= MAX; };
+  const newRow = (): HTMLLIElement => (blank.content.firstElementChild as HTMLLIElement).cloneNode(true) as HTMLLIElement;
+  type TemplateGoal = { name: string; story: boolean; total: number | null; icon: string };
+
+  add.onclick = () => {
+    if (rows.children.length >= MAX) return;
+    const r = newRow();
+    rows.appendChild(r);
+    sync();
+    r.querySelector("input")!.focus();
+  };
+  rows.addEventListener("click", (e) => {
+    const rm = (e.target as Element).closest(".glrm");
+    if (!rm) return;
+    const r = rm.closest("li")!;
+    // The last row empties instead, so there is always a row to type in.
+    if (rows.children.length === 1) r.replaceWith(newRow());
+    else {
+      const next = (r.nextElementSibling || r.previousElementSibling)!.querySelector<HTMLButtonElement>(".glrm");
+      r.remove();
+      next?.focus();
+    }
+    sync();
+  });
+  document.getElementById("gltpl")!.addEventListener("change", (e) => {
+    const o = (e.target as HTMLSelectElement).selectedOptions[0];
+    if (!o) return;
+    if (!o.dataset.goals) { rows.replaceChildren(...original.map((r) => r.cloneNode(true))); sync(); return; }
+    const goals = JSON.parse(o.dataset.goals) as TemplateGoal[];
+    rows.replaceChildren(...goals.map((g) => {
+      const r = newRow();
+      r.querySelector<HTMLInputElement>("input[name=name]")!.value = g.name;
+      r.querySelector<HTMLInputElement>("input[name=total]")!.value = g.total == null ? "" : String(g.total);
+      r.querySelector<HTMLSelectElement>("select[name=icon]")!.value = g.icon;
+      r.querySelector<HTMLInputElement>("input[name=story]")!.checked = g.story;
+      return r;
+    }));
+    sync();
+  });
+  sync();
+})();
 
 document.addEventListener("change", (e) => {
   const t = e.target as HTMLInputElement | HTMLSelectElement;
-  if (t instanceof HTMLSelectElement && t.id === "gltpl") {
-    const o = t.selectedOptions[0];
-    if (o && o.dataset.text != null) (document.getElementById("gltext") as HTMLTextAreaElement).value = o.dataset.text;
-  }
   const f = t.closest && t.closest(".gform");
   if (!f) return;
   const field = (name: string) => f.querySelector<HTMLInputElement>("input[name=" + name + "]")!;

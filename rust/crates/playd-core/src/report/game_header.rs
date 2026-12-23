@@ -99,7 +99,7 @@ pub fn render(
         art.and_then(|a| a.attention),
     );
     if g.manual_perfect {
-        sb.a(r##"<a class="seal perfect" href="#perfectctl" title="Marked by hand">"##)
+        sb.a(r##"<a class="seal perfect" href="#perfectctl" title="Marked by hand" aria-haspopup="dialog">"##)
             .a(brand::PLAYD_TROPHY)
             .a("100%</a>");
     } else if all.iter().any(|r| r.completed()) {
@@ -229,11 +229,13 @@ pub fn render(
         }
         sb.a(r#"<details class="more"><summary aria-label="More actions">•••</summary><div>"#);
         if !g.keys.is_empty() {
-            sb.a(r##"<a href="#storyctl">Edit story completion</a><a href="#perfectctl">Edit 100% completion</a><a href="#goalsctl">"##)
-        .a(if d.goals.is_none(){"Track goals"}else{"Edit goals"})
-        .a("</a>");
+            sb.a(r##"<a href="#storyctl" aria-haspopup="dialog">Edit story completion</a><a href="#perfectctl" aria-haspopup="dialog">Edit 100% completion</a>"##)
+                .a(r##"<a href="#goalsctl" aria-haspopup="dialog">"##)
+                .a(if d.goals.is_none() { "Track goals" } else { "Edit goals" })
+                .a("</a>");
         }
-        sb.a(r##"<a href="#art">Change artwork</a><a href="#igdb">Match game details</a><a href="#keys">Manage linked platforms</a>"##)
+        sb.a(r##"<a href="#art" aria-haspopup="dialog">Change artwork</a><a href="#igdb" aria-haspopup="dialog">Manage game details</a>"##)
+            .a(r##"<a href="#keys" aria-haspopup="dialog">Manage linked platforms</a>"##)
         .a(r##"<a href="#platform-facts">View source data</a>"##);
         if let Some(mut w) = d.wanted.clone() {
             w.add = false;
@@ -256,7 +258,7 @@ fn preference(sb: &mut String, p: Pref, label: &str, icon: &str, prefs: &GamePre
 }
 
 pub const CSS: &str = r##"
-.gamehead{position:relative;isolation:isolate;background:#16151a;color:#fff;--text:#fff;--muted:#c3bfcc;--accent:#b59cff;--btnfg:#18171e;border-radius:20px;margin-bottom:20px;padding:0 5% 28px}
+.gamehead{position:relative;z-index:1;isolation:isolate;background:#16151a;color:#fff;--text:#fff;--muted:#c3bfcc;--accent:#b59cff;--btnfg:#18171e;border-radius:20px;margin-bottom:20px;padding:0 5% 28px}
 .bdimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;filter:blur(24px);clip-path:inset(0 round 20px);opacity:.32;z-index:-2}
 .gamehead:before{content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;background:linear-gradient(#16151a44,#16151a)}
 .crumbs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:16px 0 24px}

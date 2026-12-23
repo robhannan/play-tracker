@@ -2816,6 +2816,42 @@ latest story decision, so the page said "not finished". Now `StoryOverrides.othe
 pick, and a plain pick also counts an achievement of the same name on another key of the game ("chosen by hand (the same ending on 2 merged keys)").
 By name only (PSN trophy ids repeat across games), never for collections, and a later different pick or a Not finished still wins.
 `StoryResults.VERSION` 7 → 8 so stored results recompute. Test: `StoryMergeTest`.
+### WP9 · Game page edits in dialogs (2026-12-23)
+
+The ••• menu's items jumped to sections inside the closed "Advanced: keys, merging, story and goals" disclosure at the bottom of the page, and in
+Chrome they mostly failed. The shared details style animates `::details-content` from zero height, so the fragment jump ran while the target had no
+height: "Edit story completion" didn't scroll at all, and "Change artwork" stopped about 2,500 px short. "View source data", the menu's last item,
+couldn't be tapped at phone width: `.gamehead` has `isolation:isolate`, so the menu's `z-index` counted only inside the header, and the next
+section covered the part of the menu that hangs below it.
+
+Now each edit is its own modal `<dialog class="sheet">` (`game_page.rs` `sheet`): Story completion (the ending picker, story buttons and DLC
+campaigns, which pick endings in the same picker), 100% completion, Goals, Game details, Artwork and Linked platforms (keys, merge pills, Split
+and Make primary). The Advanced disclosure is gone. The section ids are unchanged, and `game-header.ts` opens the dialog for any link to a
+`#id` inside one (menu items, the manual 100% seal, "Change the list" under Goals, "Set it as the ending" on the Story card) and for an address that
+ends in one. As in the bulk dialog, opening a dialog adds a history entry, so Back closes it. `report.ts` `send()` pops that entry before it
+reloads or navigates after a save, so Back afterwards leaves the page. A tap on the backdrop, Escape or the close button also closes it. Artwork or
+IGDB that needs a pick used to open Advanced; it now gets a line in its place with links to the right dialog. Start Playing and played-only pages,
+which have no menu, get a "Change artwork" link. `.gamehead` has `z-index:1` so the menu sits above the page. "View source data" stays a jump to
+the on-page "From the platforms" section.
+
+Each dialog has a sticky title bar (its name and the close button) that hides the first section's own heading, so content doesn't scroll under
+the button. Wording follows the rest of the app ("Completed"): the Story buttons are one row, Completed, Not completed, No story and Automatic
+(was "Finished by hand", "Not finished", "No story", "Reset to automatic"), under an optional "Completed on" date. DLC uses the same words and has
+its own date field (`#dlcdate`), because it no longer shares a section with the Story date. A date input needs a row (`.stbtns`): in the column
+`.stctl` the shared `flex:1 1 200px` turned into a 200 px tall input (seen on a phone, 2026-12-23). Checked in Chrome at 400 and 1200 px on `golden/pages/game-story.html`: every menu item opens its dialog with the
+section in view, Back and Escape close it without moving the page, and no script errors. Tests: `game_page.rs` (dialogs, attention line), golden
+pages re-blessed.
+
+**Goal rows (same day).** The Goals dialog lost its one-goal-per-line text box (`Story:`, `/ 100`, `[icon]`), which was out of place among the
+other controls. Each goal is a row: name, optional total, icon (Automatic or one of `icons::names`), a Story tick and remove; "Add goal" appends one
+(at most 40). A template fills the rows (`data-goals` JSON), and "The current list" puts back the rows the page came with. Save sends the `goals`
+array that `POST /v1/goals` already took instead of `text`. A row from the saved list sends its id, so renaming a goal now keeps its progress (the
+text form made ids from names, so a rename started over). A new row sends no id, and the server makes one from the name as the text form did
+(`goals::new_ids`: slug, then `-2`, `-3`… past the ids in use). `text` still parses, for API callers and old pages. The column containers
+`.glctl`/`.stctl` now hold their direct inputs and selects at their own height: the shared `flex:1 1 200px` made "Start from" 200 px tall, as it
+had the DLC date. The `/ea-signin` page shares the report CSS, so the recorded API suite (`golden/api`) is re-blessed with it (page sizes and hashes
+only; no stored data changed). Checked in Chrome at 412 and 1100 px: add, remove, template and "current list" rows, and the body Save sends.
+
 ### EA app source (2026-12-21)
 
 **What it reads.** The EA app's own GraphQL API at `service-aggregation-layer.juno.ea.com` (unofficial, read-only queries; shapes taken from

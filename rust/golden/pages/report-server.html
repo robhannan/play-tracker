@@ -204,11 +204,11 @@ details.merge{margin-top:14px}
 main.utility{max-width:560px;padding:clamp(24px,8vw,68px) 20px}
 .utility .back:hover{background:var(--btn);color:var(--btnfg);text-decoration:underline}
 .utility .back{min-height:var(--control);background:var(--btn);color:var(--btnfg);border:none;padding-inline:18px}
-:is(.tracking,.adv,.diagnostic,.quietsrc)>summary{display:block;list-style:none;position:relative;min-height:var(--control);padding:12px 28px 12px 0;font-weight:600;color:var(--text)}
-:is(.tracking,.adv,.diagnostic,.quietsrc)>summary::-webkit-details-marker{display:none}
-:is(.tracking,.adv,.diagnostic,.quietsrc,.pl,.mon)>summary:after{content:"";display:block;width:7px;height:7px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);flex:none;margin:0 4px 3px}
-:is(.tracking,.adv,.diagnostic,.quietsrc)>summary:after{position:absolute;right:4px;top:18px}
-:is(.tracking,.adv,.diagnostic,.quietsrc,.pl,.mon)[open]>summary:after{transform:rotate(225deg);margin-bottom:-3px}
+:is(.tracking,.diagnostic,.quietsrc)>summary{display:block;list-style:none;position:relative;min-height:var(--control);padding:12px 28px 12px 0;font-weight:600;color:var(--text)}
+:is(.tracking,.diagnostic,.quietsrc)>summary::-webkit-details-marker{display:none}
+:is(.tracking,.diagnostic,.quietsrc,.pl,.mon)>summary:after{content:"";display:block;width:7px;height:7px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);flex:none;margin:0 4px 3px}
+:is(.tracking,.diagnostic,.quietsrc)>summary:after{position:absolute;right:4px;top:18px}
+:is(.tracking,.diagnostic,.quietsrc,.pl,.mon)[open]>summary:after{transform:rotate(225deg);margin-bottom:-3px}
 button.quiet[data-act=hide],.play-actions .edit button:is([data-act=continue],[aria-label^="Drop from"]){color:var(--bad);border-color:var(--bad);background:var(--bad-bg)}
 footer{font-size:.82rem;margin-top:20px}
 code{font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--accent-bg);padding:1px 5px;border-radius:5px}
@@ -1691,14 +1691,22 @@ function choosePlayedPlatforms(button, name, save) {
                     }
                     catch { }
                 }
-                if (destination)
-                    location.assign(destination);
-                else if (url === "/v1/want" && body.add === false && document.querySelector('.gamehead[data-key=""]'))
-                    location.replace("/#want");
-                else if ((body.action === "split" || body.action === "hide") && location.pathname.indexOf("/game/") === 0)
-                    location.assign("/");
+                const leave = () => {
+                    if (destination)
+                        location.assign(destination);
+                    else if (url === "/v1/want" && body.add === false && document.querySelector('.gamehead[data-key=""]'))
+                        location.replace("/#want");
+                    else if ((body.action === "split" || body.action === "hide") && location.pathname.indexOf("/game/") === 0)
+                        location.assign("/");
+                    else
+                        location.reload();
+                };
+                if (history.state?.sheet) {
+                    window.addEventListener("popstate", leave, { once: true });
+                    history.back();
+                }
                 else
-                    location.reload();
+                    leave();
             }
             else {
                 failed(r.j.error || "error");
@@ -1974,7 +1982,7 @@ function choosePlayedPlatforms(button, name, save) {
             if (a === "dlctrack" && !endings(b, body, document, 9, "Pick the ending in the Story picker first"))
                 return;
             if (a === "dlcfin") {
-                const dd = byId("stdate");
+                const dd = byId("dlcdate");
                 if (dd && dd.value)
                     body.date = dd.value;
             }
@@ -2003,8 +2011,34 @@ function choosePlayedPlatforms(button, name, save) {
         else if (a === "goallist" || a === "goalclear") {
             const gw = b.closest(".glctl");
             const gl = { game: key(gw.dataset.game || ""), action: a === "goallist" ? "list" : "clear" };
-            if (a === "goallist")
-                gl.text = byId("gltext").value;
+            if (a === "goallist") {
+                const goals = [];
+                for (const r of Array.from(gw.querySelectorAll(".glrow"))) {
+                    const name = value(r, "input[name=name]").trim(), total = value(r, "input[name=total]").trim();
+                    if (!name)
+                        continue;
+                    const g = { name, group: r.querySelector("input[name=story]").checked ? "story" : "full" };
+                    if (r.dataset.id)
+                        g.id = r.dataset.id;
+                    const icon = r.querySelector("select[name=icon]").value;
+                    if (icon)
+                        g.icon = icon;
+                    if (total) {
+                        const n = Number(total);
+                        if (!Number.isInteger(n) || n < 1 || n > 100000) {
+                            say(b, "A total must be a whole number from 1 to 100,000 (" + name + ")", "bad");
+                            return;
+                        }
+                        g.total = n;
+                    }
+                    goals.push(g);
+                }
+                if (!goals.length) {
+                    say(b, "Add a goal first", "bad");
+                    return;
+                }
+                gl.goals = goals;
+            }
             else if (!confirm("Remove the goals and their progress?"))
                 return;
             send(b, gl, "/v1/goals");
