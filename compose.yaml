@@ -11,6 +11,7 @@ services:
     build: .
     container_name: playd
     restart: unless-stopped
+    init: true         # a small init as PID 1 passes docker stop's SIGTERM on, so the server stops at once, not after 10 s
     ports:
       - "8473:8473"
     volumes:

@@ -175,6 +175,15 @@ The database lives in the `data` volume. Back it up with the Mac agent (as on th
 Losing `keys` loses only the stored secrets (set them again); losing `data` loses the database (restore it with
 `tools/restore`).
 
+### Trying the Rust server
+
+Playd is being rewritten in Rust ([docs/PLAN.md](docs/PLAN.md), WP16). Until it replaces the Kotlin server, `latest` stays
+Kotlin, and each change on `main` publishes the Rust server as `ghcr.io/robhannan/playd:rust-<short commit>` (for
+example `rust-74c2a66`; the package's page on GitHub lists them). It is a single static program of about 12 MB with the
+same volumes, port, user and commands, so to try one, back up the `data` volume (above), change `:latest` to that tag in
+`compose.yaml` and run `docker compose up -d`; to go back, change it back. Both read and write the same database and
+secrets.
+
 ## Installation guide
 
 You need a Mac, an NVIDIA SHIELD on the same network, and the accounts you want to track. Allow an evening; most of it is

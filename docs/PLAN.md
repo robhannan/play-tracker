@@ -204,9 +204,12 @@ play-tracker/
   README.md  CLAUDE.md      install guide and usage; rules for agents
   brand/                    Playd logo and report SVGs (inlined into :core's Brand at build time)
   Dockerfile                the home server image (WP15 step 5): builds :server only (-Pplayd.serverOnly=true), jlink runtime on Alpine, user 10001
-  compose.yaml              playd (volumes data and keys, port 8473, mem_limit 256m) and an optional Caddy proxy (profile https, docker/Caddyfile)
+  compose.yaml              playd (volumes data and keys, port 8473, mem_limit 256m, init) and an optional Caddy proxy (profile https, docker/Caddyfile)
+  docker/rust/              the Rust server's image (WP16 R6): Dockerfile (+ .dockerignore), build.sh and zig-cc/zig-ar (static musl cross builds),
+                            smoke/ (smoke.py, the image's smoke test and measurements; seed.py, a made-up history of realistic size)
   .github/workflows/        server-image.yml: :core and :server tests, then the amd64 and arm64 image, published to GHCR from main and tags;
-                            rust.yml: the Rust workspace's fmt, clippy, tests and cargo deny (WP16)
+                            rust.yml: the Rust workspace's fmt, clippy, tests and cargo deny (WP16);
+                            rust-image.yml: the Rust image for amd64 and arm64, smoke-tested, published from main as playd:rust-<sha> only (R6)
   android/                  the Kotlin build (Gradle 9.9.1 wrapper, AGP 9.5.1, Kotlin 2.4.21; no libraries): modules :core, :app, :phone
     core/                   :core, plain Kotlin JVM module shared by the SHIELD app and the home server (WP15); `./gradlew :core:test`
       package.json tsconfig.json src/main/ts/   the report's page scripts (section 3), compiled into WebScripts
