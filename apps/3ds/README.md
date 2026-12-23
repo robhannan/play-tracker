@@ -84,7 +84,7 @@ Keys: **A** upload now, **X** pair (keyboard for Playd's address, starting from 
 | App state | Own save (`ARCHIVE_SAVEDATA`), file `/playd.state` (text: address, token, position, last upload), committed with `ARCHIVE_ACTION_COMMIT_SAVE_DATA`; formatted on first use when FS says "not formatted" (0xC8A04554 in Azahar, 0xC8A04555 on a real 3DS), never on other errors. | `SaveDataSize: 256K` |
 | HTTP | `http:C` (httpc): POST, `Content-Type: application/json`, `Authorization: Bearer …`, keep-alive off, 15 s to the status line and per read, answers up to 64 KiB. | `http:C` |
 | Wi-Fi | `ac:u` ACU_GetStatus: 0 off, 1 not connected, 2/3 connected. | `ac:u` |
-| Clock | `osGetTime()` (ms since 1900, console local time). Uploads refused before 2011-02-26 or behind the last upload, and while the history ends on or before the last day sent. | – |
+| Clock | `osGetTime()` (ms since 1900, console local time). Uploads refused before 2011-02-26 or behind the last upload, while the history ends on or before the last day sent, and when the clock is more than a day from Playd's today (`GET /v1/time`, asked before anything is sent). | – |
 
 **Why not libctru's `PTMPLAYS_*`:** libctru 2.7.1 added them (2025-11), but its `ptmPlaysInit` asks the service manager
 for `"ptm:plays"`, nine characters; service names are at most eight, and the service is `ptm:play` (Azahar, Panda3DS,

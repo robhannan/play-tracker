@@ -72,6 +72,10 @@ pub fn pair_url(address: &str) -> String {
     format!("{address}/v1/pair-3ds")
 }
 
+pub fn time_url(address: &str) -> String {
+    format!("{address}/v1/time")
+}
+
 pub fn observations_url(address: &str) -> String {
     format!("{address}/v1/observations")
 }

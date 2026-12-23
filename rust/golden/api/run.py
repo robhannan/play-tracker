@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import select
 import shutil
 import socket
@@ -157,6 +158,9 @@ def suite(server, mode, directory, rec):
     for n, code in [(16384, 200), (16385, 400)]:
         check(prefix.ljust(n - 2, b"a") + b"\n\n", code)
     assert request("/v1/health")[1] == {"ok": True}
+    # Not recorded (the date changes daily): `{"today": "YYYY-MM-DD"}` in Playd's zone, for the 3DS app's clock check.
+    _, _, time = exchange(port, b"GET /v1/time HTTP/1.1\n\n", 200)
+    assert list(time) == ["today"] and re.fullmatch(r"\d{4}-\d{2}-\d{2}", time["today"]), time
     request("/ea-signin")
     request("/unknown", 404)
     for path in ["/", "/game/no", "/game/steam%7C480/achievements", "/replay", "/replay/cover/7"]:
