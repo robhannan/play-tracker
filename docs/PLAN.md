@@ -809,6 +809,8 @@ The riskiest source: unofficial, and Switch 2 support is unverified. Do the spik
   history each holds, as was done for Disney+ in `~/dev/tv-scrobbler`): Mac-side scripts in `tools/` that POST
   `import:<name>` observations with stable `dedupe_key`s.
 - **Accept when:** running a backfill or import twice adds nothing the second time.
+- **Later:** older consoles (3DS, Wii U, Switch 1, PS2/PS1 cards, Analogue Pocket, Xbox 360, Wii): unverified notes in
+  `docs/LEGACY-CONSOLES.md` (2026-12-23).
 
 ### WP12 · Performance check on the SHIELD
 
