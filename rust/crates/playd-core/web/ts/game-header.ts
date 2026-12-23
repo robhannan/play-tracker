@@ -88,6 +88,26 @@
     });
   }
 
+  // A game marked played by hand (the link beside "Change artwork"): unmark it with the request Discover's Played list sends, then go
+  // back to the library. Nothing is deleted; its rating and completion return if it is marked again.
+  const unplay = document.querySelector<HTMLButtonElement>("[data-unplay]");
+  if (unplay) unplay.onclick = async () => {
+    const heading = head.querySelector("h1")!;
+    const title = heading.querySelector("img")?.alt || heading.textContent || "this game";
+    if (!confirm("Remove " + title + " from your played games?")) return;
+    unplay.disabled = true;
+    try {
+      const r = await post({ unplay: unplay.dataset.unplay }, "/v1/discover");
+      if (!r.ok) throw new Error(r.j.error || "");
+      try { sessionStorage.setItem("playedGameChanged", "1"); } catch { /* storage blocked */ }
+      location.assign("/");
+    } catch (e) {
+      unplay.disabled = false;
+      const m = (e as Error).message;
+      toast("Couldn't remove. " + (m === "Failed to fetch" || !m ? "Playd didn't answer." : m));
+    }
+  };
+
   const buttons = head.querySelectorAll<HTMLButtonElement>("[data-pref]");
   const saved = (head.dataset.saved || "").split(" ");
   const max: Record<PrefName, number> = { rating: 5, favourite: 1, bookmark: 1 };
