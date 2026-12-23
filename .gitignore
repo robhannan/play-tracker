@@ -16,3 +16,4 @@ local.properties
 *.aab
 node_modules/
 rust/target/
+__pycache__/
