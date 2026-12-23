@@ -94,12 +94,12 @@ fn shelf() -> ReportData {
 }
 
 #[test]
-fn ranks_by_play_and_excludes_completed_and_zero_time_games() {
+fn ranks_by_play_and_keeps_completed_games_but_not_zero_time_ones() {
     let d = shelf();
     let ranked = continue_playing::ranked(&d, &Zone::utc());
     assert_eq!(
         ranked.iter().map(|e| e.game.id).collect::<Vec<_>>(),
-        [2, 1, 8, 3, 10, 9]
+        [2, 1, 8, 3, 10, 4, 5, 6, 9]
     );
     assert_eq!(ranked.last().unwrap().last, None);
 }
@@ -157,10 +157,10 @@ fn drop_and_restore_survive_backup_and_do_not_change_history_or_start_playing() 
         derive::run(&[], &mut |_| {}, &Zone::utc()),
         derive::run(&rows, &mut |_| {}, &Zone::utc())
     );
-    assert!(render(&d, "csrf").contains(r#"Continue Playing <span class="sub">6"#));
+    assert!(render(&d, "csrf").contains(r#"Continue Playing <span class="sub">9"#));
     d.dropped_keys.insert(kref("steam", "1"));
     let h = render(&d, "csrf");
-    assert!(h.contains(r#"Continue Playing <span class="sub">5"#));
+    assert!(h.contains(r#"Continue Playing <span class="sub">8"#));
     assert!(!h.contains("continue-dropped") && !h.contains("Dropped ("));
     assert!(
         !continue_playing::ranked(&d, &Zone::utc())
