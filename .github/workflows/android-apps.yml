@@ -1,0 +1,28 @@
+# The SHIELD app (:app) and the phone app (:phone) must still compile. server-image.yml builds with -Pplayd.serverOnly=true, which leaves
+# both out, so a change to :core could break them unnoticed (WP16 R5a did). Compiles only: nothing is signed, installed or published.
+name: android apps
+
+on:
+  pull_request:
+    paths: [android/**, brand/**, .github/workflows/android-apps.yml]
+  push:
+    branches: [main]
+    paths: [android/**, brand/**, .github/workflows/android-apps.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      # The runner image carries the Android SDK (ANDROID_HOME); AGP fetches a missing platform itself.
+      - name: Compile :app and :phone
+        working-directory: android
+        run: ./gradlew --no-daemon --console=plain :app:compileDebugKotlin :phone:compileDebugKotlin
