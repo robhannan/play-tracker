@@ -1,0 +1,108 @@
+# The Rust server's image (WP16 R6, docker/rust/Dockerfile): static musl builds for linux/amd64 and linux/arm64, both
+# cross-compiled on the runner (no QEMU). Pull requests build both and smoke-test the amd64 one; a push to main also
+# publishes them as ghcr.io/<owner>/playd:rust-<short sha> and nothing else. `latest` and the version tags stay the
+# Kotlin image's (server-image.yml) until the switch in R7.
+name: rust image
+
+on:
+  pull_request:
+    paths:
+      - rust/**
+      - docker/rust/**
+      - android/core/**
+      - android/app/src/main/res/values*/colors.xml
+      - brand/**
+      - .github/workflows/rust-image.yml
+  push:
+    branches: [main]
+    paths:
+      - rust/**
+      - docker/rust/**
+      - android/core/**
+      - android/app/src/main/res/values*/colors.xml
+      - brand/**
+      - .github/workflows/rust-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build amd64
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/rust/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: playd:smoke
+          cache-from: type=gha,scope=rust-image-amd64
+          cache-to: type=gha,mode=max,scope=rust-image-amd64
+      - name: Build arm64
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/rust/Dockerfile
+          platforms: linux/arm64
+          load: true
+          tags: playd:smoke-arm64
+          cache-from: type=gha,scope=rust-image-arm64
+          cache-to: type=gha,mode=max,scope=rust-image-arm64
+      # Both binaries must be static (no interpreter, no shared library), with zlib inside (flate2's zlib backend).
+      - name: Static binaries
+        run: |
+          for image in playd:smoke playd:smoke-arm64; do
+            id=$(docker create "$image")
+            docker cp "$id:/usr/local/bin/playd" ./playd
+            docker rm "$id" > /dev/null
+            echo "== $image"
+            file playd
+            echo "playd: $(stat -c %s playd) bytes (the image's only file of any size: its unpacked size)"
+            readelf -h playd | grep -E 'Class|Machine|Type'
+            if readelf -l playd | grep -q INTERP; then echo "::error::$image: playd has an ELF interpreter"; exit 1; fi
+            if readelf -d playd | grep -q NEEDED; then readelf -d playd; echo "::error::$image: playd needs shared libraries"; exit 1; fi
+            # zlib's own inflate message (inflate.c; not in miniz_oxide or fdeflate): the C zlib is linked in.
+            grep -aq 'invalid distance too far back' playd || { echo "::error::$image: no zlib inside playd"; exit 1; }
+            rm playd
+          done
+          docker image ls playd
+      - name: Smoke test and measurements (amd64)
+        run: python3 docker/rust/smoke/smoke.py --image playd:smoke --arm64-image playd:smoke-arm64
+
+  image:
+    needs: smoke
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: github.event_name == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/playd
+          flavor: latest=false
+          tags: type=sha,format=short,prefix=rust-
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/rust/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: |
+            type=gha,scope=rust-image-amd64
+            type=gha,scope=rust-image-arm64

@@ -1,0 +1,17 @@
+#!/bin/sh
+# The C compiler for the musl builds (rusqlite's SQLite, ring, zlib): zig cc, which carries musl's headers for every
+# architecture, so one builder cross-compiles both. cc-rs passes LLVM triples zig doesn't read (x86_64-unknown-linux-musl),
+# so its --target is replaced by ZIG_CC_TARGET (x86_64-linux-musl or aarch64-linux-musl).
+set -eu
+: "${ZIG_CC_TARGET:?set ZIG_CC_TARGET, e.g. aarch64-linux-musl}"
+skip=0
+for a in "$@"; do
+  shift
+  if [ "$skip" = 1 ]; then skip=0; continue; fi
+  case "$a" in
+    --target=*|-target=*) ;;
+    -target|--target) skip=1 ;;
+    *) set -- "$@" "$a" ;;
+  esac
+done
+exec zig cc -target "$ZIG_CC_TARGET" "$@"

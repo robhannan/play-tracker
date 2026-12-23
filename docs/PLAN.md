@@ -204,9 +204,12 @@ play-tracker/
   README.md  CLAUDE.md      install guide and usage; rules for agents
   brand/                    Playd logo and report SVGs (inlined into :core's Brand at build time)
   Dockerfile                the home server image (WP15 step 5): builds :server only (-Pplayd.serverOnly=true), jlink runtime on Alpine, user 10001
-  compose.yaml              playd (volumes data and keys, port 8473, mem_limit 256m) and an optional Caddy proxy (profile https, docker/Caddyfile)
+  compose.yaml              playd (volumes data and keys, port 8473, mem_limit 256m, init) and an optional Caddy proxy (profile https, docker/Caddyfile)
+  docker/rust/              the Rust server's image (WP16 R6): Dockerfile (+ .dockerignore), build.sh and zig-cc/zig-ar (static musl cross builds),
+                            smoke/ (smoke.py, the image's smoke test and measurements; seed.py, a made-up history of realistic size)
   .github/workflows/        server-image.yml: :core and :server tests, then the amd64 and arm64 image, published to GHCR from main and tags;
-                            rust.yml: the Rust workspace's fmt, clippy, tests and cargo deny (WP16)
+                            rust.yml: the Rust workspace's fmt, clippy, tests and cargo deny (WP16);
+                            rust-image.yml: the Rust image for amd64 and arm64, smoke-tested, published from main as playd:rust-<sha> only (R6)
   android/                  the Kotlin build (Gradle 9.9.1 wrapper, AGP 9.5.1, Kotlin 2.4.21; no libraries): modules :core, :app, :phone
     core/                   :core, plain Kotlin JVM module shared by the SHIELD app and the home server (WP15); `./gradlew :core:test`
       package.json tsconfig.json src/main/ts/   the report's page scripts (section 3), compiled into WebScripts
@@ -4504,3 +4507,108 @@ After rebasing onto R5b: `rust/golden/host/run.py` keeps R5b's section, then R5c
 (Python would otherwise bind R5b's cases to it) and which shares R5b's `FIXTURES`. Together `cargo test --locked` passed 673,
 `api/run.py` matched 1,987 cases, `host/run.py` matched every R5a case, R5b's 68 source cases and R5c's 75 phase and catalogue
 cases, and `:app:compileDebugKotlin` passed.
+
+### WP16 · R6 · The Rust server's image (2026-12-23)
+
+**The image** (`docker/rust/Dockerfile`, with its own context filter `docker/rust/Dockerfile.dockerignore`; the Kotlin
+`Dockerfile` is unchanged and stays for rollback until after R7):
+- **Build.** One builder on `$BUILDPLATFORM` (`rust:1.100.0-slim-trixie`, with Node 22 copied from `node:22-trixie-slim`
+  for playd-core's `build.rs`) cross-compiles both `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`, so
+  there is no QEMU.
+  - The C code (rusqlite's SQLite, ring, zlib) is compiled with zig 0.15.2, downloaded and checked against ziglang.org's
+    sha256. zig carries musl's headers for every architecture. `docker/rust/zig-cc` swaps cc-rs's `--target` triple for
+    zig's.
+  - rustc's own `rust-lld` links against the musl libc and start files the Rust targets ship, with no zig link step.
+  - `docker/rust/build.sh <amd64|arm64>` is the same build on any machine (it also ran on the Mac). It sets
+    `LIBZ_SYS_STATIC=1`, so libz-sys always builds zlib from source and never picks up a system libz through pkg-config.
+    It also strips symbols (`CARGO_PROFILE_RELEASE_STRIP=symbols`), with no change to `Cargo.toml`'s profiles.
+  - The context holds only `rust/` (without `target` and `golden`), `docker/rust/`, `brand/`, `android/core`'s package
+    files, tsconfig, TypeScript and resources, and the app's two `colors.xml` (the R3a note). None of it reaches the
+    runtime.
+- **Runtime.** `FROM scratch` with only `/usr/local/bin/playd` and the following:
+  - `/data` and `/keys` (mode 700) owned by 10001:10001, and `/tmp` (1777);
+  - `USER 10001:10001`, `PLAYD_DATA=/data`, `EXPOSE 8473`, `VOLUME /data /keys`, `ENTRYPOINT playd`, `CMD serve`.
+  These match the Kotlin image, so `compose.yaml`, `docker exec playd playd …` and the volumes work unchanged.
+- **Nothing else is needed at run time.**
+  - TLS roots are inside the binary (webpki-roots).
+  - Zones come from jiff's bundled tzdb (`tzdb-bundle-always`, no `tzdb-zoneinfo`), and `TZ` is read only as a name
+    (`journal::machine_zone`).
+  - Docker provides `/dev/urandom` and `/proc` even `FROM scratch`. The smoke test's `setup-code` reads `/dev/urandom`,
+    and the `runs` rows read `/proc/self/stat`.
+  - SQLite's temp store is memory (`SQLITE_TEMP_STORE=2` in libsqlite3-sys's bundled build); `/tmp` is there anyway.
+- **Static.** Both binaries have no ELF interpreter and no `NEEDED` entry: amd64 is `static-pie`, arm64 `statically
+  linked`. zlib is the C library built by libz-sys: on the unstripped Mac builds `nm` shows `deflate`, `inflate`,
+  `deflateInit2_` and `zlibVersion` as local text symbols, and none undefined. CI checks each image's binary with
+  `file`/`readelf` and for zlib's own `inflate.c` message, which miniz_oxide and fdeflate don't have.
+
+**Shutdown: `init: true` in `compose.yaml`.** Without it, `docker stop` took the full 10 s (10.14 s in CI), because PID 1
+gets no default SIGTERM action. With Docker's init (tini) as PID 1, the signal reaches `playd` as an ordinary process,
+which the default action ends at once (0.15 s).
+- A handler in the binary was not added. The standard library has no signal API, the workspace forbids `unsafe`, and
+  `signal-hook` or `libc` is not on WP16's list. The R5a note already makes an abrupt end safe: SQLite transactions and
+  the secrets' rename are atomic, so a kill loses at most the request or collect phase in flight. The next start books
+  the run as usual.
+- `init: true` is harmless for the Kotlin image, whose JVM runs its shutdown hooks on the forwarded SIGTERM.
+- `docker run` without `--init` still works; it only waits the 10 s.
+
+**CI** (`.github/workflows/rust-image.yml`; paths `rust/**`, `docker/rust/**`, `android/core/**`, the colour files,
+`brand/**` and the workflow itself):
+- `smoke` builds amd64 and arm64 separately with `load` (GHA cache scopes `rust-image-amd64`/`-arm64`) and checks both
+  binaries. It then runs `docker/rust/smoke/smoke.py --image playd:smoke`:
+  - fresh volumes, `--init`, `--memory 128m`, `TZ=Europe/London`;
+  - waits for `/v1/health`, then the unprovisioned sign-in page (401);
+  - `docker exec … playd setup-code` and a sign-in with that code, giving the cookie and the receiver token;
+  - the time zone from `TZ`, and `Asia/Tokyo` chosen as Settings does (`POST /v1/server`), then back;
+  - `seed.py`'s made-up history through `/v1/restore`;
+  - waits for the first collect run's derive, measures idle memory, then times `docker stop`;
+  - restarts and times the first served report;
+  - five rounds of the report, Replay (this year and last) and a game page, then the memory high-water mark;
+  - the image sizes, a second stop, and a stop without `--init` for the record.
+  It fails on no health within 30 s, a wrong status or page, a broken setup code, sign-in or zone, or a stop of 9 s or
+  more. Its table goes to the job summary.
+- `image` (after `smoke`) builds both platforms together from those caches. It pushes only on a push to main, as
+  `ghcr.io/<owner>/playd:rust-<short sha>` (metadata-action `type=sha,prefix=rust-`, `latest=false`). `latest` and the
+  version tags stay with `server-image.yml` until R7.
+- **Data** (`docker/rust/smoke/seed.py`). Invented, no real data:
+  - 500 games across PS5, PS4, Steam, Deck and Xbox, over the 3 years to today, about 3 played a day;
+  - each play day as two `total` snapshots (a session's start with the old minutes, then its end), so derive puts the
+    play on that day as with real hourly runs (one snapshot per play day spreads each delta back to the last one, which
+    gave 145k play days);
+  - Mac sessions every third day.
+  In all 7,134 rows: 493 games, 3,750 play days, 366 sessions. That is more than the SHIELD's real database when it
+  moved (392 games, 730 play days; WP15 step 5).
+
+**Measurements** against the Rust server budget (WP16, section 7). CI is GitHub's `ubuntu-latest` (amd64; run
+51317227796). The Mac rows are the native arm64 macOS binary, not musl.
+
+| Measure | Limit | Measured |
+|---|---|---|
+| Image | ≤ 25 MB | amd64 12.3 MB unpacked (5.7 MB compressed), arm64 10.7 MB (5.3 MB). It is one file; `docker image ls` says 18 and 16 MB "disk usage", which counts containerd's compressed copy too |
+| Memory idle after a run (container) | ≤ 20 MB | 5.5 MiB `docker stats`; process RSS 12.9 MiB (CI, after the first run's derive of the seeded data) |
+| Memory peak, report and Replay rendering | ≤ 48 MB | process high-water RSS 17.4 MiB, container `memory.peak` 10.1 MiB since the restart (CI, 5 rounds; pages 794 KB, 92 KB, 92 KB, 280 KB). Mac native: 21 MB max RSS |
+| Start-up to a served report | ≤ 1 s on a Raspberry Pi 4 | 0.29 s from `docker start` to the report, with data (CI runner, Docker's own start included); 0.07 s native on the Mac. **Not measured on a Pi: left to R7** |
+| Hourly run: CPU, wall time, network | ≤ 5 s, ≤ 60 s, ≤ 1 MB | not measured here: the run had no keys, so every source stopped at "not set" (derive of the seeded data: 90 ms CPU). R7's shadow run measures it with sources on |
+| Receiver idle | 0 % CPU, no timers but the scheduler's sleep | not sampled. Threads and one Condvar sleep by design (R5a) |
+| `docker stop` | inside Docker's 10 s | 0.15 s and 0.16 s with `--init`; 10.14 s without |
+
+Every measured limit holds with room to spare, so the table is unchanged. `mem_limit` stays 256m in `compose.yaml` until
+R7 switches the image (the Kotlin image needs it). The smoke test runs the Rust image at 128m. The process RSS is
+above the container figure because it includes the binary's mapped pages. The cgroup counts those as page cache, and
+not at all when another process read the file first.
+
+**Checks.**
+- In rust/: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (673
+  passed) and `cargo deny check` passed. `python3 golden/api/run.py` matched 1,987 cases, and `python3
+  golden/host/run.py` matched every R5a, R5b and R5c case. No Rust source changed.
+- The musl cross builds of both arches ran on the Mac (`docker/rust/build.sh amd64|arm64` with zig 0.15.2 for macOS,
+  about 20 s each). `file` gave static-pie x86-64 and static aarch64, both stripped.
+- The smoke test's native mode (`smoke.py --native rust/target/release/playd`) passed on the Mac. CI ran the Docker
+  mode.
+- There is no Docker on this Mac, so every image figure comes from CI. No device, real credential, user database or
+  live source was used: the token and setup code are the fresh container's own and are never printed.
+
+**Left for R7.**
+- The Raspberry Pi 4 start-up and memory figures. arm64 was built and checked for static linking, but never run.
+- A collect run with keys: CPU, wall time and network.
+- The shadow week.
+- `mem_limit: 128m` in `compose.yaml` together with the switch of `latest`.
