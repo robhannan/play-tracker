@@ -62,6 +62,7 @@ jobs:
             docker rm "$id" > /dev/null
             echo "== $image"
             file playd
+            echo "playd: $(stat -c %s playd) bytes (the image's only file of any size: its unpacked size)"
             readelf -h playd | grep -E 'Class|Machine|Type'
             if readelf -l playd | grep -q INTERP; then echo "::error::$image: playd has an ELF interpreter"; exit 1; fi
             if readelf -d playd | grep -q NEEDED; then readelf -d playd; echo "::error::$image: playd needs shared libraries"; exit 1; fi

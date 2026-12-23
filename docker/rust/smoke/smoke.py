@@ -318,10 +318,10 @@ def main():
 
         if a.image:
             size = int(sh("docker", "image", "inspect", "-f", "{{.Size}}", a.image).stdout)
-            rows.append(("Image size, amd64", mib(size)))
+            rows.append(("Image size, amd64 (compressed content, as pulled)", mib(size)))
             if a.arm64_image:
                 size = int(sh("docker", "image", "inspect", "-f", "{{.Size}}", a.arm64_image).stdout)
-                rows.append(("Image size, arm64", mib(size)))
+                rows.append(("Image size, arm64 (compressed content, as pulled)", mib(size)))
             took = run.stop()
             rows.append(("Stop again (docker stop, with --init)", f"{took:.2f} s"))
             if took >= STOP_LIMIT:
