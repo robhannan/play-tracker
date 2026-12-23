@@ -1,0 +1,6 @@
+# The nightly ctru-rs 6c51d77 builds with (its CI file still names nightly-2025-07-25, which lacks `allocator_ext`).
+# cargo-3ds builds std for armv6k-nintendo-3ds from rust-src.
+[toolchain]
+channel = "nightly-2026-12-23"
+components = ["rust-src", "rustfmt", "clippy"]
+profile = "minimal"

@@ -255,6 +255,8 @@ play-tracker/
       api/                  the receiver suite: run.py, seed/*.sql, expected/<mode>.jsonl (R4)
       host/                 the host suite: run.py, expected/<section>.json, kotlin-secrets/ (R5)
   mac-agent/                Swift package: play-tracker-agent, Makefile, LaunchAgent template (WP5, backup in WP10)
+  apps/3ds/                 the 3DS uploader (WP17): its own Cargo project (nightly, armv6k-nintendo-3ds, ctru-rs), build.sh → .3dsx and .cia;
+                            README.md has the build, the system access and the on-device checklist
   tools/                    Mac-side tools: push-secret, get-receiver-token, set-mac-agent-token, open-report, restore, story-pin, story-coverage (cargo),
                             import-psn-gdpr, import-play-activity.ts, auth-nintendo.ts, auth-ea.swift, psn-spike.ts, perf-check, keychain.swift
   tv/                       webOS watcher: play-tracker-tv.js (asks for an early run when a console stops; WP6 step 5), install.sh, start.sh, test.js
@@ -5117,3 +5119,52 @@ between sending them so (Playd then shows the bare id until another source names
 loses those days for good. (2) Play recorded while the clock was set back and later forward again lands on days already sent and is not
 sent (the full import would include it, unless those days were already stored). (3) The crate is checked for 32-bit ARM but its tests run
 only on the Mac; S3 builds it for `armv6k-nintendo-3ds`.
+
+### WP17 · S3a · 3DS app skeleton and system access (2026-12-23)
+
+- **What.** `apps/3ds/`: a Rust app on ctru-rs that builds `out/Playd.3dsx` and `out/Playd.cia` with one command
+  (`apps/3ds/build.sh`; `build.sh test` runs the portable tests). A text UI (A upload, X pair, Y check system access,
+  START exit) over a core flow behind two traits: `System` (history, name cache, state load/save, HTTP POST, clock,
+  Wi-Fi; `sys.rs` is the console's, the tests use a fake) and `Planner` (history + names + position → observation batches
+  and a new position), which S3b implements with `rust/crates/playd-3ds`; until then A says the logic is coming. Portable
+  code (state file, pairing rules, clock, flow) has 15 tests on the Mac (`cargo test`; ctru-rs is a `target_os =
+  "horizon"` dependency only). `cargo clippy -D warnings` is clean on both the Mac and the 3DS target.
+- **Tools.** devkitARM r68-1 (gcc 16.1.0), libctru 2.7.1-1, 3dstools 1.3.1-3 (devkitPro pacman, `/opt/devkitpro`);
+  Rust nightly-2026-12-23 (rustc 1.103.0-nightly 7e1da703d, rust-src) pinned in `apps/3ds/rust-toolchain.toml`;
+  cargo-3ds 0.1.5; ctru-rs 0.7.1 / ctru-sys 0.5.0 from git 6c51d77, pinned by `Cargo.lock` (no `rev` in Cargo.toml:
+  pthread-3ds and shim-3ds name the same repo without one, and only one `links = "ctru"` crate may exist). ctru-rs's CI
+  still names nightly-2025-07-25, which lacks `allocator_ext` and fails to build it. makerom 0.19.0 (macOS arm64) and
+  bannertool 1.2.2 (x86_64 only, under Rosetta) are downloaded by `build.sh` into the gitignored `apps/3ds/tools/`,
+  SHA-256 checked. ctrtool 1.3.0 was used once to read the CIA's exheader back.
+- **Artifacts.** `Playd.3dsx` 411,596 bytes, `Playd.cia` 326,080 bytes (release, LTO, `opt-level = "s"`). Title id
+  `000400000FA7D200` (unique id `0xFA7D2`, homebrew range), title "Playd", product code `CTR-H-PLYD`, 256 KiB save.
+  Icon (48×48) and banner (256×128) are scaled from `brand/`.
+- **Play history: the `ptm:play` service.** GetPlayHistoryStart (`0x08080000`), GetPlayHistoryLength (`0x08090000`)
+  and GetPlayHistory (`0x08070082`: start, count, a write buffer of `count × 12` bytes; returns the end index) give the
+  same 12-byte events as `PlayHistory.dat`, read in chunks of 2,048 from the 73,000-event ring. libctru 2.7.1 has
+  wrappers (`PTMPLAYS_*`, added 2025-11), but its `ptmPlaysInit` asks for `"ptm:plays"`: nine characters, one more than
+  a service name can have, and the service is `ptm:play` (Azahar, Panda3DS, 3dmoo and mikage name it so; makerom
+  refuses `ptm:plays` in an RSF). So the app opens `ptm:play` itself and sends the three commands with libctru's
+  headers (taken from disassembling `libctru.a`). RSF: service `ptm:play`. Fallback when the service is refused:
+  `PlayHistory.dat` in PTM's system save (`ARCHIVE_SYSTEM_SAVEDATA2`, path `{NAND, 0x00010022}`; RSF
+  `SystemSaveDataId1: 0x00010022`); its header is read as (start, count), which only the unwrapped case confirms.
+- **Name cache.** `ARCHIVE_SHARED_EXTDATA` with path `{NAND, 0xF000000B, 0x00048000}`, files `/user/idbt.dat` and
+  `/user/idb.dat` (the archive root as a fallback), read as plain files: FS decrypts and unwraps DIFF and VSXE. RSF FS
+  access: CategorySystemApplication, CategoryFileSystemTool, CategoryHomeMenu, CtrNandRo (Luma also patches Process9's
+  archive checks; these keep the app from depending on that).
+- **State.** The app's own save (`ARCHIVE_SAVEDATA`), `/playd.state`, a versioned `key=value` text file (address,
+  token, position, last upload time and summary), committed after each write. A fresh install's save is formatted when
+  FS answers "not formatted" (0xC8A04554) and never on any other error. A `.3dsx` (`envIsHomebrew()`) runs inside the
+  launcher's title, so it keeps state in memory only and says so on screen.
+- **HTTP, Wi-Fi, clock.** httpc (`http:C`): POST with JSON, bearer token, keep-alive off, 15 s timeouts, answers ≤
+  64 KiB. `ac:u` for Wi-Fi (off, not connected, connected). `osGetTime()`: uploads refused before 2011-02-26 or behind
+  the last upload. Pairing: `POST /v1/pair-3ds {"code"}` → `{"token"}` (401 wrong code), address normalised to
+  `http://host:port` (8473 by default, `https://` refused), the keyboard starts from the console's own /24 (`soc:U`).
+  The position moves only when every batch is stored; 401/403 asks to pair again.
+- **Verified only by building.** Every service call and archive above: nothing has run on a console. An emulator check
+  was skipped: Azahar registers `ptm:play` but leaves GetPlayHistory unimplemented. The on-device checklist (what each
+  screen should show, and what to report) is in `apps/3ds/README.md`.
+- **Open.** On the console: the `ptm:play` commands (and whether GetPlayHistory's end index is start + count), the
+  shared extdata path form and folder, whether a CIA's save needs formatting, httpc's POST size limit (S3b should batch).
+  The `Planner` position should name the last event sent rather than an index into the ring, which shifts once it wraps.
+
