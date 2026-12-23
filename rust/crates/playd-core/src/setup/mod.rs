@@ -4,6 +4,7 @@
 //! ([`sign_in_code`]) and the Nintendo Account sign-in ([`nintendo`]).
 
 pub mod nintendo;
+pub mod pair_3ds;
 pub mod sign_in_code;
 
 use crate::http::Http;

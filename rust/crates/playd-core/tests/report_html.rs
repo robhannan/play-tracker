@@ -244,8 +244,12 @@ fn the_phones_card_shows_its_last_send() {
         source("android", t, t, Some(true), None, Some(2)),
         source("steam", t, t, Some(true), None, Some(3)),
         source("gpg", t, t, Some(true), None, Some(1)),
+        source("import:3ds", t, t, Some(true), None, Some(4)),
     ];
     let html = render(&data, "c");
+    // the 3DS uploader (WP17) too, with the 3DS's icon
+    assert!(html.contains("<h3>3DS play history <span class=\"pill ok\">ok</span></h3><p>Last send: "));
+    assert!(html.contains("<span class=\"source-icon nintendo3ds\">"));
     assert!(html.contains("<h3>Android phone <span class=\"pill ok\">ok</span></h3><p>Last send: "));
     // the Mac's Google Play Games push (WP14 part B) is a send too
     assert!(html.contains("<h3>Google Play Games <span class=\"pill ok\">ok</span></h3><p>Last send: "));

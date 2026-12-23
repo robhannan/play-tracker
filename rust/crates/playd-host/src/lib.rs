@@ -9,6 +9,7 @@ mod icons;
 pub mod journal;
 pub mod live_catalogue;
 mod pages;
+pub mod pair_3ds;
 pub mod phases;
 pub mod receiver;
 pub mod replay_cover;

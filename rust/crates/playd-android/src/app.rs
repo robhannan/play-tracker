@@ -203,7 +203,12 @@ impl App {
     }
 
     /// A QR code for the status screen ([`status::qr`]).
+    /// `kind` `3ds` is the 3DS uploader's pairing code instead (WP17, [`status::pair_3ds`]).
     pub fn qr(&self, kind: &str, lan: Option<&str>) -> String {
+        if kind == "3ds" {
+            let secrets = crate::host::ShellSecrets(self.shell.clone());
+            return status::pair_3ds(&secrets, lan, playd_host::now(), &mut playd_host::server_host::random);
+        }
         status::qr(&*self.shell, kind, lan)
     }
 }

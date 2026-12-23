@@ -130,7 +130,7 @@ impl TvStatus {
 
 fn source(s: &ReportSource, zone: &Zone) -> Source {
     let bad = s.last_run_ok == Some(false);
-    let verb = if matches!(s.name.as_str(), "android" | "gpg") {
+    let verb = if matches!(s.name.as_str(), "android" | "gpg" | "import:3ds") {
         "Last send"
     } else {
         "Last good run"

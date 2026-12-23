@@ -6,7 +6,7 @@ use crate::secrets::{self, FileSecrets, KeyError};
 use crate::setup_routes::secure_next_int;
 use playd_core::inbox;
 use playd_core::report::server_panel;
-use playd_core::setup::{self, SetupStore, sign_in_code};
+use playd_core::setup::{self, SetupStore, pair_3ds, sign_in_code};
 use playd_core::zone::Instant;
 use std::io::{IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
@@ -16,8 +16,13 @@ pub const PORT: u16 = 8473;
 pub const RECEIVER_TOKEN: &str = "receiver.token";
 pub const PHONE_TOKEN: &str = "phone.token";
 /// Keys the server keeps for itself: never set or removed by hand.
-const INTERNAL: [&str; 2] = [sign_in_code::KEY, sign_in_code::OWNER];
-const TOKENS: [&str; 2] = [RECEIVER_TOKEN, PHONE_TOKEN];
+const INTERNAL: [&str; 4] = [
+    sign_in_code::KEY,
+    sign_in_code::OWNER,
+    pair_3ds::CODE_KEY,
+    pair_3ds::LIMIT_KEY,
+];
+const TOKENS: [&str; 3] = [RECEIVER_TOKEN, PHONE_TOKEN, pair_3ds::TOKEN];
 
 /// `USAGE`, without the Kotlin server's development-only `golden` command (the corpus stays Kotlin's).
 pub const USAGE: &str = "usage: playd [command]

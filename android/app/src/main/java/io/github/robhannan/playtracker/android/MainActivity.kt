@@ -205,6 +205,7 @@ class MainActivity : Activity() {
         firstButton = button("Show phone link") { showQr(tailscale = false) }.also { addView(it) }
         addView(button("Show Tailscale link") { showQr(tailscale = true) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(12) })
         addView(button("Pair Android phone") { showPairQr() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(12) })
+        addView(button("Pair 3DS") { showPair3ds() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(12) })
     }
 
     private fun qrPanel(): View {
@@ -304,6 +305,22 @@ class MainActivity : Activity() {
             else -> return showNote("This network address can't be used for pairing (it must be a private address).")
         }
         drawQr(q.getJSONArray("rows"), "On the phone, install Playd and open it once, then scan this with the camera and open the link in Playd.")
+    }
+
+    /**
+     * The 3DS uploader's pairing code (WP17): the Rust library makes it (and the 3DS token the first time) and answers the code and the
+     * address to type on the 3DS. Text, as the 3DS can't scan; shown while it works, with the window marked secure, like the QR codes.
+     */
+    private fun showPair3ds() {
+        hideQrNow()
+        val lan = lanIp() ?: return showNote("No network address yet.")
+        val q = Native.qr(this, "3ds", lan) ?: return showNote("Status unavailable.")
+        if (q.optString("error") != "") return showNote("This network address can't be used for pairing (it must be a private address).")
+        val minutes = q.optInt("minutes", 10)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        showNote("In Playd on the 3DS, enter the address ${q.optString("address")} and the code ${q.optString("code")}.\n\nIt works once, for $minutes minutes.")
+        main.removeCallbacks(hideQr)
+        main.postDelayed(hideQr, minutes * 60_000L)
     }
 
     /** [rows] are the code's rows of modules, `#` dark and `.` light. */

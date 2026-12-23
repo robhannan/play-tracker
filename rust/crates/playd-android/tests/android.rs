@@ -429,4 +429,19 @@ fn the_status_screen_and_its_qr_codes() {
     let q: Value = serde_json::from_str(&app.qr("report", Some("192.168.1.40"))).unwrap();
     assert_eq!(q["error"], "token");
     assert!(shell.logged().iter().all(|l| !l.contains(&token)));
+
+    // The 3DS's pairing code (WP17): text, not a QR code, and the token made with the first one.
+    let q: Value = serde_json::from_str(&app.qr("3ds", Some("8.8.8.8"))).unwrap();
+    assert_eq!(q["error"], "address");
+    assert!(shell.secret_get("3ds.token").is_none());
+    let q: Value = serde_json::from_str(&app.qr("3ds", Some("10.0.0.5"))).unwrap();
+    assert_eq!(q["address"], "10.0.0.5:8473");
+    assert_eq!(q["minutes"], 10);
+    let code = q["code"].as_str().unwrap().to_string();
+    assert_eq!(code.len(), 9);
+    let three_ds = shell.secret_get("3ds.token").unwrap();
+    assert_eq!(three_ds.len(), 64);
+    let logged = shell.logged();
+    assert!(logged.iter().any(|l| l.contains("3DS pairing code made")), "{logged:?}");
+    assert!(logged.iter().all(|l| !l.contains(&code) && !l.contains(&three_ds)));
 }

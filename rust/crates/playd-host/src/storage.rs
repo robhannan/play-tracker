@@ -27,6 +27,14 @@ pub fn ingest(host: &dyn Host, rows: &[Observation]) -> playd_db::Result<art::In
     Ok(result)
 }
 
+/// A `runs` row for one accepted batch from a sender (the report's "Last send"); best effort, as the phone's.
+pub fn record_send(host: &dyn Host, source: &str, stored: usize) {
+    let now = host.now().iso();
+    let _ = host
+        .db()
+        .write(|tx| db::record_run(tx, source, &now, &now, None, Some(stored), None));
+}
+
 pub fn store_gpg(host: &dyn Host, p: &gpg::Parsed) -> Result<Response, Response> {
     let start = host.now().iso();
     let result = host.db().write(|tx| db::commit_gpg(tx, p));

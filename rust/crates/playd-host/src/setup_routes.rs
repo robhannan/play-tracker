@@ -10,7 +10,7 @@ use playd_core::{
     receiver::*,
     refresh,
     report::{qr, server_panel},
-    setup::{SetupActions, SetupStore, nintendo, sign_in_code},
+    setup::{SetupActions, SetupStore, nintendo, pair_3ds, sign_in_code},
     sources::ea,
     text::kt_trim,
     zone::{self, Zone},
@@ -55,6 +55,7 @@ pub fn route(head: &Head, input: &mut impl Read, host: &dyn Host) -> Option<Resu
             report_action(head, input, host, |text| server_action(host, &status, text))
         }
         ea::SIGN_IN_PATH => ea_session(head, input, host),
+        playd_core::setup::pair_3ds::PATH => crate::pair_3ds::route(head, input, host),
         "/v1/refresh" => refresh_route(head, input, host),
         _ => return None,
     })
@@ -148,7 +149,7 @@ fn object(text: &str) -> Option<JsonObject> {
     }
 }
 
-/// `ServerActions.handle`: `sign-in`, `pair` and `time-zone`.
+/// `ServerActions.handle`: `sign-in`, `pair`, `pair-3ds` (WP17) and `time-zone`.
 fn server_action(host: &dyn Host, info: &server_panel::ServerStatus, text: &str) -> Result<String, Failed> {
     let o = object(text).ok_or_else(|| invalid("bad request"))?;
     let origin = Some(o.opt_string("origin"))
@@ -192,6 +193,23 @@ fn server_action(host: &dyn Host, info: &server_panel::ServerStatus, text: &str)
                     )
                 })?;
             json!({"svg": server_panel::svg(&code), "address": server_panel::host_port(&base)})
+        }
+        "pair-3ds" => {
+            // The 3DS types the address, so it must be one it can reach without a name: a private IPv4 one over http.
+            let address = info
+                .urls
+                .iter()
+                .cloned()
+                .chain(origin)
+                .find_map(|b| server_panel::lan_address(&b).map(str::to_string))
+                .ok_or_else(|| {
+                    invalid(
+                        "The 3DS connects by this machine's home network address, like http://192.168.1.20:8473. \
+                         Open Settings at that address, or add it to PLAYD_URL.",
+                    )
+                })?;
+            let code = crate::pair_3ds::issue(secrets, host.now(), &mut |b| host.random(b));
+            json!({"code": code, "address": address, "minutes": pair_3ds::VALID / 60})
         }
         "time-zone" => {
             let given = o.opt_string("zone");
@@ -492,5 +510,21 @@ mod tests {
         let answer: Value = serde_json::from_str(&server_action(&host, &https, body).ok().unwrap()).unwrap();
         assert_eq!(answer["address"], "192.168.1.9:8473");
         assert!(message(server_action(&host, &https, r#"{"action":"pair"}"#)).starts_with("The phone app connects"));
+    }
+
+    #[test]
+    fn a_3ds_code_needs_a_private_http_address_and_makes_the_token_once() {
+        let host = fake("pair-3ds", (0..=255).cycle().take(4096).collect());
+        let https = status(&["https://playd.example.test"]);
+        assert!(message(server_action(&host, &https, r#"{"action":"pair-3ds"}"#)).starts_with("The 3DS connects"));
+        assert!(host.get(pair_3ds::TOKEN).is_none(), "nothing made without an address");
+        let body = r#"{"action":"pair-3ds","origin":"http://10.0.0.7:8473"}"#;
+        let answer: Value = serde_json::from_str(&server_action(&host, &https, body).ok().unwrap()).unwrap();
+        assert_eq!(answer["address"], "10.0.0.7:8473");
+        assert_eq!(answer["minutes"], 10);
+        let token = host.get(pair_3ds::TOKEN).unwrap();
+        assert!(host.get(pair_3ds::CODE_KEY).unwrap().contains("\"tries\":0"));
+        server_action(&host, &https, body).ok().unwrap();
+        assert_eq!(host.get(pair_3ds::TOKEN).unwrap(), token);
     }
 }

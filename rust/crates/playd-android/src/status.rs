@@ -85,7 +85,7 @@ pub const PORT: i32 = 8473;
 
 /// A QR code for the status screen: `kind` `report` (the LAN report link, `ReportLink.qr`), `tailscale` (the same
 /// link at the `tailscale.host` name) or `pair` (the phone app's pairing link, `PhonePair.qr`). `lan` is the
-/// SHIELD's private IPv4 address, found by Kotlin. The answer is `{"rows":["#..#",…],"host"}` or `{"error"}`:
+/// SHIELD's private IPv4 address, found by Kotlin. ([`crate::App::qr`] also answers kind `3ds`, [`pair_3ds`].) The answer is `{"rows":["#..#",…],"host"}` or `{"error"}`:
 /// `tailscale` (no valid name stored), `token` (none made yet) or `qr` (too long, or not a private address).
 pub fn qr(shell: &dyn Shell, kind: &str, lan: Option<&str>) -> String {
     let get = |k: &str| {
@@ -128,6 +128,27 @@ pub fn qr(shell: &dyn Shell, kind: &str, lan: Option<&str>) -> String {
         Some(c) => json!({ "rows": rows(&c), "host": host }).to_string(),
         None => err("qr"),
     }
+}
+
+/// The 3DS uploader's pairing code for the status screen (WP17 S1): `{"code","address","minutes"}`, the address being
+/// the SHIELD's private IPv4 one and the receiver's port, or `{"error":"address"}` when there is none. Makes a new
+/// code (replacing any other) and, the first time, the 3DS's token. The code is shown, never logged.
+pub fn pair_3ds(
+    secrets: &dyn playd_host::SecretStore,
+    lan: Option<&str>,
+    now: playd_core::zone::Instant,
+    random: &mut dyn FnMut(&mut [u8]),
+) -> String {
+    let Some(lan) = lan.and_then(phone_pair::lan_host) else {
+        return json!({ "error": "address" }).to_string();
+    };
+    let code = playd_host::pair_3ds::issue(secrets, now, random);
+    json!({
+        "code": code,
+        "address": format!("{lan}:{PORT}"),
+        "minutes": playd_core::setup::pair_3ds::VALID / 60,
+    })
+    .to_string()
 }
 
 fn rows(c: &qr::Code) -> Vec<String> {

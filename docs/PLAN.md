@@ -24,7 +24,7 @@ reply.
 3. Shared rules (all WPs), including the SHIELD performance budget
 4. Contracts: 4.1 repo layout, 4.2 data model (schema version 15), 4.3 source interface, 4.4 receiver API, 4.4a Doze allowlist and job schedule,
    4.5 secrets
-5. Work packages (WP0 to WP16)
+5. Work packages (WP0 to WP17)
 6. Order of work, and which packages are done or open
 7. Decisions from the user
 8. Findings (a log, one subsection per WP or feature; filled in by WPs)
@@ -472,11 +472,12 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | `POST /v1/ea-session` | Phone bearer token only (the receiver token and a cookie get 401) | The phone app's EA sign-in (`core/sources/EaSignIn.kt`): a JSON object of the accounts.ea.com cookies `sid`, `remid`, `_nx_mpcid` (strings; `sid` or `remid` required; nothing else; at most 4 KiB, `Content-Length` required). The receiver tries them once at EA's token endpoint and stores them in the Keystore store (`ea.session`, with any cookie EA rotated) only if EA gave a token, records a good `ea` run and books a catch-up run. Answers `{"stored":1}`; 400 bad body, 422 EA refused, 502 EA not reachable. Never echoes the cookies. The only route that writes a secret over the network |
 | `GET /ea-signin` | none (no data) | Where the report's Settings "Sign in to EA" button points. The phone app's report screen catches it and opens its EA sign-in screen; a browser gets a page saying to use the phone app or `tools/auth-ea.swift` |
 | `POST /v1/sign-in` | none (same-origin only; the home server only, a 404 on the SHIELD) | The home server's sign-in page (`Html.signIn`, `sign-in.ts`; WP15 step 4): `{"code":"ABCD-EFGH"}`, a code from `playd setup-code` (`core/setup/SignInCode.kt`; `Content-Length` required, at most 1 KB). A right code answers 200 with the report's cookie, as the token link sets it, and `{"first":true,"token":<receiver token>}` the first time ever (for the Mac agent), `{"first":false}` after. Wrong, expired, used or never made: the same 403. 503 before there is a receiver token. On the home server a browser without the cookie gets this sign-in page where the SHIELD shows its access-link page |
-| `POST /v1/server` | the report cookie, same-origin and `X-CSRF`, as every report action (the home server only, a 404 on the SHIELD) | Settings' "This server" buttons (`ServerActions`, `settings.ts`; WP15 step 6): `{"action":"sign-in"\|"pair","origin":<the address the browser used>}`. `sign-in` makes a new one-time code ([SignInCode], replacing any other) and answers `{"code","link","svg","minutes"}`: the link opens the sign-in page with the code filled in (`/?code=…`; `sign-in.ts` takes it out of the address and signs in), at `PLAYD_URL`'s first address, else the browser's; `svg` is that link as a QR code. `pair` answers `{"svg","address"}`: the phone app's pairing code (`PhonePair`, the phone token) for the first `http://<private IPv4>:<port>` among `PLAYD_URL`'s addresses and the browser's. 400 with a message when no address fits, or the phone token is not made yet. The log says which was made, never a code or token |
+| `POST /v1/server` | the report cookie, same-origin and `X-CSRF`, as every report action (the home server only, a 404 on the SHIELD) | Settings' "This server" buttons (`ServerActions`, `settings.ts`; WP15 step 6): `{"action":"sign-in"\|"pair","origin":<the address the browser used>}`. `sign-in` makes a new one-time code ([SignInCode], replacing any other) and answers `{"code","link","svg","minutes"}`: the link opens the sign-in page with the code filled in (`/?code=…`; `sign-in.ts` takes it out of the address and signs in), at `PLAYD_URL`'s first address, else the browser's; `svg` is that link as a QR code. `pair` answers `{"svg","address"}`: the phone app's pairing code (`PhonePair`, the phone token) for the first `http://<private IPv4>:<port>` among `PLAYD_URL`'s addresses and the browser's. 400 with a message when no address fits, or the phone token is not made yet. `pair-3ds` (WP17) answers `{"code","address","minutes"}`: a new 3DS pairing code (replacing any other) and the first such address as `host:port`, to type on the 3DS; 400 when no address fits (no code is made then). The log says which was made, never a code or token |
+| `POST /v1/pair-3ds` | none (the code is the credential) | The 3DS uploader pairs (WP17): `{"code":"ABCD-EFGH"}` (`Content-Length` required, at most 1 KiB; case, spaces and dashes ignored) answers `{"token":<3ds.token>}` and uses the code up. Wrong, expired, used, replaced or never made: a bare 401 (`{"error":"unauthorized"}`). Over 10 tries in a minute while a code exists: 429. 400 for a body that is not `{"code":<string>}`. The log says only "3DS paired". See "3DS token" below |
 | `POST /v1/report-session` | Phone bearer token only (the receiver token gets 401) | The phone app's report screen signs in: no body read; answers `{"cookie":"pt_session","session":<value>,"max_age":2592000}`, the value the report link's cookie holds (derived from the receiver token, never the token). 401 before there is a receiver token. WP14 "Report screen in the phone app" |
 | `POST /v1/android-icon/<package>` | Phone bearer token | One 144×144 PNG up to 96 KiB for a known Android game |
 | `GET /v1/android-icon/<package>` | Report session cookie | Cached PNG, private for one hour |
-| `POST /v1/observations` | `Authorization: Bearer <receiver token>`, or the phone-only token (`phone.token`, 4.5) for a batch of `android` sessions only (anything else with it: 403) | JSON array of observations (4.3 shape, `source` `mac`, `tv` or `android`, or `import:<name>` (`[a-z0-9-]{1,32}`) with kind `total` or `daily`; each with a `dedupe_key`). Returns `{ "stored": n, "duplicates": m }`. Senders delete from their spool only after a 200 |
+| `POST /v1/observations` | `Authorization: Bearer <receiver token>`, or the phone-only token (`phone.token`, 4.5) for a batch of `android` sessions only, or the 3DS token (`3ds.token`) for a batch of `import:3ds` `daily` `nintendo3ds` rows only (anything else with either: 403) | JSON array of observations (4.3 shape, `source` `mac`, `tv` or `android`, or `import:<name>` (`[a-z0-9-]{1,32}`) with kind `total` or `daily`; each with a `dedupe_key`). Returns `{ "stored": n, "duplicates": m }`. Senders delete from their spool only after a 200 |
 | `GET /` | `?t=<token>` (answered with an HttpOnly, SameSite=Lax cookie and a 303 to `/`) or that cookie; otherwise a 401 page with no data | The report page (WP9) |
 | `POST /v1/resolve` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A user decision from the report (merge, split, primary, reset, assign, hide, restore; body in `core/report/Resolve.kt`) → `alias`/`assign`/`visibility` observations, then a synchronous derive; answers `{"stored":n}` |
 | `GET /v1/export?since=<id>&limit=<n>` | bearer token only (no cookie) | Observations with id > since in id order as JSON Lines (`application/x-ndjson`), one line per stored row: `id, source, kind, observed_at, source_game_id, title, platform, payload (object), dedupe_key`. A page holds at most `limit` (default and cap 5000) rows and about 2 MB; `X-Last-Id` (id of the last row sent, or `since` when none), `X-More` (`1` when more rows follow) and `X-Count` say how to ask for the next. Streamed from a cursor, no `Content-Length`. WP10 backup |
@@ -510,6 +511,22 @@ accepts it for Android icon uploads and on `POST /v1/observations` for a batch w
 It reaches the phone only in the pairing QR code (TV screen, "Pair Android phone", hidden after 60 s, window marked secure), as
 `playd-pair://pair?h=<private IPv4>&p=<port>[&ts=<MagicDNS name>]&t=<token>` (`core/report/PhonePair.kt`). Each accepted batch with `android`
 observations also writes a `runs` row (source `android`, ok, count = stored), which the report's Sources section shows as the phone's "Last send".
+
+**3DS token (WP17 S1, 2026-12-23).** `3ds.token` (32 random bytes, hex) is made with the first 3DS pairing code, on either host
+(`playd_core::setup::pair_3ds`, `playd_host::pair_3ds`). The receiver accepts it only on `POST /v1/observations` for a batch whose every
+observation is source `import:3ds`, kind `daily`, platform `nintendo3ds` (what `tools/import-3ds` makes): any other batch is a 403; every
+other route (restore, export, report, report-session, setup, icons, decisions) treats it as a wrong token (401). Each accepted batch writes
+a `runs` row (source `import:3ds`, ok, count = stored), shown as the 3DS's "Last send" in Sources and on the TV screen; the receiver
+token's batches (`tools/import-3ds`) write none. The 3DS cannot read a QR code well and 64 hex digits are too many to type, so it pairs by
+a short code: Settings "This server", "Pair a 3DS" on the home server (`POST /v1/server`, `pair-3ds`), or "Pair 3DS" on the SHIELD's
+status screen (`Native.qr(…, "3ds", lan)`, made in Rust), each showing the code with the address to type (the same private IPv4 rule as
+the phone's pairing). A code is 8 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no 0/O/1/I/L), shown `ABCD-EFGH`, valid 10
+minutes, one use; a new code replaces the old. Only its hash is kept (secret `3ds.pair.code`, with its expiry and wrong tries); 5 wrong
+tries void it, and at most 10 tries a minute count across codes (`3ds.pair.limit`), so 31⁸ codes cannot be guessed. A try with no code
+made counts and writes nothing. The 3DS sends `POST /v1/pair-3ds` and keeps the token (in its own save data). Neither a code nor the
+token is ever logged: the log says "3DS pairing code made", "3ds token generated" and "3DS paired". A new code pairs the same token; to
+revoke it, push a new 64-hex value (`tools/push-secret 3ds.token` on the SHIELD, `playd secret set 3ds.token` on the home server) and
+pair the 3DS again.
 
 ### 4.4a Doze allowlist (set once per install)
 
@@ -553,6 +570,8 @@ Debug builds only act on these files in `files/` (made with `run-as`, never in a
 | `ea.session` | EA app sign-in: the accounts.ea.com cookies `sid`, `remid`, `_nx_mpcid` as a JSON object (remid lasts months) | the phone app's EA sign-in screen (report Settings, Accounts) through `POST /v1/ea-session`; or `swift tools/auth-ea.swift` on the Mac (Keychain copy, then push-secret). Afterwards the app saves the cookies EA rotates on each run |
 | `receiver.token` | token for 4.4 | the app, on first start; read with `tools/get-receiver-token` (debug build) |
 | `phone.token` | the phone app's token for icon uploads and Android sessions (4.4) | the app, on first start; shown only in the TV's pairing QR code. Revoke by pushing a new 64-hex value with `tools/push-secret phone.token` and pairing again |
+| `3ds.token` | the 3DS uploader's token for its `import:3ds` play days (4.4, WP17) | the app, with the first 3DS pairing code; given to the 3DS only by `POST /v1/pair-3ds`. Revoke by pushing a new 64-hex value with `tools/push-secret 3ds.token` (home server: `playd secret set 3ds.token`) and pairing again |
+| `3ds.pair.code`, `3ds.pair.limit` | the current 3DS pairing code's hash, expiry and wrong tries; the tries this minute | the app; never set by hand |
 
 Where each credential comes from: Steam steamcommunity.com/dev/apikey (the profile's Game details must be Public); SteamGridDB, profile preferences, API;
 IGDB a Twitch application at dev.twitch.tv/console; PSN the `npsso` value shown at `https://ca.account.sony.com/api/v1/ssocookie` when signed in at playstation.com;
@@ -1151,6 +1170,21 @@ Rust and 3 to 5 weeks of agent work, most of it in the report.
   from two processes, and `JdbcSql` assumes it is the only writer, so the plan compares the two servers side by side instead and switches
   the whole server at once.
 
+### WP17 · 3DS uploader
+
+A homebrew app on the Nintendo 3DS (installed as a CIA) reads the console's play history and posts the same `import:3ds` `daily`
+observations as `tools/import-3ds` straight to the receiver (docs/LEGACY-CONSOLES.md, "Ongoing uploads"). It never gets the receiver
+token: it pairs for a narrow 3DS token instead (4.4, "3DS token").
+
+- **S1 · Server token and pairing.** `3ds.token`, accepted only for `import:3ds` daily `nintendo3ds` batches (anything else 403, other
+  routes 401), a `runs` row per accepted batch ("Last send"); pairing by a short typed code from Settings "This server" (home server) or
+  the SHIELD's status screen, exchanged at `POST /v1/pair-3ds`; tests and golden suites. Done 2026-12-23 (section 8, "WP17 · S1").
+- **S2 · Shared Rust crate for the 3DS logic.** The parsing of `PlayHistory.dat` and the title cache and the day building of
+  `tools/import-3ds`, in a `no_std`-friendly crate the 3DS app and a Mac test share, checked against `tools/import-3ds` on the same input.
+- **S3 · The 3DS app.** Enter the address and code once, keep the token in the app's own save data, send only days after the last upload
+  (not the current day), refuse while the clock looks wrong; plain `http://` on the LAN.
+- **S4 · On-device check with the user.** Install the CIA, pair, send, and see the days and the 3DS's "Last send" in the report.
+
 ## 6. Order of work
 
 ```
@@ -1165,6 +1199,7 @@ WP12 performance: after WP0, and again after the sources and report
 WP13 TV Home card: later, only when the user asks
 WP15 home server (Docker): any time; its steps go in order
 WP16 Rust rewrite: after WP15, only when the user asks
+WP17 3DS uploader: after WP11's 3DS import; S1 to S4 in order
 ```
 
 - WP0 first, alone: it fixes the contracts.
@@ -1194,6 +1229,7 @@ WP16 Rust rewrite: after WP15, only when the user asks
 | WP14 Android phone | Part A built and unit-tested 2026-12-17 (`android/phone`, SHIELD accepts `android` sessions with a phone-only token; see "WP14 · Part A" in section 8); **not yet installed or checked live** on the phone and SHIELD. Part B: spike done (only the own-account master token works); per decision 9a the Mac fetches and pushes (`tools/gpg.ts push`) and the SHIELD consumes it (`POST /v1/gpg`, built, installed and pushed live 2026-12-17: 37 games, 245 achievements; see "WP14 · Part B: SHIELD consumer"); daily launchd push (`tools/gpg.plist`) to install after merge |
 | WP15 home server (Docker) | Planned 2026-12-22. Step 1 (Gradle split, `:core` module) done and running on the SHIELD (PR #78). Step 2 (`SqlDb` interface, the database in core) done and running on the SHIELD (PR #81). Step 3a (the glue into core behind `Host`) done and running on the SHIELD (PR #82). Step 3b (`:server`) built, tested and run on the Mac against the SHIELD's observations (PR #85). Step 4 (sign-in codes, secrets CLI) built and tested on the Mac (PR #86). Step 5 (image, compose file, CI, README) built and run in Docker on the Mac against the SHIELD's observations, inside the server budget (PR #87). Step 6 (Settings "This server", sign-in and pairing codes, `PLAYD_URL`, neutral wording) built and tested on the Mac. Step 6 merged (PR #88). The time zone setting built and tested on the Mac. Still open: checking the phone app and the Mac agent against a server |
 | WP16 Rust rewrite | Started 2026-12-22 (decisions 10 and 11). R0 to R6 and R8 merged 2026-12-23; R7 replaced by decision 13; the Kotlin `:core` and `:server` deleted in the cleanup after R8 (tests and golden files Rust-owned, the Rust image is `latest`). The R8 SHIELD install is the user's |
+| WP17 3DS uploader | S1 (server token and pairing code) built and tested on the Mac 2026-12-23; S2 to S4 open |
 
 What needs the user, by WP: Steam key and profile visibility (WP1); NPSSO (WP2); OpenXBL key (WP3);
 Parental Controls app linked plus a Nintendo sign-in (WP4); a short test session per platform (WP1–WP6); whether the TV
@@ -4957,3 +4993,58 @@ the observations and moves the 33 minutes to 2026-12-22. Test:
 signature (`api/run.py --bless`, `host/run.py --bless`).
 
 **Limit.** A play that ends just before midnight and is first seen by the run after it is dated the next day.
+
+### WP17 · S1 · 3DS token and pairing code (2026-12-23)
+
+**Built.** The server side of the 3DS uploader (WP17), on both hosts, Rust only apart from one Kotlin button.
+
+- **Core** `playd_core::setup::pair_3ds`: the code (8 of `sign_in_code::ALPHABET`, which already leaves out 0/O/1/I/L; shown `ABCD-EFGH`;
+  input normalised as the sign-in code's), `issue` (makes `3ds.token` from 32 random bytes when there is no valid one, then a code
+  replacing any other; only a SHA-256 of `playd 3ds pair\n<code>` is kept, with the expiry and tries) and `redeem` (`Token`, `Refused`,
+  `Limited`). Picking a character rejects the biased top of a random byte. A shared `LOCK` serialises issuing and redeeming, since on the
+  SHIELD the status screen and the receiver run in one process.
+- **Host** `playd_host::pair_3ds`: `issue` over the secrets store (logs "3ds token generated" the first time and "3DS pairing code made"),
+  and the route `POST /v1/pair-3ds` (no auth, 1 KiB, 200 `{"token"}`, bare 401, 429 over the minute's limit, 400 bad body; logs "3DS
+  paired"). `POST /v1/observations` now tells three senders apart (receiver, phone, 3DS); the 3DS token's batch must be all
+  `import:3ds`/`daily`/`nintendo3ds` (403 "the 3DS token may only send 3DS play days"), and an accepted one records a `runs` row
+  (`storage::record_send`). Every other route compares only the receiver or phone token, so the 3DS token is a wrong token there (401).
+  `reason(429)` is "Too Many Requests".
+- **Home server:** Settings "This server", Devices card, a third button "Pair a 3DS" (`pair-3ds` action of `POST /v1/server`): the
+  answer is the code, `host:port` of the first private-IPv4 `http` address among `PLAYD_URL`'s and the browser's
+  (`server_panel::lan_address`, the phone pairing's rule), and the minutes; `settings.ts` shows it as text (no QR) for those 10 minutes.
+  The CLI treats `3ds.token` as a token (`playd secret set 3ds.token` takes only 64 hex; `secret delete` refuses it) and the two code keys
+  as Playd's own.
+- **SHIELD:** status screen button "Pair 3DS" calls the existing `Native.qr(…, "3ds", lan)` (no new JNI function), which `App::qr` routes to
+  `status::pair_3ds`: the code, `<lan>:8473` and the minutes, or `{"error":"address"}` without a private address (no code made then).
+  The note stays up for the code's 10 minutes with the window marked secure, like the QR codes.
+- **Sources:** `import:3ds` shows "Last send" (report and TV screen) with the 3DS icon.
+
+**Decisions.**
+- **The token is made with the first code, not at start.** The SHIELD's tokens are made by the Kotlin shell at start (`Secrets.kt`); making
+  this one in Rust when first needed keeps the new logic out of Kotlin and is the same on both hosts. A user who never pairs a 3DS has no
+  3DS token at all.
+- **The minute's limit is in the secrets store, not in memory**, so it holds across codes and processes (the SHIELD's activity issues,
+  its service redeems) and tests stay independent. It is written only while a code exists, so tries against no code cost nothing; at
+  most 5 wrong tries per code and 10 tries a minute in all. A try over the limit gets 429 rather than 401, so the 3DS can say "wait a
+  minute" instead of "wrong code"; it reveals nothing about the code.
+- **The 3DS token's scope is the three fields** the plan named (source, kind, platform); `source_game_id` and `dedupe_key` shapes are
+  left to the parser, as for the phone. A 3DS token batch cannot touch another source's keys anyway.
+- **Only 3DS-token sends write a `runs` row**, so "Last send" means the 3DS itself; `tools/import-3ds` (receiver token) writes none, as
+  before.
+
+**Tests (2026-12-23).** `cd rust && cargo test --locked`: all pass, including `pair_3ds` unit tests in core (one use with case and
+dashes ignored, expiry at 10 minutes, a new code replacing the old and keeping the token, 5 wrong tries void, 10 a minute across codes,
+no writes without a code, a pushed token kept and a malformed one replaced), `server_panel::lan_address`, a `setup_routes` test (no address
+→ no code and no token; the token made once), `playd-host/tests/three_ds.rs` over a real socket (Settings code → `/v1/pair-3ds` → token;
+used, replaced and expired codes 401; 400 and 413; 5 wrong tries void; 429 then 200 after a minute; the 3DS batch stored with a `runs`
+row per batch; mixed platform, kind and source 403 with nothing stored; the phone token cannot send them; restore, export, gpg,
+report-session, ea-session, resolve, setup, server, goals, android-icon and `/?t=` all 401), `playd-android/tests/android.rs`
+(the status screen's `3ds` kind: address error, code, address, token made, nothing logged but the line) and `report_html` (the 3DS card's
+"Last send"). `python3 golden/api/run.py`: new cases for `/v1/pair-3ds` (both modes) and, on the home server, the `pair-3ds` action, the
+exchange, the token's 403s and 401s, and one accepted batch at the very end (so earlier game ids stay); re-blessed, the diff checked to be
+only those cases, the secrets snapshots now holding the 3DS keys, and the report page's new bytes. `golden/pages` re-blessed for the
+settings script and the new button only. `python3 golden/host/run.py`, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D
+warnings`, `crates/playd-android/jvm-check/run.sh` and `./gradlew :app:compileDebugKotlin`: pass. Nothing installed; no device touched.
+
+**Open.** S2 to S4. The 3DS app should treat 429 as "wait a minute" and 401 as "ask for a new code"; it keeps the token in its own save
+data and re-pairs on a 401 from `/v1/observations`.

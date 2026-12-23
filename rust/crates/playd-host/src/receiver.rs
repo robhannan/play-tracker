@@ -19,6 +19,21 @@ use std::{
 
 const MAX_CONCURRENT: usize = 8;
 
+/// Who sent a batch of observations: the full token, or one of the narrow ones (4.4).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sender {
+    Receiver,
+    Phone,
+    ThreeDs,
+}
+
+const THREE_DS_SOURCE: &str = "import:3ds";
+
+/// The 3DS token's scope (WP17): its own play days, exactly what `tools/import-3ds` sends.
+fn three_ds_may_store(o: &Observation) -> bool {
+    o.source == THREE_DS_SOURCE && o.kind == Kind::Daily && o.platform.as_deref() == Some("nintendo3ds")
+}
+
 // Release the slot even if the worker panics or spawning fails.
 struct Worker(Arc<AtomicUsize>);
 impl Drop for Worker {
@@ -143,10 +158,17 @@ fn route(head: &Head, input: &mut impl Read, host: Arc<dyn Host>) -> Result<Resp
         ("POST", p) if crate::catalogue::PATHS.contains(&p) => crate::catalogue::route(head, input, host.as_ref(), p),
         ("POST", "/v1/observations" | "/v1/restore") => {
             let restore = path == "/v1/restore";
-            let phone = !matches_token(&host.receiver_token(), head.bearer());
-            if phone && (restore || !matches_token(&host.phone_token(), head.bearer())) {
+            let sender = if matches_token(&host.receiver_token(), head.bearer()) {
+                Sender::Receiver
+            } else if restore {
                 return Err(UNAUTHORIZED.into());
-            }
+            } else if matches_token(&host.phone_token(), head.bearer()) {
+                Sender::Phone
+            } else if matches_token(&crate::pair_3ds::token(host.as_ref()), head.bearer()) {
+                Sender::ThreeDs
+            } else {
+                return Err(UNAUTHORIZED.into());
+            };
             let bytes = body(head, input, MAX_BODY)?;
             let text = String::from_utf8_lossy(&bytes);
             let rows = if restore {
@@ -155,11 +177,20 @@ fn route(head: &Head, input: &mut impl Read, host: Arc<dyn Host>) -> Result<Resp
                 Observation::parse_array(&text, true)
             }
             .map_err(|e| Response::error(400, &e.0))?;
-            if phone && rows.iter().any(|r| r.source != "android" || r.kind != Kind::Session) {
-                return Err(Response::error(403, "the phone token may only send android sessions"));
+            match sender {
+                Sender::Phone if rows.iter().any(|r| r.source != "android" || r.kind != Kind::Session) => {
+                    return Err(Response::error(403, "the phone token may only send android sessions"));
+                }
+                Sender::ThreeDs if !rows.iter().all(three_ds_may_store) => {
+                    return Err(Response::error(403, "the 3DS token may only send 3DS play days"));
+                }
+                _ => {}
             }
             let result =
                 crate::storage::ingest(host.as_ref(), &rows).map_err(|_| Response::error(500, "storage failed"))?;
+            if sender == Sender::ThreeDs {
+                crate::storage::record_send(host.as_ref(), THREE_DS_SOURCE, result.stored);
+            }
             Ok(Response::json(
                 200,
                 json!({"stored":result.stored,"duplicates":result.duplicates}),
