@@ -119,8 +119,12 @@ All integers little-endian; times count from 2000-01-01 in console local time (n
 
 ## Switch 1
 
-- Already in play-tracker: rough "played N hours or more" totals for 12 Switch 1 games (WP11 screenshot import, no
+- Already in play-tracker: rough "played N hours or more" totals for 16 Switch 1 games (WP11 screenshot and video imports, no
   dates). Parental Controls (WP4) is linked to the Switch 2 only.
+- **Play Activity screen (user page):** Switch 1 and Switch 2 seem to share the account's play data (the Switch 1 lists
+  Mario Kart World), with each console showing its own copy, which may be older. Only about 20 games are shown, the most
+  recently played. To get the "N hours or more" figure for an older game, just launch it so it comes back to the list
+  (PLAN WP11, follow-up of 2026-12-23).
 - **1. Nintendo data request:** reportedly includes Switch play records. PLAN already plans to import it under WP11
   ("when it arrives", not imported yet). Check it first: it may cover Switch 1 history with no hacking.
 - **2. Ongoing:** if the Switch 1 is still played, link it to the same Parental Controls app. Check `NintendoParse`
