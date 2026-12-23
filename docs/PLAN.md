@@ -2886,7 +2886,9 @@ turns it into "Remove from played? Remove · Cancel" on the page; on Remove, `ga
 game isn't marked played, and come back if it is marked again. Start Playing pages, which share that row, don't get the link.
 The first version asked with `confirm()`, and in the phone app the link did nothing: `ReportActivity`'s WebView has no `WebChromeClient`, and
 without one a WebView answers `confirm()` with false and shows nothing. The goals editor's "Remove the goals and their progress?" and Share's
-`window.prompt` fallback have the same problem in the app.
+`window.prompt` fallback had the same problem in the app, so `ReportActivity` now has a `WebChromeClient` (`Chrome`) that shows `alert`,
+`confirm` and `prompt` as platform `AlertDialog`s (back or a tap outside counts as Cancel). The played link keeps its on-page question,
+which needs no phone app update.
 
 ### EA app source (2026-12-21)
 
