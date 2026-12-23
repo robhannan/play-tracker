@@ -38,6 +38,9 @@ All times use the corpus clock and London zone. Only placeholder tokens and mask
 - Export checks close-delimited NDJSON one parsed row at a time in id order, with cursor headers, empty and
   capped pages, and a page cut by UTF-8 byte length. GPG covers 2,000 games and 20,000 items. Icon tests compare
   the actual stored and downloaded bytes for both a small image and an image spanning three IDAT chunks.
+- Report decisions (`decision_cases`): resolve, art, story, goal and preference refusals and writes, ids taken by a refused
+  resolve, ordering within and across requests, attaching games added by hand, the synchronous derive and story runs, and
+  reloaded report, game and achievements pages after each group of edits.
 
 - Setup, Nintendo sign-in, the phone's EA sign-in, sign-in codes, Settings' server buttons and the TV's refresh run
   against fakes in both hosts: a secret store, a scheduler that records bookings, an HTTP client that answers by the

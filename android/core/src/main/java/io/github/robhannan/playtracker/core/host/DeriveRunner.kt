@@ -33,15 +33,17 @@ object DeriveRunner {
      * details and story decisions do not touch derive's signature, so this is the one place after the achievement phase and after the receiver's writes that
      * keeps them current. Cheap when nothing changed.
      */
-    fun runNow(c: Host, force: Boolean = false): Stats? = synchronized(runLock) {
-        val s = deriveNow(c, force)
-        runCatching { StoryRunner.run(c) }
+    fun runNow(c: Host, force: Boolean = false): Stats? = runNow(c.db, force)
+
+    /** [runNow] on the database alone; the API suite fixes [clock] (the property, which is also the default here). */
+    fun runNow(db: Db, force: Boolean = false, clock: () -> Instant = DeriveRunner.clock): Stats? = synchronized(runLock) {
+        val s = deriveNow(db, force, clock)
+        runCatching { StoryRunner.run(db) }
         s
     }
 
-    private fun deriveNow(c: Host, force: Boolean): Stats? {
+    private fun deriveNow(db: Db, force: Boolean, clock: () -> Instant): Stats? {
         debounce.started(Platform.elapsedMs())
-        val db = c.db
         val started = clock()
         val cpu0 = Platform.cpuMs()
         return try {

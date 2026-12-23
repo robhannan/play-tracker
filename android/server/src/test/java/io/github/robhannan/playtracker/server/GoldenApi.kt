@@ -17,6 +17,7 @@ import io.github.robhannan.playtracker.core.host.ReportWeb
 import io.github.robhannan.playtracker.core.host.SecretStore
 import io.github.robhannan.playtracker.core.host.ServerActions
 import io.github.robhannan.playtracker.core.host.ServerInfo
+import io.github.robhannan.playtracker.core.host.StoryRunner
 import io.github.robhannan.playtracker.core.report.*
 import io.github.robhannan.playtracker.server.golden.Golden
 import io.github.robhannan.playtracker.server.golden.GoldenData
@@ -166,13 +167,21 @@ fun main(args: Array<String>) {
         override val signInByCode = home
         override val server = info
     }
+    // Report decisions run derive and story inside the request, as in production. Ids are numbered per process.
+    val ids = java.util.concurrent.atomic.AtomicLong()
+    val decisions = ReportWeb.Decisions(db, { now }, { "fixture-${ids.incrementAndGet()}" },
+        { DeriveRunner.runNow(db, clock = { now }) }, { StoryRunner.forGame(db, it) })
     val hooks = WebHooks(
         now = { now },
         page = { csrf ->
             val data = ReportQueries.load(sql, now, listOf("steam", "psn", "xbox", "nintendo", "derive"))
             Html.render(data, csrf, Golden.ZONE, Golden.shown(), if (home) Golden.status(db) else null)
         },
-        resolve = { error("no writes") },
+        resolve = decisions::resolve,
+        artChoice = decisions::art,
+        storyChoice = decisions::story,
+        goalChoice = decisions::goal,
+        prefChoice = decisions::pref,
         game = { key, csrf ->
             ReportWeb.gamePage(sql, key, csrf, { now },
                 { Db.savedIgdbDetail(sql, it) }, { entry, url -> db.savedArt(entry, url).second })

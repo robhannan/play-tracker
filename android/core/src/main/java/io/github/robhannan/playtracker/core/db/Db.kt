@@ -129,7 +129,7 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
      * `POST /v1/art` (the report's artwork controls): stores the choice as `art` observations (one per key, stamped after every earlier one) and applies it
      * to the tables, in one transaction. Returns the number of keys handled.
      */
-    fun storeArtChoice(choice: Resolve.ArtChoice, now: Instant = Instant.now()): Int {
+    fun storeArtChoice(choice: Resolve.ArtChoice, now: Instant = Instant.now(), newId: () -> String = { java.util.UUID.randomUUID().toString() }): Int {
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -139,9 +139,9 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
             val image = choice.imageChoice
             val igdb = choice.igdb
             insertIn(db, when {
-                image != null -> image.observations(choice.keys, start)
-                igdb != null -> IgdbPins.toObservations(choice.keys, igdb, start)
-                else -> ArtDecisions.toObservations(choice, start)
+                image != null -> image.observations(choice.keys, start, newId)
+                igdb != null -> IgdbPins.toObservations(choice.keys, igdb, start, newId)
+                else -> ArtDecisions.toObservations(choice, start, newId)
             })
             replayArt()
             db.setTransactionSuccessful()
@@ -156,7 +156,7 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
      * earlier one (so it is the latest), and returns the id of the game it is about. Throws [InvalidObservation] for a key no game has or an achievement of
      * another game. The caller recomputes that game's result.
      */
-    fun storeStoryOverride(o: io.github.robhannan.playtracker.core.ach.StoryOverride, now: Instant = Instant.now()): Int {
+    fun storeStoryOverride(o: io.github.robhannan.playtracker.core.ach.StoryOverride, now: Instant = Instant.now(), newId: () -> String = { java.util.UUID.randomUUID().toString() }): Int {
         val db = writableDatabase
         val gameId = db.rawQuery("SELECT game_id FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(o.game.source, o.game.sourceGameId))
             .use { if (it.moveToFirst()) it.getInt(0) else throw InvalidObservation("unknown game key") }
@@ -168,7 +168,7 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
             val last = db.rawQuery("SELECT MAX(observed_at) FROM observations WHERE kind = 'story'", null).use { if (it.moveToFirst()) it.getString(0) else null }
                 ?.let { runCatching { Instant.parse(it) }.getOrNull() }
             val start = if (last != null && !last.isBefore(now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) last.plusSeconds(1) else now
-            insertIn(db, listOf(io.github.robhannan.playtracker.core.ach.StoryOverrides.toObservation(o, start)))
+            insertIn(db, listOf(io.github.robhannan.playtracker.core.ach.StoryOverrides.toObservation(o, start, newId)))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -176,10 +176,10 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
         return gameId
     }
 
-    fun storePlayedCompletion(o: io.github.robhannan.playtracker.core.ach.StoryOverride) = storeListDecision(Kind.STORY) { db, at ->
+    fun storePlayedCompletion(o: io.github.robhannan.playtracker.core.ach.StoryOverride, now: Instant = Instant.now(), newId: () -> String = { java.util.UUID.randomUUID().toString() }) = storeListDecision(Kind.STORY, now) { db, at ->
         if (o.action != StoryAction.FINISHED && o.action != StoryAction.RESET) throw InvalidObservation("Invalid completion action")
         if (playedGames(db).values.none { it.pageKey == o.game }) throw InvalidObservation("unknown game key")
-        listOf(StoryOverrides.toObservation(o, at))
+        listOf(StoryOverrides.toObservation(o, at, newId))
     }
 
     /**
@@ -188,7 +188,7 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
      * rating and favourite carry over when the tracked game has none; its Completed carries over when the tracked game isn't completed; then the
      * entry is removed (as "not played"), so the Library shows one game. Returns the tracked game's id and whether a story decision was stored.
      */
-    fun attachPlayed(played: KeyRef, tracked: KeyRef, now: Instant = Instant.now()): Pair<Int, Boolean> {
+    fun attachPlayed(played: KeyRef, tracked: KeyRef, now: Instant = Instant.now(), newId: () -> String = { java.util.UUID.randomUUID().toString() }): Pair<Int, Boolean> {
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -221,9 +221,9 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
             val finished = DbStoryStore(db).playedCompletions()[played]?.state == io.github.robhannan.playtracker.core.ach.StoryState.FINISHED
             val story = finished && DbStoryStore.result(db, gameId)?.state != io.github.robhannan.playtracker.core.ach.StoryState.FINISHED
             val prefAt = stampAfter(db, Kind.PREF, now)
-            insertIn(db, prefs.map { io.github.robhannan.playtracker.core.prefs.Prefs.toObservation(it, prefAt) } +
-                listOfNotNull(if (story) StoryOverrides.toObservation(StoryOverride(tracked, StoryAction.FINISHED), stampAfter(db, Kind.STORY, now)) else null) +
-                entry.copy(played = false).observation(stampAfter(db, Kind.PLAYED, now)))
+            insertIn(db, prefs.map { io.github.robhannan.playtracker.core.prefs.Prefs.toObservation(it, prefAt, newId) } +
+                listOfNotNull(if (story) StoryOverrides.toObservation(StoryOverride(tracked, StoryAction.FINISHED), stampAfter(db, Kind.STORY, now), newId) else null) +
+                entry.copy(played = false).observation(stampAfter(db, Kind.PLAYED, now), newId()))
             db.setTransactionSuccessful()
             return gameId to story
         } finally {
@@ -272,11 +272,11 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
         keys.map { choice.copy(game = it).observation(at) }
     }
 
-    private fun storeListDecision(kind: Kind, rows: (SqlDb, Instant) -> List<Observation>) {
+    private fun storeListDecision(kind: Kind, now: Instant = Instant.now(), rows: (SqlDb, Instant) -> List<Observation>) {
         val db = writableDatabase
         db.beginTransaction()
         try {
-            insertIn(db, rows(db, stampAfter(db, kind, Instant.now())))
+            insertIn(db, rows(db, stampAfter(db, kind, now)))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -295,7 +295,7 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
      * or progress on a story goal, also stores the story decision the list implies when it differs from the one in force ([Goals.storyDecision]). Returns the
      * game id and whether a story decision was stored (the caller then recomputes that game's story).
      */
-    fun storeGoal(d: io.github.robhannan.playtracker.core.goals.GoalDecision, now: Instant = Instant.now()): Pair<Int, Boolean> {
+    fun storeGoal(d: io.github.robhannan.playtracker.core.goals.GoalDecision, now: Instant = Instant.now(), newId: () -> String = { java.util.UUID.randomUUID().toString() }): Pair<Int, Boolean> {
         val goals = io.github.robhannan.playtracker.core.goals.Goals
         val db = writableDatabase
         val gameId = db.rawQuery("SELECT game_id FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(d.game.source, d.game.sourceGameId))
@@ -313,7 +313,7 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
                 if (before == null) throw InvalidObservation("this game has no goals")
                 if (before.goals.none { it.def.id == d.goal }) throw InvalidObservation("unknown goal")
             }
-            val obs = goals.toObservation(d, stampAfter(db, Kind.GOAL, now))
+            val obs = goals.toObservation(d, stampAfter(db, Kind.GOAL, now), newId)
             insertIn(db, listOf(obs))
             if (goals.touchesStory(d, before)) {
                 val after = goals.sheet(stored + io.github.robhannan.playtracker.core.goals.StoredGoal(Long.MAX_VALUE, obs.observedAt, d))
@@ -321,7 +321,7 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
                 if (want != null) {
                     val current = io.github.robhannan.playtracker.core.ach.StoryOverrides.latestFor(DbStoryStore(db).overrides(), keys)
                     if (goals.storyDiffers(want, current)) {
-                        insertIn(db, listOf(io.github.robhannan.playtracker.core.ach.StoryOverrides.toObservation(want, stampAfter(db, Kind.STORY, now))))
+                        insertIn(db, listOf(io.github.robhannan.playtracker.core.ach.StoryOverrides.toObservation(want, stampAfter(db, Kind.STORY, now), newId)))
                         story = true
                     }
                 }
@@ -337,7 +337,7 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
      * `POST /v1/prefs`: stores a preference for the game of its key, stamped after every earlier one (so it is the latest). Throws
      * [InvalidObservation] for a key no game has.
      */
-    fun storePref(d: io.github.robhannan.playtracker.core.prefs.PrefDecision, now: Instant = Instant.now()) {
+    fun storePref(d: io.github.robhannan.playtracker.core.prefs.PrefDecision, now: Instant = Instant.now(), newId: () -> String = { java.util.UUID.randomUUID().toString() }) {
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -354,7 +354,7 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
             } else db.rawQuery("SELECT 1 FROM game_aliases WHERE source = ? AND source_game_id = ?", arrayOf(d.game.source, d.game.sourceGameId))
                 .use { it.moveToFirst() }
             if (!known) throw InvalidObservation("unknown game key")
-            insertIn(db, listOf(io.github.robhannan.playtracker.core.prefs.Prefs.toObservation(d, stampAfter(db, Kind.PREF, now))))
+            insertIn(db, listOf(io.github.robhannan.playtracker.core.prefs.Prefs.toObservation(d, stampAfter(db, Kind.PREF, now), newId)))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()

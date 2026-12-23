@@ -41,6 +41,7 @@ mod replay_art;
 pub mod replay_page;
 pub mod report_data;
 pub mod report_link;
+pub mod resolve;
 pub mod server_panel;
 pub mod story_view;
 pub mod tv_status;

@@ -16,6 +16,7 @@
 //! are ported with their callers in R2 to R5.
 
 pub mod art;
+pub mod decisions;
 pub mod derive;
 pub mod receiver;
 pub mod report_queries;

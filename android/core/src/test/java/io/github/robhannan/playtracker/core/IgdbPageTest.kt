@@ -388,7 +388,7 @@ class IgdbPageTest {
         for (col in listOf("CREATE TABLE IF NOT EXISTS igdb_game", "igdb_id INTEGER, name TEXT, how TEXT", "CREATE TABLE IF NOT EXISTS igdb_meta", "id INTEGER PRIMARY KEY, json TEXT NOT NULL, fetched_at TEXT NOT NULL", "genres TEXT, released TEXT"))
             assertTrue(col, db.contains(col))
         assertTrue("replay also applies pins, with its own marker", db.contains("IgdbPins.parse(o)") && db.contains("IGDB_APPLIED") && db.contains("pinIgdb(listOf(p.key), p.ref)"))
-        assertTrue("a pin goes through the art route and is stored as observations", db.contains("IgdbPins.toObservations(choice.keys, igdb, start)"))
+        assertTrue("a pin goes through the art route and is stored as observations", db.contains("IgdbPins.toObservations(choice.keys, igdb, start, newId)"))
         assertTrue("an automatic match never overwrites the user's", db.contains("if (oldHow == \"user\" && w.how != \"user\") continue"))
         val receiver = src("core/host/ReceiverServer.kt")
         assertTrue(receiver.contains("Kind.ART }) db.replayArt()"))
