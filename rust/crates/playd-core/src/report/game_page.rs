@@ -7,7 +7,7 @@ use super::{
     html::{self, Push, esc},
     igdb_view, library_icons, motion, overview, platform_icons, played_platforms,
     rating_prompt::start_of_day,
-    report_data::{GameDetail, ReportDay, ReportFact, ReportKey, ReportSession, ReportTotal, fmt, weeks},
+    report_data::{GameDetail, KeyRef, ReportDay, ReportFact, ReportKey, ReportSession, ReportTotal, fmt, weeks},
     story_view, web_scripts,
 };
 use crate::{
@@ -1105,6 +1105,22 @@ fn edit_sheets(sb: &mut String, d: &GameDetail, both: bool) {
     });
     sheet(sb, "Artwork", |sb| art_section(sb, d));
     sheet(sb, "Linked platforms", |sb| keys_section(sb, d, both));
+    if let Some(k) = g.keys.first() {
+        sheet(sb, "Merge with another game", |sb| {
+            merge_section(sb, &g.name, &k.key_ref())
+        });
+    }
+}
+
+/// Merge this game with another tracked game or one added by hand. The choices load when the dialog opens (report.ts,
+/// `POST /v1/merge-options`), so the page doesn't carry the whole library.
+fn merge_section(sb: &mut String, name: &str, key: &KeyRef) {
+    sb.a(format!(
+        r#"<section id="merge" data-key="{}"><div class="ctl"><select id="mb" aria-label="Game to merge with {}" disabled><option>Loading games…</option></select><button type="button" data-act="merge" disabled>Merge</button></div>"#,
+        esc(&html::key_str(key)),
+        esc(name)
+    ));
+    sb.a(r#"<p class="msg" role="status"></p><p class="muted small">Merging joins the two games and everything tracked for them. Undo it with "Reset" in Linked platforms. A game added by hand is folded into this one: its platforms join this game's, and its rating, favourite and Completed carry over when this game has none.</p></section>"#);
 }
 
 fn keys_section(sb: &mut String, d: &GameDetail, both: bool) {
@@ -1187,7 +1203,7 @@ fn keys_section(sb: &mut String, d: &GameDetail, both: bool) {
         html::edit_buttons(sb, &name, &user);
         sb.a(r#"</div><p class="muted small">Split detaches the name-merged keys into a game of their own; Reset gives the automatic rules back."#).a(r#"</p>"#);
     } else {
-        sb.a(r#"<p class="muted small">Each key is one game on one platform's store. This game is not merged by name and has not been edited. To join it with another game, use "Merge two games by hand" on the report."#)
+        sb.a(r#"<p class="muted small">Each key is one game on one platform's store. This game is not merged by name and has not been edited. To join it with another game, use Merge with another game in the ••• menu."#)
         .a(r#"</p>"#);
     }
     sb.a("</section>");

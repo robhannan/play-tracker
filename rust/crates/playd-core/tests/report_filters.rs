@@ -5,7 +5,7 @@ use playd_core::igdb::meta::IgdbBrief;
 use playd_core::prefs::GamePrefs;
 use playd_core::report::{
     art_view::{GameArt, SgdbAttention, SgdbInfo},
-    platform_charts,
+    html, platform_charts,
     played_choice::PlayedChoice,
     report_data::{ReportData, ReportDay, StoryBrief},
 };
@@ -157,21 +157,25 @@ fn quick_filters_use_explicit_favourites_including_historical_games() {
 }
 #[test]
 fn games_added_by_hand_can_be_merged_into_a_tracked_game() {
-    let mut d = library(&["Final Fantasy VII (2013)"]);
-    d.played_games.push(PlayedChoice {
+    let played = PlayedChoice {
         igdb_id: 427,
         title: "Final Fantasy VII".into(),
         platforms: vec![7],
         ..historical()
-    });
-    let h = render(&d, "c");
+    };
+    let h = html::merge_options(
+        &[("Final Fantasy VII (2013)".into(), key("steam", "1").key_ref())],
+        &[played],
+    );
+    assert!(h.starts_with("<option value=\"\" selected disabled>Choose a game</option>"));
     contains_all(
-        before(after(&h, "<select id=\"ma\""), "</select>"),
+        &h,
         &[
-            " data-played>Final Fantasy VII</option>",
-            "Final Fantasy VII (2013)</option>",
+            " data-played>Final Fantasy VII (added by hand)</option>",
+            "<option value=\"steam|1\">Final Fantasy VII (2013)</option>",
         ],
     );
+    assert!(!render(&library(&["Tracked"]), "c").contains("Merge two games"));
 }
 #[test]
 fn historical_games_carry_their_igdb_release_date_and_genres() {

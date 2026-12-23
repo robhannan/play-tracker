@@ -492,6 +492,7 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | `POST /v1/want/move` | same as `/v1/want` | Send `{"move":"14","before":"12"}` using saved page IDs, or set `before` to null to move to the end. Both IDs must be current and distinct. Records one manual `want` observation with that payload. |
 | `POST /v1/discover` | same as `/v1/want` | Send `{}` to read cached shelves or an IGDB id in `played`, `unplay`, `dismiss` or `restore` to update Discover preferences. The `played` action accepts an optional `platforms` array. Returns escaped markup in `html`. Send `editPlayed` with the IGDB id and `platforms` to replace the selection on an active Played entry, returning empty `html`. |
 | `POST /v1/played/bulk` | same as `/v1/want` | Add played games (Library). `{"browse":<IGDB platform id>,"offset":0,"filter":""}` answers a page of 40 of the platform's most-rated games as escaped markup (`{html, more}`); `{"match":"<pasted text>","platform":"<default id or empty>","start":0}` matches 5 of the pasted lines from `start` in one IGDB multiquery (`{html, total, next}`, `next` null at the end); `{"save":[{"id":7,"platforms":[8],"completed":true}]}` (at most 200) stores one `played` observation per game not already played, plus the game page's undated `finished` story decision for each new game marked `completed`, in one transaction (`{stored}`). A save may name only games a browse or match answer showed (kept in memory, 2000 at most). 400 with a message for a bad body, an unknown platform, too many lines, or IGDB unavailable, busy or unconfigured. |
+| `POST /v1/merge-options` | same as `/v1/want` | The game page's "Merge with another game" choices. `{"key":"<source>|<source_game_id>"}` (one of the game's keys) answers `<option>` markup in `html`: every other tracked game by name with its first key, then the games added by hand (`data-played`, "(added by hand)"), sorted by name. Reads only. 400 for a body without a key. |
 | `POST /v1/want/search` | same as `/v1/want` | Send `{"title":"Outer Wilds"}` to search IGDB. Returns JSON containing escaped result markup in `html` for up to ten choices. No play or list writes. |
 | `POST /v1/want` | bearer token, or the page's cookie plus same-origin and `X-CSRF` | A `want` decision with a title of 1–512 characters and a boolean `add`. A selection may also include the IGDB fields above. Same body limits as goals. Returns `{"stored":1}` or 400 for invalid input. |
 | `POST /v1/goals` | bearer token, or the page's cookie plus same-origin and `X-CSRF` (as `/v1/story`) | A goal decision (`Goals.parseBody`, 64 KB, `Content-Length` required): the payload of a `goal` observation (4.2), where a list may be sent as `"text"` (one goal per line, `GoalText`). `Db.storeGoal` requires a known game key and, for progress, a goal of the current list (400 otherwise); a new list, or progress on a story goal, also stores the `story` decision the list implies (`finished` on the day of the last story goal, else `not_finished`) when it differs from the one in force, then recomputes that game's story. Answers `{"stored":1}` |
@@ -2851,6 +2852,18 @@ text form made ids from names, so a rename started over). A new row sends no id,
 `.glctl`/`.stctl` now hold their direct inputs and selects at their own height: the shared `flex:1 1 200px` made "Start from" 200 px tall, as it
 had the DLC date. The `/ea-signin` page shares the report CSS, so the recorded API suite (`golden/api`) is re-blessed with it (page sizes and hashes
 only; no stored data changed). Checked in Chrome at 412 and 1100 px: add, remove, template and "current list" rows, and the body Save sends.
+
+### WP9 · Merge from the game page (2026-12-23)
+
+"Merge two games by hand" moved from the bottom of the report (a collapsed section with two pickers listing the whole library) to the game page's
+••• menu: "Merge with another game" opens a dialog (`game_page.rs` `merge_section`) with one picker, since one side is the game whose page it is.
+The picker loads its choices when the dialog first opens (`report.ts`, `POST /v1/merge-options`, `report_queries::merge_candidates`), so a game
+page doesn't carry the whole library on every visit. It lists the same games the report did (every other tracked game by its first key, and the
+games added by hand, marked "(added by hand)"), and Merge sends the same `/v1/resolve` `merge` with this game's first key as `a`; the page reloads
+on success. The menu item is only on tracked games' pages: a played-only page has no menu, and its game can still be folded in from the tracked
+game's page. Linked platforms' hint now points to the menu. The report keeps `details.merge` styling for Hidden games, which shares the class.
+Tests: `merge_options` (order, played marker) and `merge_candidates` (excludes the current game, first key per game); golden pages re-blessed.
+Not yet checked in a browser or on the SHIELD.
 
 ### EA app source (2026-12-21)
 

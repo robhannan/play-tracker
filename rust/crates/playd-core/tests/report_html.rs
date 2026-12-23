@@ -515,10 +515,7 @@ fn game_cards_carry_no_merge_or_key_machinery() {
     ] {
         assert!(!html.contains(s), "report page must not contain: {s}");
     }
-    assert!(
-        html.contains("<details class=\"merge\">"),
-        "the hand-merge tool stays, collapsed"
-    );
+    assert!(!html.contains("data-act=\"merge\""), "merging moved to the game page");
 }
 
 #[test]
@@ -778,16 +775,13 @@ fn items_to_resolve_render_with_the_assign_action() {
 }
 
 #[test]
-fn the_merge_form_lists_every_game_once() {
-    let mut data = d();
-    data.games = vec![
-        game(1, "B", vec![key("steam", "1")]),
-        game(2, "A", vec![key("steam", "2")]),
+fn the_merge_choices_list_games_by_name() {
+    let games = [
+        ("B".to_string(), key("steam", "1").key_ref()),
+        ("a".to_string(), key("steam", "2").key_ref()),
     ];
-    let html = render(&data, "c");
-    let select = before(after(&html, "id=\"ma\""), "</select>");
-    assert!(select.find(">A<") < select.find(">B<"));
-    assert!(html.contains("data-act=\"merge\""));
+    let options = playd_core::report::html::merge_options(&games, &[]);
+    assert!(options.find(">a<") < options.find(">B<"));
 }
 
 #[test]

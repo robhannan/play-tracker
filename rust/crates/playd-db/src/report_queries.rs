@@ -891,6 +891,36 @@ pub fn played_games(conn: &Connection) -> Result<Vec<(i64, PlayedChoice)>> {
     Ok(played_choice::entries(&read_kinds(conn, "'played'")?))
 }
 
+/// The games a game page's "Merge with another game" offers for the game `current` belongs to: every other tracked game
+/// by name with its first key (as the report lists them), then the games added by hand.
+#[allow(clippy::type_complexity)]
+pub fn merge_candidates(conn: &Connection, current: &KeyRef) -> Result<(Vec<(String, KeyRef)>, Vec<PlayedChoice>)> {
+    let own = query(
+        conn,
+        "SELECT game_id FROM game_aliases WHERE source=? AND source_game_id=?",
+        &[&current.source, &current.source_game_id],
+    )?
+    .first()
+    .map(|r| r.int(0));
+    let mut seen = HashSet::new();
+    let games = query(
+        conn,
+        "SELECT g.id, g.name, a.source, a.source_game_id FROM games g JOIN game_aliases a ON a.game_id = g.id \
+         ORDER BY g.id, a.source, a.source_game_id",
+        &[],
+    )?
+    .iter()
+    .filter(|r| Some(r.int(0)) != own && seen.insert(r.int(0)))
+    .map(|r| (text(r, 1), KeyRef::new(text(r, 2), text(r, 3))))
+    .collect();
+    let played = played_games(conn)?
+        .into_iter()
+        .map(|(_, p)| p)
+        .filter(|p| p.page_key() != *current)
+        .collect();
+    Ok((games, played))
+}
+
 /// `Db.wantedGames`: the Start Playing list.
 pub fn wanted_games(conn: &Connection) -> Result<Vec<WantToPlay>> {
     Ok(want_to_play::entries(&read_kinds(conn, "'want'")?))

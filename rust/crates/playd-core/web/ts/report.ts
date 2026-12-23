@@ -264,10 +264,9 @@
       if (!ks.length) { say(b, "Tick at least one key", "bad"); return; }
       send(b, { action: "split", keys: ks });
     } else if (a === "merge") {
-      const A = byId<HTMLSelectElement>("ma")!, B = byId<HTMLSelectElement>("mb")!;
-      if (A.selectedOptions[0].dataset.g === B.selectedOptions[0].dataset.g) { say(b, "Pick two different games", "bad"); return; }
-      if (A.selectedOptions[0].hasAttribute("data-played") && B.selectedOptions[0].hasAttribute("data-played")) { say(b, "Pick a tracked game for one side", "bad"); return; }
-      send(b, { action: "merge", a: key(A.value), b: key(B.value) });
+      const other = byId<HTMLSelectElement>("mb")!.value;
+      if (!other) { say(b, "Choose a game first", "bad"); return; }
+      send(b, { action: "merge", a: key(b.closest<HTMLElement>("#merge")!.dataset.key!), b: key(other) });
     } else if (a === "assign") {
       const it = b.closest<HTMLElement>(".item")!;
       send(b, { action: "assign", interval: { device: it.dataset.device, start: it.dataset.start }, game: key(it.querySelector("select")!.value) });
@@ -352,8 +351,27 @@
     }
   });
 
-  const A = byId<HTMLSelectElement>("ma"), B = byId<HTMLSelectElement>("mb");
-  if (A && B) { B.innerHTML = A.innerHTML; if (B.options.length > 1) B.selectedIndex = 1; }
+  // The game page's "Merge with another game" dialog loads its choices the first time it opens.
+  const merge = byId("merge");
+  if (merge) {
+    const dialog = merge.closest("dialog")!, choices = byId<HTMLSelectElement>("mb")!;
+    const button = merge.querySelector<HTMLButtonElement>("[data-act=merge]")!;
+    let loading = false;
+    const load = () => {
+      if (!dialog.open || loading || !choices.disabled) return;
+      loading = true;
+      say(choices, "", "");
+      post({ key: merge.dataset.key }, "/v1/merge-options").then((r) => {
+        if (!r.ok) throw new Error(r.j.error || "error");
+        choices.innerHTML = r.j.html || "";
+        choices.disabled = button.disabled = false;
+      }).catch((e: Error) => {
+        say(choices, "Couldn't load games: " + (e.message === "Failed to fetch" ? "network error" : e.message), "bad");
+      }).finally(() => { loading = false; });
+    };
+    new MutationObserver(load).observe(dialog, { attributes: true, attributeFilter: ["open"] });
+    load();
+  }
 
   // "Updated N minutes ago", kept current while the page is open.
   const upd = byId("upd");
