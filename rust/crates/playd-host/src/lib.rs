@@ -1,12 +1,21 @@
 //! Playd's host. The embedding application supplies the listener and services.
 pub mod catalogue;
+pub mod cli;
+pub mod collect;
 mod decisions;
 pub mod derive;
+pub mod http_client;
 mod icons;
+pub mod journal;
 mod pages;
+pub mod phases;
 pub mod receiver;
 mod response;
+pub mod scheduler;
+pub mod secrets;
+pub mod server_host;
 mod setup_routes;
+pub mod sources;
 mod storage;
 
 pub use catalogue::Catalogue;
@@ -66,6 +75,24 @@ pub trait Host: Send + Sync + 'static {
     }
     /// IGDB and SteamGridDB for the report's lists and artwork picker.
     fn catalogue(&self) -> &dyn Catalogue;
+
+    // R5a: what the collect run reads from the platform (`Platform`, `Host.debug`, `Host.filesDir`).
+    /// Bytes received over the network so far (`Platform.rx`); -1 when unknown.
+    fn rx_bytes(&self) -> i64 {
+        -1
+    }
+    /// Bytes sent (`Platform.tx`); -1 when unknown.
+    fn tx_bytes(&self) -> i64 {
+        -1
+    }
+    /// A debug server (`PLAYD_DEBUG=1`): the flag files in [`Host::files_dir`] are read.
+    fn debug(&self) -> bool {
+        false
+    }
+    /// The data directory (the SHIELD's `files/`): the debug flag files.
+    fn files_dir(&self) -> Option<&std::path::Path> {
+        None
+    }
 }
 
 /// The secrets store's operations (`SecretStore`). Implementations serialise their own writes.
@@ -73,6 +100,21 @@ pub trait SecretStore: Send + Sync {
     fn get(&self, key: &str) -> Option<String>;
     fn put(&self, key: &str, value: &str);
     fn remove(&self, key: &str);
+    /// `has`: whether a value is stored (without decrypting it, for the file store).
+    fn has(&self, key: &str) -> bool {
+        self.get(key).is_some()
+    }
+}
+
+/// The wall clock as an [`Instant`] (`Instant.now()`).
+pub fn now() -> Instant {
+    let d = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    Instant {
+        second: d.as_secs() as i64,
+        nano: d.subsec_nanos(),
+    }
 }
 
 /// The kernel's generator, as `SecureRandom` reads it on Linux and macOS. No crate needed for one file read.

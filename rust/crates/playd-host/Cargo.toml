@@ -12,9 +12,16 @@ playd-db = { path = "../playd-db" }
 serde_json.workspace = true
 png.workspace = true
 flate2.workspace = true
+ureq.workspace = true
+rustls.workspace = true
+aes-gcm.workspace = true
+sha2.workspace = true
+getrandom.workspace = true
 
 [dev-dependencies]
 playd-golden.workspace = true
+aes-gcm.workspace = true
+sha2.workspace = true
 
 [lints]
 workspace = true

@@ -1,6 +1,8 @@
+// Frozen for the Rust port (WP16, decision 11): change only with the matching Rust change.
 package io.github.robhannan.playtracker.core.host
 
 import io.github.robhannan.playtracker.core.Refresh
+import io.github.robhannan.playtracker.core.Http
 import io.github.robhannan.playtracker.core.SourceContext
 import io.github.robhannan.playtracker.core.SourceException
 import io.github.robhannan.playtracker.core.byteDelta
@@ -25,16 +27,23 @@ object Collect {
     const val SOURCE_TIMEOUT_MS = 20_000L
     const val WALL_CAP_MS = 60_000L
 
-    fun run(c: Host, refreshPsn: Boolean, catchUp: (waiting: Int, what: String?) -> Unit) {
+    /** [http] and [now] are test seams (the WP16 R5a differential run); production passes neither. */
+    fun run(
+        c: Host,
+        refreshPsn: Boolean,
+        catchUp: (waiting: Int, what: String?) -> Unit,
+        http: Http = UrlHttp(),
+        now: () -> Instant = Instant::now,
+    ) {
         val db = c.db
         val secrets = c.secrets
-        val sctx = SourceContext(UrlHttp(), secrets, { Journal.log(it) }, { Instant.now() })
+        val sctx = SourceContext(http, secrets, { Journal.log(it) }, now)
         val wallStart = Platform.elapsedMs()
         val rxJob0 = Platform.rxBytes()
         for (source in Sources.enabled(c)) {
             val left = WALL_CAP_MS - (Platform.elapsedMs() - wallStart)
             if (left <= 0) { Journal.log("60 s cap reached; ${source.name} skipped"); continue }
-            val started = Instant.now()
+            val started = now()
             val cpu0 = Platform.cpuMs()
             val rx0 = Platform.rxBytes()
             val tx0 = Platform.txBytes()
@@ -48,7 +57,7 @@ object Collect {
                 val debugPsn = source.name == "psn" && c.debug &&
                     File(c.filesDir, "debug-force-psn").let { f -> f.exists().also { if (it) f.delete() } }
                 val stored = db.getState(source.name)
-                val forcePsn = debugPsn || (source.name == "psn" && refreshPsn && Refresh.forcePsn(stored, Instant.now()))
+                val forcePsn = debugPsn || (source.name == "psn" && refreshPsn && Refresh.forcePsn(stored, now()))
                 val state = stored.let { if (forcePsn) io.github.robhannan.playtracker.core.sources.PsnSchedule.withForceNext(it) else it }
                 val future = pool.submit(Callable { source.collect(sctx, state) })
                 val (obs, newState) = try {
@@ -83,7 +92,7 @@ object Collect {
             val cpu = Platform.cpuMs() - cpu0
             val rx = byteDelta(rx0, Platform.rxBytes())
             val tx = byteDelta(tx0, Platform.txBytes())
-            db.recordRun(source.name, started.iso(), Instant.now().iso(), ok, error, count, cpu, rx, tx)
+            db.recordRun(source.name, started.iso(), now().iso(), ok, error, count, cpu, rx, tx)
             Journal.log("${source.name}: ${if (ok) "ok, $count new" else "failed ($error)"}, cpu ${cpu} ms")
             if (Thread.currentThread().isInterrupted) break
         }

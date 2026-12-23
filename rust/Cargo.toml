@@ -23,6 +23,14 @@ sha2 = { version = "=0.11.3", default-features = false }
 # Phone icons. Match ImageIO's deflater byte for byte. 1.1.9 shares png's miniz_oxide version.
 png = "=0.18.1"
 flate2 = { version = "=1.1.9", default-features = false, features = ["zlib"] }
+# The outbound HTTPS client (WP16 R5a): ureq without its defaults (no aws-lc-rs, no gzip of its own: flate2 above decodes, as
+# UrlHttp does), rustls with the ring provider, and the Mozilla roots built in (the image has no CA bundle).
+ureq = { version = "=3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+# The secrets store (FileSecrets.kt's AES-256-GCM files); no default features (no rand_core: the IV comes from the OS generator).
+# The OS random generator for ids and keys (WP16 R5a); the version ring already brings, so no duplicate.
+getrandom = { version = "=0.2.17", default-features = false }
+aes-gcm = { version = "=0.11.1", default-features = false, features = ["aes", "alloc"] }
 # The workspace's own crates.
 playd-core = { path = "crates/playd-core" }
 playd-golden = { path = "crates/playd-golden" }

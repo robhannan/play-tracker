@@ -1,3 +1,4 @@
+// Frozen for the Rust port (WP16, decision 11): change only with the matching Rust change.
 package io.github.robhannan.playtracker.server
 
 import io.github.robhannan.playtracker.core.Refresh
@@ -32,8 +33,9 @@ class Scheduler(
     private var hourly: ScheduledFuture<*>? = null
     private var catchUp: ScheduledFuture<*>? = null
     private var early: ScheduledFuture<*>? = null
-    private var earlyForcesPsn = false
-    @Volatile private var lastEarlyStart: Instant? = null
+    // Internal for the WP16 R5a differential test's table of clocks; nothing else sets them.
+    internal var earlyForcesPsn = false
+    @Volatile internal var lastEarlyStart: Instant? = null
 
     /** Books the first hourly run. */
     @Synchronized

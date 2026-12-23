@@ -31,3 +31,6 @@ pub mod setup;
 pub mod receiver;
 pub mod refresh;
 pub mod restore;
+
+// R5a: the host foundation's pure rules.
+pub mod inbox;

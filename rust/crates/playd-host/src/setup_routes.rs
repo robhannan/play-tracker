@@ -115,9 +115,14 @@ fn setup_actions(
 
 /// `SecureRandom.nextInt(bound)` over [`Host::random`]: `next(31)` reads four bytes big-endian, then Java's rejection loop.
 pub(crate) fn next_int(host: &dyn Host, bound: u32) -> u32 {
-    let next31 = || {
+    secure_next_int(&mut |b| host.random(b), bound)
+}
+
+/// `SecureRandom.nextInt(bound)` over any byte source (the CLI's `setup-code` uses the OS generator).
+pub fn secure_next_int(random: &mut dyn FnMut(&mut [u8]), bound: u32) -> u32 {
+    let mut next31 = || {
         let mut b = [0; 4];
-        host.random(&mut b);
+        random(&mut b);
         (u32::from_be_bytes(b) >> 1) as i32
     };
     let bound = bound as i32;
