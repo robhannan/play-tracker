@@ -121,7 +121,7 @@ pub fn store_played_completion(
 }
 
 /// `attachPlayed`: folds the played entry `played` into the tracked game of `tracked` as decisions the game page could
-/// make itself (platforms, rating, favourite, Completed), then unmarks the entry. Returns the tracked game's id and
+/// make itself (platforms, rating, favourite, bookmark, Completed), then unmarks the entry. Returns the tracked game's id and
 /// whether a story decision was stored.
 pub fn attach_played(
     tx: &Tx,
@@ -181,6 +181,9 @@ pub fn attach_played(
     }
     if !current.favourite && carried.favourite {
         decisions.push(PrefDecision::new(tracked.clone(), Pref::Favourite, 1));
+    }
+    if !current.bookmark && carried.bookmark {
+        decisions.push(PrefDecision::new(tracked.clone(), Pref::Bookmark, 1));
     }
     let finished = DbStoryStore::new(tx)
         .played_completions()?
