@@ -98,7 +98,8 @@ pub fn stamp_after(conn: &Connection, kind: Kind, now: Instant) -> Result<Instan
     Ok(after(rows.first().and_then(|r| r.string(0)), now))
 }
 
-fn after(last: Option<String>, now: Instant) -> Instant {
+/// `stampAfter`'s rule: `now`, or one second after `last` when that is not earlier than `now` cut to the second.
+pub fn after(last: Option<String>, now: Instant) -> Instant {
     match last.as_deref().and_then(Instant::parse) {
         Some(l)
             if l >= Instant {

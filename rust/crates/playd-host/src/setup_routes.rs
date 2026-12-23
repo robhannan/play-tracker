@@ -407,6 +407,9 @@ mod tests {
             }
         }
         fn set_zone(&self, _: Zone) {}
+        fn new_id(&self) -> String {
+            unreachable!("the setup routes make no decisions")
+        }
     }
 
     fn fake(name: &str, bytes: Vec<u8>) -> Fake {

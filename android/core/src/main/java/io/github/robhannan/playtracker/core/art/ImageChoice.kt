@@ -18,9 +18,9 @@ data class ImageChoice(val gameId: Long, val role: ArtRole, val ref: ArtRef? = n
             ref?.let { json.put("width", it.width).put("height", it.height).put("full", it.large) }
         }
 
-    fun observations(keys: List<KeyRef>, start: Instant) = keys.mapIndexed { index, key ->
+    fun observations(keys: List<KeyRef>, start: Instant, newId: () -> String = { UUID.randomUUID().toString() }) = keys.mapIndexed { index, key ->
         Observation("manual", Kind.ART, start.plusSeconds(index.toLong()).iso(), null, null, null,
-            payload().put("key", key.toJson()), "art:${UUID.randomUUID()}")
+            payload().put("key", key.toJson()), "art:${newId()}")
     }
 
     companion object {

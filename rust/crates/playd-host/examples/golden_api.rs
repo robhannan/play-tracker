@@ -15,7 +15,7 @@ use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::{net::TcpListener, sync::Arc};
 
 struct Fixture {
@@ -25,6 +25,7 @@ struct Fixture {
     queued: AtomicBool,
     zone: Mutex<Zone>,
     fakes: Fakes,
+    ids: AtomicU64,
 }
 
 /// GoldenApi.kt's GoldenFakes: the secret store, scheduler, outbound client and random bytes of the setup routes (R4e).
@@ -203,7 +204,8 @@ impl Host for Fixture {
             urls: s["urls"].as_array().unwrap().iter().map(text).collect(),
             last_run: Some(instant(&s["last_run"])),
             next_run: Some(instant(&s["next_run"])),
-            observations: s["observations"].as_i64().unwrap(),
+            // Golden.status reads the count live, so it follows the write cases.
+            observations: self.db.query("SELECT COUNT(*) FROM observations", &[]).unwrap()[0].long(0),
             db_bytes: s["db_bytes"].as_i64().unwrap(),
             log: s["log"].as_array().unwrap().iter().map(text).collect(),
             zone: self.zone(),
@@ -255,6 +257,13 @@ impl Host for Fixture {
     fn set_zone(&self, zone: Zone) {
         *self.zone.lock().unwrap() = zone;
     }
+    // Numbered per process, as in GoldenApi.kt.
+    fn new_id(&self) -> String {
+        format!("fixture-{}", self.ids.fetch_add(1, Ordering::AcqRel) + 1)
+    }
+    fn elapsed_ms(&self) -> i64 {
+        0
+    }
 }
 
 fn drain(host: &Fixture) -> playd_db::Result<bool> {
@@ -288,6 +297,7 @@ fn main() {
     let now = instant(&ctx["now"]);
     let host = Arc::new(Fixture {
         queued: AtomicBool::new(false),
+        ids: AtomicU64::new(0),
         home: mode != "shield",
         db: Db::open(path).unwrap(),
         zone: Mutex::new(Zone::region(&text(&ctx["zone"])).unwrap()),

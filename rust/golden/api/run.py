@@ -217,6 +217,7 @@ def suite(servers, mode, directory):
     for n, code in [(5000, 200), (5001, 400)]:
         post(obs, code, FULL, json.dumps([row] * n).encode())
     setup_cases(request, post, directory, mode)
+    decision_cases(request, post)
     storage_cases(request, post, directory, row)
     return count
 
@@ -522,6 +523,167 @@ def storage_cases(request, post, directory, row):
     assert 200 < len(page) < 300 and h["X-More"] == "1"
     h, tail = request(export + "?since=" + h["X-Last-Id"], 200, FULL)
     assert len(page) + len(tail) == 300 and h["X-More"] == "0"
+
+
+# ---- WP16 R4c: report decisions ----
+
+def decision_cases(request, post):
+    """Resolve, art, story, goal and preference decisions. Each POST compares every table; pages reload after edits."""
+    def key(source, game_id):
+        return {"source": source, "source_game_id": game_id}
+
+    def send(path, value, status=200, headers=BROWSER):
+        body = value if isinstance(value, bytes) else json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()
+        return post(path, status, headers, body)[1]
+
+    def reload(*keys):
+        request("/", 200, COOKIE)
+        for k in keys:
+            path = "/game/" + k["source"].replace(":", "%3A") + "%7C" + k["source_game_id"]
+            request(path, 200, COOKIE)
+            if k["source"] not in ("played", "start"):
+                request(path + "/achievements", 200, COOKIE)
+
+    resolve, art, story, goals, prefs = "/v1/resolve", "/v1/art", "/v1/story", "/v1/goals", "/v1/prefs"
+    quest, crown, ember, moss = key("steam", "480"), key("steam", "900008"), key("steam", "900004"), key("steam", "900005")
+    switch, lantern, starfall = key("nintendo", "0100900000000004"), key("psn", "CUSA90002_00"), key("psn", "PPSA90001_00")
+    starfall_steam, hidden = key("steam", "900001"), key("psn", "CUSA90010_00")
+
+    # The checks every browser action shares, with the decision limits.
+    for path in (resolve, art, story, goals, prefs):
+        for headers in [{}, PHONE, {"Authorization": "Bearer bad"}]:
+            post(path, 401, headers)
+        for headers in [COOKIE, COOKIE | ORIGIN, BROWSER | {"X-CSRF": "bad"}, BROWSER | {"Origin": "http://evil.test"}]:
+            post(path, 403, headers)
+        request(path, 404, BROWSER)
+        post(path, 411, BROWSER)
+        post(path, 411, BROWSER | {"Transfer-Encoding": "chunked"}, b"{}")
+        post(path, 413, BROWSER | {"Content-Length": 65537})
+        post(path, 400, BROWSER | {"Content-Length": 10}, b"{}")
+        for bad in [b"", b"null", b"{", b"[1", b"\xff"]:
+            send(path, bad, 400)
+        send(path, b" {} ".ljust(65536), 400, FULL)
+
+    # Resolve: refusals store nothing, though ids are still taken for the actions built before the failure.
+    for bad in [[], [{"action": "hide", "keys": [quest]}] * 33, [1], {"action": "x"}, {"action": "merge", "a": quest, "b": quest},
+                {"action": "merge", "a": quest}, {"action": "merge", "a": quest, "b": key("steam", "nope")},
+                {"action": "split", "keys": []}, {"action": "split", "keys": [quest] * 65}, {"action": "split"},
+                {"action": "split", "keys": "x"}, {"action": "reset", "keys": [quest, {"source": "steam"}]},
+                {"action": "primary", "a": key("s" * 201, "1")}, {"action": "primary", "a": key("steam", 480)},
+                {"action": "restore", "keys": [quest]}, {"action": "hide", "keys": [key("steam", "nope")]},
+                {"action": "assign", "interval": {"device": "PS5", "start": "yesterday"}, "game": quest},
+                {"action": "assign", "interval": {"device": " " * 3, "start": CTX["now"]}, "game": quest},
+                {"action": "assign", "interval": {"device": "x" * 33, "start": CTX["now"]}, "game": quest},
+                {"action": "assign", "interval": {"start": CTX["now"]}, "game": quest},
+                {"action": "assign", "interval": [], "game": quest},
+                {"action": "assign", "interval": {"device": "PS5"}, "game": quest},
+                [{"action": "primary", "a": quest}, {"action": "split", "keys": [quest, key("steam", "nope")]}],
+                [{"action": "merge", "a": key("played", "1"), "b": key("played", "2")}],
+                [{"action": "merge", "a": key("played", "1"), "b": quest}]]:
+        send(resolve, bad, 400)
+    request("/game/steam%7C900004", 200, COOKIE)
+    assert send(resolve, {"action": "merge", "a": ember, "b": switch}, headers=FULL) == {"stored": 1}
+    reload(ember)
+    # Order inside one request and across requests at the same fixed second.
+    assert send(resolve, [{"action": "split", "keys": [starfall, starfall_steam, starfall]},
+                          {"action": "merge", "a": starfall_steam, "b": moss}]) == {"stored": 4}
+    assert send(resolve, {"action": "split", "a": moss, "together": "false"}) == {"stored": 1}
+    assert send(resolve, {"action": "split", "keys": [lantern, key("xbox", "9000003")], "together": False}) == {"stored": 2}
+    assert send(resolve, [{"action": "primary", "a": starfall}, {"action": "reset", "keys": [switch]}]) == {"stored": 2}
+    reload(starfall, moss, lantern, ember)
+    assert send(resolve, {"action": "hide", "keys": [moss, key("psn", "PPSA90005_00")]}) == {"stored": 1}
+    assert send(resolve, {"action": "restore", "keys": [hidden]}) == {"stored": 1}
+    reload()
+    send(resolve, {"action": "hide", "keys": [moss]}, 400)
+    assert send(resolve, {"action": "restore", "keys": [moss]}) == {"stored": 1}
+    assert send(resolve, {"action": "assign", "interval": {"device": " PS5 ", "start": "2026-12-15T20:00:00.5Z"},
+                          "game": quest}) == {"stored": 1}
+    assert send(resolve, [{"action": "reset", "keys": [starfall, starfall_steam, moss]}] * 2) == {"stored": 6}
+    reload(starfall, moss, quest)
+
+    # Preferences, including a game added by hand and platform corrections.
+    played, other = key("played", "7001"), key("played", "7002")
+    for igdb, title, platforms in [(7001, "Harbour Lights", [167, 130]), (7002, "Lunar Field", []), (7003, "Skipped", [999])]:
+        entry = {"source": "manual", "kind": "played", "observed_at": CTX["now"], "dedupe_key": f"played:seed-{igdb}",
+                 "payload": {"igdbId": igdb, "title": title, "played": True, "platforms": platforms}}
+        assert send("/v1/restore", [entry], headers=FULL)["stored"] == 1
+    for bad in [{}, {"game": quest, "pref": "colour", "value": 1}, {"game": quest, "pref": "rating", "value": 6},
+                {"game": quest, "pref": "rating", "value": "4"}, {"game": key("steam", "nope"), "pref": "rating", "value": 4},
+                {"game": key("played", "9"), "pref": "favourite", "value": 1},
+                {"game": quest, "pref": "platform", "value": [167], "trackedPlatform": "ps5"},
+                {"game": quest, "pref": "platform", "value": [167], "trackedPlatform": "nope"}]:
+        send(prefs, bad, 400)
+    # GameHeader lists the saved preferences in JVM HashMap order of an enum (identity hashes), which changes between
+    # runs; a reloaded game page has at most one of rating, favourite and bookmark set.
+    for value in [{"game": played, "pref": "rating", "value": 4}, {"game": other, "pref": "favourite", "value": 1},
+                  {"game": crown, "pref": "bookmark", "value": 1}, {"game": quest, "pref": "rating", "value": 3},
+                  {"game": quest, "pref": "rating", "value": 0},
+                  {"game": quest, "pref": "platform", "value": [6, 14], "trackedPlatform": "steam"}]:
+        assert send(prefs, value) == {"stored": 1}
+    reload(played, other, quest, crown)
+
+    # Story decisions, Completed on a game added by hand, and trophies (no recompute).
+    end = {"source": "steam", "source_game_id": "480", "ach_id": "ACH_STORY_END"}
+    for bad in [{"game": quest, "action": "nope"}, {"game": key("steam", "nope"), "action": "no_story"},
+                {"game": quest, "action": "story_ach", "ach": end | {"source_game_id": "900008"}},
+                {"game": played, "action": "no_story"}, {"game": key("played", "9"), "action": "finished"}]:
+        send(story, bad, 400)
+    for value in [{"game": quest, "action": "no_story"}, {"game": quest, "action": "story_ach", "ach": end},
+                  {"game": crown, "action": "finished", "date": "2026-12-01"}, {"game": crown, "action": "perfect"},
+                  {"game": crown, "action": "dlc", "dlc": "The Long Road", "mode": "track",
+                   "ach": {"source": "steam", "source_game_id": "900008", "ach_id": "LONG_ROAD"}},
+                  {"game": played, "action": "finished"}, {"game": other, "action": "reset"},
+                  {"game": other, "action": "finished"}, {"game": quest, "action": "reset"}]:
+        assert send(story, value) == {"stored": 1}
+    reload(quest, crown, played, other)
+
+    # Attach a game added by hand: platforms, rating, favourite and Completed carry over, then the entry goes.
+    assert send(resolve, [{"action": "merge", "a": played, "b": ember}, {"action": "primary", "a": switch}]) == {"stored": 2}
+    request("/game/played%7C7001", 404, COOKIE)
+    reload(ember)
+    # Lantern Keep is finished already, so only the favourite carries over.
+    assert send(resolve, {"action": "merge", "a": lantern, "b": other}) == {"stored": 1}
+    request("/game/played%7C7002", 404, COOKIE)
+    send(resolve, {"action": "merge", "a": other, "b": lantern}, 400)
+    reload(lantern)
+
+    # Goals: a list as text, progress that finishes the story, refusals, then clearing.
+    for bad in [{"game": key("steam", "nope"), "action": "clear"},
+                {"game": crown, "action": "progress", "goal": "beat-the-king", "done": True},
+                {"game": crown, "action": "list", "text": "[nope] Beat the king"}, {"game": crown, "action": "maybe"}]:
+        send(goals, bad, 400)
+    text = "Story: Beat the king\n[chest] Open every chest / 3\n# note\n"
+    assert send(goals, {"game": crown, "action": "list", "text": text}) == {"stored": 1}
+    for bad in [{"game": crown, "action": "progress", "goal": "nope", "done": True}]:
+        send(goals, bad, 400)
+    for value in [{"game": crown, "action": "progress", "goal": "open-every-chest", "done": False, "count": 2},
+                  {"game": crown, "action": "progress", "goal": "beat-the-king", "done": True, "at": "2026-12-17T23:30:00Z"},
+                  {"game": crown, "action": "progress", "goal": "beat-the-king", "done": True, "at": "2026-12-17T23:30:00Z"},
+                  {"game": quest, "action": "list", "goals": [{"id": "side", "name": "Side quests", "group": "full", "icon": "flag"}]},
+                  {"game": crown, "action": "progress", "goal": "beat-the-king", "done": False}]:
+        assert send(goals, value) == {"stored": 1}
+    reload(crown, quest)
+    assert send(goals, {"game": crown, "action": "clear"}) == {"stored": 1}
+    reload(crown)
+
+    # Artwork and IGDB matches, applied to the art and match tables in the same transaction.
+    for bad in [{"use": "nope", "keys": [quest]}, {"use": "platform"}, {"use": "platform", "sgdbId": 5, "keys": [quest]},
+                {"use": "sgdb", "igdbId": 5, "keys": [quest]}, {"use": "igdb", "sgdbId": 5, "igdbId": 5, "keys": [quest]},
+                {"use": "igdb", "igdbId": 1.5, "keys": [quest]}, {"use": "igdb", "igdbId": "nope", "keys": [quest]},
+                {"use": "sgdb", "sgdbId": 0, "keys": [quest]}, {"use": "sgdb", "sgdbId": 12345678901, "keys": [quest]},
+                {"use": "sgdb", "sgdbId": True, "keys": [quest]}, {"use": "image", "sgdbId": 5, "role": "poster", "keys": [quest]},
+                {"use": "platform", "keys": [{"source": "steam"}]}]:
+        send(art, bad, 400)
+    for value, changed in [({"use": "platform", "keys": [quest, quest, starfall_steam]}, 2), ({"use": "sgdb", "a": quest}, 1),
+                           ({"use": "sgdb", "sgdbId": "https://www.steamgriddb.com/game/5532594/x", "keys": [quest]}, 1),
+                           ({"use": "sgdb", "sgdbId": 12, "keys": [crown, ember]}, 2),
+                           ({"use": "igdb", "igdbId": 7, "keys": [crown]}, 1),
+                           ({"use": "igdb", "igdbId": "https://www.igdb.com/games/portal-2", "keys": [crown]}, 1),
+                           ({"use": "image", "sgdbId": 12, "role": "poster", "image": "auto", "keys": [crown]}, 1),
+                           ({"use": "thumbnail", "sgdbId": "12", "image": "backdrop", "keys": [ember]}, 1),
+                           ({"use": "platform", "keys": [key("steam", "unknown")]}, 1)]:
+        assert send(art, value) == {"changed": changed}
+    reload(quest, crown, ember, starfall)
 
 
 def png(size, red=20, noise=False):

@@ -20,8 +20,11 @@ object StoryRunner {
     const val JOB_BUDGET_MS = 2_500L
     private val lock = Any()
 
-    fun run(c: Host, budgetMs: Long? = JOB_BUDGET_MS, only: Int? = null): StoryStats? = synchronized(lock) {
-        val db = c.db.writableDatabase
+    fun run(c: Host, budgetMs: Long? = JOB_BUDGET_MS, only: Int? = null): StoryStats? = run(c.db, budgetMs, only)
+
+    /** [run] on the database alone (the API suite's test host has no [Host]). */
+    fun run(database: Db, budgetMs: Long? = JOB_BUDGET_MS, only: Int? = null): StoryStats? = synchronized(lock) {
+        val db = database.writableDatabase
         val cpu0 = Platform.cpuMs()
         try {
             val s = StoryResults.recompute(DbStoryStore(db), { Platform.elapsedMs() }, budgetMs, only)
@@ -37,5 +40,7 @@ object StoryRunner {
     }
 
     /** After a decision is stored: just that game, no time limit (it is one game). */
-    fun forGame(c: Host, gameId: Int) { run(c, null, gameId) }
+    fun forGame(c: Host, gameId: Int) { forGame(c.db, gameId) }
+
+    fun forGame(db: Db, gameId: Int) { run(db, null, gameId) }
 }

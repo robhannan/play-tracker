@@ -4036,3 +4036,45 @@ fakes check at the end of `compare`), and `ReportWeb.kt` (the hook list).
 31 server passed). Regeneration left the corpus unchanged. `python3 rust/golden/api/run.py` matched 1,001 cases
 (518 home, 464 SHIELD, 5 saved and 14 unprovisioned). The fake comparison was checked by changing one Rust booking
 label, which failed at the first EA sign-in. No device, real credential, user database, Keychain or live source was used.
+
+### WP16 · R4c · Report decisions (2026-12-23)
+
+- The Rust receiver now serves POST /v1/resolve, /v1/art, /v1/story, /v1/goals and /v1/prefs from `playd-host::decisions`,
+  behind the shared browser-action checks and the 64 KiB limit. `playd-core::report::resolve` ports Resolve's parsing and
+  observations. `playd-db::decisions` ports storeStoryOverride, storePlayedCompletion, attachPlayed, storeGoal and storePref,
+  each inside one write transaction. `/v1/art` uses R2d's `store_art_choice`, so the art and match tables change with the
+  stored decision. A refusal is a 400 with Kotlin's message and anything else a 500 "storage failed".
+- Resolve folds a merge with a played entry into the tracked game first. Each attach commits separately, and a
+  Completed carried to an unfinished game recomputes its story. The remaining actions are stamped one second apart
+  after the latest alias, assign or visibility row. Derive and the story recompute then run inside the request
+  (`playd-host::derive::run_now`, DeriveRunner.runNow). Resolve, goal and story requests share one lock, as Kotlin's
+  resolveLock. A goal list or story-goal progress stores the story decision R2d's GoalStory implies when it differs from
+  the latest in force, then recomputes that game. Trophy decisions skip the recompute.
+- Kotlin test seams, no behaviour change: `ReportWeb.Decisions` holds the five hooks with an injected clock, id
+  source, derive runner and story runner, and `hooks` passes `Instant.now`, random UUIDs and the Host runners as
+  before. The Db writers and `ImageChoice.observations` take `newId`; DeriveRunner.runNow and StoryRunner.run gain Db
+  overloads, and runNow takes a clock. Both test hosts number ids `fixture-<n>` per process, so a refused request that
+  already took ids must take the same number in Rust. The `Host` trait gains `new_id`, plus `cpu_ms` (0, as
+  `Platform.cpu`) and `elapsed_ms` (monotonic) with defaults. The Rust test host's server panel now reads the
+  observation count live, as Golden.status does.
+- Kotlin oddities kept: GameHeader's `data-saved` lists the saved preferences in a `HashMap<Pref, Int>`'s order. Enum
+  hashes are identity hashes, so with two or more of rating, favourite and bookmark the order changes between JVM runs.
+  Rust uses declaration order, and the suite reloads only game pages with at most one of them set. A resolve whose
+  attach succeeds but whose later action is refused answers 400 with the attach committed; the suite does not send one.
+  A played entry with an unknown platform id is skipped entirely (both sides agree).
+- Unverified: a derive failure's run record names "SQLiteException" or "Exception" (no test forces one). Rust writes
+  no journal lines yet. Bodies use serde, so org.json's lenient non-JSON is refused, as in R2d.
+- No Kotlin file is newly frozen. Resolve.kt keeps `KeyRef.catalogueTitle`. ReportWeb, ReceiverHttp, Db, DeriveRunner
+  (`request`, the debounce) and StoryRunner (journal lines) have parts left. No new crates.
+
+**For R5.** A production `Host` needs a random UUID for `new_id` (no crate on the list makes one yet) and the
+platform's CPU time. The Journal lines of the decision hooks, DeriveRunner and StoryRunner remain to port.
+
+**Checks.** In rust/, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
+`cargo test --locked` (585 passed, 13 of them new in `playd-core/tests/resolve.rs`, from ResolveTest) and `cargo deny check` passed.
+In android/ with JDK 17, `./gradlew -Pplayd.serverOnly=true :core:test :server:test :server:golden` passed (780 core passed,
+11 skipped, 31 server passed); IgdbPageTest's source-text check follows the new `newId` argument. A forced regeneration left
+the corpus unchanged. `python3 rust/golden/api/run.py` matched 1,214 cases (602 each for home and SHIELD, five saved and five
+unprovisioned). No device, real credential, user database or live source was used.
+After rebasing onto R4e: DeriveRunner.runNow's `clock` defaults to R4e's `DeriveRunner.clock`, so one clock serves both. Together
+with R4e, `cargo test --locked` passed 592 and `run.py` matched 1,507 cases (771 home, 717 SHIELD, five saved, 14 unprovisioned).

@@ -1,4 +1,6 @@
 //! Playd's host. The embedding application supplies the listener and services.
+mod decisions;
+pub mod derive;
 mod icons;
 mod pages;
 pub mod receiver;
@@ -50,6 +52,17 @@ pub trait Host: Send + Sync + 'static {
     }
     /// `LocalZone.current = zone`: Settings' time zone on the home server.
     fn set_zone(&self, zone: Zone);
+    /// A fresh id for a decision's dedupe key (`UUID.randomUUID()` in Kotlin).
+    fn new_id(&self) -> String;
+    /// The process's CPU milliseconds for run records (`Platform.cpu`: 0 unless the platform supplies it).
+    fn cpu_ms(&self) -> i64 {
+        0
+    }
+    /// Monotonic milliseconds for the story budget (`Platform.elapsed`).
+    fn elapsed_ms(&self) -> i64 {
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        START.get_or_init(std::time::Instant::now).elapsed().as_millis() as i64
+    }
 }
 
 /// The secrets store's operations (`SecretStore`). Implementations serialise their own writes.

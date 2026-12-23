@@ -123,6 +123,9 @@ fn route(head: &Head, input: &mut impl Read, host: Arc<dyn Host>) -> Result<Resp
                 json!({"cookie":COOKIE,"session":session_value(&token),"max_age":MAX_AGE}),
             ))
         }
+        ("POST", "/v1/resolve" | "/v1/art" | "/v1/story" | "/v1/goals" | "/v1/prefs") => {
+            crate::decisions::route(head, input, host.as_ref(), path)
+        }
         ("POST", "/v1/search") => {
             head.authorize_action(&host.receiver_token())?;
             let bytes = body(head, input, MAX_ACTION)?;
