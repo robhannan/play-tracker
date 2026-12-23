@@ -10,19 +10,55 @@ use crate::igdb::meta::IgdbBrief;
 use crate::text::{cmp_utf16, lowercase};
 use crate::zone::{LocalDate, Zone};
 
-pub const ORDER: [&str; 12] = [
+/// The platform order everywhere: by family (PlayStation, Nintendo, Xbox, Sega, computers, mobile), newest first, the
+/// tracked platforms among them. `igdb-N` keys are played-only platforms (`played_platforms::filters`); any key not
+/// listed follows, by name.
+pub const ORDER: [&str; 39] = [
+    // PlayStation: PS5, PS4, Vita, PS3, PSP, PS2, PlayStation.
     "ps5",
     "ps4",
+    "igdb-46",
+    "igdb-9",
+    "igdb-38",
+    "igdb-8",
+    "igdb-7",
+    // Nintendo: Switch 2, Switch, New 3DS, Wii U, 3DS, Wii, DS, GameCube, GBA, GBC, N64, SNES, Game Boy, NES.
     "switch2",
     "switch",
+    "igdb-137",
+    "igdb-41",
     "nintendo3ds",
+    "igdb-5",
+    "igdb-20",
+    "igdb-21",
+    "igdb-24",
+    "igdb-22",
+    "igdb-4",
+    "igdb-19",
+    "igdb-33",
+    "igdb-18",
+    // Xbox (every Xbox), then Series X|S, One, 360, original.
     "xbox",
+    "igdb-169",
+    "igdb-49",
+    "igdb-12",
+    "igdb-11",
+    // Sega: Dreamcast, Game Gear, Mega Drive.
+    "igdb-23",
+    "igdb-35",
+    "igdb-29",
+    // Computers: the tracked stores first, then Windows, Linux, DOS.
     "steam",
     "ea",
     "pc",
     "deck",
     "mac",
+    "igdb-6",
+    "igdb-3",
+    "igdb-13",
+    // Mobile: Android, iOS.
     "android",
+    "igdb-39",
 ];
 
 /// `attrs`: a card's filter attributes. `platforms` is the card's platform filter keys (the totals' platforms when
