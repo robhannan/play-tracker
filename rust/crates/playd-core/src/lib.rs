@@ -1,5 +1,5 @@
 //! Playd's logic without I/O (WP16): the model, the parsers of every source, derive, achievements, story, goals, prefs,
-//! art and IGDB matching, and the report's HTML. Ported from `android/core` in R2 and R3.
+//! art and IGDB matching, the report's HTML and HTTP receiver rules. Ported from `android/core` in R2 to R4.
 //!
 //! No file, network, database or clock access here: that is `playd-db` and `playd-host`.
 //!
@@ -26,3 +26,6 @@ pub mod kt;
 pub mod prefs;
 pub mod report;
 pub mod setup;
+
+// R4: receiver protocol and authentication.
+pub mod receiver;

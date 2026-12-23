@@ -1108,6 +1108,7 @@ Rust and 3 to 5 weeks of agent work, most of it in the report.
   R3a covers both main reports, R3b the eight game pages and R3c Replay and the remaining views. See section 8 for the split.
 - **R4. Receiver.** The HTTP/1.1 server and every 4.4 route with its limits, auth and headers (CSP, `no-referrer`, cookie flags), plus the
   black-box suite. Accept when the suite gives the same responses and database on both servers.
+  R4a starts the receiver and suite with the read routes. See section 8 for the R4b to R4e split and write comparisons.
 - **R5. Host and sources.** HTTP client (gzip, timeouts, the 20 s source limit, one request a second to PSN and Nintendo, `Retry-After`),
   the collect run and its phases (achievements, SteamGridDB, IGDB, story, derive), `runs` rows with CPU time and bytes from
   `/proc/self/net/dev`, the scheduler (hourly, catch-up, early runs; same caps), the secrets store and CLI, `ReplayCover`, sign-in codes and
@@ -3880,3 +3881,55 @@ $ cargo deny check                                     advisories ok, bans ok, l
   Db.kt still has other callers to port. R3c owns Replay, the remaining views, pairing, status and saved artwork.
   R4 must wire the game and achievements routes, saved-game lookups and edit actions into the receiver.
   Network fetches stay in R5.
+
+### WP16 · R4a · HTTP receiver and differential suite (2026-12-22)
+
+- `playd-core::receiver` parses the Latin-1 head and handles token, cookie, CSRF, origin and size checks.
+  `playd-host::receiver::serve` takes an already bound listener and an injected Host. The caller blocks in accept.
+  At most eight workers handle one request each with ten-second socket timeouts. Buffered and close-delimited
+  responses share the same writer. No new external dependencies, production entry point or image changes.
+- Authentication precedes body reads. Only the root accepts a token link. The derived cookie opens game,
+  achievements, Replay and cover routes. The phone token can request that cookie through POST /v1/report-session.
+  Origin takes priority over Referer and Kotlin compares the host and port case-insensitively. The scheme is
+  not compared. A preconnect closes silently. Kotlin consumes the first byte beyond 16 KiB before returning 400.
+  Leaving that byte unread caused a TCP reset in the first Mac boundary test.
+- Real R3 reads cover GET /, /game/<key>, /game/<key>/achievements, /replay and /replay/cover/<id>.
+  Saved and played keys must be active before any cache lookup. R5 will refresh missing metadata and art and
+  implement ReplayCover's bounded HTTPS stream. GET /v1/health, /ea-signin, /favicon.svg, /manifest.webmanifest,
+  the four app icons and bundled /platforms/ logos are public. POST /v1/search and /v1/observations exercise the
+  receiver with fake services. Neither the search backend nor observation storage is complete.
+- The test JVM uses the real ReceiverLogic and Response with an ephemeral loopback socket. The Replay year check
+  now takes the same injectable clock as the render, defaulting to Instant.now in production. ReportWeb.gamePage
+  takes saved-detail and art lookups so the test can use only SQLite. The two copies come from the same closed
+  Golden.handmadeDb. The script checks every table against the seed at the end of each mode. There are no
+  post-write claims yet. No Kotlin file newly qualifies for a freeze. ReceiverHttp, ReportWeb, ReceiverServer,
+  Host and Db each have work left.
+
+**Remaining R4 ownership.** Extend the same script and test hosts. For each write or rejected write, compare
+all tables immediately after the request and again after any queued derive runs under test control. Use sorted
+rows with ids, parsed JSON in JSON columns and byte equality for blobs. Inject clocks and deterministic ids at
+creation, including dedupe keys. Keep the page corpus and its comparison rules unchanged.
+
+- **R4b · Ingest, backup and phone data.** Finish POST /v1/observations with the real sink, GET /v1/export,
+  POST /v1/restore and /v1/gpg, and GET and POST /v1/android-icon/<package>. Add the shared after-write
+  comparison to the suite. Check duplicates, restore keys, export cursor headers and NDJSON by row, Android
+  and GPG runs, achievements, icon bytes, replayed art and derived tables. Exercise 1 MiB, 5,000 rows,
+  export byte paging, GPG counts, PNG limits, bearer scopes and rollback.
+- **R4c · Report decisions.** POST /v1/resolve, /v1/art, /v1/story, /v1/goals and /v1/prefs. Include attach
+  of a Played entry, decision ordering, synchronous rebuild, manual observations, art and match tables,
+  story recomputation, goal progress and invalid decisions. Compare the reloaded pages after edits.
+- **R4d · Lists and catalogue.** POST /v1/continue, /v1/want, /v1/want/move, /v1/want/search,
+  /v1/discover and /v1/played/bulk. Finish /v1/search and include /v1/art-options and legacy /v1/thumbnails
+  (also present in ReceiverHttp). Use fixture services for IGDB and SteamGridDB. Compare escaped results,
+  saved ordering, played platforms, bulk cache eligibility and atomic saves, completion rows and cache changes.
+- **R4e · Setup and scheduling.** POST /v1/setup, /v1/setup/nintendo, /v1/ea-session, /v1/sign-in,
+  /v1/server and /v1/refresh. Compare fake secret-store changes, one-time code consumption, cookies, QR output,
+  run records and booked jobs, including SHIELD exclusions, wrong-origin cases and the smaller body limits.
+  R5 supplies real secrets, scheduler, source clients, search and cover fetches behind the tested interfaces.
+
+**Checks.** In rust/, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
+`cargo test --locked` (568 passed) and `cargo deny check` passed. In android/,
+`./gradlew -Pplayd.serverOnly=true :core:test :server:test :server:golden` passed (780 core passed, 11 skipped,
+31 server passed). Regeneration left the corpus unchanged. `python3 rust/golden/api/run.py` matched 494 cases
+(242 each for home and SHIELD, five saved and five unprovisioned), with both copies unchanged in every mode.
+No device, real credential, user database or live source was used.
