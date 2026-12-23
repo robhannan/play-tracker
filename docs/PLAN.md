@@ -244,6 +244,8 @@ play-tracker/
     crates/playd-host/      collect run, phases, receiver and routes, secrets, scheduler behind a Host trait; ServerHost is the server's;
                             examples/golden_api.rs and host_probe.rs are the hosts of the recorded suites
     crates/playd/           the server binary: serve, token, setup-code, secret set|list|delete
+    crates/playd-3ds/       the 3DS play history (WP17): containers, play-time rules, names, observations, uploads after the
+                            first; std only, no I/O, built for the 3DS too; bin `playd-3ds` (Mac only) runs tools/import-3ds
     crates/playd-android/   the SHIELD library (R8): AndroidHost, the app's state, the status screen's JSON, jni.rs (the one module with
                             unsafe code); build-android.sh (the NDK build :app runs), jvm-check/ (the JNI layer on a JVM, -Xcheck:jni)
     golden/                 expected output for fixed inputs, Rust-owned (README.md: layout, formats, comparison rules, blessing)
@@ -1900,6 +1902,8 @@ Built `mac-agent/` (Swift 6.4.4, no packages): library `PlayTrackerAgentCore` (n
   (the cache and the extdata folder built in the test; breaking the file numbering, the DS publisher rule or the
   partition-table choice each fails one).
 - **Next.** The real import once the server with this change runs on the SHIELD (asking first).
+- **Moved (WP17 S2, 2026-12-23).** The reading and rules are now the Rust crate `rust/crates/playd-3ds`; `tools/import-3ds` runs its
+  binary and keeps its CLI and output (section 8, "WP17 · S2").
 
 ### Game artwork (2026-12-15; reworked the same day: links, not downloads, SteamGridDB first)
 
@@ -5048,3 +5052,68 @@ warnings`, `crates/playd-android/jvm-check/run.sh` and `./gradlew :app:compileDe
 
 **Open.** S2 to S4. The 3DS app should treat 429 as "wait a minute" and 401 as "ask for a new code"; it keeps the token in its own save
 data and re-pairs on a 401 from `/v1/observations`.
+
+### WP17 · S2: shared Rust crate for the 3DS play history (2026-12-23)
+
+**What moved.** Everything in `tools/import-3ds.ts` that was not I/O is now `rust/crates/playd-3ds` (workspace member, no dependencies,
+not even the workspace's: SHA-256 for the partition-table hashes is hand-written and checked against the FIPS vectors; the JSON is
+written by hand with `JSON.stringify`'s escaping). Modules: `container` (`disa_partitions`, `diff_data`, the DIFI/IVFC/DPFS partition,
+`save_files`, `extdata_files`, `play_history_file`), `history` (`events`, plus `entries` for the bare 12-byte entries `ptm:play`
+`GetPlayHistory` gives; `credit`, `plan` and the constants: `LAUNCH`, `HOME_MENU`, `SYSTEM`, `GAME_HIGH`, `DS_HIGH`), `date` (`Date`, days
+since 2000-01-01; `Date::of_minute` is `dateOf`), `names` (`console_names`; `console_names_from_extdata(|n| Option<bytes of DIFF file n>)`
+instead of a folder path), `observations` (`build` returns the JSON array as a `String`, `per_title`, `dedupe_key`, `CHUNK`), `upload`
+(`pending`, below). The library takes byte slices and returns values: no file system, network or clock. Offsets read from files stay
+`u64` until checked against the slice, every read is bounds-checked (a damaged file is an `Error`, never a panic: a test flips every byte
+of a save image and reads every prefix) and a DPFS level larger than its partition is refused before allocating; slices clamp as the
+TypeScript `subarray` did, so real files read the same. `cargo check -p playd-3ds --target armv7-unknown-linux-gnueabihf --all-targets`
+and clippy on that target pass (the 3DS target itself, `armv6k-nintendo-3ds`, is tier 3 and needs nightly `build-std`: S3's job).
+Two differences from the TypeScript, both on input no console writes: a name's lone UTF-16 surrogate becomes U+FFFD (JavaScript kept
+it), and a history made only of clock-change events has no last day (JavaScript threw a TypeError). Name trimming follows JavaScript's
+`trim` exactly (U+FEFF trimmed, U+0085 kept; tested).
+
+**The binary and the tool.** `playd-3ds observations FILE --console DIR [--date D] [--skip-unnamed]` prints the array `tools/import-3ds`
+posts (an unnamed title is an error without `--skip-unnamed`); `playd-3ds plan ...` prints one JSON object with the counts, each title's
+totals and name and the named observations. `tools/import-3ds.ts` (403 lines before, 132 now) runs `cargo run -q --release --locked -p
+playd-3ds -- plan` in `rust/` and keeps argument parsing, the report lines, the Keychain and curl; its CLI, messages and output are
+unchanged. Its tests are now three: the observations it would send equal the golden file byte for byte, the dry-run text, and the
+unnamed/error/usage paths. The first run builds the binary (a few seconds; the crate has no dependencies).
+
+**Cross-check.** Before the TypeScript logic was deleted, both implementations ran on the same inputs: the made-up golden inputs
+(`rust/golden/3ds/input/`: a DISA image whose history has a reset clock, a clock change, a suspend under the HOME Menu, an applet, sleep
+over midnight, a DS session, an unnamed homebrew title, a system app and an incomplete last day; and an `f000000b` folder whose names
+need escaping, Japanese only, a DS publisher line and a short name only) gave byte-identical observation arrays, now
+`expected/observations.json`; on the real save and name cache (outside the repo) the arrays were byte-identical too (1,094 observations,
+312,148 bytes), and the tool's whole dry-run output before and after the change is identical (93 games, 1,100 days, 1,497.1 h, 1,094
+observations with names, 2 titles unnamed). `cargo test -p playd-3ds` checks the binary against `expected/` (`PLAYD_BLESS=1` rewrites
+inputs and expectations), and `node --test tools/import-3ds.test.ts` checks the tool against the same file.
+
+**The receiver and a repeated daily dedupe key.** `POST /v1/observations` stores with `INSERT OR IGNORE` on `dedupe_key`
+(`playd-db` `art::insert_rows`): a second row with a key already stored is counted as a duplicate and dropped, whatever its minutes.
+(Derive would take the latest `observed_at` per series and date if two rows with different keys existed, but the 3DS keys are per
+title and day, so it never sees a second one.) So a partial day must never be sent: it could never be corrected. `plan` already leaves
+out the history's last day, and the incremental API keeps that rule.
+
+**Uploads after the first (`upload::pending(&plan, sent_through) -> Pending { days, sent_through, clock }`).** The uploader keeps one
+value, the last day already sent, not an event index: the plan is recomputed from the whole history every time (a game left running over
+midnight credits the next day from the day before's events), and an index says nothing about which days are complete. `pending` sends
+the plan's days after `sent_through` and gives the new value to save after every request was answered 200: the day before the history's
+last day. A resend after a lost answer repeats the same dedupe keys (duplicates, nothing stored); the day that was the last, incomplete
+one at the previous upload is after `sent_through` and goes out complete the next time. It sends nothing and keeps the position when the
+history's last day is before the 3DS launch (`Clock::BeforeLaunch`: a reset clock) or not after `sent_through` (`Clock::Behind`: the clock
+went back), as docs/LEGACY-CONSOLES.md asks ("refuse to upload while the clock looks wrong"). docs/LEGACY-CONSOLES.md's "keeps the event
+index it got to" now says the last day sent.
+
+**Checks** (in `rust/` unless noted). `cargo test --locked`: 707 passed, 26 of them `playd-3ds`'s (21 ported and new rule, container and
+upload tests, 3 golden/binary tests, 2 unit tests); `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` and `cargo deny
+check` pass; `python3 golden/api/run.py` (shield 957, saved 5, unprovisioned 14 cases matched), `python3 golden/host/run.py` (all sections
+matched) and `crates/playd-android/jvm-check/run.sh` (jni check: ok) pass; the armv7 check above; `node --test tools/import-3ds.test.ts`:
+3 passed. Broken on purpose, each failing a test: crediting time after a boot that follows no applet
+(`a_clock_change_..._add_nothing`), Japanese before English (`console_names_...`), keeping a DS title's publisher line, sending the last
+day, not escaping `"`, ignoring an applet's region-free id, ignoring the DPFS selector bit, trying the stale DIFF table only (the golden
+binary test), flooring minutes (`a_minute_is_rounded_half_up_...`), and saving the last day as sent (both upload tests).
+
+**Open points.** (1) Unnamed titles on the console: `build` writes `"title":null`, which the receiver accepts; the uploader has to choose
+between sending them so (Playd then shows the bare id until another source names it) and leaving them out, which with a date position
+loses those days for good. (2) Play recorded while the clock was set back and later forward again lands on days already sent and is not
+sent (the full import would include it, unless those days were already stored). (3) The crate is checked for 32-bit ARM but its tests run
+only on the Mac; S3 builds it for `armv6k-nintendo-3ds`.

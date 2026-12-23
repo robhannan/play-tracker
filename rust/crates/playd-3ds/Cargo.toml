@@ -1,0 +1,18 @@
+[package]
+name = "playd-3ds"
+description = "The 3DS play history (WP17): the PTM save, the HOME Menu's name cache and the import:3ds daily observations, shared by the 3DS uploader and tools/import-3ds. Standard library only; no file system or network."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# The Mac side of tools/import-3ds and the cross-check: reads files, prints JSON. Not used on the console.
+[[bin]]
+name = "playd-3ds"
+path = "src/main.rs"
+
+[lints]
+workspace = true

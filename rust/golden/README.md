@@ -56,6 +56,9 @@ rust/golden/
   schema/                   R1: sqlite_master and user_version, and a database the Kotlin server made
   api/                      R4's receiver suite: run.py, README.md, catalogue.json, seed/*.sql, expected/<mode>.jsonl
   host/                     R5's host suite: run.py, expected/<section>.json, kotlin-secrets/
+  3ds/                      WP17: playd-3ds's made-up inputs (input/: a PTM save, an f000000b extdata folder; written by its
+                            tests' builders under bless) and the binary's output (expected/observations.json, plan.json), which
+                            tools/import-3ds.test.ts checks too; `PLAYD_BLESS=1 cargo test -p playd-3ds`
 ```
 
 ### parsers/

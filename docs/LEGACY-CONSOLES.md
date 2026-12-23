@@ -46,9 +46,10 @@ Shared rules that apply to all of it:
   replaced it (2026-12-23).
 - **Ongoing uploads (later): a homebrew app posts straight to the receiver.** Under Luma it reads `PlayHistory.dat`
   directly (PTM save archive, no GodMode9), turns it into the same `import:3ds` daily observations (the logic of
-  `tools/import-3ds`), sends only days after its last upload (it keeps the event index it got to) and leaves out the
-  current, incomplete day; `dedupe_key`s make a resend harmless. Plain `http://` on the LAN, as the phone pairs (the
-  3DS's TLS is too old to matter). Opened by hand; a background Luma module is possible but not worth it.
+  `tools/import-3ds`, now the shared Rust crate `rust/crates/playd-3ds`), sends only days after its last upload (it keeps
+  the last day it sent, not an event index: section 8 of PLAN.md, "WP17 · S2") and leaves out the current, incomplete
+  day; `dedupe_key`s make a resend harmless. Plain `http://` on the LAN, as the phone pairs (the 3DS's TLS is too old to
+  matter). Opened by hand; a background Luma module is possible but not worth it.
   - **Not the receiver token.** It would sit on the SD card with full access. Add a 3DS token like the phone's: made by
     the receiver, accepted only for `POST /v1/observations` with source `import:3ds` (anything else 403). Built in
     WP17 S1 (PLAN.md 4.4, "3DS token"): the user asks for a short code (Settings "This server" or the SHIELD's status
@@ -73,7 +74,7 @@ All integers little-endian; times count from 2000-01-01 in console local time (n
     (HOME Menu over it), 2/3 applet started/stopped (the HOME Menu itself, camera, browser), 6/7 HOME Menu shown/hidden,
     8 sleep, 9 wake, 10 power off or reboot, 11/12 a clock change (old time, then new time). A DS game is launched (0),
     the console reboots into DS mode (10), and the DS session is system events 0 … 1.
-  - Time in front, awake, per title and day (`credit` in `tools/import-3ds.ts`) agrees with the Activity Log's own
+  - Time in front, awake, per title and day (`history::credit` in `rust/crates/playd-3ds`, until WP17 `credit` in `tools/import-3ds.ts`) agrees with the Activity Log's own
     hourly totals: 96 % of title-days within 2 minutes, total 1,550 h against 1,566 h.
 - **Activity Log app save `sysdata/00020222`** (EUR app `0004001000022200`) → `pld.dat`. Derived from
   `PlayHistory.dat` and updated only when the Activity Log app is opened.
