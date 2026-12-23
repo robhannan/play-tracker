@@ -5280,3 +5280,20 @@ few sessions) is the prime suspect.
 presented first, with each start-up step on the bottom screen ("Opening the app's save data…", "Reading the play
 history…"), so if anything else stalls on the console the screen says where. Checked: `build.sh test` (29 pass), fmt,
 clippy for the 3DS target, and the CIA in Azahar reaching the main screen. The console run is the real check.
+
+**Cause found on the console: the RSF's `Dependency` list.** The fix above still hung on the logo, so the hang was before
+`main`. The same build as a `.3dsx` (Homebrew Launcher) reached the main screen on the console (clock right, 1,100 pending
+days, as on the Mac), so the code was fine and the exheader was not. Five test CIAs (own unique ids 0xFA7D4–0xFA7D8), each
+dropping one part of the RSF: FS access plus the PTM save id; save size 0; the `Dependency` list; the services the app adds;
+all four. Only the one without the `Dependency` list started. The list is gone from `meta/playd.rsf` (every service the app
+uses runs from boot; homebrew RSFs normally have none). The memory mappings and New 3DS settings from the usual homebrew
+template made no difference ("Playd test" CIA).
+
+**Second console-only difference: an unformatted save is 0xC8A04555** (FS, invalid state, description 341), where Azahar
+gives 0xC8A04554; the app formatted only on the latter and stopped with "Couldn't read the app's save data". `sys.rs` now
+formats on either full code and nothing else. The installed CIA then reached the main screen with no error. The
+start-up changes above stay: they cost nothing and the screen now says where any later stall is.
+
+**Getting builds onto the console.** FBI's remote install (Receive URLs over the network) failed twice with 0xD8A0A028 (HTTP
+invalid state), clock right or wrong. ftpd (already on the card, port 5000) works: `curl -T out/Playd.cia
+ftp://<3ds-ip>:5000/cias/`, read back and compared, then install in FBI.

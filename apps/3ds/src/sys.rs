@@ -30,8 +30,9 @@ const PTM_SAVE_ID: u32 = 0x0001_0022;
 const NAME_CACHE_LOW: u32 = 0xF000_000B;
 const NAME_CACHE_HIGH: u32 = 0x0004_8000;
 const STATE_FILE: &str = "/playd.state";
-/// FS description of 0xC8A04554, a save that was never formatted.
-const NOT_FORMATTED: u32 = 0x154;
+/// A save that was never formatted, as a fresh install opens it: 0xC8A04554 in Azahar, 0xC8A04555 on a real 3DS
+/// (FS, invalid state, description 340/341).
+const NOT_FORMATTED: [u32; 2] = [0xC8A0_4554, 0xC8A0_4555];
 
 const CONNECT_TIMEOUT_NS: u64 = 15_000_000_000;
 const READ_TIMEOUT_NS: u64 = 15_000_000_000;
@@ -141,9 +142,9 @@ impl CtrSystem {
             if first >= 0 {
                 return Ok(archive);
             }
-            // A fresh install has no save yet (0xC8A04554, "not formatted"): format it (256 KiB, the RSF's
+            // A fresh install has no save yet ("not formatted", [`NOT_FORMATTED`]): format it (256 KiB, the RSF's
             // SaveDataSize) and open again. Any other failure is reported, never answered by formatting.
-            if first as u32 & 0x3FF != NOT_FORMATTED {
+            if !NOT_FORMATTED.contains(&(first as u32)) {
                 return Err(SysError::code("open the app's save data", first as u32));
             }
             let formatted = c::FSUSER_FormatSaveData(c::ARCHIVE_SAVEDATA, empty_path(), 0x200, 10, 10, 11, 11, true);

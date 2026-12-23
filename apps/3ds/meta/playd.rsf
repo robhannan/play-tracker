@@ -181,15 +181,5 @@ SystemControlInfo:
   SaveDataSize: 256K
   RemasterVersion: 0
   StackSize: 0x40000
-  Dependency:
-    ac: 0x0004013000002402
-    am: 0x0004013000001502
-    cfg: 0x0004013000001702
-    fs: 0x0004013000001102
-    gsp: 0x0004013000001c02
-    hid: 0x0004013000001d02
-    http: 0x0004013000002902
-    ndm: 0x0004013000002602
-    ns: 0x0004013000008002
-    ptm: 0x0004013000002202
-    socket: 0x0004013000002e02
+  # No Dependency list: with one, a real 3DS hangs on the splash screen (Azahar doesn't). The services the app uses
+  # all run from boot.
