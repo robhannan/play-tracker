@@ -2718,6 +2718,8 @@ The compass between Home and Games loads Discover on demand. The hourly IGDB pha
 
 The catalogue uses first-release windows and the library's platforms, then displays the earliest known release on a matching platform when available. Recommendations use local ratings and favourites across merged keys. IGDB receives platform ids, related game ids and studio names. Saved, played, hidden and dismissed titles are excluded. Not interested is reversible in Discover and stored separately in discover_hidden on the SHIELD. This local preference is outside observation backups. Start Playing uses the existing want observation.
 
+Discover no longer lists games marked played: they stay excluded from the shelves, and a played game is unmarked from its own page (the ••• menu's Remove from played). Not interested is a quiet "Not interested · N" button at the foot of Discover. It opens the pick dialog on a `#pick-hidden` template listing the titles with Restore. After a restore the dialog redraws from the refreshed template and moves focus to the next title. It closes with "All games restored." once the list is empty. The old collapsible lists used the Library's 56px section-heading style and read as shelves (2026-12-23).
+
 
 ### WP9 · Add played games in bulk (2026-12-22)
 

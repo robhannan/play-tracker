@@ -385,10 +385,7 @@ fn actions_remain_available_when_the_shelves_empty() {
             true,
             &[(7, "Test <script>".into())],
         );
-        assert!(
-            html.contains("Played <span>1</span>")
-                && html.contains(r#"data-unplay="7" aria-label="Unmark Test &lt;script&gt;""#)
-        );
+        assert!(!html.contains("data-unplay") && !html.contains("Test &lt;script&gt;"));
         assert!(
             html.contains("data-restore=\"8\"")
                 && !html.contains("data-open=\"7\"")
@@ -399,10 +396,15 @@ fn actions_remain_available_when_the_shelves_empty() {
     hidden.insert("7".into(), "Test <script>".into());
     let html = discover_view::render(&JsonObject::new(), &[], &[], &hidden, day(), true, &[]);
     assert!(
-        html.contains("Not interested <span>2</span>")
+        html.contains(r#"data-open="hidden" aria-haspopup="dialog">Not interested <span>2</span>"#)
+            && html.contains(r#"<template id="pick-hidden">"#)
             && html.contains("Restore Test &lt;script&gt;")
             && html.contains("Restore Next")
     );
     assert!(html.contains("next IGDB sync"));
+    assert!(
+        !discover_view::render(&JsonObject::new(), &[], &[], &JsonObject::new(), day(), true, &[])
+            .contains("pick-hidden")
+    );
     assert!(discover_view::render(&cache, &[], &[], &hidden, day(), false, &[]).contains("Connect IGDB"));
 }

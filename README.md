@@ -23,7 +23,7 @@ The design, contracts and a log of what was built and verified are in [docs/PLAN
   per-platform charts, and a Games list with filter and sort (platform, genre, achievements, story, release date and so on).
 - **Discover** (the compass between Home and Games) shows new releases, upcoming games, popular games and hidden gems
   for your platforms. Rate games or mark favourites for personalised picks. Open a game to add it to Start Playing
-  or choose **Not interested**. Restore dismissed titles at the bottom of Discover. The SHIELD refreshes the catalogue
+  or choose **Not interested**. Restore dismissed titles from the **Not interested** button at the bottom of Discover. The SHIELD refreshes the catalogue
   daily using IGDB. Weekly and monthly chart changes appear once enough daily visit rankings have been collected.
 - **Start Playing** lets you use **+ Add** to search IGDB by title and choose a game by cover and release year, even before
   you’ve played it. Search sends the title
