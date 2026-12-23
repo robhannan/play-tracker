@@ -62,6 +62,7 @@ class ReceiverServer(private val c: Host, private val port: Int = PORT) {
         val secrets = c.secrets
         val db = c.db
         val writes = ReceiverWrites(db, Instant::now) { DeriveRunner.request(c) }
+        val stored = ReceiverSecrets(secrets, db, { UrlHttp(5_000, 8_000) }, Instant::now) { c.bookSoon(it) }
         s.use {
             try {
                 it.soTimeout = 10_000
@@ -74,8 +75,8 @@ class ReceiverServer(private val c: Host, private val port: Int = PORT) {
                     { secrets.get(SecretStore.PHONE_TOKEN) },
                     writes::storeGpg,
                     { console -> c.bookRefresh(console) },
-                    eaSession = { body -> storeEaSession(db, body) },
-                    signIn = if (c.signInByCode) { code -> signIn(code, it.inetAddress.hostAddress) } else null,
+                    eaSession = stored::storeEaSession,
+                    signIn = if (c.signInByCode) { code -> stored.signIn(code, it.inetAddress.hostAddress) } else null,
                 )
                 if (resp.isNone) return@use
                 if (resp.status == 401) Journal.log("receiver: 401 from ${it.inetAddress.hostAddress}")
@@ -84,39 +85,6 @@ class ReceiverServer(private val c: Host, private val port: Int = PORT) {
                 Journal.log("receiver request failed: ${e.javaClass.simpleName}")
             }
         }
-    }
-
-    /** A code from `playd setup-code` ([SignInCode]); the log says whether it worked and from where, never the code. */
-    private fun signIn(code: String, from: String?): SignInCode.Result {
-        val secrets = c.secrets
-        val store = object : SignInCode.Store {
-            override fun get(key: String) = secrets.get(key)
-            override fun put(key: String, value: String) = secrets.put(key, value)
-            override fun remove(key: String) = secrets.remove(key)
-        }
-        return SignInCode.redeem(store, code, Instant.now()).also { r ->
-            Journal.log(if (r is SignInCode.Result.Ok) "sign-in: code accepted from $from${if (r.first) " (first sign-in)" else ""}" else "sign-in: code refused from $from")
-        }
-    }
-
-    /**
-     * `POST /v1/ea-session`: the phone's EA sign-in, checked with EA ([EaSignIn.accept]) and then kept in the secrets store. A good sign-in is recorded as
-     * a good `ea` run (so Settings shows it signed in at once) and books a catch-up run, which brings in the EA playtime within minutes.
-     */
-    private fun storeEaSession(db: Db, body: String) {
-        val secrets = c.secrets
-        val ctx = SourceContext(UrlHttp(5_000, 8_000), secrets, { Journal.log(it) }, { Instant.now() })
-        val jar = try {
-            EaSignIn.accept(body, ctx)
-        } catch (e: SourceException) {
-            Journal.log("ea: sign-in from the phone not accepted (${e.message})")
-            throw e
-        }
-        secrets.put(EaSource.KEY, jar.toString())
-        val now = Instant.now().iso()
-        runCatching { db.recordRun(EaSource.SOURCE, now, now, true, null, null, null) }
-        Journal.log("ea: new sign-in stored from the phone")
-        runCatching { c.bookSoon("ea sign-in") }
     }
 
     companion object {
@@ -157,5 +125,42 @@ class ReceiverWrites(private val db: Db, private val clock: () -> Instant, priva
         runCatching { db.recordRun(run, started, clock().iso(), true, null, s.newItems, null) }
         request()
         return s.observations.stored
+    }
+}
+
+/** The receiver's secret writes (the phone's EA sign-in, sign-in codes), shared by the socket receiver and the differential test with fakes. */
+class ReceiverSecrets(
+    private val secrets: SecretStore, private val db: Db, private val http: () -> io.github.robhannan.playtracker.core.Http,
+    private val clock: () -> Instant, private val bookSoon: (String) -> Unit,
+) {
+    /** A code from `playd setup-code` ([SignInCode]); the log says whether it worked and from where, never the code. */
+    fun signIn(code: String, from: String?): SignInCode.Result {
+        val store = object : SignInCode.Store {
+            override fun get(key: String) = secrets.get(key)
+            override fun put(key: String, value: String) = secrets.put(key, value)
+            override fun remove(key: String) = secrets.remove(key)
+        }
+        return SignInCode.redeem(store, code, clock()).also { r ->
+            Journal.log(if (r is SignInCode.Result.Ok) "sign-in: code accepted from $from${if (r.first) " (first sign-in)" else ""}" else "sign-in: code refused from $from")
+        }
+    }
+
+    /**
+     * `POST /v1/ea-session`: the phone's EA sign-in, checked with EA ([EaSignIn.accept]) and then kept in the secrets store. A good sign-in is recorded as
+     * a good `ea` run (so Settings shows it signed in at once) and books a catch-up run, which brings in the EA playtime within minutes.
+     */
+    fun storeEaSession(body: String) {
+        val ctx = SourceContext(http(), secrets, { Journal.log(it) }, clock)
+        val jar = try {
+            EaSignIn.accept(body, ctx)
+        } catch (e: SourceException) {
+            Journal.log("ea: sign-in from the phone not accepted (${e.message})")
+            throw e
+        }
+        secrets.put(EaSource.KEY, jar.toString())
+        val now = clock().iso()
+        runCatching { db.recordRun(EaSource.SOURCE, now, now, true, null, null, null) }
+        Journal.log("ea: new sign-in stored from the phone")
+        runCatching { bookSoon("ea sign-in") }
     }
 }

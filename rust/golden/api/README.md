@@ -39,6 +39,12 @@ All times use the corpus clock and London zone. Only placeholder tokens and mask
   capped pages, and a page cut by UTF-8 byte length. GPG covers 2,000 games and 20,000 items. Icon tests compare
   the actual stored and downloaded bytes for both a small image and an image spanning three IDAT chunks.
 
+- Setup, Nintendo sign-in, the phone's EA sign-in, sign-in codes, Settings' server buttons and the TV's refresh run
+  against fakes in both hosts: a secret store, a scheduler that records bookings, an HTTP client that answers by the
+  fixture value it is sent, and random bytes 0, 1, 2, …. Each host rewrites `kotlin.fakes.json` or `rust.fakes.json`
+  on every change, and `compare` checks them after every POST and drain, with JSON secrets parsed. The fakes are not
+  part of the 4xx rule, so `setup_cases` checks secrets and bookings itself, except where a wrong code counts a try.
+
 ## Adding write cases
 
 Use `request` and `post` in `suite`, or pass them into a group like `storage_cases`. Every POST automatically

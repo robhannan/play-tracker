@@ -91,6 +91,9 @@ fn route(head: &Head, input: &mut impl Read, host: Arc<dyn Host>) -> Result<Resp
     if let Some(pkg) = path.strip_prefix("/v1/android-icon/") {
         return crate::icons::route(head, input, host.as_ref(), pkg);
     }
+    if let Some(r) = crate::setup_routes::route(head, input, host.as_ref()) {
+        return r;
+    }
     match (head.method.as_str(), path) {
         ("GET", "/v1/export") => crate::storage::export(head, host),
         ("POST", "/v1/gpg") => {

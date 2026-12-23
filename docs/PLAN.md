@@ -3972,3 +3972,67 @@ on observation key or item id `fixture-failure`, so rollback tests can fail afte
 `./gradlew -Pplayd.serverOnly=true :core:test :server:test :server:golden` passed (780 core passed, 11 skipped,
 31 server passed). Regeneration left the corpus unchanged. `python3 rust/golden/api/run.py` matched 708 cases
 (349 each for home and SHIELD, five saved and five unprovisioned).
+
+### WP16 · R4e · Setup and scheduling (2026-12-23)
+
+- `playd-host::setup_routes` serves POST /v1/setup, /v1/setup/nintendo, /v1/ea-session, /v1/sign-in, /v1/server and
+  /v1/refresh. The shared dispatch gains one line. The home-server routes return 404 on the SHIELD, as Kotlin does when
+  its hooks are null. Setup and Nintendo use R2d's whole `SetupActions`. The waiting Nintendo sign-in is a
+  process-wide mutex, like Kotlin's one `SetupActions` per receiver. Another mutex stands in for `SignInCode`'s
+  `@Synchronized` across issue and redeem. The EA route calls R2b's `sign_in_accept` and answers with `sign_in_refusal`.
+  It stores the jar, records an `ea` run and books a catch-up.
+- `Host` gains `secrets` (a `SecretStore` trait), `book_soon`, `book_refresh`, `http`, `random` and `set_zone`.
+  `random` defaults to `os_random`, which reads `/dev/urandom` through std. `getrandom` is on WP16's list, but its
+  wasm and UEFI dependencies would enter the lock file. No crate was added. R6 should confirm the image has
+  `/dev/urandom` (Docker provides it even `FROM scratch`). `SecureRandom.nextInt` is ported exactly for the sign-in
+  code: four bytes big-endian, `>>> 1`, then Java's rejection loop.
+- `playd-core::refresh` is `Refresh.kt` (parse, `run_at`, `force_psn`, the constants), with RefreshTest's rule tests.
+  The scheduler is R5's. Both test hosts book with the server Scheduler's rule as if no early run has started.
+- `/v1/server` `time-zone` sets the zone, keeps or removes `time.zone` and rebuilds synchronously only when the zone
+  changed. It records the derive run with the host clock and zero CPU, then recomputes story results either way, as
+  `DeriveRunner.runNow` does. A failed rebuild records `SQLiteException`, the server JDBC driver's class. That path is
+  unverified. `urls` and `default_zone` come from `Host::server_status`, so R5 may want a cheaper accessor.
+- Kotlin test seams, no behaviour change. `ServerActions.handle` takes `random` (default `SecureRandom()`).
+  `DeriveRunner.clock` replaces `Instant.now()` in its `runs` rows. `ReportWeb.setupActions` builds Settings'
+  `SetupActions` with its `changed` hook. `ReceiverSecrets` (in ReceiverServer.kt) holds the EA and sign-in writes with
+  an injected client factory, clock and booking. ReceiverServer creates it per request with `UrlHttp(5_000, 8_000)`,
+  as before.
+- The test hosts share fakes. The secret store is seeded with a 64-zero `phone.token` (pairing checks its shape;
+  routes still check the placeholder), `psn.refresh` and the IGDB token keys, so clearing is visible. The scheduler
+  records `{"soon"}` and `{"refresh","run_at","force_psn"}`. The client logs each request and answers by fixture
+  value (Nintendo codes `fixture-code-*`; EA cookies `fixture-ok`, `-blank`, `-refused`, `-down`, `-busy`, others
+  503). Random bytes count up from 0. Each host rewrites `<host>.fakes.json` on every change, and `compare` checks
+  both after every POST and drain. ea.session and the code record are compared parsed: org.json writes HashMap order.
+- Cases: auth, CSRF and Origin/Referer; 411/413/truncation at 64 KiB, 4 KiB and 1 KB; every Setup shape and the keys
+  it clears; bookings, except for the Tailscale name. Nintendo covers the start URL, state, link errors, four
+  exchange failures, success and replay. EA covers scope, body errors, 422 and 502 kinds, rotated cookies and a
+  4,096-byte body. Refresh covers bad consoles and booking moves. On the home server: pairing before and after a
+  Tailscale name, five zone changes with two rebuilds, and codes. Codes cover links and QR, forgiving input,
+  first and later sign-ins with cookies, a counted wrong try, replacement, five wrong tries and a used code. The
+  SHIELD returns 404 for /v1/server and /v1/sign-in. Unprovisioned: 503 for sign-in and 401 for browser routes;
+  refresh still books.
+- Unit tests in `setup_routes` cover what the fixed context cannot reach: no `PLAYD_URL` (the browser's address, or
+  the "Set PLAYD_URL" refusal), a missing phone token, HTTPS-only addresses and `nextInt`'s rejection branch.
+- Unverified: the Nintendo 15-minute expiry and the code's expiry (the corpus clock is fixed; R2d's unit tests cover
+  both), a booking failure's 500 "not booked", the Journal lines (Rust has no log yet; Kotlin's say which action ran,
+  never a code), and concurrent requests racing the Nintendo sign-in.
+- Newly frozen: `Refresh.kt`. ServerActions (`status`, `startZone`), ReceiverServer, ReportWeb, DeriveRunner
+  (`request`) and ReceiverHttp still have unported parts.
+
+**What R5 still needs.** A real `SecretStore` (the AES-GCM files and key, and the CLI's `secret`/`setup-code`, which
+should share `CODES`). The Scheduler's hourly, catch-up and early runs behind `book_soon`/`book_refresh`, with
+`lastEarlyStart`, the PSN force carried into the run, and `force_psn` at run time. `UrlHttp` behind `Host::http`. A
+journal for the routes' log lines. `ServerActions.status`/`startZone` and the zone at start-up. Derive CPU time and
+the story budget in `derive_now`.
+
+**Conflicts to expect with R4c/R4d.** `playd-host/src/lib.rs` (the new `Host` methods at the end of the trait),
+`receiver.rs` (one dispatch line), `examples/golden_api.rs` (imports, `Fixture` fields and the new trait methods),
+`GoldenApi.kt` (imports, fakes and the hook list), `run.py` (the `setup_cases` call before `storage_cases`, and the
+fakes check at the end of `compare`), and `ReportWeb.kt` (the hook list).
+
+**Checks.** In rust/, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
+`cargo test --locked` (579 passed) and `cargo deny check` passed. In android/ with JDK 17,
+`./gradlew -Pplayd.serverOnly=true :core:test :server:test :server:golden` passed (780 core passed, 11 skipped,
+31 server passed). Regeneration left the corpus unchanged. `python3 rust/golden/api/run.py` matched 1,001 cases
+(518 home, 464 SHIELD, 5 saved and 14 unprovisioned). The fake comparison was checked by changing one Rust booking
+label, which failed at the first EA sign-in. No device, real credential, user database, Keychain or live source was used.

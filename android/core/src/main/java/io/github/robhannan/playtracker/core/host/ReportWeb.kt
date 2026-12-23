@@ -56,22 +56,28 @@ object ReportWeb {
         return detail?.let { GamePage.render(it, csrf) }
     }
 
+    /** Settings' two routes on the secrets store; a saved key books a catch-up run. The API suite passes fakes. */
+    fun setupActions(
+        secrets: SecretStore, http: io.github.robhannan.playtracker.core.Http, now: () -> Instant, random: java.security.SecureRandom,
+        bookSoon: (String) -> Unit,
+    ) = io.github.robhannan.playtracker.core.setup.SetupActions(
+        object : io.github.robhannan.playtracker.core.setup.SetupStore {
+            override fun get(key: String) = secrets.get(key)
+            override fun put(key: String, value: String) = secrets.put(key, value)
+            override fun remove(key: String) = secrets.remove(key)
+        },
+        http, now, random,
+        changed = { key ->
+            // The key name only, never the value.
+            Journal.log("settings: $key saved")
+            if (key != "tailscale.host") runCatching { bookSoon("settings: $key saved") }
+        },
+    )
+
     fun hooks(c: Host): WebHooks {
         val app = c
         val secrets = app.secrets
-        val setup = io.github.robhannan.playtracker.core.setup.SetupActions(
-            object : io.github.robhannan.playtracker.core.setup.SetupStore {
-                override fun get(key: String) = secrets.get(key)
-                override fun put(key: String, value: String) = secrets.put(key, value)
-                override fun remove(key: String) = secrets.remove(key)
-            },
-            UrlHttp(5_000, 8_000), { Instant.now() },
-            changed = { key ->
-                // The key name only, never the value.
-                Journal.log("settings: $key saved")
-                if (key != "tailscale.host") runCatching { app.bookSoon("settings: $key saved") }
-            },
-        )
+        val setup = setupActions(secrets, UrlHttp(5_000, 8_000), { Instant.now() }, java.security.SecureRandom()) { app.bookSoon(it) }
         return WebHooks(
             page = { csrf ->
                 Html.render(ReportQueries.load(app.db.readableDatabase, Instant.now(), Sources.enabled(app).map { it.name } + "derive"), csrf, setup = setupShown(app, secrets),
