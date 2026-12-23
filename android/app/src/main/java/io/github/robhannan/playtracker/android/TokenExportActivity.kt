@@ -3,7 +3,6 @@ package io.github.robhannan.playtracker.android
 import android.app.Activity
 import android.os.Bundle
 import io.github.robhannan.playtracker.BuildConfig
-import io.github.robhannan.playtracker.core.host.Journal
 
 /**
  * Debug builds only: `adb shell am start -n io.github.robhannan.playtracker/.android.TokenExportActivity --ez export_token true`
@@ -18,7 +17,7 @@ class TokenExportActivity : Activity() {
             try {
                 KeystoreSecrets.get(this).exportReceiverToken()
             } catch (e: Exception) {
-                Journal.log("token export failed: ${e.javaClass.simpleName}")
+                FileJournal.log("token export failed: ${e.javaClass.simpleName}")
             }
         }
         finish()

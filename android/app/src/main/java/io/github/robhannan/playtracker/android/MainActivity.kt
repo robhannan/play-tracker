@@ -1,7 +1,5 @@
 package io.github.robhannan.playtracker.android
 
-import io.github.robhannan.playtracker.core.db.ReportQueries
-import io.github.robhannan.playtracker.core.db.Db
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
@@ -37,30 +35,22 @@ import android.widget.ScrollView
 import android.widget.TextView
 import io.github.robhannan.playtracker.BuildConfig
 import io.github.robhannan.playtracker.R
-import io.github.robhannan.playtracker.core.derive.Totals
-import io.github.robhannan.playtracker.core.report.Fmt
-import io.github.robhannan.playtracker.core.report.PhonePair
-import io.github.robhannan.playtracker.core.report.Qr
-import io.github.robhannan.playtracker.core.report.ReportLink
-import io.github.robhannan.playtracker.core.report.TvStatus
 import java.net.Inet4Address
 import java.net.NetworkInterface
-import java.time.Instant
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
-import io.github.robhannan.playtracker.core.host.Sources
 
 /**
  * Status for the TV, styled like the report's dark theme: a header with the "Updated …" dot, the overview tiles (this week against last week,
  * the week's top game, games and days played, a bar per day), buttons for the local and Tailscale report links and phone pairing (a QR code
  * with the access token, shown for 60 s: the token is never written as text anywhere), each source as a card with the report's wording and
- * fixes, the collect job, and the recent log. No layout XML; the content is worked out by core/report/TvStatus. Cards and buttons take focus
+ * fixes, the collect job, and the recent log. No layout XML; the content is worked out by the Rust library ([Native.status]: `TvStatus` and `Fmt`, as
+ * core's were). Cards and buttons take focus
  * so the remote's D-pad can move down the page.
  */
 class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
-    private val zone = io.github.robhannan.playtracker.core.LocalZone.current
 
     private lateinit var syncDot: View
     private lateinit var syncText: TextView
@@ -241,7 +231,7 @@ class MainActivity : Activity() {
         for (b in body) addView(b, lp(top = 4))
     }
 
-    private fun sourceCard(s: TvStatus.Source): View {
+    private fun sourceCard(s: SourceCard): View {
         val title = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -286,44 +276,49 @@ class MainActivity : Activity() {
     /** The link for a phone as a QR code for [QR_SECONDS] s. The window is marked secure while it shows (no screenshots or screen capture). */
     private fun showQr(tailscale: Boolean) {
         hideQrNow()
-        val secrets = KeystoreSecrets.get(this)
-        val host = if (tailscale) {
-            ReportLink.tailscaleHost(secrets.get("tailscale.host"))
-                ?: return showNote("On the Mac, run tools/push-secret tailscale.host and enter the SHIELD’s full .ts.net name. Then reopen Playd.")
-        } else {
-            lanIp() ?: return showNote("No network address yet.")
+        val lan = lanIp()
+        if (!tailscale && lan == null) return showNote("No network address yet.")
+        val q = Native.qr(this, if (tailscale) "tailscale" else "report", lan) ?: return showNote("Status unavailable.")
+        when (q.optString("error")) {
+            "" -> {}
+            "tailscale" -> return showNote("On the Mac, run tools/push-secret tailscale.host and enter the SHIELD’s full .ts.net name. Then reopen Playd.")
+            "token" -> return showNote("The receiver has no token yet. Open this screen again in a moment.")
+            else -> return showNote("The report address is too long for a QR code.")
         }
-        val token = secrets.get(KeystoreSecrets.RECEIVER_TOKEN)
-            ?: return showNote("The receiver has no token yet. Open this screen again in a moment.")
-        val code = ReportLink.qr(host, ReceiverService.PORT, token)
-            ?: return showNote("The report address is too long for a QR code.")
+        val host = q.optString("host")
         val prompt = if (tailscale) "Connect your phone to Tailscale and scan for $host." else "Scan with the phone's camera."
-        drawQr(code, prompt)
+        drawQr(q.getJSONArray("rows"), prompt)
     }
 
     /**
-     * The phone app's pairing link (WP14 part A, core/report/PhonePair.kt) as a QR code: the LAN address, the Tailscale name when one is set, and the
+     * The phone app's pairing link (WP14 part A, `PhonePair`) as a QR code: the LAN address, the Tailscale name when one is set, and the
      * phone-only token, which the receiver accepts only for android sessions. Shown and hidden like the report links.
      */
     private fun showPairQr() {
         hideQrNow()
-        val secrets = KeystoreSecrets.get(this)
         val lan = lanIp() ?: return showNote("No network address yet.")
-        val token = secrets.get(KeystoreSecrets.PHONE_TOKEN)
-            ?: return showNote("The phone token is not made yet. Open this screen again in a moment.")
-        val code = PhonePair.qr(lan, ReceiverService.PORT, token, secrets.get("tailscale.host"))
-            ?: return showNote("This network address can't be used for pairing (it must be a private address).")
-        drawQr(code, "On the phone, install Playd and open it once, then scan this with the camera and open the link in Playd.")
+        val q = Native.qr(this, "pair", lan) ?: return showNote("Status unavailable.")
+        when (q.optString("error")) {
+            "" -> {}
+            "token" -> return showNote("The phone token is not made yet. Open this screen again in a moment.")
+            else -> return showNote("This network address can't be used for pairing (it must be a private address).")
+        }
+        drawQr(q.getJSONArray("rows"), "On the phone, install Playd and open it once, then scan this with the camera and open the link in Playd.")
     }
 
-    private fun drawQr(code: Qr.Code, prompt: String) {
+    /** [rows] are the code's rows of modules, `#` dark and `.` light. */
+    private fun drawQr(rows: org.json.JSONArray, prompt: String) {
+        val size = rows.length()
         val quiet = 4
-        val n = code.size + 2 * quiet
+        val n = size + 2 * quiet
         val scale = QR_PX / n
         val px = IntArray(n * scale * n * scale) { Color.WHITE }
         val w = n * scale
-        for (y in 0 until code.size) for (x in 0 until code.size) if (code.dark(x, y)) {
-            for (dy in 0 until scale) for (dx in 0 until scale) px[((y + quiet) * scale + dy) * w + (x + quiet) * scale + dx] = Color.BLACK
+        for (y in 0 until size) {
+            val row = rows.getString(y)
+            for (x in 0 until size) if (row[x] == '#') {
+                for (dy in 0 until scale) for (dx in 0 until scale) px[((y + quiet) * scale + dy) * w + (x + quiet) * scale + dx] = Color.BLACK
+            }
         }
         qrView.setImageBitmap(Bitmap.createBitmap(px, w, w, Bitmap.Config.ARGB_8888))
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -368,17 +363,19 @@ class MainActivity : Activity() {
     // ---- content ----
 
     private fun show() {
-        val db = Db.get(this)
-        val now = Instant.now()
         val ip = lanIp()
         address.text = if (ip == null) "No network address yet" else "Report at http://$ip:${ReceiverService.PORT}/ · open it on a phone with Show phone link"
 
-        val status = runCatching { TvStatus.from(ReportQueries.loadStatus(db.readableDatabase, now, Sources.enabled(AndroidHost.get(this)).map { it.name } + "derive"), zone) }.getOrNull()
+        val p = CollectJob.pending(this)
+        val state = CollectJob.state(this)
+        val all = runCatching { Native.status(this, state.optLong("last_start", 0), p?.intervalMillis ?: 0, p?.flexMillis ?: 0) }.getOrNull()
+        val status = all?.optJSONObject("status")
         if (status == null) showUnavailable() else showStatus(status)
 
-        jobBody.text = jobText(now)
+        jobBody.text = jobText(p, state, all?.optJSONObject("job"))
         shieldBody.text = SpannableStringBuilder().apply {
-            append(bold("Observations stored ", "%,d".format(db.observationCount())))
+            val count = all?.takeIf { it.has("observations") && !it.isNull("observations") }?.getLong("observations")
+            append(bold("Observations stored ", if (count == null) "–" else "%,d".format(count)))
             append("\n").append(bold("Receiver port ", ReceiverService.PORT.toString()))
             if (BuildConfig.DEBUG) {
                 val v = KeystoreSecrets.get(this@MainActivity).get("test.key")
@@ -406,49 +403,63 @@ class MainActivity : Activity() {
         sourceKeys = emptyList()
     }
 
-    private fun showStatus(s: TvStatus) {
-        syncText.text = s.updated
-        syncDot.background = dot(when (s.state) { TvStatus.State.READY -> READY; TvStatus.State.WAITING -> WAITING; TvStatus.State.WARNING -> WARNING })
+    /** One source's card, as `TvStatus.Source`. */
+    private data class SourceCard(val label: String, val pill: String, val ok: Boolean?, val detail: String, val error: String?, val fix: String?)
 
-        weekValue.text = Fmt.minutes(s.weekMinutes)
+    private fun org.json.JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key)
+
+    private fun showStatus(s: org.json.JSONObject) {
+        syncText.text = s.optString("updated")
+        syncDot.background = dot(when (s.optString("state")) { "ready" -> READY; "warning" -> WARNING; else -> WAITING })
+
+        weekValue.text = s.optString("week")
         weekValue.setTextColor(TEXT)
         gamesValue.setTextColor(TEXT)
+        val delta = s.optInt("delta")
         weekSub.text = SpannableStringBuilder().apply {
-            val trend = TvStatus.trend(s.deltaMinutes)
+            val trend = s.optString("trend")
             if (trend.isNotEmpty()) {
-                append(trend, ForegroundColorSpan(if (s.deltaMinutes > 0) UP else DOWN), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                append(trend, ForegroundColorSpan(if (delta > 0) UP else DOWN), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 append(" ")
             }
-            append(s.comparison)
+            append(s.optString("comparison"))
         }
-        topScroller.set(s.topGame ?: "No play yet", scroll = s.topGame != null)
-        topValue.setTextColor(if (s.topGame == null) MUTED else TEXT)
-        topSub.text = if (s.topGame == null) "Nothing tracked since Monday" else s.topTime
-        gamesValue.text = s.games.toString()
-        gamesSub.text = if (s.daysPlayed == 1) "on 1 day" else "on ${s.daysPlayed} days"
-        bars.set(s.perDay, s.todayIndex)
+        val topGame = s.text("top_game")
+        topScroller.set(topGame ?: "No play yet", scroll = topGame != null)
+        topValue.setTextColor(if (topGame == null) MUTED else TEXT)
+        topSub.text = if (topGame == null) "Nothing tracked since Monday" else s.optString("top_time")
+        gamesValue.text = s.optInt("games").toString()
+        val days = s.optInt("days_played")
+        gamesSub.text = if (days == 1) "on 1 day" else "on $days days"
+        val perDay = s.optJSONArray("per_day")
+        bars.set(List(7) { perDay?.optInt(it) ?: 0 }, s.optInt("today"))
 
-        val n = s.attention
+        val list = s.optJSONArray("sources") ?: org.json.JSONArray()
+        val sources = List(list.length()) { i ->
+            val o = list.getJSONObject(i)
+            SourceCard(o.optString("label"), o.optString("pill"), if (o.isNull("ok")) null else o.getBoolean("ok"), o.optString("detail"), o.text("error"), o.text("fix"))
+        }
+        val n = s.optInt("attention")
         banner.visibility = if (n > 0) View.VISIBLE else View.GONE
-        val hasFix = s.sources.any { it.ok == false && it.fix != null }
+        val hasFix = sources.any { it.ok == false && it.fix != null }
         banner.text = (if (n == 1) "1 source needs attention" else "$n sources need attention") +
             (if (hasFix) ". The fix is on its card below." else ". See its card below.")
         sourcesSub.text = when {
-            s.sources.isEmpty() -> "No source has run yet"
-            n > 0 -> "$n of ${s.sources.size} need attention"
-            s.sources.all { it.ok == true } -> "All ${s.sources.size} ok"
-            else -> "${s.sources.count { it.ok == true }} of ${s.sources.size} ok"
+            sources.isEmpty() -> "No source has run yet"
+            n > 0 -> "$n of ${sources.size} need attention"
+            sources.all { it.ok == true } -> "All ${sources.size} ok"
+            else -> "${sources.count { it.ok == true }} of ${sources.size} ok"
         }
         sourcesSub.setTextColor(if (n > 0) BAD else MUTED)
-        showSources(s.sources)
+        showSources(sources)
     }
 
     /**
      * Updates the source cards when what they say changed. The 5-second refresh must never move the remote's focus: with the same number of
      * sources only the changed cards are swapped, in place; when the number changes the grid is rebuilt and focus goes back to the same index.
      */
-    private fun showSources(sources: List<TvStatus.Source>) {
+    private fun showSources(sources: List<SourceCard>) {
         val keys = sources.map { listOf(it.label, it.pill, it.detail, it.error, it.fix).joinToString("\u0000") }
         if (keys == sourceKeys) return
         val focused = sourceCards.indexOfFirst { it.hasFocus() }
@@ -481,17 +492,16 @@ class MainActivity : Activity() {
         sourceKeys = keys
     }
 
-    private fun jobText(now: Instant): CharSequence {
-        val p = CollectJob.pending(this) ?: return SpannableStringBuilder().append("Not scheduled", ForegroundColorSpan(BAD), 0)
+    /** The periodic job from JobScheduler and `collect.json`; [job] is the library's wording of its times (`Fmt.dateTime`, `ago`, `clock`). */
+    private fun jobText(p: android.app.job.JobInfo?, state: org.json.JSONObject, job: org.json.JSONObject?): CharSequence {
+        if (p == null) return SpannableStringBuilder().append("Not scheduled", ForegroundColorSpan(BAD), 0)
         val out = SpannableStringBuilder()
         out.append(bold("Every ", "${p.intervalMillis / 60000} min (flex ${p.flexMillis / 60000})" + if (p.isPersisted) ", kept across restarts" else ""))
-        val state = CollectJob.state(this)
-        val last = state.optLong("last_start", 0)
-        if (last > 0) {
-            val start = Instant.ofEpochMilli(last)
-            out.append("\n").append(bold("Last started ", Fmt.dateTime(start, zone) + " (" + Fmt.ago(start, now) + ")"))
-            out.append("\n").append(bold("Next about ", Fmt.clock(start.plusMillis(p.intervalMillis - p.flexMillis), zone) + " to " +
-                Fmt.clock(start.plusMillis(p.intervalMillis), zone)))
+        if (job != null) {
+            out.append("\n").append(bold("Last started ", job.optString("last")))
+            out.append("\n").append(bold("Next about ", job.optString("next_from") + " to " + job.optString("next_to")))
+        } else if (state.optLong("last_start", 0) > 0) {
+            out.append("\n").append(muted("Last started: unavailable"))
         } else out.append("\n").append(muted("Not run since install"))
         val d = state.optInt("deferrals", 0)
         if (d > 0) out.append("\n").append(muted("Waiting for audio to stop: deferred $d time" + (if (d == 1) "" else "s") + " in a row"))
@@ -652,11 +662,11 @@ class MainActivity : Activity() {
             }
         }
 
-        private fun dayLetter(i: Int) = TvStatus.dayLetter(i)
+        private fun dayLetter(i: Int) = "MTWTFSS"[i].toString()
     }
 
     private companion object {
-        // The report's dark theme (core/report/Html.kt CSS, Hero.kt's sync dot, Overview.kt's trend colours): the TV is always dark.
+        // The report's dark theme (the report's CSS, Hero.kt's sync dot, Overview.kt's trend colours): the TV is always dark.
         val BG = Color.parseColor("#151418")
         val SURFACE = Color.parseColor("#0f0e11")
         val RAISED = Color.parseColor("#1b1a1f")

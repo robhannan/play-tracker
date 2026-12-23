@@ -123,14 +123,17 @@ lists only active players): Kodi keeps a silent track open after playback stops 
 
 ### Code
 
-- **SHIELD app.** Kotlin, **no third-party libraries** (Android's own SQLite, `org.json`, `HttpURLConnection`,
-  `JobScheduler`, Keystore). Same build as `~/dev/tv-scrobbler/android`, copied from it: Gradle 9.9.1 wrapper, AGP
+- **SHIELD app.** Since WP16 R8 (2026-12-23) a Kotlin shell, **no third-party Kotlin libraries** (`JobScheduler`, Keystore, `org.json`,
+  native views), over the Rust library `rust/crates/playd-android` (`libplayd_android.so`: the receiver, collect run, derive and the
+  database with `rusqlite` on the same `databases/play.db`; its crates are WP16's list, decision D2), joined by a hand-written JNI surface.
+  Before R8: Kotlin with Android's own SQLite, `org.json`, `HttpURLConnection`,
+  `JobScheduler`, Keystore. Same build as `~/dev/tv-scrobbler/android`, copied from it: Gradle 9.9.1 wrapper, AGP
   9.5.1 with built-in Kotlin, Kotlin plugin 2.4.21, compileSdk 36, minSdk 28, targetSdk 36, Java 17. Unit tests: JUnit
   4.13.2 and `org.json:json:20240303` (test-only), run on the Mac with `./gradlew --console=plain -q :core:test :server:test testDebugUnitTest`
   (`:core` and `:server` are plain JVM modules, so their task is `test`; a bare `testDebugUnitTest` runs only `:app` and `:phone`).
   Package `io.github.robhannan.playtracker`. A separate app from the scrobbler.
-- **`:core` module (WP15, 2026-12-22).** `core/` is its own Gradle module (`android/core`, Kotlin JVM, Java 17), which `:app` depends on and the
-  home server will too. `org.json` is `compileOnly` there: the app gets it from Android. Since step 3a every unit test is in `:core` (`:app` has none);
+- **`:core` module (WP15, 2026-12-22).** `core/` is its own Gradle module (`android/core`, Kotlin JVM, Java 17), which the Kotlin home
+  server (`:server`) depends on; `:app` did until WP16 R8, and `:core` goes after R7 (see "WP16 · R8" in section 8). `org.json` is `compileOnly` there: the app gets it from Android. Since step 3a every unit test is in `:core` (`:app` has none);
   helpers tests share (`scriptHas`, `sourceText`, `PhoneFixtures`) and the trimmed API fixtures are `:core`'s test fixtures
   (`core/src/testFixtures`). Core no longer compiles against `android.jar`, so nothing checks at build time that a JDK API it uses exists on
   Android 9 (minSdk 28): keep to what Android has.
@@ -208,7 +211,8 @@ play-tracker/
   docker/rust/              the Rust server's image (WP16 R6): Dockerfile (+ .dockerignore), build.sh and zig-cc/zig-ar (static musl cross builds),
                             smoke/ (smoke.py, the image's smoke test and measurements; seed.py, a made-up history of realistic size)
   .github/workflows/        server-image.yml: :core and :server tests, then the amd64 and arm64 image, published to GHCR from main and tags;
-                            rust.yml: the Rust workspace's fmt, clippy, tests and cargo deny (WP16);
+                            rust.yml: the Rust workspace's fmt, clippy, tests and cargo deny (WP16); android-apps.yml: the SHIELD APK with
+                            its Rust library and :phone (WP16 R8);
                             rust-image.yml: the Rust image for amd64 and arm64, smoke-tested, published from main as playd:rust-<sha> only (R6)
   android/                  the Kotlin build (Gradle 9.9.1 wrapper, AGP 9.5.1, Kotlin 2.4.21; no libraries): modules :core, :app, :phone
     core/                   :core, plain Kotlin JVM module shared by the SHIELD app and the home server (WP15); `./gradlew :core:test`
@@ -240,16 +244,16 @@ play-tracker/
           AchPhase.kt SgdbPhase.kt IgdbPhase.kt StoryRunner.kt DeriveRunner.kt   enrichment phases and the derive/story runners
           DiscoverStore.kt ReplayCover.kt PhoneIcons.kt   Discover's rows, Replay's cover, phone icons (the check, then PhoneIconRows)
         sources/            also SteamSource, PsnSource, XboxSource, NintendoSource (call Http, hand JSON to the parsers; WP15 step 3a)
-    app/src/main/java/io/github/robhannan/playtracker/   :app, the SHIELD app
+    app/src/main/java/io/github/robhannan/playtracker/   :app, the SHIELD app: a Kotlin shell over the Rust library (WP16 R8; no :core)
       android/              Android glue
-        AndroidHost.kt      core's Host on the SHIELD (Db.get, KeystoreSecrets, BuildConfig, CollectJob bookings, BitmapFactory icon check)
-        AndroidSql.kt       core's SqlDb over Android's SQLite, the SQLiteOpenHelper (runs Db.create/Db.upgrade) and `Db.get(context)`
-        Secrets.kt          Keystore-encrypted store (4.5), core's SecretStore
-        CollectJob.kt       JobService: scheduling, audio deferral, catch-up bookings; runs core/host/Collect
-        Receiver.kt         foreground service around core/host/ReceiverServer; BootReceiver
-        MainActivity.kt     status screen on the TV (own :ui process, native views): this week vs last, sources, collect job, QR links, log
-        TokenExportActivity.kt DeriveBenchReceiver.kt   debug-only, DUMP-guarded (token export for the tools; derive benchmark)
-        Journal.kt          FileJournal: the log (files/log.txt, logcat) and Android's Platform meters
+        Native.kt           the JNI surface: `Native` (calls into libplayd_android.so) and `NativeShell` (what the library asks of Android:
+                            Keystore secrets, JobScheduler bookings, the log, the uid's traffic, the PNG codec)
+        Secrets.kt          Keystore-encrypted store (4.5): tokens, the debug token export
+        CollectJob.kt       JobService: scheduling, audio deferral, catch-up and early-run bookings; the run is Native.collect
+        Receiver.kt         foreground service around Native.startReceiver; BootReceiver
+        MainActivity.kt     status screen on the TV (own :ui process, native views) drawn from Native.status (TvStatus) and Native.qr
+        TokenExportActivity.kt   debug-only, DUMP-guarded token export for the tools
+        Journal.kt          FileJournal: the log (files/log.txt, logcat), the library's lines included
     server/                 :server, Playd on a home server (WP15 step 3b; sqlite-jdbc and org.json, pinned): `./gradlew :server:installDist`, then
                             build/install/playd/bin/playd [serve | setup-code | token | secret set|list|delete]; `./gradlew :server:test`
       src/main/java/io/github/robhannan/playtracker/server/
@@ -273,6 +277,8 @@ play-tracker/
     crates/playd-golden/    dev-dependency only: reads rust/golden/ and compares with readable diffs (tables as multisets, JSON by value, HTML)
     crates/playd-host/      collect run, receiver, secrets, scheduler behind a Host trait (R4, R5); ServerHost is the production one
     crates/playd/           the binary (R5a): serve, token, setup-code, secret set|list|delete
+    crates/playd-android/   the SHIELD library (R8): AndroidHost, the app's state, the status screen's JSON, jni.rs (the one module with
+                            unsafe code); build-android.sh (the NDK build :app runs), jvm-check/ (the JNI layer on a JVM, -Xcheck:jni)
     golden/                 what the Kotlin code produces, for the Rust tests (R0's `playd golden`)
       schema/               v19.sql (the Kotlin server's sqlite_master) and kotlin-v19.db, made by make.sh (R1)
       derive/ parsers/ pages/ api/   R0's corpus (README.md: layout, formats, comparison rules)
@@ -558,7 +564,8 @@ Debug builds only act on these files in `files/` (made with `run-as`, never in a
 - **Setting one from the Mac:** the value is pushed through stdin into an inbox the app ingests on its next start or job:
   `tools/push-secret <key>` (reads the value from the Mac's stdin without echo, then
   `adb shell "run-as io.github.robhannan.playtracker sh -c 'umask 077; cat > files/inbox/<key>'"`); the app encrypts
-  each inbox file into `secrets/` and deletes it.
+  each inbox file into `secrets/` and deletes it (since WP16 R8 the Rust library reads the inbox and hands each value to the Keystore
+  store through `NativeShell.secretPut`; it never writes a value anywhere else).
 - Keys:
 
 | Key | Holds | Set by |
@@ -1131,12 +1138,18 @@ Rust and 3 to 5 weeks of agent work, most of it in the report.
   port 8473), published to the same GHCR name under a new tag first (`playd:rust-<sha>`), same `compose.yaml`. Measure the Rust budget below.
 - **R7. Shadow run and switch.** A week beside the Kotlin image (above), then `latest` points at the Rust image. The Kotlin `:server`
   module and its Dockerfile stay one release for rollback, then are removed. README and 4.1 updated.
+  *Shortened by the user (2026-12-23, decision 12):* no Raspberry Pi is available and the week-long side-by-side run is dropped. Instead:
+  back up the database, switch the home server to the `rust-<sha>` image, watch a day of hourly runs and the report, then move `latest` to
+  the Rust image. Rollback is pointing compose at the Kotlin image's sha tag; the database and secrets are shared formats. R8 runs
+  alongside R7 rather than after it.
 - **R8. The SHIELD** (after D1). With D1's recommendation: build `playd-core`, `-db` and `-host` as a library for `aarch64-linux-android`
   (NDK, no other change to the toolchain), and cut `:app` down to a Kotlin shell: the foreground service, `JobScheduler` and audio deferral,
   the Keystore store (it decrypts a secret when the Rust side asks for it, through a small hand-written JNI surface), the status screen fed
   by Rust's `TvStatus`, and `BootReceiver`. The receiver socket, the collect run and the database move into the library (`rusqlite`
   instead of Android's SQLite, same file). Then `:core` is deleted and there is one implementation. Its own PR, install asked for first, and
   `tools/perf-check` inside the section 3 budget, as for 3a.
+  *Done in code 2026-12-23 (section 8, "WP16 · R8"), not yet installed.* `:core` is not deleted yet: the Kotlin `:server` uses it and stays
+  one release after R7 for rollback; deleting `:core` (and `:server`) is that later cleanup.
 
 **Rust server budget** (proposed; measured in R6 the way WP15 step 5 was):
 
@@ -1237,6 +1250,11 @@ watcher joins input-home (WP6).
 11. Rust rewrite started (2026-12-22): WP16 goes ahead with the recommended option of each of its decisions. D1: the SHIELD moves to the same Rust
     code (R8), as a library under a thin Kotlin shell. D2: the pinned crates in WP16 are allowed in the Rust code, on the server and on the SHIELD.
     D3: a module is frozen in Kotlin from the day its Rust port starts until R7 (R8 for the SHIELD); fixes land in both, with a corpus update.
+
+12. R7 shortened (2026-12-23): there is no Raspberry Pi, and the week-long side-by-side run of WP16 R7 is dropped. The switch is: back up the
+    database, point the home server at the `rust-<sha>` image, watch a day of hourly runs and the report, then move `latest` to the Rust image.
+    Rollback is pointing compose at the Kotlin image's sha tag (the database and secrets are shared formats). R8 (the SHIELD) runs alongside
+    R7, not after it.
 
 ## 8. Findings
 
@@ -4614,3 +4632,197 @@ not at all when another process read the file first.
 - A collect run with keys: CPU, wall time and network.
 - The shadow week.
 - `mem_limit: 128m` in `compose.yaml` together with the switch of `latest`.
+
+### WP16 · R8 · The SHIELD app on the Rust core (2026-12-23)
+
+**Decision recorded first (user, 2026-12-23; decision 12 in section 7 and WP16's R7 line).** R7 is shortened: no Raspberry Pi is
+available and the week-long side-by-side run is dropped. Back up the database, switch the home server to the `rust-<sha>` image, watch a
+day of hourly runs and the report, then move `latest` to the Rust image. Rollback is pointing compose at the Kotlin image's sha tag; the
+database and secrets are shared formats. R8 runs alongside R7 rather than after it.
+
+**Built** (D1 option a). Not installed: the install is asked for first and done by the coordinator.
+- **`rust/crates/playd-android`**, a `cdylib` (`libplayd_android.so`) and an `rlib` for the tests. It depends on `playd-core`, `playd-db`,
+  `playd-host` and `serde_json` only; no new crate. The workspace's `forbid(unsafe_code)` cannot be lifted, so this crate has its own lints:
+  `unsafe_code` and `unsafe_op_in_unsafe_fn` denied, clippy's `undocumented_unsafe_blocks` and `multiple_unsafe_ops_per_block` denied.
+  Only `jni.rs` allows unsafe, and each unsafe block (one operation each) has a SAFETY comment.
+  - `host.rs`: `AndroidHost`, the `Host` on the SHIELD (the mapping table below).
+  - `app.rs`: the process's state behind the JNI functions: open `play.db` on first use (retried after a failure), start and stop the
+    receiver, the start-up derive, the inbox, a collect run, its stop flag, the status JSON and QR codes.
+  - `status.rs`: the status screen's content as JSON (`TvStatus`, `Fmt.minutes`/`dateTime`/`ago`/`clock`, the observation count) and the
+    QR codes (`ReportLink.qr`, `PhonePair.qr`) as rows of modules.
+  - `jni.rs`: the hand-written JNI layer (below). `build-android.sh`: the NDK build. `jvm-check/`: the JNI layer on a real JVM.
+- **`playd-host` changes** (no behaviour change on the server; the differential suites are unchanged):
+  - `Host::build_steam_id` (default empty) and `sources::steam_id` falling back to it, as `Sources.steamId` does with `buildSteamId`.
+  - `Host::reencode_icon` (default: the server's ImageIO-equivalent re-encode); the icon route calls it.
+  - `receiver::serve_until(listener, host, stop)` and `receiver::wake(port)`: `ReceiverServer.stop` closes the socket, which a blocking
+    `std` accept cannot be told to do. Stop sets the flag and connects once to wake `accept`; the loop ends and the listener closes.
+  - `server_host::setup_shown(host)`, shared by both hosts.
+- **`:app` is a Kotlin shell and no longer depends on `:core`** (nor on any library). `AndroidHost.kt`, `AndroidSql.kt` and
+  `DeriveBenchReceiver.kt` are gone; `Native.kt` is new. `:core` and `:server` are untouched apart from one test line
+  (`ArtMigrationTest` checked the deleted `AndroidSql.kt`'s version-7 file cleanup; Rust refuses databases older than 19, see R1).
+- **Gradle.** `:app:cargoAndroid` (an `Exec` task before `preBuild`) runs `build-android.sh` with the NDK of `android.ndkVersion`
+  (30.0.16248370) into `build/rustJniLibs`, which is `main`'s `jniLibs` directory; `abiFilters` is `arm64-v8a`. The task's inputs are
+  `rust/` (without `target` and `golden`), the page scripts, the brand SVGs and the two colour files; cargo decides what to rebuild (about a
+  second when nothing changed). Cargo is taken from the PATH, else `$CARGO_HOME/bin` or `~/.cargo/bin` (a daemon outside a login shell).
+- **CI.** `android-apps.yml` now also runs on `rust/**`, installs the toolchain with `aarch64-linux-android`, the NDK through
+  `sdkmanager`, builds `:app:assembleDebug` (not only compiles it) and checks the APK holds `lib/arm64-v8a/libplayd_android.so`.
+  `rust.yml` runs `jvm-check/run.sh` after the parity suites.
+
+**The NDK build.** `aarch64-linux-android` at API 28 (`:app`'s minSdk; the SHIELD runs Android 11, API 30). The NDK's
+`aarch64-linux-android28-clang` compiles the C code (SQLite, ring) and links; `llvm-ar` archives. No other toolchain change (no
+`cargo-ndk`). The `.so` needs only `libz.so`, `libc.so`, `libm.so` and `libdl.so`, all NDK system libraries (flate2's zlib is Android's
+own `libz`, which the NDK guarantees; the static zlib of R6 is for musl), and exports exactly `JNI_OnLoad` and the nine `Java_…` entry
+points. Its segments are 16 KB aligned. Profile, set by environment so `Cargo.toml`'s release profile stays the server's: symbols stripped,
+fat LTO, one codegen unit, `opt-level = "s"`:
+
+| Profile | `.so` |
+|---|---|
+| release as the server's, stripped | 10.6 MB |
+| + fat LTO, one codegen unit | 9.9 MB |
+| + `opt-level = "s"` (**chosen**) | 8.26 MB (3.77 MB gzipped) |
+| + `opt-level = "z"` | 7.3 MB |
+
+`s` rather than `z`: derive and the report's rendering are the only CPU-heavy work, and `z` gives up loop speed for 1 MB more. AGP stores
+the `.so` uncompressed and page-aligned in the APK, so Android maps it from the APK: no extracted copy on disk, and its code pages are clean
+(they count towards PSS only when touched, and can be dropped).
+
+**The JNI surface** (`jni.rs`, `Native.kt`). No `jni` crate (not on WP16's list): the 14 functions of the VM's tables it needs, by their
+index in the NDK's `jni.h` (checked by script against the header). Kotlin to Rust, static methods of `Native`:
+`init(shell, filesDir, dbPath, buildSteamId, debug)`, `startReceiver(port)`, `stopReceiver()`, `deriveNow()`, `ingestInbox()`,
+`collect(refreshPsn, jobId, early)`, `stopCollect()`, `statusJson(lastStart, intervalMs, flexMs)`, `qrJson(kind, lan)`. Rust to Kotlin,
+methods of the `NativeShell` instance `init` received: `secretGet`, `secretPut` (null, or the failure's class name), `secretRemove`,
+`secretHas`, `bookSoon`, `bookRefresh(console, delayMs, atMs, ps5)`, `catchUp(waiting, what, runningJob)`, `log`, `traffic(sent)`,
+`reencodeIcon`. Rules:
+- Text crosses as UTF-8 `byte[]`, never `jstring` (JNI's modified UTF-8 writes characters outside the BMP differently).
+- A global reference to the shell and the method ids are found once in `init`; a missing method fails `init` (false), so a signature
+  mismatch between Kotlin and Rust shows at start, not at the first callback.
+- Threads Rust starts (receiver requests, a run's sources, the debounced derive) attach as daemons on their first callback, and a
+  thread-local guard detaches them when they end. Local references are deleted before each callback returns.
+- No panic crosses into the VM: each entry point is inside `catch_unwind` and logs "<what> failed: RuntimeException", as Kotlin's
+  catch-alls log the class. An exception thrown in a callback is cleared, never described (its text might hold a value), and the call
+  counts as failed. Every `NativeShell` method also catches everything itself.
+- Secrets cross only as arguments and return values of the four secret calls. They are never logged, written in the clear or put in an
+  exception: `secretPut`'s failure is the class name only.
+
+**`AndroidHost.kt` against `playd-host`'s `Host`, line by line** (where the SHIELD's Kotlin host differs from the server's, the SHIELD's is
+followed):
+
+| Kotlin on the SHIELD | Rust |
+|---|---|
+| `db`: `Db.get(app)`, `SQLiteOpenHelper` on `databases/play.db` | `Db::open` on the same path (`getDatabasePath("play.db")`), in place |
+| `secrets`: `KeystoreSecrets` | `ShellSecrets`: the Kotlin store through `NativeShell`; names checked with `inbox::is_valid_key` first |
+| `filesDir`, `debug`, `buildSteamId` | `files_dir`, `debug`, `build_steam_id`, passed to `init` |
+| `bookSoon` → `CollectJob.bookSoon` | `shell.book_soon` → the same Kotlin |
+| `bookRefresh` → `CollectJob.bookRefresh` (`Refresh.runAt` with `lastRefreshStart` in memory) | `run_at` in Rust with the host's last early start (set when `collect` is called with `early`), the JobScheduler part in Kotlin; `false` is Kotlin's "not booked" |
+| `reencodeIcon`: `BitmapFactory` and `Bitmap.compress` | `shell.reencode_icon` → the same Kotlin (the server's ImageIO-style encoder gives other bytes) |
+| `signInByCode` false, `server` null | `sign_in_by_code` false, `server_status` `None` (404 for `/v1/server` and `/v1/sign-in`) |
+| `Journal.sink` = `FileJournal.log` | `journal::set_sink` → `shell.log` → `FileJournal.log`: one file, one format, logcat tag PlayTracker |
+| `Platform.cpu` = `Process.getElapsedCpuTime` | `/proc/self/stat` user + system time (the same process counters) |
+| `Platform.rx`/`tx` = `TrafficStats.getUid…Bytes` | `shell.traffic`: the uid's counters. `/proc/self/net/dev`, the server's, counts the whole device's traffic on Android |
+| `Platform.elapsed` = `SystemClock.elapsedRealtime` | the default monotonic clock (`CLOCK_MONOTONIC`, which stops in deep sleep; only budgets inside one run read it) |
+| `LocalZone.current`: London (nothing sets it on the SHIELD) | `Zone::london()` |
+| `ReportWeb` hooks: `IgdbPhase`/`SgdbPhase`, `ReplayCover`, `UrlHttp(5_000, 8_000)`, random UUIDs, `DeriveRunner.request` | the server host's: `LiveCatalogue`, `HttpsOpener`, the same client, UUIDs, `derive::request` |
+
+**What moved where, and why.**
+- *Into the library:* the receiver socket and routes, the collect run and its phases, derive and story, the database, the inbox ingest
+  (`Inbox.plan`/`parseValue` are core logic; Rust has them since R5a), the status screen's content and the QR codes.
+- *Stays Kotlin:* the foreground service and `BootReceiver`; `CollectJob` (JobScheduler ids 1 to 6, `collect.json`, the audio deferral with
+  `isMusicActive` and active players, at most 8 in a row, the catch-up and early-run bookings and their turn-taking, the stale periodic
+  job repair); `KeystoreSecrets` (the key cannot leave the Keystore) with the token generation and the debug export; `FileJournal`; the
+  status screen's views; `TokenExportActivity`.
+- *`TokenExportActivity` stays* unchanged: it only reads the Keystore store and writes the outbox file `tools/get-receiver-token` reads, and
+  needs no library.
+- *`DeriveBenchReceiver` goes.* It timed the Kotlin derive and report over `Synthetic.year` (`java.util.Random`), which Rust does not have
+  (R0 put the synthetic data in the corpus instead). The Rust numbers come from the desktop run below and, on the device, from the `runs`
+  rows (`derive` records its CPU time) that `tools/perf-check` prints.
+- *The store's own name check stays in Kotlin* (`KeystoreSecrets.isValidKey`, the `Inbox.isValidKey` rule), as a guard that no name leaves
+  `files/secrets/`. Rust checks every name before calling in.
+- *Stop.* `onStopJob` sets the library's stop flag (`stopCollect`) besides interrupting the worker; the run ends after its current step,
+  as with Kotlin's interrupt. The flag is cleared when a run starts, so a stop in the instant between the worker starting and the native
+  call is not seen (the system stops the job again).
+
+**The database upgrades in place.** Proved by `an_installed_apps_database_upgrades_in_place` (`crates/playd-android/tests/android.rs`):
+R1's `kotlin-v19.db` (written by the Kotlin code's `Db.create`, the SQL `SQLiteOpenHelper.onCreate` runs) plus Android's
+`android_metadata` table, in each journal mode Android leaves a file in (`wal`, `delete`, `truncate`). The library opens it at 19, the
+start-up derive finds the Kotlin signature current and changes nothing (observations, games, aliases, play days, sessions and
+`sqlite_master` byte for byte as before), `android_metadata` is kept, the file is in WAL afterwards, a new observation is stored and
+derived, and a plain SQLite opens the result at 19. A fresh install gets the v19 schema. There is no Android-written file in the repo:
+nothing here may touch a device, so the Android-specific part (the metadata table, the journal modes) is made by the test.
+
+**Tests.**
+- `cargo test -p playd-android`, 7 tests with a fake `Shell`: the upgrade above; a new install; the receiver (health, the token link's
+  303 with the token from the shell, 404 for the home server's routes, `POST /v1/refresh` booking job 5 three minutes on with PSN forced,
+  the ten-minute cooldown after an early run, stop freeing the port); the host's SHIELD differences (no code sign-in, no server panel,
+  London, the uid's traffic, the build Steam id as fallback, icons to Android, a store failure logged by class name only); the inbox
+  (stored, discarded, empty, in progress, a failed put; files deleted; no value logged); a collect run without keys (each source's
+  `runs` row, no request made); the status JSON and the three QR codes with their errors.
+- `crates/playd-android/jvm-check/run.sh`: the real JNI entry points on a JVM with `-Xcheck:jni`, through Java classes with
+  `Native.kt`'s and `NativeShell.kt`'s methods and descriptors. It checks a data directory and a secret value outside the BMP both ways, a
+  null `byte[]`, a callback that throws, 20 token-link requests whose `secretGet` runs on receiver threads (attached and detached), the
+  refresh booking, a collect run whose sources call back from their own threads (callbacks seen on 26 threads), the status and QR JSON,
+  stop and start again on the same port, and no token in the log. On the Mac's Temurin 17, `-Xcheck:jni` prints one warning about
+  critical regions from the JDK's own file code (before the library's first call, and during a call that makes no JNI call); the script
+  ignores that line and fails on any other complaint.
+
+**Measurements without the device.**
+- **`.so`, per ABI:** arm64-v8a only (the SHIELD), 8,258,000 bytes; no other ABI is built.
+- **APK** (clean builds, no `playtracker.steamId`): debug 6.05 MB → 11.15 MB; release (unsigned, not minified) 5.01 MB → 10.65 MB.
+  The dex shrinks with `:core` gone (release `classes.dex` 4.72 MB → 2.36 MB, most of what is left is the Kotlin standard library) and the
+  `.so` adds 8.26 MB stored.
+- **Memory and CPU, desktop** (`crates/playd-android/examples/desktop_run.py`: the library with a stand-in shell on the Mac, arm64, built
+  with the Android profile). It starts the receiver, inbox and start-up derive on an empty database, then seeds R6's made-up 7,134 rows
+  (493 games, 3 years) through `/v1/restore`, lets the debounced derive run, does a collect run without keys, then five rounds of the
+  report (776 KB), Replay (92 KB) and a game page (132 KB):
+
+  | Step | RSS | CPU so far |
+  |---|---|---|
+  | started, receiver idle | 5.4 MiB | 0.02 s |
+  | seeded and derived | 29.2 MiB | 0.10 s |
+  | after a collect run | 29.5 MiB | 0.10 s |
+  | after 5 rounds of pages | 35.0 MiB | 0.27 s |
+  | idle 5 s later | 35.0 MiB | 0.27 s |
+
+  `vmmap` at the end: physical footprint 30.0 MB, of which the malloc zone holds 4.8 MB live and 24.2 MB freed but kept (84 %
+  fragmentation): macOS's allocator keeps freed pages, which is what RSS shows. The live heap after the work is about 5 MB. Android's
+  allocator returns freed pages on its own schedule, so the SHIELD's PSS is for `perf-check` to say. The Kotlin app measured 28 to 30 MB PSS
+  idle (WP12), most of it the JVM heap and ART; the shell still runs ART, with a much smaller heap.
+  The receiver is idle as before: one thread blocked in `accept`, no timer; the debounced derive thread exists only for a minute after a
+  write. CPU time per collect run is not measured on the Mac (`/proc` is Linux's); on the device it is each `runs` row's `cpu_ms`.
+
+**On the device (left to the coordinator; ask the user before installing).** Check `playtracker.steamId` is set (it is the Steam
+fallback) and that the branch has main merged. Then:
+1. `cd android && ./gradlew :app:assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk` (the Kotlin app's database,
+   secrets, doze allowlist and job survive `install -r`).
+2. Open Playd once from the launcher. `adb shell run-as io.github.robhannan.playtracker tail -n 30 files/log.txt` should show
+   "receiver listening on 8473" and no "database cannot be opened" or "… failed: RuntimeException". The status screen should show the
+   same week, sources and job as before; try "Show phone link" and "Pair Android phone" (QR codes).
+3. `tools/perf-check --cpu-secs 60` while idle: the main process's PSS (budget ≤ 40 MB; Kotlin was 28 to 30 MB) and `ticks_used=0`.
+4. A collect run without forcing job 1 (section 4.4a): either wait for the hourly run, or book the early run as the TV does with
+   `curl -s -X POST -H 'Content-Type: application/json' --data '{"console":"xbox"}' http://<shield-ip>:8473/v1/refresh` (job 5, three
+   minutes on). Then `tools/perf-check` at about +5 s, +60 s and +180 s: PSS just after the run and settled, and the `runs` table (each
+   source's `cpu_ms` ≤ 5000, wall ≤ 60 s, rx/tx per run ≤ 1 MB on average).
+5. Open the report five times (`tools/open-report`), a game page and Replay, then `tools/perf-check` again (PSS after report loads).
+6. A day later: `tools/perf-check` (hourly runs kept, no wake locks, database size).
+Rollback: install the APK of the previous main build over it (`install -r`). The database stays at version 19 in the same file and the
+secrets in the same Keystore store, so the Kotlin app opens them as they are.
+
+**Unverified.**
+- Nothing ran on Android: the `.so` was built and inspected, the JNI layer ran on HotSpot, not ART. ART's checks (`-Xcheck:jni` is on for
+  debuggable apps) may find what HotSpot's did not.
+- The SHIELD's real database (it has a WAL with Android's settings and years of rows) was not opened; the test makes one of the same shape.
+- Memory and CPU on the SHIELD (above), and how Android's allocator returns the heap after derive and the report.
+- TLS from the SHIELD: webpki-roots is used, not Android's CA store (as on the server).
+- A receiver request in flight during `stopReceiver` finishes; the service only stops on uninstall or a crash.
+
+**Left for later.** Deleting `:core` (and `:server`, with the Kotlin `Dockerfile`) after R7's release for rollback; then the golden corpus
+generator (`:server`'s `playd golden`) goes with them or moves. Until then a change to the SHIELD's behaviour is made in Rust only, and
+`:core` is the Kotlin server's.
+
+**Checks.**
+- In rust/: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (680 passed, 7 new) and
+  `cargo deny check` passed. `python3 golden/api/run.py` matched 1,987 cases (1,011 home, 957 SHIELD, 5 saved, 14 unprovisioned) and
+  `python3 golden/host/run.py` matched every R5a, R5b and R5c case, both with JDK 17. `crates/playd-android/jvm-check/run.sh` passed.
+- In android/ with JDK 17: `./gradlew :app:assembleDebug :app:testDebugUnitTest :core:test :server:test :phone:compileDebugKotlin`
+  passed (`:app` has no unit tests; 791 core tests, 11 skipped; 31 server tests). `:app:assembleRelease` also builds.
+- No device, adb, real credential, user database or live source was used. The tokens in the tests are made-up or the run's own, never
+  printed.

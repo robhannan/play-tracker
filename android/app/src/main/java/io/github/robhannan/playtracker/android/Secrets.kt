@@ -5,8 +5,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.system.Os
 import io.github.robhannan.playtracker.BuildConfig
-import io.github.robhannan.playtracker.core.Inbox
-import io.github.robhannan.playtracker.core.Secrets
 import java.io.File
 import java.io.FileOutputStream
 import java.security.KeyStore
@@ -15,17 +13,15 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import io.github.robhannan.playtracker.core.host.Journal
 
 /**
  * Keystore-backed secrets (4.5): an AES-256-GCM key (alias play-tracker, non-exportable) encrypts each value into
  * files/secrets/<key>.enc as IV + ciphertext. The key name is bound in as associated data so files can't be swapped.
- * Values and token never go to the Journal.
+ * Values and token never go to the log. The Rust library reads and writes it through [NativeShell] (WP16 R8); it also ingests files/inbox.
  */
-class KeystoreSecrets private constructor(context: Context) : io.github.robhannan.playtracker.core.host.SecretStore {
+class KeystoreSecrets private constructor(context: Context) {
     private val root = context.applicationContext.filesDir
     private val secretsDir = File(root, "secrets")
-    private val inboxDir = File(root, "inbox")
     private val outboxDir = File(root, "outbox")
 
     @Synchronized
@@ -46,8 +42,8 @@ class KeystoreSecrets private constructor(context: Context) : io.github.robhanna
     private fun file(key: String) = File(secretsDir, "$key.enc")
 
     @Synchronized
-    override fun put(key: String, value: String) {
-        require(Inbox.isValidKey(key)) { "bad key name" }
+    fun put(key: String, value: String) {
+        require(isValidKey(key)) { "bad key name" }
         val cipher = Cipher.getInstance(TRANSFORM)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         cipher.updateAAD(key.toByteArray())
@@ -59,8 +55,8 @@ class KeystoreSecrets private constructor(context: Context) : io.github.robhanna
     }
 
     @Synchronized
-    override fun get(key: String): String? {
-        if (!Inbox.isValidKey(key)) return null
+    fun get(key: String): String? {
+        if (!isValidKey(key)) return null
         val f = file(key)
         if (!f.isFile) return null
         return try {
@@ -70,41 +66,17 @@ class KeystoreSecrets private constructor(context: Context) : io.github.robhanna
             cipher.updateAAD(key.toByteArray())
             String(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES), Charsets.UTF_8)
         } catch (e: Exception) {
-            Journal.log("secret $key unreadable: ${e.javaClass.simpleName}")
+            FileJournal.log("secret $key unreadable: ${e.javaClass.simpleName}")
             null
         }
     }
 
-    override fun has(key: String): Boolean = file(key).isFile
+    fun has(key: String): Boolean = isValidKey(key) && file(key).isFile
 
     /** Deletes a stored secret (a token a new setting makes stale). */
     @Synchronized
-    override fun remove(key: String) {
-        if (Inbox.isValidKey(key)) file(key).delete()
-    }
-
-    /** Encrypts every valid file in files/inbox into secrets/ and deletes the plaintext. Bad names are deleted unread. */
-    @Synchronized
-    fun ingestInbox(): Int {
-        val names = inboxDir.list()?.toList() ?: return 0
-        val plan = Inbox.plan(names)
-        for (n in plan.discard) { File(inboxDir, n).delete(); Journal.log("inbox: discarded a file with an invalid name") }
-        var done = 0
-        for (n in plan.ingest) {
-            val f = File(inboxDir, n)
-            val value = try { Inbox.parseValue(f.readBytes()) } catch (e: Exception) { null }
-            if (value == null) {
-                Journal.log("inbox: $n is empty, too big or not UTF-8; deleted")
-            } else try {
-                put(n, value)
-                done++
-                Journal.log("inbox: stored $n")
-            } catch (e: Exception) {
-                Journal.log("inbox: could not store $n (${e.javaClass.simpleName}); plaintext deleted anyway")
-            }
-            f.delete()
-        }
-        return done
+    fun remove(key: String) {
+        if (isValidKey(key)) file(key).delete()
     }
 
     /** Generates receiver.token (32 random bytes, hex) on first start. */
@@ -113,7 +85,7 @@ class KeystoreSecrets private constructor(context: Context) : io.github.robhanna
         if (has(RECEIVER_TOKEN)) return
         val b = ByteArray(32).also { SecureRandom().nextBytes(it) }
         put(RECEIVER_TOKEN, b.joinToString("") { "%02x".format(it) })
-        Journal.log("receiver token generated")
+        FileJournal.log("receiver token generated")
     }
 
     /**
@@ -126,7 +98,7 @@ class KeystoreSecrets private constructor(context: Context) : io.github.robhanna
         if (has(PHONE_TOKEN)) return
         val b = ByteArray(32).also { SecureRandom().nextBytes(it) }
         put(PHONE_TOKEN, b.joinToString("") { "%02x".format(it) })
-        Journal.log("phone token generated")
+        FileJournal.log("phone token generated")
     }
 
     /**
@@ -144,7 +116,7 @@ class KeystoreSecrets private constructor(context: Context) : io.github.robhanna
         f.createNewFile()
         Os.chmod(f.path, 0b110000000)
         f.writeText(token)
-        Journal.log("receiver token exported to outbox (read it once, then delete)")
+        FileJournal.log("receiver token exported to outbox (read it once, then delete)")
         return true
     }
 
@@ -156,8 +128,16 @@ class KeystoreSecrets private constructor(context: Context) : io.github.robhanna
 
     companion object {
         const val ALIAS = "play-tracker"
-        const val RECEIVER_TOKEN = io.github.robhannan.playtracker.core.host.SecretStore.RECEIVER_TOKEN
-        const val PHONE_TOKEN = io.github.robhannan.playtracker.core.host.SecretStore.PHONE_TOKEN
+        const val RECEIVER_TOKEN = "receiver.token"
+        const val PHONE_TOKEN = "phone.token"
+        private val KEY = Regex("^[a-z0-9][a-z0-9._-]{0,63}$")
+
+        /**
+         * The store's own file-name guard, the rule of `Inbox.isValidKey` (`playd_core::inbox::is_valid_key`): lowercase letters, digits, dot, dash,
+         * underscore; starts alphanumeric; 1 to 64 characters; no `..`, no trailing dot. The library checks every name before it calls in; this keeps
+         * a name from ever leaving `files/secrets/`.
+         */
+        fun isValidKey(name: String): Boolean = KEY.matches(name) && !name.contains("..") && !name.endsWith(".")
         private const val TRANSFORM = "AES/GCM/NoPadding"
         private const val IV_BYTES = 12
         @Volatile private var instance: KeystoreSecrets? = null

@@ -56,6 +56,8 @@ jobs:
         run: python3 golden/api/run.py
       - name: Kotlin and Rust host parity (secrets, CLI, scheduler, collect run)
         run: python3 golden/host/run.py
+      - name: The SHIELD library's JNI layer on a JVM (-Xcheck:jni)
+        run: crates/playd-android/jvm-check/run.sh
       - name: cargo deny
         uses: EmbarkStudios/cargo-deny-action@v2
         with:

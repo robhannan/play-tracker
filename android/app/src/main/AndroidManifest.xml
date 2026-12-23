@@ -43,16 +43,6 @@
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.NoDisplay" />
 
-        <!-- Debug builds only act on it: logs how long derive takes over a year of synthetic observations (WP7). DUMP-guarded like the token export. -->
-        <receiver
-            android:name=".android.DeriveBenchReceiver"
-            android:permission="android.permission.DUMP"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="io.github.robhannan.playtracker.DERIVE_BENCH" />
-            </intent-filter>
-        </receiver>
-
         <!-- The hourly collect job. Only the system binds it. -->
         <service
             android:name=".android.CollectJob"

@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The art part of the schema (core/db/Db.kt) and the opener's file cleanup for it (android/AndroidSql.kt). */
+/** The art part of the schema (core/db/Db.kt). */
 class ArtMigrationTest {
     @Test fun migrationToVersion7KeepsUrlsDropsFilesAndAddsTheMatchTable() {
         val sql = Db.MIGRATION_V7_SQL.joinToString("\n")
@@ -17,8 +17,8 @@ class ArtMigrationTest {
         // The source: version 7, the cache directory deleted on upgrade from an older version, and nothing left that writes files.
         val db = sourceText("core/db/Db.kt")
         assertTrue(db.contains("const val VERSION = 19") && db.contains("7 to { db -> MIGRATION_V7_SQL.forEach(db::execSQL) }"))
-        // The cache directory is Android's files dir, so the SHIELD's opener deletes it, not core.
-        assertTrue(sourceText("android/AndroidSql.kt").contains("if (oldVersion < 7) runCatching { File(appContext.filesDir, \"art\").deleteRecursively() }"))
+        // The SHIELD's opener (android/AndroidSql.kt) deleted the cache directory on an upgrade from before 7. Since WP16 R8 the SHIELD opens the
+        // database with the Rust library, which refuses anything older than 19 (the SHIELD has been at 19 since 2026-12-19), so that step went with it.
         for (gone in listOf("ArtFetcher", "ArtStore", "ArtImage")) assertFalse(gone, listOf("android", "core/host").any { sourceFile("$it/$gone.kt") != null })
     }
 }

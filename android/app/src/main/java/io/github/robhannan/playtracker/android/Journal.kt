@@ -1,20 +1,15 @@
 package io.github.robhannan.playtracker.android
 
 import android.content.Context
-import android.net.TrafficStats
-import android.os.Process
-import android.os.SystemClock
 import android.util.Log
-import io.github.robhannan.playtracker.core.host.Journal
-import io.github.robhannan.playtracker.core.host.Platform
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * The SHIELD's log behind core's [Journal]: logcat (tag PlayTracker), the last lines for the status screen, and files/log.txt (adb shell run-as).
- * Never pass secrets in. [init] also plugs Android's clock, CPU time and network counters into core's [Platform]; every entry point calls it.
+ * The SHIELD's log: logcat (tag PlayTracker), the last lines for the status screen, and files/log.txt (adb shell run-as). The Rust library's lines
+ * come here too ([NativeShell.log]), so both sides write one file in one format. Never pass secrets in. Every entry point calls [init].
  */
 object FileJournal {
     private const val TAG = "PlayTracker"
@@ -25,11 +20,6 @@ object FileJournal {
 
     fun init(context: Context) {
         if (file == null) file = File(context.applicationContext.filesDir, "log.txt")
-        Journal.sink = ::log
-        Platform.elapsed = { SystemClock.elapsedRealtime() }
-        Platform.cpu = { Process.getElapsedCpuTime() }
-        Platform.rx = { TrafficStats.getUidRxBytes(Process.myUid()) }
-        Platform.tx = { TrafficStats.getUidTxBytes(Process.myUid()) }
     }
 
     @Synchronized

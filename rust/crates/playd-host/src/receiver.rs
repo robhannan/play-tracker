@@ -11,7 +11,7 @@ use std::{
     net::{TcpListener, TcpStream},
     sync::{
         Arc,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread,
     time::Duration,
@@ -28,8 +28,17 @@ impl Drop for Worker {
 }
 
 pub fn serve(listener: TcpListener, host: Arc<dyn Host>) -> io::Result<()> {
+    serve_until(listener, host, &AtomicBool::new(false))
+}
+
+/// [`serve`] until `stop` is set: the next connection after that (the stopper's own, see [`wake`]) ends the loop and
+/// the listener is closed, as `ReceiverServer.stop` closes its socket (the SHIELD's service stopping, R8).
+pub fn serve_until(listener: TcpListener, host: Arc<dyn Host>, stop: &AtomicBool) -> io::Result<()> {
     let active = Arc::new(AtomicUsize::new(0));
     for socket in listener.incoming() {
+        if stop.load(Ordering::SeqCst) {
+            break;
+        }
         let socket = socket?;
         let worker = Worker(active.clone());
         if active.fetch_add(1, Ordering::Relaxed) >= MAX_CONCURRENT {
@@ -42,6 +51,11 @@ pub fn serve(listener: TcpListener, host: Arc<dyn Host>) -> io::Result<()> {
         })?;
     }
     Ok(())
+}
+
+/// Unblocks a [`serve_until`] whose `stop` was just set: one connection to its port on the loopback address.
+pub fn wake(port: u16) {
+    let _ = TcpStream::connect_timeout(&(std::net::Ipv4Addr::LOCALHOST, port).into(), Duration::from_secs(2));
 }
 
 fn handle(socket: TcpStream, host: Arc<dyn Host>) -> io::Result<()> {
