@@ -280,6 +280,7 @@ CREATE TABLE observations (
   source_game_id TEXT,            -- platform's ID: PSN titleId, Xbox titleId, Steam appid, Nintendo applicationId, Mac bundle id, Android package name
   title       TEXT,               -- name as the source gives it
   platform    TEXT,               -- 'ps5' | 'ps4' | 'switch2' | 'switch' | 'xbox' | 'pc' | 'steam' | 'mac' | 'deck' | 'android' (labelled "Android"; WP14)
+                                    -- | 'nintendo3ds' (labelled "3DS"; the 3DS import, WP11)
                                     -- 'steam' = Steam play not on the Deck or Mac (Steam total - Deck - Mac); shown as PC.
                                     -- 'pc' = Xbox/Game Pass PC play. Ids stay distinct (play_days key); only the label changes (see WP1 Findings)
   payload     TEXT NOT NULL,      -- JSON, by kind (below)
@@ -787,7 +788,8 @@ The riskiest source: unofficial, and Switch 2 support is unverified. Do the spik
   `import:<name>` observations with stable `dedupe_key`s.
 - **Accept when:** running a backfill or import twice adds nothing the second time.
 - **Later:** older consoles (3DS, Wii U, Switch 1, PS2/PS1 cards, Analogue Pocket, Xbox 360, Wii): unverified notes in
-  `docs/LEGACY-CONSOLES.md` (2026-12-23).
+  `docs/LEGACY-CONSOLES.md` (2026-12-23). The 3DS is verified and its importer started: see section 8, "WP11 · Backfill:
+  3DS play history".
 
 ### WP12 · Performance check on the SHIELD
 
@@ -1822,6 +1824,45 @@ Built `mac-agent/` (Swift 6.4.4, no packages): library `PlayTrackerAgentCore` (n
 - **Follow-up (2026-12-16): imported days on the heatmap.** `ReportData.importedDaily` (minutes per local day, `basis = 'import'`, same 371-day window, `ReportQueries.loadImportedDaily`) feeds `Heatmap`. A day with tracked play is tracked (levels as before, imports ignored); otherwise a day with imported play is one single hatched "approx." shade (`i.a`: diagonal stripes of the level 2 colour on the level 0 colour, 75% opacity; one shade because the minutes are scaled estimates and levels would claim precision they don't have); otherwise before tracking is still the hollow "no data" and after it "no play". Title: "Sat 11 Jul: 2 h 10 m (Sony data report, approx.)". Caption: "N days played in the last 12 months (M from Sony data, approx.)", N counting tracked and imported days, the parenthesis only when M > 0; the legend gets a hatched "Sony data, approx." swatch only when such days exist in the window. Week views and hero still ignore imports. Tests: `HeatmapTest`; sample has made-up imported days before 10 Mar 2026.
 - **Caveats.** Online play only, so the totals are lower than the console's own except where the report is inflated, possibly idle or suspended time (one real day showed 16.6 h and one game's export total was about twice PSN's lifetime, hence the cap and scaling). Days after PSN's first snapshot come from PSN, not from this import. The slug is `import:psn-gdpr:<slug>:<date>`: a re-export that changes a day's seconds is ignored (same key); to replace the data, import under another source name. The same-day sum of two case variants assumes they are different sessions.
 - **Run.** `tools/import-psn-gdpr FILE.xlsx --dry-run`, then `tools/import-psn-gdpr FILE.xlsx` (after installing the new APK; an older receiver answers 400 to `daily`). Dry run on the real file: 8 games, 717 days, 1175.8 h, 2019-06-28 to 2026-12-08, longest day 16.6 h.
+
+### WP11 · Backfill: 3DS play history (2026-12-23, in progress)
+
+- **Source.** The 3DS's PTM system save (`sysdata/00010022`, `PlayHistory.dat`) logs every app launch, close, suspend,
+  resume, sleep, wake, power off and clock change to the minute since system setup; the Activity Log app's `pld.dat`
+  is hourly totals derived from it, updated only when that app is opened. Formats, event types and the plan for later
+  uploads straight from the console are in `docs/LEGACY-CONSOLES.md` ("3DS").
+- **Import.** `tools/import-3ds FILE --console F000000B_DIR [--skip-unnamed] [--date YYYY-MM-DD] [--dry-run]` (`tools/import-3ds.ts`; tests
+  `node --test tools/import-3ds.test.ts`, made-up events, the save image built in the test). FILE is the save container
+  as GodMode9 copies it (read with no packages: DISA → DPFS → IVFC → SAVE filesystem) or `PlayHistory.dat` itself. One
+  `daily` observation per (title, day): source `import:3ds`, `source_game_id` `3ds:<title id>`, platform `nintendo3ds`, payload
+  `{date, minutes, sessions}`, dedupe key `import:3ds:<title id>:<date>`. Games only (applications, demos, DS
+  cartridges, DSiWare); days on a wrong clock and the history's last, incomplete day are reported and not sent. Every
+  title sent needs a name: `--console` reads the console's own name cache (NAND extdata `f000000b`, `idb.dat` and
+  `idbt.dat` in DIFF containers with a VSXE directory, read with no packages), and `--skip-unnamed` leaves the unnamed
+  ones out.
+- **Check against the console.** On the real save (19,842 events, 2011-07-02 to 2026-12-23) the per-title-day time agrees
+  with `pld.dat`'s hourly slots for 96 % of title-days within 2 minutes; 1,550 h against the Activity Log's 1,566 h.
+  Dry run: 93 games, 1,100 days, 1,497.1 h, 2011-07-02 to 2022-03-09; left out 53.3 h of system apps and applets and
+  0.1 h on a wrong clock.
+- **Server (Rust).** A tracked platform `nintendo3ds` (not `3ds`: platform ids are CSS classes, which can't start with
+  a digit): label "3DS", gold (`#f0cf5a` with dark text in the dark theme, `#7f6400` with white in the light one; 12.4:1
+  and 5.6:1), the library's 3DS wordmark as its icon, in the Library filter, Replay and IGDB matching (IGDB 37 and
+  137). A manual "played on 3DS" (IGDB 37) is now that tracked platform; New 3DS (137) takes its colour. Derive: an
+  import day whose platform isn't `ps` keeps it, each day capped at 24 h, and the days' sum is that platform's lifetime
+  (`import_days::keep`); `ps` days are reconciled with PSN as before. Tests: `derive_rules`
+  (`a_3ds_import_keeps_its_platform_and_is_never_reconciled_with_psn`, which fails with the old rule), the platform
+  icon and colour tests; the golden pages differ only by the 3DS colour rules and icon symbol (blessed).
+- **Names (2026-12-23).** First a list built from the SD card's titles and public title lists: 82 of 93 named, and
+  newly played games would have needed the list rebuilt. Then the console's own cache (`f000000b`) turned out to name
+  all 93 except two homebrew tools, so `--console` replaced the list (user decision, 2026-12-23: the console's own data
+  from the start, as the later upload app will read it). A `--names` overrides file followed briefly and was dropped
+  (user decision, 2026-12-23): its spelling fixes (colons, case) change nothing, since derive's name normalising merges
+  them anyway, and the rest is done in Playd like any source: merges there, homebrew (FBI, the Homebrew Launcher loader,
+  a DSP dumper; 0.5 h) hidden there. Dry run: 93 games, 1,094 days, 2 unnamed (Checkpoint and PKSM, 0.9 h; left out
+  with `--skip-unnamed`). Tests: 12
+  (the cache and the extdata folder built in the test; breaking the file numbering, the DS publisher rule or the
+  partition-table choice each fails one).
+- **Next.** The real import once the server with this change runs on the SHIELD (asking first).
 
 ### Game artwork (2026-12-15; reworked the same day: links, not downloads, SteamGridDB first)
 

@@ -366,6 +366,7 @@ pub mod platforms {
             "ps4" => &[48],
             "switch2" => &[508],
             "switch" => &[130],
+            "nintendo3ds" => &[37, 137],
             "xbox" => &[49, 169, 12],
             "ea" | "pc" | "steam" | "deck" => &[6],
             "mac" => &[14],

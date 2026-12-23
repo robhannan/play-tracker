@@ -561,8 +561,19 @@ pub fn parse_instant(s: &str) -> Option<Instant> {
 
 // ---- platforms and tiles ----
 
-const PLATFORMS: [&str; 11] = [
-    "steam", "ea", "deck", "mac", "ps5", "ps4", "switch2", "switch", "xbox", "pc", "android",
+const PLATFORMS: [&str; 12] = [
+    "steam",
+    "ea",
+    "deck",
+    "mac",
+    "ps5",
+    "ps4",
+    "switch2",
+    "switch",
+    "nintendo3ds",
+    "xbox",
+    "pc",
+    "android",
 ];
 
 /// A CSS class for a platform id: only known ids; anything else gets the neutral colour.
@@ -1958,10 +1969,10 @@ ul.rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .chip{display:inline-block;font-size:.72rem;font-weight:600;line-height:1.55;padding:0 8px;border-radius:999px;color:#fff;background:#586069;white-space:nowrap}
 .chip .ci{width:1.1em;height:1.1em;vertical-align:-.2em;margin:0 4px 0 -2px;fill:currentColor}.chip .ci.pw{width:2em}
 .play-time .steam,.steam{--pf:#af92ff;--pt:#0f1115}.play-time .deck,.deck{--pf:#ffb879;--pt:#0f1115}.play-time .mac,.mac{--pf:#80baff;--pt:#0f1115}.play-time .ps5,.ps5{--pf:#70deeb;--pt:#0f1115}.play-time .ps4,.ps4{--pf:#919cff;--pt:#0f1115}
-.play-time .switch2,.switch2{--pf:#ff8193;--pt:#0f1115}.play-time .switch,.switch{--pf:#ffa183;--pt:#0f1115}.play-time .xbox,.xbox{--pf:#b2dc75;--pt:#0f1115}.play-time .pc,.pc{--pf:#71d6a0;--pt:#0f1115}.play-time .ea,.ea{--pf:#ff86d6;--pt:#0f1115}.play-time .android,.android{--pf:#40e6ba;--pt:#0f1115}.play-time .px,.px{--pf:#b3afbe;--pt:#0f1115}
+.play-time .switch2,.switch2{--pf:#ff8193;--pt:#0f1115}.play-time .switch,.switch{--pf:#ffa183;--pt:#0f1115}.play-time .xbox,.xbox{--pf:#b2dc75;--pt:#0f1115}.play-time .pc,.pc{--pf:#71d6a0;--pt:#0f1115}.play-time .ea,.ea{--pf:#ff86d6;--pt:#0f1115}.play-time .android,.android{--pf:#40e6ba;--pt:#0f1115}.play-time .nintendo3ds,.nintendo3ds{--pf:#f0cf5a;--pt:#0f1115}.play-time .px,.px{--pf:#b3afbe;--pt:#0f1115}
 @media(prefers-color-scheme:light){
 .steam{--pf:#6843bd;--pt:#fff}.deck{--pf:#a65417;--pt:#fff}.mac{--pf:#206cab;--pt:#fff}.ps5{--pf:#007180;--pt:#fff}.ps4{--pf:#434db0;--pt:#fff}
-.switch2{--pf:#bc294b;--pt:#fff}.switch{--pf:#b34120;--pt:#fff}.xbox{--pf:#51751c;--pt:#fff}.pc{--pf:#198045;--pt:#fff}.ea{--pf:#a3237f;--pt:#fff}.android{--pf:#00765b;--pt:#fff}.px{--pf:#586069;--pt:#fff}
+.switch2{--pf:#bc294b;--pt:#fff}.switch{--pf:#b34120;--pt:#fff}.xbox{--pf:#51751c;--pt:#fff}.pc{--pf:#198045;--pt:#fff}.ea{--pf:#a3237f;--pt:#fff}.android{--pf:#00765b;--pt:#fff}.nintendo3ds{--pf:#7f6400;--pt:#fff}.px{--pf:#586069;--pt:#fff}
 }
 .tile,.chip,.bar i,i.d{color:var(--pt,#fff);background:var(--pf,#586069)}
 .pill{display:inline-block;font-size:.72rem;line-height:1.5;padding:0 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted);vertical-align:middle;white-space:nowrap;font-weight:500}

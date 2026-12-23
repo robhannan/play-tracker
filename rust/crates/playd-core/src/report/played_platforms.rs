@@ -67,6 +67,7 @@ fn shared(id: i32) -> Option<&'static str> {
         EA => Some("ea"),
         14 => Some("mac"),
         34 => Some("android"),
+        37 => Some("nintendo3ds"),
         48 => Some("ps4"),
         130 => Some("switch"),
         167 => Some("ps5"),
@@ -76,7 +77,7 @@ fn shared(id: i32) -> Option<&'static str> {
 }
 
 /// `shared` in its map order (the order `trackedIds` is built in).
-const SHARED_ORDER: [i32; 11] = [STEAM, DECK, XBOX_PC, LEGACY_XBOX, EA, 14, 34, 48, 130, 167, 508];
+const SHARED_ORDER: [i32; 12] = [STEAM, DECK, XBOX_PC, LEGACY_XBOX, EA, 14, 34, 37, 48, 130, 167, 508];
 
 // First worldwide launch, including handhelds. IGDB's PC entry means Windows.
 const XBOX: [i32; 4] = [11, 12, 49, 169];
@@ -254,8 +255,8 @@ pub fn colour(id: i32) -> &'static str {
         "pc"
     } else if XBOX.contains(&id) {
         "xbox"
-    } else if matches!(id, 37 | 137) {
-        "switch2"
+    } else if id == 137 {
+        "nintendo3ds"
     } else if in_group("Nintendo") {
         "switch"
     } else if in_group("PlayStation") {

@@ -41,6 +41,28 @@ pub struct ImportReconciled {
 pub const MAX_DAY_MINUTES: i32 = 24 * 60;
 pub const PS5_LAUNCH: &str = "2020-11-12";
 
+/// Days imported on a console's own platform (not `ps`): nothing to check them against, so each day is capped at
+/// [`MAX_DAY_MINUTES`], empty days go, and their sum becomes that platform's lifetime. None when no day is left.
+pub fn keep(platform: &str, days: &[ImportDay]) -> Option<ImportReconciled> {
+    let days: Vec<ImportDay> = days
+        .iter()
+        .filter(|d| d.minutes > 0)
+        .map(|d| ImportDay {
+            date: d.date.clone(),
+            minutes: d.minutes.min(MAX_DAY_MINUTES),
+        })
+        .collect();
+    if days.is_empty() {
+        return None;
+    }
+    let sum = days.iter().fold(0i32, |a, d| a.wrapping_add(d.minutes));
+    Some(ImportReconciled {
+        platform: platform.to_string(),
+        days,
+        lifetime_minutes: Some(sum),
+    })
+}
+
 pub fn reconcile(days: &[ImportDay], psn: &[PsnLifetime], log: &mut dyn FnMut(&str)) -> Vec<ImportReconciled> {
     if days.is_empty() {
         return Vec::new();

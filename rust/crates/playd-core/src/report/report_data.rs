@@ -429,6 +429,7 @@ pub mod fmt {
             "ps4" => "PS4",
             "switch2" => "Switch 2",
             "switch" => "Switch",
+            "nintendo3ds" => "3DS",
             "xbox" => "Xbox",
             "mac" => "Mac",
             "deck" => "Steam Deck",
@@ -557,6 +558,7 @@ pub mod fmt {
             "goals" => "Goals",
             "import:switch-play-activity" => "Switch Play Activity",
             "import:psn-gdpr" => "Sony data report",
+            "import:3ds" => "3DS play history",
             _ => {
                 return match s.strip_prefix("import:") {
                     Some(rest) => format!("Import {rest}"),
