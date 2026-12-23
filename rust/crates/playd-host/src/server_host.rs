@@ -84,6 +84,22 @@ impl ServerHost {
     }
 }
 
+/// `ReportWeb.setupShown`: what Settings may show for each key; the Steam ID normalised (with the SHIELD's build-time
+/// fallback, [`Host::build_steam_id`]).
+pub fn setup_shown(host: &dyn Host) -> SetupShown {
+    setup::shown_keys()
+        .into_iter()
+        .map(|key| {
+            let v = if key == setup::STEAM_ID {
+                Some(sources::steam_id(host)).filter(|s| !s.is_empty())
+            } else {
+                setup::shown(key, host.secrets().get(key).as_deref())
+            };
+            (key.to_string(), v)
+        })
+        .collect()
+}
+
 /// `ServerActions.startZone`: Settings' zone when there is a valid one, else the machine's.
 pub fn start_zone(secrets: &dyn SecretStore, default_zone: &Zone) -> Zone {
     Zone::parse(secrets.get(zone::KEY).as_deref()).unwrap_or_else(|| default_zone.clone())
@@ -115,19 +131,8 @@ impl Host for ServerHost {
         names.push("derive".into());
         names
     }
-    /// `ReportWeb.setupShown`: what Settings may show for each key; the Steam ID normalised.
     fn setup_shown(&self) -> SetupShown {
-        setup::shown_keys()
-            .into_iter()
-            .map(|key| {
-                let v = if key == setup::STEAM_ID {
-                    Some(sources::steam_id(self)).filter(|s| !s.is_empty())
-                } else {
-                    setup::shown(key, self.secrets.get(key).as_deref())
-                };
-                (key.to_string(), v)
-            })
-            .collect()
+        setup_shown(self)
     }
     /// `ServerActions.status`.
     fn server_status(&self) -> Option<ServerStatus> {

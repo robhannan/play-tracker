@@ -405,6 +405,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "playd-android"
+version = "0.1.0"
+dependencies = [
+ "playd-core",
+ "playd-db",
+ "playd-golden",
+ "playd-host",
+ "serde_json",
+]
+
+[[package]]
 name = "playd-core"
 version = "0.1.0"
 dependencies = [

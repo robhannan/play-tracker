@@ -198,6 +198,7 @@ fetching API keys. Placeholders used below: `<shield-ip>` (the SHIELD's address 
 | Android SDK with **platform 36** | `compileSdk`/`targetSdk` are 36, `minSdk` 28 | Point to it with `ANDROID_HOME` or `sdk.dir=` in `android/local.properties`. Android Studio's command-line tools are enough. |
 | `adb` on your PATH | Install, secrets, token, log | The SHIELD runs Android TV 11. |
 | Gradle | none to install | The wrapper (Gradle 9.9.1, Android Gradle Plugin 9.5.1, Kotlin 2.4.21) downloads itself. |
+| Rust (rustup) with the `aarch64-linux-android` target, and the Android **NDK 30.0.16248370** | The SHIELD app's logic, receiver and database are the Rust library `rust/crates/playd-android` (`libplayd_android.so` in the APK) | `rustup` installs the pinned toolchain from `rust/rust-toolchain.toml` by itself; then `rustup target add aarch64-linux-android` (in `rust/`). The NDK: `sdkmanager "ndk;30.0.16248370"` (or let Gradle install it). Node and npm build the report's scripts into the library, as for `:core`. |
 | Node 26 | `tools/*.ts` run directly with `node file.ts` (type stripping, no npm packages, no build step) | `tools/story-coverage` also uses `node:sqlite`. |
 | Xcode Command Line Tools (Swift 6, macOS 14 or newer) | Builds the Mac agent; `tools/keychain.swift` | `xcode-select --install` |
 | `sqlite3`, `curl` | Only for `tools/perf-check` and your own checks | Both ship with macOS. |
@@ -236,7 +237,10 @@ SVGs are read from `android/app/src/main/res/values*/colors.xml` and `brand/` at
     adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Playd is a debug build on purpose: `tools/get-receiver-token` and `tools/open-report` rely on a debug-only export of the
-receiver token. Run the unit tests (on the Mac, no device) with `./gradlew --console=plain -q :core:test :server:test testDebugUnitTest`.
+receiver token. The build runs cargo for the Rust library first (`:app:cargoAndroid`; about a second when nothing changed). Run the
+unit tests (on the Mac, no device) with `./gradlew --console=plain -q :core:test :server:test testDebugUnitTest` and, in `rust/`,
+`cargo test` (the SHIELD library's own tests are `cargo test -p playd-android`; `crates/playd-android/jvm-check/run.sh` checks its JNI
+layer on a JVM).
 
 Open **Playd** once from the SHIELD's launcher (or `adb shell am start -n io.github.robhannan.playtracker/.android.MainActivity`).
 That starts the receiver (a foreground service) and schedules the hourly job. After a reboot or an update both start on
@@ -403,7 +407,8 @@ Rebuild and install over the top; the database, secrets and allowlist survive `i
 
     cd android && ./gradlew assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk
 
-The receiver and job restart by themselves and the database migrates at start. Do not reinstall in the middle of a
+The receiver and job restart by themselves and the database migrates at start. The first install of a build with the Rust
+library (WP16 R8) opens the Kotlin app's `databases/play.db` in place: same file, schema and secrets, nothing to move. Do not reinstall in the middle of a
 source run if you can avoid it (the status screen shows the last run). `adb uninstall` deletes the database, secrets and
 the allowlist entry: restore from backup afterwards. After rebuilding the Mac agent, `make install` re-owns the token.
 

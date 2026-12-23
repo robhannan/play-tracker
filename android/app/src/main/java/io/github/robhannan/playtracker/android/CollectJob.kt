@@ -9,14 +9,10 @@ import android.content.Context
 import android.media.AudioManager
 import android.os.PersistableBundle
 import io.github.robhannan.playtracker.BuildConfig
-import io.github.robhannan.playtracker.core.Refresh
-import io.github.robhannan.playtracker.core.host.Collect
-import io.github.robhannan.playtracker.core.host.Journal
-import java.time.Instant
 
 /**
- * The hourly job (periodic 60 min, flex 15 min, any network, persisted). The run itself is core's [Collect.run] (each source with a 20 s limit
- * inside a 60 s wall cap, then the phases); this is the SHIELD's scheduling around it. No wake locks beyond what JobScheduler holds for a running job. If audio is
+ * The hourly job (periodic 60 min, flex 15 min, any network, persisted). The run itself is the Rust library's ([Native.collect]: each source with a
+ * 20 s limit inside a 60 s wall cap, then the phases; `playd_host::collect`); this is the SHIELD's scheduling around it. No wake locks beyond what JobScheduler holds for a running job. If audio is
  * playing it defers 15 minutes with a one-off job, at most 8 times in a row (the counter is persisted).
  *
  * Catch-up: while games still wait for their first achievement-item fetch, or for IGDB details ([IgdbPhase.run]: a new IgdbMeta.VERSION asks for every
@@ -35,11 +31,11 @@ class CollectJob : JobService() {
         if (!RUNNING.compareAndSet(false, true)) {
             // An early run (the TV's nudge) is retried after the backoff rather than lost: the run in progress may have read the PSN state before the nudge.
             if (params.jobId in REFRESH_IDS) {
-                Journal.log("collect job ${params.jobId}: another run is in progress, retrying later")
+                FileJournal.log("collect job ${params.jobId}: another run is in progress, retrying later")
                 jobFinished(params, true)
                 return true
             }
-            Journal.log("collect job ${params.jobId}: another run is in progress, skipped")
+            FileJournal.log("collect job ${params.jobId}: another run is in progress, skipped")
             return false
         }
         if (params.jobId in REFRESH_IDS) REFRESH_RUNNING.set(params.jobId)
@@ -47,7 +43,7 @@ class CollectJob : JobService() {
             try {
                 runOnce(ctx, params.jobId, params.extras)
             } catch (e: Throwable) {
-                Journal.log("collect job failed: ${e.javaClass.simpleName}")
+                FileJournal.log("collect job failed: ${e.javaClass.simpleName}")
             } finally {
                 // Stopped by the system (device idle, constraints): the run was cut short and may not have booked its next catch-up run, so book one.
                 if (stopped) runCatching { catchUp(ctx, -1, params.jobId) }
@@ -63,7 +59,8 @@ class CollectJob : JobService() {
 
     override fun onStopJob(params: JobParameters): Boolean {
         stopped = true
-        Journal.log("collect job ${params.jobId}: stopped by the system")
+        FileJournal.log("collect job ${params.jobId}: stopped by the system")
+        runCatching { Native.stopCollect() }
         worker?.interrupt()
         return false
     }
@@ -75,6 +72,8 @@ class CollectJob : JobService() {
         const val DEFER_ID = 2
         const val CATCHUP_ID = 3
         const val CATCHUP_ID_2 = 4
+        /** The JobScheduler extra of an early run that forces the PSN titles fetch (`EXTRA_FORCE_PSN`). */
+        const val EXTRA_FORCE_PSN = "force_psn"
         /** The early run the TV watcher asks for when a console stops being used (`POST /v1/refresh`, [bookRefresh]); two ids that take turns, as [catchUp]'s. */
         const val REFRESH_ID = 5
         const val REFRESH_ID_2 = 6
@@ -97,21 +96,21 @@ class CollectJob : JobService() {
             val lastStart = state(c).optLong("last_start", 0L)
             val stale = lastStart > 0 && System.currentTimeMillis() - lastStart > STALE_MS
             if (pending != null && pending.isPeriodic && pending.intervalMillis == PERIOD_MS && pending.isPersisted && !stale) return
-            if (pending != null && stale) { js.cancel(PERIODIC_ID); Journal.log("collect job: no run for over ${STALE_MS / 3_600_000} h, scheduling it again") }
+            if (pending != null && stale) { js.cancel(PERIODIC_ID); FileJournal.log("collect job: no run for over ${STALE_MS / 3_600_000} h, scheduling it again") }
             val info = JobInfo.Builder(PERIODIC_ID, component(c))
                 .setPeriodic(PERIOD_MS, FLEX_MS)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setPersisted(true)
                 .build()
             val r = js.schedule(info)
-            Journal.log("collect job scheduled: ${if (r == JobScheduler.RESULT_SUCCESS) "ok" else "FAILED"}")
+            FileJournal.log("collect job scheduled: ${if (r == JobScheduler.RESULT_SUCCESS) "ok" else "FAILED"}")
         }
 
         /**
          * Books one catch-up run [CATCHUP_MS] from now unless one is already booked ([waiting] < 0: after a run the system stopped). The two ids take turns: a running job still counts as pending until it
          * finishes, and scheduling its own id again would stop it, so catch-up run 3 books 4 and 4 books 3.
          */
-        private fun catchUp(c: Context, waiting: Int, runningId: Int, what: String? = null) {
+        fun catchUp(c: Context, waiting: Int, runningId: Int, what: String? = null) {
             val js = c.getSystemService(JobScheduler::class.java)
             val ids = listOf(CATCHUP_ID, CATCHUP_ID_2)
             if (ids.any { it != runningId && js.getPendingJob(it) != null }) return
@@ -123,44 +122,39 @@ class CollectJob : JobService() {
                 .build()
             val r = js.schedule(info)
             val why = what ?: if (waiting < 0) "run cut short" else "achievement items: $waiting game(s) still to fetch"
-            Journal.log("$why, catch-up run in ${CATCHUP_MS / 60_000} min${if (r == JobScheduler.RESULT_SUCCESS) "" else " (FAILED to book)"}")
+            FileJournal.log("$why, catch-up run in ${CATCHUP_MS / 60_000} min${if (r == JobScheduler.RESULT_SUCCESS) "" else " (FAILED to book)"}")
         }
 
         /** Books one catch-up run [CATCHUP_MS] from now (unless one is booked already), e.g. after a new sign-in. */
         fun bookSoon(c: Context, why: String) = catchUp(c, 0, -1, why)
 
-        /** When the last early run ([REFRESH_IDS]) started, for [Refresh.COOLDOWN]. In memory: the receiver and the job share this process. */
-        private val lastRefreshStart = java.util.concurrent.atomic.AtomicReference<Instant?>(null)
-
         /**
-         * Books the early run for [console] (`POST /v1/refresh`), replacing one already booked: [Refresh.DELAY] from now, never sooner than [Refresh.COOLDOWN]
-         * after the last early run started, so requests can move it but never add runs. A PS5 nudge, or one already booked, asks the run to force the PSN
-         * titles fetch. The run is an ordinary collect run (audio deferral, caps); it leaves the hourly job's timing alone. Returns when it starts.
+         * Books the early run for [console] (`POST /v1/refresh`; the library worked out when: `Refresh.runAt`, [delayMs] from now, starting at [atMs]),
+         * replacing one already booked, so requests can move it but never add runs. A PS5 nudge ([ps5]), or one already booked with it, asks the run
+         * to force the PSN titles fetch. The run is an ordinary collect run (audio deferral, caps); it leaves the hourly job's timing alone.
          * Scheduling the id of a run in progress would stop it, so while one runs the booking takes the other id (and the cooldown puts it 10 minutes on).
+         * False when it could not be booked (the receiver answers 500 "not booked").
          */
         @Synchronized
-        fun bookRefresh(c: Context, console: Refresh.Console): Instant {
+        fun bookRefresh(c: Context, console: String, delayMs: Long, atMs: Long, ps5: Boolean): Boolean {
             val js = c.getSystemService(JobScheduler::class.java)
-            val now = Instant.now()
-            val at = Refresh.runAt(now, lastRefreshStart.get())
             val running = REFRESH_RUNNING.get()
             val id = if (running == REFRESH_ID) REFRESH_ID_2 else REFRESH_ID
             val other = if (id == REFRESH_ID) REFRESH_ID_2 else REFRESH_ID
             val waiting = listOf(id, other).filter { it != running }.mapNotNull { js.getPendingJob(it) }
-            val force = console == Refresh.Console.PS5 || waiting.any { it.extras.getBoolean(Refresh.EXTRA_FORCE_PSN, false) }
+            val force = ps5 || waiting.any { it.extras.getBoolean(EXTRA_FORCE_PSN, false) }
             if (other != running && js.getPendingJob(other) != null) js.cancel(other)
             val info = JobInfo.Builder(id, component(c))
-                .setMinimumLatency(java.time.Duration.between(now, at).toMillis())
+                .setMinimumLatency(delayMs)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setBackoffCriteria(60_000L, JobInfo.BACKOFF_POLICY_LINEAR)
                 .setPersisted(true)
-                .setExtras(PersistableBundle().apply { putBoolean(Refresh.EXTRA_FORCE_PSN, force) })
+                .setExtras(PersistableBundle().apply { putBoolean(EXTRA_FORCE_PSN, force) })
                 .build()
             val r = js.schedule(info)
-            val local = at.atZone(java.time.ZoneId.systemDefault()).toLocalTime()
-            Journal.log("refresh: ${console.wire} stopped, early run at %02d:%02d${if (force) " (PSN forced)" else ""}${if (r == JobScheduler.RESULT_SUCCESS) "" else " (FAILED to book)"}".format(local.hour, local.minute))
-            if (r != JobScheduler.RESULT_SUCCESS) throw IllegalStateException("not booked")
-            return at
+            val local = java.time.Instant.ofEpochMilli(atMs).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+            FileJournal.log("refresh: $console stopped, early run at %02d:%02d${if (force) " (PSN forced)" else ""}${if (r == JobScheduler.RESULT_SUCCESS) "" else " (FAILED to book)"}".format(local.hour, local.minute))
+            return r == JobScheduler.RESULT_SUCCESS
         }
 
         fun pending(c: Context): JobInfo? = c.getSystemService(JobScheduler::class.java).getPendingJob(PERIODIC_ID)
@@ -177,9 +171,9 @@ class CollectJob : JobService() {
         }
 
         private fun runOnce(c: Context, jobId: Int, extras: PersistableBundle) {
-            FileJournal.init(c)
+            if (!Native.ensure(c)) { FileJournal.log("collect job $jobId: the library did not start"); return }
             val secrets = KeystoreSecrets.get(c)
-            secrets.ingestInbox()
+            Native.ingestInbox()
             secrets.ensureReceiverToken()
             secrets.purgeStaleOutbox()
 
@@ -192,30 +186,30 @@ class CollectJob : JobService() {
             val am = c.getSystemService(AudioManager::class.java)
             val outputOpen = !ignoreAudio && am.isMusicActive
             val playing = outputOpen && runCatching { am.activePlaybackConfigurations.isNotEmpty() }.getOrDefault(true)
-            if (outputOpen && !playing) Journal.log("audio output open but no app playing (e.g. Kodi keeping its device alive): not deferring")
+            if (outputOpen && !playing) FileJournal.log("audio output open but no app playing (e.g. Kodi keeping its device alive): not deferring")
             val n = st.optInt("deferrals", 0)
             if (playing && n < MAX_DEFERRALS) {
                 save(c, n + 1, st.optLong("last_start", 0))
                 val js = c.getSystemService(JobScheduler::class.java)
                 // An early run's PSN request goes with it into the deferred run (kept if a deferred run is already booked with it).
-                val force = extras.getBoolean(Refresh.EXTRA_FORCE_PSN, false) ||
-                    js.getPendingJob(DEFER_ID)?.extras?.getBoolean(Refresh.EXTRA_FORCE_PSN, false) == true
+                val force = extras.getBoolean(EXTRA_FORCE_PSN, false) ||
+                    js.getPendingJob(DEFER_ID)?.extras?.getBoolean(EXTRA_FORCE_PSN, false) == true
                 val info = JobInfo.Builder(DEFER_ID, component(c))
                     .setMinimumLatency(DEFER_MS)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setPersisted(true)
-                    .setExtras(PersistableBundle().apply { putBoolean(Refresh.EXTRA_FORCE_PSN, force) })
+                    .setExtras(PersistableBundle().apply { putBoolean(EXTRA_FORCE_PSN, force) })
                     .build()
                 js.schedule(info)
-                Journal.log("audio playing: deferred 15 min (${n + 1}/$MAX_DEFERRALS)")
+                FileJournal.log("audio playing: deferred 15 min (${n + 1}/$MAX_DEFERRALS)")
                 return
             }
             save(c, 0, System.currentTimeMillis())
-            if (jobId in REFRESH_IDS) lastRefreshStart.set(Instant.now())
-            val refreshPsn = extras.getBoolean(Refresh.EXTRA_FORCE_PSN, false)
-            if (playing) Journal.log("audio still playing after $MAX_DEFERRALS deferrals: running anyway")
+            val refreshPsn = extras.getBoolean(EXTRA_FORCE_PSN, false)
+            if (playing) FileJournal.log("audio still playing after $MAX_DEFERRALS deferrals: running anyway")
 
-            Collect.run(AndroidHost.get(c), refreshPsn, catchUp = { waiting, what -> catchUp(c, waiting, jobId, what) })
+            // The run's catch-up bookings come back through NativeShell.catchUp with this job's id; an early run (5 or 6) starts the cooldown.
+            Native.collect(refreshPsn, jobId, jobId in REFRESH_IDS)
         }
     }
 }

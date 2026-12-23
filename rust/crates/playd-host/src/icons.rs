@@ -9,7 +9,7 @@ use playd_db::receiver as db;
 use serde_json::json;
 use std::io::{Cursor, Read, Write};
 
-fn reencode(bytes: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn reencode(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut decoder = png::Decoder::new(Cursor::new(bytes));
     decoder.set_ignore_text_chunk(true);
     decoder.set_ignore_iccp_chunk(true);
@@ -88,7 +88,7 @@ pub fn route(head: &Head, input: &mut impl Read, host: &dyn Host, pkg: &str) -> 
             if !host.db().read(|c| db::known_package(c, pkg)).map_err(|_| empty(500))? {
                 return Err(empty(400));
             }
-            let png = reencode(&bytes).ok_or_else(|| empty(400))?;
+            let png = host.reencode_icon(&bytes).ok_or_else(|| empty(400))?;
             host.db()
                 .write(|tx| db::save_icon(tx, pkg, &png))
                 .map_err(|_| empty(500))?;

@@ -11,9 +11,14 @@ val steamId: String = run {
     (lp.getProperty("playtracker.steamId") ?: providers.gradleProperty("playtracker.steamId").orNull ?: "").trim()
 }
 
+// Where cargoAndroid (below) puts the library: <dir>/arm64-v8a/libplayd_android.so.
+val rustJniLibs = layout.buildDirectory.dir("rustJniLibs")
+
 android {
     namespace = "io.github.robhannan.playtracker"
     compileSdk = 36
+    // The NDK that compiles and links the Rust library (WP16 R8); AGP installs it on a machine that lacks it.
+    ndkVersion = "30.0.16248370"
 
     defaultConfig {
         applicationId = "io.github.robhannan.playtracker"
@@ -32,12 +37,32 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // The SHIELD is arm64 (aarch64-linux-android); the library is built for that ABI only.
+    defaultConfig { ndk { abiFilters += "arm64-v8a" } }
+    sourceSets["main"].jniLibs.directories.add(rustJniLibs.get().asFile.path)
 }
 
+// The logic, report, receiver and database are the Rust workspace's (WP16 R8; :core stays for the Kotlin :server until after R7): cargoAndroid
+// builds rust/crates/playd-android for aarch64-linux-android with the NDK (rust/crates/playd-android/build-android.sh) into build/rustJniLibs,
+// which the APK packs as lib/arm64-v8a/libplayd_android.so. Cargo decides what to rebuild; an unchanged tree takes about a second.
+val cargoAndroid by tasks.registering(Exec::class) {
+    description = "Builds the Rust library (libplayd_android.so) for the SHIELD"
+    val repo = rootProject.projectDir.parentFile
+    val ndk = androidComponents.sdkComponents.ndkDirectory
+    inputs.files(fileTree(repo.resolve("rust")) { exclude("target/**", "golden/**") })
+    inputs.files(fileTree(repo.resolve("android/core/src/main/ts")), repo.resolve("android/core/package-lock.json"), fileTree(repo.resolve("brand")))
+    inputs.files(file("src/main/res/values/colors.xml"), file("src/main/res/values-night/colors.xml"))
+    outputs.dir(rustJniLibs)
+    // Cargo from the PATH, else rustup's usual place (a Gradle daemon started outside a login shell may not have ~/.cargo/bin).
+    val home = System.getProperty("user.home")
+    val cargoBin = listOf(System.getenv("CARGO_HOME")?.let { "$it/bin" }, "$home/.cargo/bin").filterNotNull().firstOrNull { File(it, "cargo").canExecute() }
+    if (cargoBin != null) environment("PATH", cargoBin + File.pathSeparator + System.getenv("PATH"))
+    doFirst { environment("ANDROID_NDK_HOME", ndk.get().asFile.path) }
+    commandLine(repo.resolve("rust/crates/playd-android/build-android.sh").path, rustJniLibs.get().asFile.path)
+}
+tasks.named("preBuild") { dependsOn(cargoAndroid) }
+
 dependencies {
-    // core/: the logic, report and receiver, shared with the home server (WP15). The brand SVGs, report colours and page scripts are built there.
-    implementation(project(":core"))
-    testImplementation(testFixtures(project(":core")))
-    testImplementation(libs.junit)
-    testImplementation(libs.json)
+    // No libraries and no :core: the shell talks to the Rust library through Native.kt (JNI).
 }

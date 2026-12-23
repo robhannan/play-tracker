@@ -1,13 +1,15 @@
-# The SHIELD app (:app) and the phone app (:phone) must still compile. server-image.yml builds with -Pplayd.serverOnly=true, which leaves
-# both out, so a change to :core could break them unnoticed (WP16 R5a did). Compiles only: nothing is signed, installed or published.
+# The SHIELD app (:app) and the phone app (:phone) must still build. server-image.yml builds with -Pplayd.serverOnly=true, which leaves
+# both out, so a change to :core could break them unnoticed (WP16 R5a did). Since WP16 R8 the SHIELD app's APK carries the Rust library
+# (rust/crates/playd-android, built with the NDK for aarch64-linux-android), so a Rust change can break it too. Nothing is signed, installed or
+# published.
 name: android apps
 
 on:
   pull_request:
-    paths: [android/**, brand/**, .github/workflows/android-apps.yml]
+    paths: [android/**, brand/**, rust/**, .github/workflows/android-apps.yml]
   push:
     branches: [main]
-    paths: [android/**, brand/**, .github/workflows/android-apps.yml]
+    paths: [android/**, brand/**, rust/**, .github/workflows/android-apps.yml]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +24,21 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
-      # The runner image carries the Android SDK (ANDROID_HOME); AGP fetches a missing platform itself.
-      - name: Compile :app and :phone
+      - name: Rust toolchain (rust/rust-toolchain.toml) and the Android target
+        working-directory: rust
+        run: rustup toolchain install && rustup target add aarch64-linux-android && rustc --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: android
+      # The runner image carries the Android SDK (ANDROID_HOME); AGP fetches a missing platform itself. The NDK is :app's ndkVersion.
+      - name: NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;30.0.16248370" >/dev/null
+      - name: Build the SHIELD APK (with libplayd_android.so) and compile :phone
         working-directory: android
-        run: ./gradlew --no-daemon --console=plain :app:compileDebugKotlin :phone:compileDebugKotlin
+        run: ./gradlew --no-daemon --console=plain :app:assembleDebug :phone:compileDebugKotlin
+      - name: The APK carries the library
+        working-directory: android
+        run: |
+          unzip -lv app/build/outputs/apk/debug/app-debug.apk | grep -E 'lib/arm64-v8a/libplayd_android.so$'
+          ls -l app/build/outputs/apk/debug/app-debug.apk app/build/rustJniLibs/arm64-v8a/libplayd_android.so

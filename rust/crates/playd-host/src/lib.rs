@@ -100,6 +100,19 @@ pub trait Host: Send + Sync + 'static {
     fn files_dir(&self) -> Option<&std::path::Path> {
         None
     }
+
+    // R8: where the SHIELD's host differs from the server's (`AndroidHost.kt`).
+    /// `Host.buildSteamId`: the SteamID64 the build was given (`playtracker.steamId`), the fallback when Settings has
+    /// none; empty when neither (a server has no build-time ID).
+    fn build_steam_id(&self) -> String {
+        String::new()
+    }
+    /// `Host.reencodeIcon`: a phone icon as a 144×144 PNG re-encoded by the platform's own decoder, or `None` when
+    /// `bytes` is not one. The server's is ImageIO's (byte for byte, WP16 R4b); the SHIELD's is Android's
+    /// `BitmapFactory` and `Bitmap.compress`.
+    fn reencode_icon(&self, bytes: &[u8]) -> Option<Vec<u8>> {
+        icons::reencode(bytes)
+    }
 }
 
 /// The secrets store's operations (`SecretStore`). Implementations serialise their own writes.

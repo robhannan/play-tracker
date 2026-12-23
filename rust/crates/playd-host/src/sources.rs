@@ -31,13 +31,13 @@ pub const NINTENDO_SESSION_KEY: &str = nintendo::SESSION_KEY;
 /// `XboxSource.KEY`.
 pub const XBOX_KEY: &str = xbox::KEY;
 
-/// `Sources.steamId`: the SteamID64 saved in Settings (`steam.id`), normalised; empty when none (a server has no
-/// build-time ID).
+/// `Sources.steamId`: the SteamID64 saved in Settings (`steam.id`), normalised, else the build's
+/// ([`Host::build_steam_id`]: the SHIELD's `playtracker.steamId`; empty on a server).
 pub fn steam_id(host: &dyn Host) -> String {
     host.secrets()
         .get(setup::STEAM_ID)
         .and_then(|v| setup::field(setup::STEAM_ID).and_then(|f| f.normalise(&v)))
-        .unwrap_or_default()
+        .unwrap_or_else(|| host.build_steam_id())
 }
 
 /// `Sources.enabled`, in the Kotlin order.
