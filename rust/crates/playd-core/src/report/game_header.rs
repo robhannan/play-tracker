@@ -234,7 +234,7 @@ pub fn render(
                 .a(if d.goals.is_none() { "Track goals" } else { "Edit goals" })
                 .a("</a>");
         }
-        sb.a(r##"<a href="#art" aria-haspopup="dialog">Change artwork</a><a href="#igdb" aria-haspopup="dialog">Match game details</a>"##)
+        sb.a(r##"<a href="#art" aria-haspopup="dialog">Change artwork</a><a href="#igdb" aria-haspopup="dialog">Manage game details</a>"##)
             .a(r##"<a href="#keys" aria-haspopup="dialog">Manage linked platforms</a>"##)
         .a(r##"<a href="#platform-facts">View source data</a>"##);
         if let Some(mut w) = d.wanted.clone() {

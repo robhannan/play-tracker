@@ -1076,7 +1076,7 @@ fn attention(sb: &mut String, d: &GameDetail) {
         ),
         SgdbAttention::IgdbFailedPin => (
             "IGDB doesn't know the ID set for this game.",
-            &[("igdb", "Match game details")],
+            &[("igdb", "Manage game details")],
         ),
         SgdbAttention::Both => (
             "SteamGridDB and IGDB both have more than one match, or an unknown ID.",
