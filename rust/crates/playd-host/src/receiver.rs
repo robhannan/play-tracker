@@ -3,7 +3,7 @@ use crate::{Host, Response, pages};
 use playd_core::{
     model::{Kind, Observation},
     receiver::*,
-    report::{html, want_to_play},
+    report::html,
 };
 use serde_json::json;
 use std::{
@@ -126,13 +126,7 @@ fn route(head: &Head, input: &mut impl Read, host: Arc<dyn Host>) -> Result<Resp
         ("POST", "/v1/resolve" | "/v1/art" | "/v1/story" | "/v1/goals" | "/v1/prefs") => {
             crate::decisions::route(head, input, host.as_ref(), path)
         }
-        ("POST", "/v1/search") => {
-            head.authorize_action(&host.receiver_token())?;
-            let bytes = body(head, input, MAX_ACTION)?;
-            let term =
-                want_to_play::search_term(&String::from_utf8_lossy(&bytes)).map_err(|e| Response::error(400, &e.0))?;
-            Ok(Response::json(200, json!({"html":host.search(&term)?})))
-        }
+        ("POST", p) if crate::catalogue::PATHS.contains(&p) => crate::catalogue::route(head, input, host.as_ref(), p),
         ("POST", "/v1/observations" | "/v1/restore") => {
             let restore = path == "/v1/restore";
             let phone = !matches_token(&host.receiver_token(), head.bearer());

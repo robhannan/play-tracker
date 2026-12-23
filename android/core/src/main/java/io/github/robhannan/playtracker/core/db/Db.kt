@@ -231,22 +231,26 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
         }
     }
 
-    fun storePlayed(choice: PlayedChoice) = storeListDecision(Kind.PLAYED) { _, at -> listOf(choice.observation(at)) }
+    fun storePlayed(choice: PlayedChoice, now: Instant = Instant.now(), newId: () -> String = { java.util.UUID.randomUUID().toString() }) =
+        storeListDecision(Kind.PLAYED, now) { _, at -> listOf(choice.observation(at, newId())) }
 
     /**
      * "Add played games": one transaction; games already marked played are left as they are. Each new game in [completed] also gets the same
      * undated "finished" story decision as the game page's Completed control ([storePlayedCompletion]). Returns how many games were stored.
      */
-    fun storePlayedMany(choices: List<PlayedChoice>, completed: Set<Long> = emptySet()): Int {
+    fun storePlayedMany(
+        choices: List<PlayedChoice>, completed: Set<Long> = emptySet(),
+        now: Instant = Instant.now(), newId: () -> String = { java.util.UUID.randomUUID().toString() },
+    ): Int {
         val db = writableDatabase
         db.beginTransaction()
         try {
             val played = playedGames(db).keys
             val fresh = choices.filter { it.played && it.igdbId !in played }.distinctBy { it.igdbId }
-            val at = stampAfter(db, Kind.PLAYED, Instant.now())
-            val finishedAt = stampAfter(db, Kind.STORY, Instant.now())
-            insertIn(db, fresh.map { it.observation(at) } +
-                fresh.filter { it.igdbId in completed }.map { StoryOverrides.toObservation(StoryOverride(it.pageKey, StoryAction.FINISHED), finishedAt) })
+            val at = stampAfter(db, Kind.PLAYED, now)
+            val finishedAt = stampAfter(db, Kind.STORY, now)
+            insertIn(db, fresh.map { it.observation(at, newId()) } +
+                fresh.filter { it.igdbId in completed }.map { StoryOverrides.toObservation(StoryOverride(it.pageKey, StoryAction.FINISHED), finishedAt, newId) })
             db.setTransactionSuccessful()
             return fresh.size
         } finally {
@@ -254,13 +258,14 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
         }
     }
 
-    fun storeWant(choice: WantToPlay) = storeListDecision(Kind.WANT) { _, at -> listOf(choice.observation(at)) }
+    fun storeWant(choice: WantToPlay, now: Instant = Instant.now(), newId: () -> String = { java.util.UUID.randomUUID().toString() }) =
+        storeListDecision(Kind.WANT, now) { _, at -> listOf(choice.observation(at, newId())) }
 
-    fun moveWant(move: WantToPlay.Move) = storeListDecision(Kind.WANT) { db, at ->
-        listOf(move.observation(wantedGames(db), at))
-    }
+    fun moveWant(move: WantToPlay.Move, now: Instant = Instant.now(), newId: () -> String = { java.util.UUID.randomUUID().toString() }) =
+        storeListDecision(Kind.WANT, now) { db, at -> listOf(move.observation(wantedGames(db), at, newId())) }
 
-    fun storeContinue(choice: ContinueChoice) = storeListDecision(Kind.DROP) { db, at ->
+    fun storeContinue(choice: ContinueChoice, now: Instant = Instant.now(), newId: () -> String = { java.util.UUID.randomUUID().toString() }) =
+        storeListDecision(Kind.DROP, now) { db, at ->
         // Resolve the link inside the transaction, so a later merge, split or rebuild keeps the decision on its source keys.
         val keys = db.rawQuery(
             "SELECT source, source_game_id FROM game_aliases WHERE game_id = (SELECT game_id FROM game_aliases WHERE source = ? AND source_game_id = ?)",
@@ -269,7 +274,7 @@ class Db(private val opener: SqlOpener, private val artClock: () -> Instant = In
             buildList { while (cursor.moveToNext()) add(KeyRef(cursor.getString(0), cursor.getString(1))) }
         }
         if (keys.isEmpty()) throw InvalidObservation("unknown game key")
-        keys.map { choice.copy(game = it).observation(at) }
+        keys.map { choice.copy(game = it).observation(at, newId()) }
     }
 
     private fun storeListDecision(kind: Kind, now: Instant = Instant.now(), rows: (SqlDb, Instant) -> List<Observation>) {

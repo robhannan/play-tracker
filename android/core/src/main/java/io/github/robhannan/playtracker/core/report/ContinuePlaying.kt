@@ -15,9 +15,9 @@ import java.util.UUID
 
 /** A list preference for the linked platform keys. Never affects play history or completion. */
 data class ContinueChoice(val game: KeyRef, val drop: Boolean) {
-    fun observation(at: Instant) =
+    fun observation(at: Instant, id: String = UUID.randomUUID().toString()) =
         Observation("manual", Kind.DROP, at.iso(), null, null, null,
-            JSONObject().put("game", GameKey.href(game)).put("drop", drop), "drop:${UUID.randomUUID()}")
+            JSONObject().put("game", GameKey.href(game)).put("drop", drop), "drop:$id")
 
     companion object {
         fun parseBody(body: String): ContinueChoice {

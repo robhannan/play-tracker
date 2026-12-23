@@ -35,6 +35,14 @@ All times use the corpus clock and London zone. Only placeholder tokens and mask
 - Real observation and restore transactions, duplicate sends, phone scope, runs, art and match replay, achievement
   updates, hidden games and PNG re-encoding. Triggers on the disposable seed force a failure during insertion of a
   later observation or achievement. The GPG failure leaves one failed run. All its data writes roll back.
+- Continue Playing, Start Playing (saves, removals, moves), toolbar and Start Playing searches, Discover (mark, unmark,
+  platform edits, dismiss, restore, shelves with tastes), Add played games (browse, match, save) and the artwork picker
+  with its legacy `/v1/thumbnails`. Both hosts answer IGDB and SteamGridDB from the invented `catalogue.json`, the same
+  way: every IGDB answer leads with a game named after the query's `String.hashCode`, so a different query changes the
+  results. Searches naming `busy`, `offline`, `garbled` or `nothing` refuse, fail, return non-JSON or return nothing.
+  Saved details write the fixture's trimmed details, or a cached miss, for ids with no `igdb_meta` row. Before copying,
+  GoldenApi.kt fills Discover's shelves from the same answers and adds a trigger that aborts the completion of IGDB game
+  1009, so a bulk save can fail after its played rows. Decision ids come from a counter in each host.
 - Export checks close-delimited NDJSON one parsed row at a time in id order, with cursor headers, empty and
   capped pages, and a page cut by UTF-8 byte length. GPG covers 2,000 games and 20,000 items. Icon tests compare
   the actual stored and downloaded bytes for both a small image and an image spanning three IDAT chunks.

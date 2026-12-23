@@ -1,4 +1,5 @@
 //! Playd's host. The embedding application supplies the listener and services.
+pub mod catalogue;
 mod decisions;
 pub mod derive;
 mod icons;
@@ -8,6 +9,7 @@ mod response;
 mod setup_routes;
 mod storage;
 
+pub use catalogue::Catalogue;
 use playd_core::{
     http::Http,
     refresh::Console,
@@ -33,7 +35,6 @@ pub trait Host: Send + Sync + 'static {
     fn replay_cover(&self, _url: &str) -> Option<Response> {
         None
     }
-    fn search(&self, title: &str) -> Result<String, ServiceError>;
     fn request_derive(&self);
 
     // R4e: secrets, scheduling and outbound sign-in checks. R5 supplies the real store, scheduler and client.
@@ -63,6 +64,8 @@ pub trait Host: Send + Sync + 'static {
         static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
         START.get_or_init(std::time::Instant::now).elapsed().as_millis() as i64
     }
+    /// IGDB and SteamGridDB for the report's lists and artwork picker.
+    fn catalogue(&self) -> &dyn Catalogue;
 }
 
 /// The secrets store's operations (`SecretStore`). Implementations serialise their own writes.

@@ -1,16 +1,19 @@
 //! Test-only host for golden/api. No external network services or production configuration.
 use playd_core::{
     ach::story_results,
+    art::{ArtRole, image_choice::ImageChoice, sgdb},
     derive,
     http::{Http, HttpRequest, HttpResult, url_decode},
+    igdb::{meta, run::IgdbWrite},
+    json::org_json_string,
     refresh::{self, Console},
     report::{html::SetupShown, server_panel::ServerStatus},
     zone,
     zone::{Instant, Zone},
 };
-use playd_db::{Db, derive as tables, receiver::record_run, story::DbStoryStore};
+use playd_db::{Db, art, derive as tables, receiver::record_run, story::DbStoryStore};
 use playd_golden::{Value, read_json};
-use playd_host::{Host, Response, SecretStore, ServiceError, receiver};
+use playd_host::{Catalogue, Host, Response, SecretStore, ServiceError, receiver};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -26,6 +29,7 @@ struct Fixture {
     zone: Mutex<Zone>,
     fakes: Fakes,
     ids: AtomicU64,
+    catalogue: Value,
 }
 
 /// GoldenApi.kt's GoldenFakes: the secret store, scheduler, outbound client and random bytes of the setup routes (R4e).
@@ -219,9 +223,6 @@ impl Host for Fixture {
                 .header("X-Content-Type-Options", "nosniff")
         })
     }
-    fn search(&self, title: &str) -> Result<String, ServiceError> {
-        Ok(format!("fixture result for {title}"))
-    }
     fn request_derive(&self) {
         self.queued.store(true, Ordering::Release);
     }
@@ -264,6 +265,108 @@ impl Host for Fixture {
     fn elapsed_ms(&self) -> i64 {
         0
     }
+    fn catalogue(&self) -> &dyn Catalogue {
+        self
+    }
+}
+
+/// Java's `String.hashCode`.
+fn java_hash(s: &str) -> i32 {
+    s.encode_utf16()
+        .fold(0i32, |h, u| h.wrapping_mul(31).wrapping_add(i32::from(u)))
+}
+
+/// The names of a multiquery's parts (`query games "a0" {...}`), in order.
+fn query_names(query: &str) -> Vec<&str> {
+    let mut out = vec![];
+    for (i, _) in query.match_indices("query games \"") {
+        let rest = &query[i + 13..];
+        let n = rest
+            .bytes()
+            .take_while(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            .count();
+        if n > 0 && rest[n..].starts_with('"') {
+            out.push(&rest[..n]);
+        }
+    }
+    out
+}
+
+/// The same fixture services as GoldenApi.kt: invented answers, no network.
+impl Catalogue for Fixture {
+    fn igdb_ask(&self, endpoint: &str, query: &str) -> Result<Option<String>, ServiceError> {
+        if query.contains("\"busy\"") {
+            return Err(ServiceError::Invalid("IGDB is busy. Try again shortly.".into()));
+        }
+        let mut hits = vec![json!({"id":990001,"name":format!("Query {}", java_hash(query)),
+            "cover":{"image_id":"co990001"},"platforms":[6,48,130,167],"game_type":0})];
+        hits.extend(self.catalogue["games"].as_array().unwrap().iter().cloned());
+        let hits = Value::Array(hits);
+        Ok(if query.contains("\"offline\"") {
+            None
+        } else if query.contains("\"garbled\"") {
+            Some("{".into())
+        } else if query.contains("\"nothing\"") {
+            Some("[]".into())
+        } else if endpoint == "games" {
+            Some(hits.to_string())
+        } else if endpoint == "multiquery" {
+            let parts: Vec<Value> = query_names(query)
+                .into_iter()
+                .map(|n| json!({"name":n,"result":hits}))
+                .collect();
+            Some(Value::Array(parts).to_string())
+        } else {
+            None
+        })
+    }
+    fn igdb_configured(&self) -> bool {
+        true
+    }
+    fn saved_details(&self, ids: &[i64]) {
+        let missing = self.db.read(|c| art::igdb_meta_missing(c, ids)).unwrap();
+        let games = self.catalogue["games"].as_array().unwrap();
+        let at = self.now().iso();
+        let writes: Vec<IgdbWrite> = missing
+            .iter()
+            .map(|id| match games.iter().find(|g| g["id"].as_i64() == Some(*id)) {
+                None => IgdbWrite::Meta {
+                    igdb_id: *id,
+                    json: "{}".into(),
+                    genres: None,
+                    released: None,
+                    at: at.clone(),
+                    cover_id: None,
+                },
+                Some(g) => {
+                    let g = g.as_object().unwrap();
+                    let t = meta::trim(g, None);
+                    IgdbWrite::Meta {
+                        igdb_id: *id,
+                        json: org_json_string(&Value::Object(t.clone())),
+                        genres: meta::genres_column(&t),
+                        released: meta::released_column(&t),
+                        at: at.clone(),
+                        cover_id: meta::cover_id(g),
+                    }
+                }
+            })
+            .collect();
+        self.db.write(|tx| art::commit_igdb(tx, &writes)).unwrap();
+    }
+    fn art_options(&self, id: i64, role: ArtRole) -> Result<Vec<ImageChoice>, ServiceError> {
+        let game = self
+            .db
+            .read(|c| art::artwork_game(c, id))
+            .unwrap()
+            .ok_or_else(|| ServiceError::Invalid("Reload the game to check its artwork match.".into()))?;
+        let images = sgdb::parse::images(&self.catalogue["sgdb"].to_string()).unwrap();
+        Ok(sgdb::pick::options(
+            game.match_.unwrap().sgdb_id.unwrap(),
+            role,
+            &images,
+        ))
+    }
 }
 
 fn drain(host: &Fixture) -> playd_db::Result<bool> {
@@ -298,6 +401,7 @@ fn main() {
     let host = Arc::new(Fixture {
         queued: AtomicBool::new(false),
         ids: AtomicU64::new(0),
+        catalogue: read_json("api/catalogue.json"),
         home: mode != "shield",
         db: Db::open(path).unwrap(),
         zone: Mutex::new(Zone::region(&text(&ctx["zone"])).unwrap()),

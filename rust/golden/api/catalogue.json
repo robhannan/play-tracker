@@ -1,0 +1,341 @@
+{
+ "_comment": "Invented IGDB and SteamGridDB answers for the WP16 R4d receiver suite. No real account data.",
+ "games": [
+  {
+   "id": 1001,
+   "name": "Lantern Keep",
+   "cover": {
+    "image_id": "co1001"
+   },
+   "screenshots": [
+    {
+     "image_id": "sc1001"
+    }
+   ],
+   "first_release_date": 1588550400,
+   "platforms": [
+    6,
+    48
+   ],
+   "game_type": 0,
+   "genres": [
+    {
+     "name": "Adventure"
+    }
+   ],
+   "themes": [
+    {
+     "name": "Fantasy"
+    }
+   ],
+   "involved_companies": [
+    {
+     "company": {
+      "name": "Harbor Works"
+     },
+     "developer": true
+    }
+   ],
+   "rating": 84.5,
+   "rating_count": 50,
+   "summary": "Climb the keep.",
+   "url": "https://www.igdb.com/games/lantern-keep",
+   "similar_games": [
+    {
+     "id": 1007,
+     "name": "Moss Garden: Spring",
+     "cover": {
+      "image_id": "co1007"
+     }
+    },
+    {
+     "id": 1004,
+     "name": "Quiet Gem",
+     "first_release_date": 1547510400
+    }
+   ]
+  },
+  {
+   "id": 1002,
+   "name": "Night <Owl> & \"Friends\"",
+   "cover": {
+    "image_id": "co1002"
+   },
+   "screenshots": [
+    {
+     "image_id": "sc1002"
+    }
+   ],
+   "first_release_date": 1796860800,
+   "platforms": [
+    6
+   ],
+   "game_type": 0,
+   "genres": [
+    {
+     "name": "Puzzle"
+    }
+   ],
+   "involved_companies": [
+    {
+     "company": {
+      "name": "Owl & Co <Games>"
+     },
+     "developer": true
+    }
+   ],
+   "rating": 79,
+   "rating_count": 12,
+   "aggregated_rating": 81.2,
+   "summary": "<b>Not bold</b> & \"quoted\"",
+   "url": "https://www.igdb.com/games/night-owl"
+  },
+  {
+   "id": 1003,
+   "name": "Starfall Echo 星 🚀",
+   "cover": {
+    "image_id": "co1003"
+   },
+   "first_release_date": 1801440000,
+   "platforms": [
+    167,
+    48
+   ],
+   "release_dates": [
+    {
+     "platform": 167,
+     "date": 1801440000
+    },
+    {
+     "platform": 48,
+     "date": 1803859200
+    }
+   ],
+   "game_type": 0,
+   "genres": [
+    {
+     "name": "Shooter"
+    }
+   ],
+   "involved_companies": [
+    {
+     "company": {
+      "name": "Harbor Works"
+     },
+     "developer": true
+    }
+   ],
+   "summary": "Soon."
+  },
+  {
+   "id": 1004,
+   "name": "Quiet Gem",
+   "cover": {
+    "image_id": "co1004"
+   },
+   "screenshots": [
+    {
+     "image_id": "sc1004"
+    }
+   ],
+   "first_release_date": 1547510400,
+   "platforms": [
+    130,
+    6
+   ],
+   "game_type": 0,
+   "genres": [
+    {
+     "name": "Adventure"
+    },
+    {
+     "name": "Indie"
+    }
+   ],
+   "rating": 88.0,
+   "rating_count": 40,
+   "summary": "A small gem.",
+   "similar_games": [
+    {
+     "id": 1007,
+     "name": "Moss Garden: Spring"
+    }
+   ]
+  },
+  {
+   "id": 1005,
+   "name": "Harbour Lights",
+   "cover": {
+    "image_id": "co1005"
+   },
+   "first_release_date": 1693526400,
+   "platforms": [
+    6,
+    130
+   ],
+   "game_type": 8,
+   "collections": [
+    {
+     "name": "Lights"
+    }
+   ],
+   "rating": 70,
+   "rating_count": 300
+  },
+  {
+   "id": 1006,
+   "name": "Lunar Field",
+   "cover": {
+    "image_id": "co1006"
+   },
+   "first_release_date": 1614729600,
+   "platforms": [
+    48
+   ],
+   "game_type": 0,
+   "franchises": [
+    {
+     "name": "Lunar"
+    }
+   ]
+  },
+  {
+   "id": 1007,
+   "name": "Moss Garden: Spring",
+   "cover": {
+    "image_id": "co1007"
+   },
+   "first_release_date": 1649030400,
+   "platforms": [
+    6
+   ],
+   "game_type": 1
+  },
+  {
+   "id": 1008,
+   "name": "  Paper Crown  ",
+   "first_release_date": 1528243200,
+   "platforms": [
+    6,
+    14
+   ],
+   "game_type": 0
+  },
+  {
+   "id": 1009,
+   "name": "Lantern Keep",
+   "cover": {
+    "image_id": "co1009"
+   },
+   "first_release_date": 1714780800,
+   "platforms": [
+    130
+   ],
+   "game_type": 9,
+   "parent_game": 1001
+  }
+ ],
+ "chart": [
+  {
+   "game_id": 1002,
+   "value": 9.5
+  },
+  {
+   "game_id": 1004,
+   "value": 8
+  },
+  {
+   "game_id": 1001,
+   "value": 7
+  },
+  {
+   "game_id": 0,
+   "value": 1
+  }
+ ],
+ "sgdb": {
+  "success": true,
+  "data": [
+   {
+    "id": 1,
+    "url": "https://cdn2.steamgriddb.com/grid/a1.png",
+    "thumb": "https://cdn2.steamgriddb.com/thumb/a1.png",
+    "width": 600,
+    "height": 900,
+    "style": "alternate",
+    "mime": "image/png"
+   },
+   {
+    "id": 2,
+    "url": "https://cdn2.steamgriddb.com/grid/b2.jpg",
+    "thumb": "https://cdn2.steamgriddb.com/thumb/b2.jpg",
+    "width": 920,
+    "height": 430,
+    "style": "no_logo",
+    "mime": "image/jpeg"
+   },
+   {
+    "id": 3,
+    "url": "https://cdn2.steamgriddb.com/grid/c3.png",
+    "thumb": "",
+    "width": 460,
+    "height": 215,
+    "style": "alternate",
+    "mime": "image/png"
+   },
+   {
+    "id": 4,
+    "url": "https://cdn2.steamgriddb.com/hero/d4.png",
+    "thumb": "https://cdn2.steamgriddb.com/thumb/d4.png",
+    "width": 1920,
+    "height": 620,
+    "style": "blurred",
+    "mime": "image/png"
+   },
+   {
+    "id": 5,
+    "url": "https://cdn2.steamgriddb.com/logo/e5.png",
+    "thumb": "https://cdn2.steamgriddb.com/thumb/e5.png",
+    "width": 800,
+    "height": 300,
+    "style": "official",
+    "mime": "image/png"
+   },
+   {
+    "id": 6,
+    "url": "https://cdn2.steamgriddb.com/icon/f6.png",
+    "thumb": "https://cdn2.steamgriddb.com/thumb/f6.png",
+    "width": 256,
+    "height": 256,
+    "style": "official",
+    "mime": "image/png"
+   },
+   {
+    "id": 7,
+    "url": "https://cdn2.steamgriddb.com/grid/g7.png",
+    "width": 600,
+    "height": 900,
+    "style": "material",
+    "nsfw": true,
+    "mime": "image/png"
+   },
+   {
+    "id": 8,
+    "url": "https://evil.example/x.png",
+    "width": 600,
+    "height": 900,
+    "style": "alternate",
+    "mime": "image/png"
+   },
+   {
+    "id": 9,
+    "url": "https://cdn2.steamgriddb.com/grid/a1.png",
+    "thumb": "https://cdn2.steamgriddb.com/thumb/a1.png",
+    "width": 600,
+    "height": 900,
+    "style": "alternate",
+    "mime": "image/png"
+   }
+  ]
+ }
+}

@@ -51,11 +51,11 @@ data class WantToPlay(
 
     /** Insert immediately before another saved game, or at the end when before is null. */
     data class Move(val move: String, val before: String?) {
-        fun observation(entries: List<WantToPlay>, at: Instant): Observation {
+        fun observation(entries: List<WantToPlay>, at: Instant, id: String = UUID.randomUUID().toString()): Observation {
             val ids = entries.map { it.pageKey.sourceGameId }
             if (move !in ids || (before != null && before !in ids)) throw InvalidObservation("List changed. Refresh and try again.")
             val payload = JSONObject().put("move", move).put("before", before ?: JSONObject.NULL)
-            return Observation("manual", Kind.WANT, at.iso(), null, null, null, payload, "want:${UUID.randomUUID()}")
+            return Observation("manual", Kind.WANT, at.iso(), null, null, null, payload, "want:$id")
         }
 
         companion object {
