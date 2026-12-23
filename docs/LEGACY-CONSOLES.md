@@ -50,9 +50,11 @@ Shared rules that apply to all of it:
   current, incomplete day; `dedupe_key`s make a resend harmless. Plain `http://` on the LAN, as the phone pairs (the
   3DS's TLS is too old to matter). Opened by hand; a background Luma module is possible but not worth it.
   - **Not the receiver token.** It would sit on the SD card with full access. Add a 3DS token like the phone's: made by
-    the receiver, accepted only for `POST /v1/observations` with source `import:3ds` (anything else 403), shown as a
-    pairing QR code (the 3DS camera can read it) or a short code to type. Installed as a CIA the app has its own save
-    data, encrypted to the console: keep the token there, not in a plain SD file.
+    the receiver, accepted only for `POST /v1/observations` with source `import:3ds` (anything else 403). Built in
+    WP17 S1 (PLAN.md 4.4, "3DS token"): the user asks for a short code (Settings "This server" or the SHIELD's status
+    screen), types it and the address on the 3DS, and the app exchanges it at `POST /v1/pair-3ds` for the token.
+    Installed as a CIA the app has its own save data, encrypted to the console: keep the token there, not in a plain
+    SD file.
   - Refuse to upload while the clock looks wrong (before 2011-02-26, or behind the last upload) and say to set it.
   - WPA2 only: a WPA3-only network won't do.
 

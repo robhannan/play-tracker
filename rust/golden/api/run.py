@@ -238,6 +238,13 @@ def suite(server, mode, directory, rec):
     return count
 
 
+# A made-up 3DS play day as tools/import-3ds and the 3DS uploader send it (WP17).
+THREE_DS_DAY = {"source": "import:3ds", "kind": "daily", "observed_at": "2026-12-14T00:00:00Z",
+                "source_game_id": "3ds:0004000000f00d00", "title": "Fixture Title", "platform": "nintendo3ds",
+                "payload": {"date": "2026-12-14", "minutes": 30, "launches": 1},
+                "dedupe_key": "import:3ds:0004000000f00d00:2026-12-14"}
+
+
 def setup_cases(request, post, directory, mode):
     """R4e: setup, sign-in, server buttons, the phone's EA sign-in and the TV's refresh, against fake secrets, scheduler
     and clients. A 4xx must leave the fake secrets and bookings alone unless `writes` says it counts a try."""
@@ -293,6 +300,28 @@ def setup_cases(request, post, directory, mode):
     if home:
         pair = send(server, {"action": "pair", "origin": "http://192.168.1.30:8473"})
         assert pair["address"] == "192.168.1.20:8473" and pair["svg"].startswith("<svg")
+
+    # WP17: the 3DS's pairing code (Settings on the home server), its one exchange for the 3DS token, and that token's
+    # scope. Without a code a try writes nothing; with one it counts.
+    pair_3ds = "/v1/pair-3ds"
+    send(pair_3ds, {"code": "ABCD-EFGH"}, 401, {})
+    for bad in [b"nope", b"{}", b'{"code":5}']:
+        send(pair_3ds, bad, 400, {})
+    if home:
+        made = send(server, {"action": "pair-3ds", "origin": "http://192.168.1.30:8473"})
+        assert made["address"] == "192.168.1.20:8473" and made["minutes"] == 10 and len(made["code"]) == 9
+        three_ds = stored()["secrets"]["3ds.token"]
+        send(pair_3ds, {"code": "ABCD-EFGH"}, 401, {}, writes=True)
+        assert send(pair_3ds, {"code": made["code"].lower().replace("-", "")}, headers={}) == {"token": three_ds}
+        send(pair_3ds, {"code": made["code"]}, 401, {})
+        bearer = {"Authorization": "Bearer " + three_ds}
+        day = THREE_DS_DAY
+        send("/v1/observations", [day, day | {"platform": "switch", "dedupe_key": "x"}], 403, bearer)
+        send("/v1/observations", [day | {"kind": "total", "payload": {"minutes": 30}}], 403, bearer)
+        send("/v1/observations", [day | {"source": "import:other", "dedupe_key": "y"}], 403, bearer)
+        send("/v1/restore", [day], 401, bearer)
+        send(setup, {"key": "steam.id", "value": "76561190000000002"}, 401, bearer)
+        send("/v1/report-session", b"", 401, bearer)
 
     # Settings' values: shapes, unknown and app-made keys, the keys a new value clears, bearer saves.
     for bad in [{"key": "steam.apikey", "value": "x"}, {"key": "receiver.token", "value": "a" * 64},
@@ -673,6 +702,14 @@ def storage_cases(request, post, directory, row):
     assert 200 < len(page) < 300 and h["X-More"] == "1"
     h, tail = request(export + "?since=" + h["X-Last-Id"], 200, FULL)
     assert len(page) + len(tail) == 300 and h["X-More"] == "0"
+
+    # WP17: the 3DS token's one accepted batch, last so the new game leaves the earlier cases' ids alone. Paired in
+    # setup_cases on the home server only; each accepted batch is a runs row (the 3DS's "Last send").
+    three_ds = json.loads((directory / f"{HOST}.fakes.json").read_bytes())["secrets"].get("3ds.token")
+    if three_ds:
+        bearer = {"Authorization": "Bearer " + three_ds}
+        assert send(obs, [THREE_DS_DAY], headers=bearer) == {"stored": 1, "duplicates": 0}
+        assert send(obs, [THREE_DS_DAY], headers=bearer) == {"stored": 0, "duplicates": 1}
 
 
 # ---- WP16 R4c: report decisions ----

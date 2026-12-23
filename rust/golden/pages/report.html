@@ -3442,11 +3442,14 @@ if (serverButtons.length > 0) {
                 }
                 if (typeof r.j.svg === "string" && r.j.svg.startsWith("<svg"))
                     qr.innerHTML = r.j.svg;
+                qr.hidden = action === "pair-3ds";
                 note.textContent = action === "pair"
                     ? "On the phone, install Playd and open it once, then scan this with the camera and open the link in Playd. It pairs with " + r.j.address + "."
-                    : "Scan with the other device's camera, or open " + r.j.link + " there. Or enter the code " + r.j.code + " on its sign-in page. It works once, for " + r.j.minutes + " minutes.";
+                    : action === "pair-3ds"
+                        ? "In Playd on the 3DS, enter the address " + r.j.address + " and the code " + r.j.code + ". It works once, for " + r.j.minutes + " minutes."
+                        : "Scan with the other device's camera, or open " + r.j.link + " there. Or enter the code " + r.j.code + " on its sign-in page. It works once, for " + r.j.minutes + " minutes.";
                 box.hidden = false;
-                hideTimer = window.setTimeout(hide, 120000);
+                hideTimer = window.setTimeout(hide, action === "pair-3ds" ? (r.j.minutes ?? 10) * 60000 : 120000);
             }
             finally {
                 serverButtons.forEach((x) => { x.disabled = false; });

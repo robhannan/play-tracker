@@ -90,6 +90,13 @@ pub fn pair_qr(base: &str, phone_token: &str, tailscale: Option<&str>) -> Option
     )
 }
 
+/// What the 3DS types to reach this server (WP17): `host[:port]` of an `http` address whose host is a private IPv4
+/// one, as the phone's pairing requires ([`super::phone_pair::lan_host`]); None for any other address.
+pub fn lan_address(base: &str) -> Option<&str> {
+    let (scheme, host, _) = url_parts(base)?;
+    (scheme == "http" && super::phone_pair::lan_host(host) == Some(host)).then(|| host_port(base))
+}
+
 /// One path segment per horizontal run, with a four-module quiet zone on every edge.
 pub fn svg(code: &super::qr::Code) -> String {
     use std::fmt::Write;
@@ -194,9 +201,10 @@ pub fn render(sb: &mut String, s: &ServerStatus, now: Instant, zone: &Zone) {
     sb.a(esc(s.default_zone.id())).a("). Saving rebuilds every play day from the stored observations; Nintendo's days stay as Nintendo dated them.</p>");
     sb.a("<p><button type=\"submit\" class=\"signin-btn\">Save</button> <span class=\"setup-msg\" role=\"status\"></span></p></form></div>");
 
-    sb.a("<div class=\"card\" id=\"server-devices\"><h3>Devices</h3><p>Sign another browser in, or pair the Playd phone app.</p>");
+    sb.a("<div class=\"card\" id=\"server-devices\"><h3>Devices</h3><p>Sign another browser in, or pair the Playd phone app or the 3DS uploader.</p>");
     sb.a("<p><button type=\"button\" class=\"signin-btn\" data-server-action=\"sign-in\">Sign in another device</button> ");
-    sb.a("<button type=\"button\" class=\"signin-btn\" data-server-action=\"pair\">Pair a phone</button></p>");
+    sb.a("<button type=\"button\" class=\"signin-btn\" data-server-action=\"pair\">Pair a phone</button> ");
+    sb.a("<button type=\"button\" class=\"signin-btn\" data-server-action=\"pair-3ds\">Pair a 3DS</button></p>");
     sb.a("<div data-server-qr hidden><div class=\"qr\" data-qr></div><p data-server-note></p></div>");
     sb.a("<p class=\"setup-msg\" data-server-msg role=\"status\"></p></div>");
     sb.a("</div>");
@@ -302,6 +310,20 @@ mod tests {
             vec!["http://a:1", "http://b"]
         );
         assert!(base_urls(Some("nope")).is_err());
+    }
+
+    #[test]
+    fn lan_address_is_a_private_ipv4_http_address() {
+        assert_eq!(lan_address("http://192.168.1.20:8473"), Some("192.168.1.20:8473"));
+        assert_eq!(lan_address("http://10.0.0.2"), Some("10.0.0.2"));
+        assert_eq!(lan_address("http://100.64.0.1:8473"), Some("100.64.0.1:8473"));
+        for bad in [
+            "https://192.168.1.20:8473",
+            "http://8.8.8.8:8473",
+            "http://box.local:8473",
+        ] {
+            assert_eq!(lan_address(bad), None, "{bad}");
+        }
     }
 
     #[test]

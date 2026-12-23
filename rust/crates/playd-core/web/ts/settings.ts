@@ -67,7 +67,7 @@ if (nintendoStart && nintendoFinish) {
 }
 
 // The home server's "This server" card (core/report/ServerPanel.kt): a sign-in code for another browser, or the phone app's pairing code, each shown
-// as a QR code for two minutes. The address the browser used goes along, for when PLAYD_URL is not set (POST /v1/server).
+// as a QR code for two minutes; or the 3DS uploader's pairing code (WP17), shown as text while it works. The address the browser used goes along, for when PLAYD_URL is not set (POST /v1/server).
 const serverButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-server-action]")];
 if (serverButtons.length > 0) {
   const box = document.querySelector<HTMLElement>("[data-server-qr]")!;
@@ -88,11 +88,15 @@ if (serverButtons.length > 0) {
         if (!r.ok) { setupMsg(msg, r.j.error || "Not available", true); return; }
         // The SVG is made by Playd from the QR's modules alone (ServerPanel.svg), never from text a user typed.
         if (typeof r.j.svg === "string" && r.j.svg.startsWith("<svg")) qr.innerHTML = r.j.svg;
+        qr.hidden = action === "pair-3ds";
         note.textContent = action === "pair"
           ? "On the phone, install Playd and open it once, then scan this with the camera and open the link in Playd. It pairs with " + r.j.address + "."
-          : "Scan with the other device's camera, or open " + r.j.link + " there. Or enter the code " + r.j.code + " on its sign-in page. It works once, for " + r.j.minutes + " minutes.";
+          : action === "pair-3ds"
+            ? "In Playd on the 3DS, enter the address " + r.j.address + " and the code " + r.j.code + ". It works once, for " + r.j.minutes + " minutes."
+            : "Scan with the other device's camera, or open " + r.j.link + " there. Or enter the code " + r.j.code + " on its sign-in page. It works once, for " + r.j.minutes + " minutes.";
         box.hidden = false;
-        hideTimer = window.setTimeout(hide, 120000);
+        // The 3DS's code is typed, which takes longer than scanning: keep it up while it works.
+        hideTimer = window.setTimeout(hide, action === "pair-3ds" ? (r.j.minutes ?? 10) * 60000 : 120000);
       } finally {
         serverButtons.forEach((x) => { x.disabled = false; });
       }

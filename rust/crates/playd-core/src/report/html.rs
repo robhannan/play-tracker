@@ -1842,6 +1842,7 @@ fn source_cards(sb: &mut String, data: &ReportData, zone: &Zone) {
             "psn" => "ps5",
             "nintendo" => "switch",
             "gpg" => "android",
+            "import:3ds" => "nintendo3ds",
             other => other,
         };
         sb.a("<div class=\"card").a(if bad { " bad" } else { "" }).a("\">");
@@ -1873,7 +1874,7 @@ fn source_cards(sb: &mut String, data: &ReportData, zone: &Zone) {
             .a(pill)
             .a("</span></h3>");
         // A source the receiver is sent to has sends, not runs: each accepted batch is one runs row.
-        sb.a(if s.name == "android" || s.name == "gpg" {
+        sb.a(if matches!(s.name.as_str(), "android" | "gpg" | "import:3ds") {
             "<p>Last send: "
         } else {
             "<p>Last good run: "
