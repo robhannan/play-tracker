@@ -1,3 +1,4 @@
+// Frozen for the Rust port (WP16, decision 11): change only with the matching Rust change.
 package io.github.robhannan.playtracker.core.sources
 
 import io.github.robhannan.playtracker.core.HttpRequest
@@ -20,7 +21,11 @@ import org.json.JSONObject
  * they can also be overridden without a rebuild by `app_version` / `app_build` in this source's source_state row. Read-only. Tokens, ids,
  * the console's PIN and URLs are never logged or put in an error.
  */
-class NintendoSource : RemoteSource {
+class NintendoSource(
+    /** Test seams (the WP16 R5b differential run): the clock and sleep the requests are spaced with; production passes neither. */
+    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val sleep: (Long) -> Unit = { Thread.sleep(it) },
+) : RemoteSource {
     override val name = "nintendo"
 
     private var lastRequestAt = 0L
@@ -93,9 +98,9 @@ class NintendoSource : RemoteSource {
 
     /** One Nintendo request, at least [GAP_MS] after the previous one. */
     private fun call(ctx: SourceContext, req: HttpRequest): HttpResult {
-        val wait = lastRequestAt + GAP_MS - System.currentTimeMillis()
-        if (wait > 0) Thread.sleep(wait)
-        return try { ctx.http.request(req) } finally { lastRequestAt = System.currentTimeMillis() }
+        val wait = lastRequestAt + GAP_MS - clockMs()
+        if (wait > 0) sleep(wait)
+        return try { ctx.http.request(req) } finally { lastRequestAt = clockMs() }
     }
 
     private fun fail(r: HttpResult): Nothing = throw SourceException(

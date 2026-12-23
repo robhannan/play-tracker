@@ -18,6 +18,9 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+#[path = "host_probe/r5b_sources.rs"]
+mod r5b_sources;
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args[0].as_str() {
@@ -42,6 +45,7 @@ fn main() {
         }
         "scheduler" => println!("{}", run_scheduler(serde_json::from_str(&stdin()).unwrap())),
         "collect" => run_collect(Path::new(&args[1]), Path::new(&args[2])),
+        "sources" => r5b_sources::run(Path::new(&args[1]), Path::new(&args[2])),
         p => panic!("unknown probe {p}"),
     }
 }
