@@ -1702,7 +1702,13 @@ function choosePlayedPlatforms(button, name, save) {
                         location.reload();
                 };
                 if (history.state?.sheet) {
-                    window.addEventListener("popstate", leave, { once: true });
+                    let left = false;
+                    const once = () => { if (!left) {
+                        left = true;
+                        leave();
+                    } };
+                    window.addEventListener("popstate", () => setTimeout(once, 0), { once: true });
+                    setTimeout(once, 1000);
                     history.back();
                 }
                 else

@@ -2866,7 +2866,16 @@ art once (`load_art`, as the report does) per dialog opening. Tapping a row pick
 <name>", and Merge sends the same `/v1/resolve` `merge` with this game's first key as `a`; the page reloads on success. The menu item is only on tracked games' pages: a played-only page has no menu, and its game can still be folded in from the tracked
 game's page. Linked platforms' hint now points to the menu. The report keeps `details.merge` styling for Hidden games, which shares the class.
 Tests: `merge_options` (order, row markup with tile, played marker) and `merge_candidates` (excludes the current game, first key per game); golden pages re-blessed.
-Not yet checked in a browser or on the SHIELD.
+Checked in Chrome against a local `playd serve`: merging two tracked games, and a tracked game with one added by hand, reloads the page with the
+keys joined.
+
+**Saving from a dialog hung in the phone app (same day).** Merging Fallout 3 into its GOTY edition from the Playd phone app stored the merge, but the
+saving overlay never went away. Inspected over wireless debugging (the app's WebView, Chrome 159): the dialog had closed and its history entry was
+gone, the `popstate` listener had fired, yet the page had not reloaded. A probe on the same page confirmed it: in this WebView a
+`location.reload()` called inside a `popstate` handler is ignored, and the same call from a `setTimeout` right after the event reloads. Desktop
+Chrome reloads either way, which is why the dialogs work in browsers. This hit every game page dialog's save in the app (story, goals, artwork,
+linked platforms), not just merging. `report.ts` `send()` now leaves from a `setTimeout(…, 0)` after `popstate`, with a 1 s timer in case
+`popstate` never comes.
 
 ### EA app source (2026-12-21)
 

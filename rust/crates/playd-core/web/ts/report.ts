@@ -101,8 +101,14 @@
           else location.reload();
         };
         // A game page edit dialog added a history entry (game-header.ts): drop it first, so Back after the reload leaves the page.
+        // Leave after the popstate event, not inside it: the phone app's Android WebView ignores a location.reload() made while
+        // popstate is being dispatched (seen 2026-12-23, Chrome 159 WebView), which left the saving overlay up for good. The
+        // timer covers a popstate that never comes.
         if ((history.state as { sheet?: boolean } | null)?.sheet) {
-          window.addEventListener("popstate", leave, { once: true });
+          let left = false;
+          const once = () => { if (!left) { left = true; leave(); } };
+          window.addEventListener("popstate", () => setTimeout(once, 0), { once: true });
+          setTimeout(once, 1000);
           history.back();
         } else leave();
       } else {
