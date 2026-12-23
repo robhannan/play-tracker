@@ -4,7 +4,7 @@
 //! (declared or read) is passed on, with `X-Content-Type-Options: nosniff`; anything else, or an I/O failure before the
 //! body, is `None` (the route's 404).
 use crate::Response;
-use crate::http_client::{ACCEPT, USER_AGENT, crypto};
+use crate::http_client::{ACCEPT, crypto, user_agent};
 use playd_core::art::urls;
 use playd_core::text::kt_trim;
 use std::io::{self, Read, Write};
@@ -69,7 +69,7 @@ impl HttpsOpener {
             .http_status_as_error(false)
             .max_redirects(0)
             .max_redirects_will_error(false)
-            .user_agent(USER_AGENT)
+            .user_agent(user_agent())
             .accept(ACCEPT)
             .max_idle_connections(0)
             .proxy(None)

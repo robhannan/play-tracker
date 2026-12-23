@@ -40,8 +40,8 @@ public final class Probe {
         shell.secrets.put("receiver.token", token);
         shell.secrets.put("phone.token", "1".repeat(64));
 
-        check(Native.init(shell, b(files.toString()), b(dbs.resolve("play.db").toString()), b("76561190000000001"), false), "init");
-        check(Native.init(shell, b(files.toString()), b(dbs.resolve("play.db").toString()), b(""), false), "a second init is a no-op");
+        check(Native.init(shell, b(files.toString()), b(dbs.resolve("play.db").toString()), b("76561190000000001"), false, b("Dalvik/2.1.0 (Linux; U; Android 11; probe)")), "init");
+        check(Native.init(shell, b(files.toString()), b(dbs.resolve("play.db").toString()), b(""), false, b("")), "a second init is a no-op");
 
         // Inbox: Rust reads the file and hands the value (outside the BMP) to secretPut; a callback that throws is a failed put, not a crash.
         Files.write(files.resolve("inbox/emoji.key"), b("\uD83C\uDFAE pad\n"));

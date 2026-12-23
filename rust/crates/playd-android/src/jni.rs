@@ -527,6 +527,7 @@ pub unsafe extern "C" fn Java_io_github_robhannan_playtracker_android_Native_ini
     db_path: JByteArray,
     steam_id: JByteArray,
     debug: JBoolean,
+    user_agent: JByteArray,
 ) -> JBoolean {
     let env = Env(env);
     guard("library start", 0, || {
@@ -540,6 +541,8 @@ pub unsafe extern "C" fn Java_io_github_robhannan_playtracker_android_Native_ini
             return 0;
         };
         let Some(js) = JniShell::find(env, shell) else { return 0 };
+        // Android's `http.agent`, which the Kotlin app's HttpURLConnection sent (see `set_user_agent`).
+        playd_host::http_client::set_user_agent(&text(env, user_agent).unwrap_or_default());
         let config = Config {
             files_dir: PathBuf::from(files),
             db_path: PathBuf::from(db),

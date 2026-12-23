@@ -25,13 +25,13 @@ object Native {
             if (!ready) {
                 val app = c.applicationContext
                 FileJournal.init(app)
-                ready = init(NativeShell(app), app.filesDir.path.utf8(), app.getDatabasePath("play.db").path.utf8(), BuildConfig.STEAM_ID.utf8(), BuildConfig.DEBUG)
+                ready = init(NativeShell(app), app.filesDir.path.utf8(), app.getDatabasePath("play.db").path.utf8(), BuildConfig.STEAM_ID.utf8(), BuildConfig.DEBUG, (System.getProperty("http.agent") ?: "").utf8())
             }
             return ready
         }
     }
 
-    @JvmStatic private external fun init(shell: NativeShell, filesDir: ByteArray, dbPath: ByteArray, buildSteamId: ByteArray, debug: Boolean): Boolean
+    @JvmStatic private external fun init(shell: NativeShell, filesDir: ByteArray, dbPath: ByteArray, buildSteamId: ByteArray, debug: Boolean, userAgent: ByteArray): Boolean
 
     /** `ReceiverServer.start`: listens on [port] unless already listening; false when the port could not be bound (logged). */
     @JvmStatic external fun startReceiver(port: Int): Boolean

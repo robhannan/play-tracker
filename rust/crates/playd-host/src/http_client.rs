@@ -33,6 +33,23 @@ pub const MAX_REDIRECTS: usize = 20;
 pub(crate) const USER_AGENT: &str = "Java/17";
 pub(crate) const ACCEPT: &str = "text/html, image/gif, image/jpeg, */*; q=0.2";
 
+/// The User-Agent a host sets once at start in place of [`USER_AGENT`]. The SHIELD's Kotlin app sent Android's own
+/// (`http.agent`, `Dalvik/2.1.0 (Linux; U; Android 11; …)`), and EA's GraphQL edge stalls `Java/17` until the read times
+/// out, so the Android library passes Android's here (WP16 R8).
+static USER_AGENT_OVERRIDE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Sets the process's User-Agent for clients built after this call. Blank is ignored; only the first call counts.
+pub fn set_user_agent(ua: &str) {
+    if !ua.trim().is_empty() {
+        let _ = USER_AGENT_OVERRIDE.set(ua.to_string());
+    }
+}
+
+/// The User-Agent clients send: [`set_user_agent`]'s, else [`USER_AGENT`].
+pub(crate) fn user_agent() -> &'static str {
+    USER_AGENT_OVERRIDE.get().map_or(USER_AGENT, String::as_str)
+}
+
 /// A cancellation flag shared by a source's client and the collect run (Kotlin's thread interrupt).
 #[derive(Clone, Default, Debug)]
 pub struct Cancel(Arc<AtomicBool>);
@@ -97,7 +114,7 @@ impl UrlHttp {
             .http_status_as_error(false)
             .max_redirects(0)
             .max_redirects_will_error(false)
-            .user_agent(USER_AGENT)
+            .user_agent(user_agent())
             .accept(ACCEPT)
             .accept_encoding("gzip")
             // `conn.disconnect()` after every request: no connection is kept for the next one.

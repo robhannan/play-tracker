@@ -4,7 +4,7 @@ package io.github.robhannan.playtracker.android;
 final class Native {
     static { System.load(System.getProperty("playd.lib")); }
 
-    static native boolean init(NativeShell shell, byte[] filesDir, byte[] dbPath, byte[] buildSteamId, boolean debug);
+    static native boolean init(NativeShell shell, byte[] filesDir, byte[] dbPath, byte[] buildSteamId, boolean debug, byte[] userAgent);
     static native boolean startReceiver(int port);
     static native void stopReceiver();
     static native void deriveNow();

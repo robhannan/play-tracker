@@ -4826,3 +4826,19 @@ generator (`:server`'s `playd golden`) goes with them or moves. Until then a cha
   passed (`:app` has no unit tests; 791 core tests, 11 skipped; 31 server tests). `:app:assembleRelease` also builds.
 - No device, adb, real credential, user database or live source was used. The tokens in the tests are made-up or the run's own, never
   printed.
+
+**Installed on the SHIELD (2026-12-23, from main at c6bfc52, then with the User-Agent fix below).** Backup of `play.db` (version 19,
+integrity ok, 1,985 observations), `collect.json` and the previous APK taken first, outside the repository. The library opened the
+database in place; the log showed `receiver listening on 8473` and no open or runtime failures; report (1.1 MB, 0.96 s), game page,
+achievements and Replay all answered 200; the status screen drew all 11 sources ok; the `:ui` process exited on Home.
+- `tools/perf-check --cpu-secs 60`, idle: receiver process 35.9 MB PSS just after install and page loads, 30.7 MB after a collect run
+  (budget 40 MB; Kotlin 28 to 30 MB); `ticks_used=0`. The `:ui` process is about 120 MB while the status screen is open, as before.
+- Early runs (`POST /v1/refresh` xbox): Steam, PSN, Nintendo, Xbox, achievements, Steam items and story over real HTTPS, each 10 to 50 ms
+  CPU. EA failed the first time: `EA network error (SocketTimeoutException)` after 16 s.
+- **EA and the User-Agent.** EA's GraphQL edge (`service-aggregation-layer.juno.ea.com`) stalls any request whose User-Agent is
+  `Java/17` until the read times out, and answers at once for Android's `Dalvik/2.1.0 (…)` or a browser's (checked with curl). The
+  Kotlin app sent Android's `http.agent` through Android's `HttpURLConnection`; R8's client sent the JVM server's `Java/17`. Fix:
+  `playd_host::http_client::set_user_agent`, which `Native.init` calls with `System.getProperty("http.agent")`, so the library sends
+  what the Kotlin app sent (all sources and Replay covers). After it, the next early run had every source ok, EA in 1 s.
+- The home server image still sends `Java/17`, as the Kotlin server did, so EA would time out there too. Left for the server's own fix
+  (send a browser User-Agent on EA's GraphQL query, as its sign-in exchange already does) when someone runs the image.
