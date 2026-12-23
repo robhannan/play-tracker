@@ -264,9 +264,9 @@
       if (!ks.length) { say(b, "Tick at least one key", "bad"); return; }
       send(b, { action: "split", keys: ks });
     } else if (a === "merge") {
-      const other = byId<HTMLSelectElement>("mb")!.value;
+      const box = b.closest<HTMLElement>("#merge")!, other = box.querySelector<HTMLButtonElement>(".merge-hit[aria-pressed=true]");
       if (!other) { say(b, "Choose a game first", "bad"); return; }
-      send(b, { action: "merge", a: key(b.closest<HTMLElement>("#merge")!.dataset.key!), b: key(other) });
+      send(b, { action: "merge", a: key(box.dataset.key!), b: key(other.dataset.k!) });
     } else if (a === "assign") {
       const it = b.closest<HTMLElement>(".item")!;
       send(b, { action: "assign", interval: { device: it.dataset.device, start: it.dataset.start }, game: key(it.querySelector("select")!.value) });
@@ -351,23 +351,59 @@
     }
   });
 
-  // The game page's "Merge with another game" dialog loads its choices the first time it opens.
+  // The game page's "Merge with another game" dialog: a live search over the library, loaded the first time it opens.
   const merge = byId("merge");
   if (merge) {
-    const dialog = merge.closest("dialog")!, choices = byId<HTMLSelectElement>("mb")!;
+    const dialog = merge.closest("dialog")!, search = byId<HTMLInputElement>("merge-q")!, list = byId("merge-hits")!;
     const button = merge.querySelector<HTMLButtonElement>("[data-act=merge]")!;
-    let loading = false;
+    const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    let hits: { row: HTMLElement; b: HTMLButtonElement; name: string }[] = [];
+    let loading = false, loaded = false;
+    const pick = (b?: HTMLButtonElement) => {
+      hits.forEach((h) => h.b.setAttribute("aria-pressed", String(h.b === b)));
+      button.disabled = !b;
+      button.textContent = b ? "Merge with " + b.dataset.name : "Merge";
+    };
+    // Every typed word must appear in the name, ignoring case and accents. At most 30 rows show.
+    const filter = () => {
+      const words = fold(search.value).split(/\s+/).filter(Boolean);
+      let shown = 0;
+      hits.forEach((h) => {
+        const show = words.length > 0 && shown < 30 && words.every((w) => h.name.includes(w));
+        if (show) shown++;
+        h.row.hidden = !show;
+        if (!show && h.b.getAttribute("aria-pressed") === "true") pick();
+      });
+      say(search, words.length && !shown ? "No games match" : "", "");
+    };
     const load = () => {
-      if (!dialog.open || loading || !choices.disabled) return;
+      if (!dialog.open || loading || loaded) return;
       loading = true;
-      say(choices, "", "");
+      say(search, "", "");
       post({ key: merge.dataset.key }, "/v1/merge-options").then((r) => {
         if (!r.ok) throw new Error(r.j.error || "error");
-        choices.innerHTML = r.j.html || "";
-        choices.disabled = button.disabled = false;
+        list.innerHTML = r.j.html || "";
+        hits = Array.from(list.querySelectorAll<HTMLButtonElement>(".merge-hit"), (b) => ({ row: b.parentElement!, b, name: fold(b.dataset.name || "") }));
+        loaded = true;
+        search.disabled = false;
+        search.placeholder = "Search your games";
+        search.focus();
+        filter();
       }).catch((e: Error) => {
-        say(choices, "Couldn't load games: " + (e.message === "Failed to fetch" ? "network error" : e.message), "bad");
+        say(search, "Couldn't load games: " + (e.message === "Failed to fetch" ? "network error" : e.message), "bad");
       }).finally(() => { loading = false; });
+    };
+    search.oninput = filter;
+    // Enter picks the first match.
+    search.onkeydown = (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const first = hits.find((h) => !h.row.hidden);
+      if (first) pick(first.b);
+    };
+    list.onclick = (e) => {
+      const b = (e.target as Element).closest<HTMLButtonElement>(".merge-hit");
+      if (b) pick(b);
     };
     new MutationObserver(load).observe(dialog, { attributes: true, attributeFilter: ["open"] });
     load();

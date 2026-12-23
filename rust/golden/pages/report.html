@@ -1897,12 +1897,12 @@ function choosePlayedPlatforms(button, name, save) {
             send(b, { action: "split", keys: ks });
         }
         else if (a === "merge") {
-            const other = byId("mb").value;
+            const box = b.closest("#merge"), other = box.querySelector(".merge-hit[aria-pressed=true]");
             if (!other) {
                 say(b, "Choose a game first", "bad");
                 return;
             }
-            send(b, { action: "merge", a: key(b.closest("#merge").dataset.key), b: key(other) });
+            send(b, { action: "merge", a: key(box.dataset.key), b: key(other.dataset.k) });
         }
         else if (a === "assign") {
             const it = b.closest(".item");
@@ -2041,22 +2041,61 @@ function choosePlayedPlatforms(button, name, save) {
     });
     const merge = byId("merge");
     if (merge) {
-        const dialog = merge.closest("dialog"), choices = byId("mb");
+        const dialog = merge.closest("dialog"), search = byId("merge-q"), list = byId("merge-hits");
         const button = merge.querySelector("[data-act=merge]");
-        let loading = false;
+        const fold = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+        let hits = [];
+        let loading = false, loaded = false;
+        const pick = (b) => {
+            hits.forEach((h) => h.b.setAttribute("aria-pressed", String(h.b === b)));
+            button.disabled = !b;
+            button.textContent = b ? "Merge with " + b.dataset.name : "Merge";
+        };
+        const filter = () => {
+            const words = fold(search.value).split(/\s+/).filter(Boolean);
+            let shown = 0;
+            hits.forEach((h) => {
+                const show = words.length > 0 && shown < 30 && words.every((w) => h.name.includes(w));
+                if (show)
+                    shown++;
+                h.row.hidden = !show;
+                if (!show && h.b.getAttribute("aria-pressed") === "true")
+                    pick();
+            });
+            say(search, words.length && !shown ? "No games match" : "", "");
+        };
         const load = () => {
-            if (!dialog.open || loading || !choices.disabled)
+            if (!dialog.open || loading || loaded)
                 return;
             loading = true;
-            say(choices, "", "");
+            say(search, "", "");
             post({ key: merge.dataset.key }, "/v1/merge-options").then((r) => {
                 if (!r.ok)
                     throw new Error(r.j.error || "error");
-                choices.innerHTML = r.j.html || "";
-                choices.disabled = button.disabled = false;
+                list.innerHTML = r.j.html || "";
+                hits = Array.from(list.querySelectorAll(".merge-hit"), (b) => ({ row: b.parentElement, b, name: fold(b.dataset.name || "") }));
+                loaded = true;
+                search.disabled = false;
+                search.placeholder = "Search your games";
+                search.focus();
+                filter();
             }).catch((e) => {
-                say(choices, "Couldn't load games: " + (e.message === "Failed to fetch" ? "network error" : e.message), "bad");
+                say(search, "Couldn't load games: " + (e.message === "Failed to fetch" ? "network error" : e.message), "bad");
             }).finally(() => { loading = false; });
+        };
+        search.oninput = filter;
+        search.onkeydown = (e) => {
+            if (e.key !== "Enter")
+                return;
+            e.preventDefault();
+            const first = hits.find((h) => !h.row.hidden);
+            if (first)
+                pick(first.b);
+        };
+        list.onclick = (e) => {
+            const b = e.target.closest(".merge-hit");
+            if (b)
+                pick(b);
         };
         new MutationObserver(load).observe(dialog, { attributes: true, attributeFilter: ["open"] });
         load();

@@ -1112,15 +1112,15 @@ fn edit_sheets(sb: &mut String, d: &GameDetail, both: bool) {
     }
 }
 
-/// Merge this game with another tracked game or one added by hand. The choices load when the dialog opens (report.ts,
-/// `POST /v1/merge-options`), so the page doesn't carry the whole library.
+/// Merge this game with another tracked game or one added by hand, found by a live search. The list loads once when the
+/// dialog opens (report.ts, `POST /v1/merge-options`), so the page doesn't carry the whole library, and typing filters it.
 fn merge_section(sb: &mut String, name: &str, key: &KeyRef) {
     sb.a(format!(
-        r#"<section id="merge" data-key="{}"><div class="ctl"><select id="mb" aria-label="Game to merge with {}" disabled><option>Loading games…</option></select><button type="button" data-act="merge" disabled>Merge</button></div>"#,
+        r#"<section id="merge" data-key="{}"><input type="search" id="merge-q" placeholder="Loading games…" aria-label="Search for a game to merge with {}" aria-controls="merge-hits" autocomplete="off" enterkeyhint="search" disabled><ul id="merge-hits"></ul><p class="msg" role="status"></p><div class="edit"><button type="button" data-act="merge" disabled>Merge</button></div>"#,
         esc(&html::key_str(key)),
         esc(name)
     ));
-    sb.a(r#"<p class="msg" role="status"></p><p class="muted small">Merging joins the two games and everything tracked for them. Undo it with "Reset" in Linked platforms. A game added by hand is folded into this one: its platforms join this game's, and its rating, favourite and Completed carry over when this game has none.</p></section>"#);
+    sb.a(r#"<p class="muted small">Merging joins the two games and everything tracked for them. Undo it with "Reset" in Linked platforms. A game added by hand is folded into this one: its platforms join this game's, and its rating, favourite and Completed carry over when this game has none.</p></section>"#);
 }
 
 fn keys_section(sb: &mut String, d: &GameDetail, both: bool) {
@@ -1210,6 +1210,12 @@ fn keys_section(sb: &mut String, d: &GameDetail, both: bool) {
 }
 
 pub const CSS: &str = r##"
+#merge-q{width:100%;margin:4px 0}
+#merge-hits{list-style:none;margin:6px 0;padding:0;max-height:min(50vh,360px);overflow-y:auto}
+#merge-hits button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:transparent;color:var(--text);border:0;border-radius:var(--r);padding:10px 12px;min-height:var(--control);font-weight:500}
+#merge-hits button:hover{background:var(--surface)}
+#merge-hits button[aria-pressed=true]{background:var(--btn);color:var(--btnfg)}
+#merge-hits button[aria-pressed=true] span{color:inherit}
 .art-picker{margin:16px 0}
 .art-picker .art-row{display:grid;grid-template-columns:clamp(80px,22vw,136px) minmax(0,1fr);gap:8px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--border)}
 .art-row h3{font-size:1rem;margin:0 0 6px}.art-row .msg,.art-results{grid-column:1/-1}.art-row .msg:empty{display:none}

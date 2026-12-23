@@ -782,6 +782,7 @@ fn the_merge_choices_list_games_by_name() {
     ];
     let options = playd_core::report::html::merge_options(&games, &[]);
     assert!(options.find(">a<") < options.find(">B<"));
+    assert!(options.find(">a<").is_some());
 }
 
 #[test]

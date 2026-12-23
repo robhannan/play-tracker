@@ -167,12 +167,11 @@ fn games_added_by_hand_can_be_merged_into_a_tracked_game() {
         &[("Final Fantasy VII (2013)".into(), key("steam", "1").key_ref())],
         &[played],
     );
-    assert!(h.starts_with("<option value=\"\" selected disabled>Choose a game</option>"));
     contains_all(
         &h,
         &[
-            " data-played>Final Fantasy VII (added by hand)</option>",
-            "<option value=\"steam|1\">Final Fantasy VII (2013)</option>",
+            r#"data-name="Final Fantasy VII" aria-pressed="false">Final Fantasy VII<span class="muted small">Added by hand</span></button></li>"#,
+            r#"<li hidden><button type="button" class="merge-hit" data-k="steam|1" data-name="Final Fantasy VII (2013)" aria-pressed="false">Final Fantasy VII (2013)</button></li>"#,
         ],
     );
     assert!(!render(&library(&["Tracked"]), "c").contains("Merge two games"));

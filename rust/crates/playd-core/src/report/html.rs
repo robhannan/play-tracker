@@ -1491,8 +1491,9 @@ fn games_section(
     sb.a("</section>");
 }
 
-/// The game page's "Merge with another game" choices (`POST /v1/merge-options`): tracked games by name with their first
-/// key, and games added by hand (merging one into a tracked game folds it in), marked `data-played`.
+/// The game page's "Merge with another game" search list (`POST /v1/merge-options`): tracked games by name with their
+/// first key, and games added by hand (merging one into a tracked game folds it in), sorted by name. Every row starts
+/// hidden; report.ts shows the ones that match what is typed.
 pub fn merge_options(games: &[(String, KeyRef)], played: &[PlayedChoice]) -> String {
     let mut options: Vec<(String, String, bool)> = games
         .iter()
@@ -1500,17 +1501,17 @@ pub fn merge_options(games: &[(String, KeyRef)], played: &[PlayedChoice]) -> Str
         .chain(played.iter().map(|h| (h.title.clone(), key_str(&h.page_key()), true)))
         .collect();
     options.sort_by(|a, b| cmp_utf16(&lowercase(&a.0), &lowercase(&b.0)));
-    let mut sb = String::from(r#"<option value="" selected disabled>Choose a game</option>"#);
+    let mut sb = String::new();
     for (name, key, played) in options {
-        sb.a("<option value=\"").a(esc(&key)).a("\"");
+        let name = esc(&name);
+        sb.a(format!(
+            r#"<li hidden><button type="button" class="merge-hit" data-k="{}" data-name="{name}" aria-pressed="false">{name}"#,
+            esc(&key)
+        ));
         if played {
-            sb.a(" data-played");
+            sb.a(r#"<span class="muted small">Added by hand</span>"#);
         }
-        sb.a(">").a(esc(&name));
-        if played {
-            sb.a(" (added by hand)");
-        }
-        sb.a("</option>");
+        sb.a("</button></li>");
     }
     sb
 }
