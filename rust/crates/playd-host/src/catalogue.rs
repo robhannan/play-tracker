@@ -1,5 +1,5 @@
 //! The report's lists and catalogue (WP16 R4d): `POST /v1/continue`, `/v1/want`, `/v1/want/move`, `/v1/want/search`,
-//! `/v1/search`, `/v1/discover`, `/v1/played/bulk`, `/v1/art-options` and the legacy `/v1/thumbnails`, with
+//! `/v1/search`, `/v1/discover`, `/v1/played/bulk`, `/v1/merge-options`, `/v1/art-options` and the legacy `/v1/thumbnails`, with
 //! `DiscoverStore`'s logic. IGDB and SteamGridDB are reached only through [`Catalogue`]: R5 supplies `IgdbPhase` and
 //! `SgdbPhase` (lock, keys, pause and the network) behind it.
 use crate::{Host, Response, ServiceError};
@@ -54,7 +54,7 @@ pub trait Catalogue: Send + Sync {
     fn saved_art(&self, _entry: &playd_core::report::want_to_play::WantToPlay, _steam_url: Option<&str>) {}
 }
 
-pub const PATHS: [&str; 9] = [
+pub const PATHS: [&str; 10] = [
     "/v1/continue",
     "/v1/want",
     "/v1/want/move",
@@ -62,6 +62,7 @@ pub const PATHS: [&str; 9] = [
     "/v1/search",
     "/v1/discover",
     "/v1/played/bulk",
+    "/v1/merge-options",
     "/v1/art-options",
     "/v1/thumbnails",
 ];
@@ -121,6 +122,14 @@ pub fn route(head: &Head, input: &mut impl Read, host: &dyn Host, path: &str) ->
         }
         "/v1/discover" => Ok(Response::json(200, json!({"html":report(host, &body)?}))),
         "/v1/played/bulk" => Ok(Response::json(200, bulk(host, &body)?)),
+        "/v1/merge-options" => {
+            let current = body_object(&body)
+                .map(|o| o.opt_string_or("key", ""))
+                .and_then(|k| k.split_once('|').map(|(s, id)| KeyRef::new(s, id)))
+                .ok_or_else(|| bad("Invalid game"))?;
+            let choices = read(host, |c| report_queries::merge_candidates(c, &current))?;
+            Ok(Response::json(200, json!({"html":html::merge_options(&choices)})))
+        }
         _ => art_options(host, &body, path == "/v1/thumbnails"),
     }
 }

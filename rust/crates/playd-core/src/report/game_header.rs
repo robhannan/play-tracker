@@ -235,8 +235,11 @@ pub fn render(
                 .a("</a>");
         }
         sb.a(r##"<a href="#art" aria-haspopup="dialog">Change artwork</a><a href="#igdb" aria-haspopup="dialog">Manage game details</a>"##)
-            .a(r##"<a href="#keys" aria-haspopup="dialog">Manage linked platforms</a>"##)
-        .a(r##"<a href="#platform-facts">View source data</a>"##);
+            .a(r##"<a href="#keys" aria-haspopup="dialog">Manage linked platforms</a>"##);
+        if !g.keys.is_empty() {
+            sb.a(r##"<a href="#merge" aria-haspopup="dialog">Merge with another game</a>"##);
+        }
+        sb.a(r##"<a href="#platform-facts">View source data</a>"##);
         if let Some(mut w) = d.wanted.clone() {
             w.add = false;
             html::want_button(sb, &w, false);

@@ -101,8 +101,14 @@
           else location.reload();
         };
         // A game page edit dialog added a history entry (game-header.ts): drop it first, so Back after the reload leaves the page.
+        // Leave after the popstate event, not inside it: the phone app's Android WebView ignores a location.reload() made while
+        // popstate is being dispatched (seen 2026-12-23, Chrome 159 WebView), which left the saving overlay up for good. The
+        // timer covers a popstate that never comes.
         if ((history.state as { sheet?: boolean } | null)?.sheet) {
-          window.addEventListener("popstate", leave, { once: true });
+          let left = false;
+          const once = () => { if (!left) { left = true; leave(); } };
+          window.addEventListener("popstate", () => setTimeout(once, 0), { once: true });
+          setTimeout(once, 1000);
           history.back();
         } else leave();
       } else {
@@ -264,10 +270,9 @@
       if (!ks.length) { say(b, "Tick at least one key", "bad"); return; }
       send(b, { action: "split", keys: ks });
     } else if (a === "merge") {
-      const A = byId<HTMLSelectElement>("ma")!, B = byId<HTMLSelectElement>("mb")!;
-      if (A.selectedOptions[0].dataset.g === B.selectedOptions[0].dataset.g) { say(b, "Pick two different games", "bad"); return; }
-      if (A.selectedOptions[0].hasAttribute("data-played") && B.selectedOptions[0].hasAttribute("data-played")) { say(b, "Pick a tracked game for one side", "bad"); return; }
-      send(b, { action: "merge", a: key(A.value), b: key(B.value) });
+      const box = b.closest<HTMLElement>("#merge")!, other = box.querySelector<HTMLButtonElement>(".merge-hit[aria-pressed=true]");
+      if (!other) { say(b, "Choose a game first", "bad"); return; }
+      send(b, { action: "merge", a: key(box.dataset.key!), b: key(other.dataset.k!) });
     } else if (a === "assign") {
       const it = b.closest<HTMLElement>(".item")!;
       send(b, { action: "assign", interval: { device: it.dataset.device, start: it.dataset.start }, game: key(it.querySelector("select")!.value) });
@@ -352,8 +357,63 @@
     }
   });
 
-  const A = byId<HTMLSelectElement>("ma"), B = byId<HTMLSelectElement>("mb");
-  if (A && B) { B.innerHTML = A.innerHTML; if (B.options.length > 1) B.selectedIndex = 1; }
+  // The game page's "Merge with another game" dialog: a live search over the library, loaded the first time it opens.
+  const merge = byId("merge");
+  if (merge) {
+    const dialog = merge.closest("dialog")!, search = byId<HTMLInputElement>("merge-q")!, list = byId("merge-hits")!;
+    const button = merge.querySelector<HTMLButtonElement>("[data-act=merge]")!;
+    const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    let hits: { row: HTMLElement; b: HTMLButtonElement; name: string }[] = [];
+    let loading = false, loaded = false;
+    const pick = (b?: HTMLButtonElement) => {
+      hits.forEach((h) => h.b.setAttribute("aria-pressed", String(h.b === b)));
+      button.disabled = !b;
+      button.textContent = b ? "Merge with " + b.dataset.name : "Merge";
+    };
+    // Every typed word must appear in the name, ignoring case and accents. At most 30 rows show.
+    const filter = () => {
+      const words = fold(search.value).split(/\s+/).filter(Boolean);
+      let shown = 0;
+      hits.forEach((h) => {
+        const show = words.length > 0 && shown < 30 && words.every((w) => h.name.includes(w));
+        if (show) shown++;
+        h.row.hidden = !show;
+        if (!show && h.b.getAttribute("aria-pressed") === "true") pick();
+      });
+      say(search, words.length && !shown ? "No games match" : "", "");
+    };
+    const load = () => {
+      if (!dialog.open || loading || loaded) return;
+      loading = true;
+      say(search, "", "");
+      post({ key: merge.dataset.key }, "/v1/merge-options").then((r) => {
+        if (!r.ok) throw new Error(r.j.error || "error");
+        list.innerHTML = r.j.html || "";
+        hits = Array.from(list.querySelectorAll<HTMLButtonElement>(".merge-hit"), (b) => ({ row: b.parentElement!, b, name: fold(b.dataset.name || "") }));
+        loaded = true;
+        search.disabled = false;
+        search.placeholder = "Search your games";
+        search.focus();
+        filter();
+      }).catch((e: Error) => {
+        say(search, "Couldn't load games: " + (e.message === "Failed to fetch" ? "network error" : e.message), "bad");
+      }).finally(() => { loading = false; });
+    };
+    search.oninput = filter;
+    // Enter picks the first match.
+    search.onkeydown = (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const first = hits.find((h) => !h.row.hidden);
+      if (first) pick(first.b);
+    };
+    list.onclick = (e) => {
+      const b = (e.target as Element).closest<HTMLButtonElement>(".merge-hit");
+      if (b) pick(b);
+    };
+    new MutationObserver(load).observe(dialog, { attributes: true, attributeFilter: ["open"] });
+    load();
+  }
 
   // "Updated N minutes ago", kept current while the page is open.
   const upd = byId("upd");

@@ -25,9 +25,10 @@ use playd_core::igdb::meta as igdb_meta;
 use playd_core::json::{JsonObject, OrgJson, Value};
 use playd_core::model::{GameKey, Observation};
 use playd_core::prefs::{self, GamePrefs, StoredPref};
-use playd_core::report::art_view::{ArtRef, ArtRow, GameArt, SgdbMatchInfo, apply_choices, art_pick};
+use playd_core::report::art_view::{ArtRef, ArtRow, GameArt, SgdbMatchInfo, apply_choices, art_pick, igdb_cover};
 use playd_core::report::continue_playing;
 use playd_core::report::heatmap::{self, HourRow, WINDOW_DAYS};
+use playd_core::report::html::MergeChoice;
 use playd_core::report::igdb_view::IgdbMatchInfo;
 use playd_core::report::played_choice::{self, PlayedChoice};
 use playd_core::report::rating_prompt::start_of_day;
@@ -889,6 +890,54 @@ pub fn dropped_keys(conn: &Connection) -> Result<HashSet<KeyRef>> {
 /// `Db.playedGames`: the games marked played, by IGDB id, in the order first marked.
 pub fn played_games(conn: &Connection) -> Result<Vec<(i64, PlayedChoice)>> {
     Ok(played_choice::entries(&read_kinds(conn, "'played'")?))
+}
+
+/// The games a game page's "Merge with another game" offers for the game `current` belongs to: every other tracked game
+/// by name with its first key (as the report lists them) and its tile art, then the games added by hand with the poster
+/// their report card shows.
+pub fn merge_candidates(conn: &Connection, current: &KeyRef) -> Result<Vec<MergeChoice>> {
+    let own = query(
+        conn,
+        "SELECT game_id FROM game_aliases WHERE source=? AND source_game_id=?",
+        &[&current.source, &current.source_game_id],
+    )?
+    .first()
+    .map(|r| r.int(0));
+    let picks = image_choices(conn)?;
+    let art = load_art(conn, None, &picks)?;
+    let mut seen = HashSet::new();
+    let mut out: Vec<MergeChoice> = query(
+        conn,
+        "SELECT g.id, g.name, a.source, a.source_game_id FROM games g JOIN game_aliases a ON a.game_id = g.id \
+         ORDER BY g.id, a.source, a.source_game_id",
+        &[],
+    )?
+    .iter()
+    .filter(|r| Some(r.int(0)) != own && seen.insert(r.int(0)))
+    .map(|r| MergeChoice {
+        name: text(r, 1),
+        key: KeyRef::new(text(r, 2), text(r, 3)),
+        art: art.get(&r.int(0)).and_then(|a| a.tile()).cloned(),
+        played: false,
+    })
+    .collect();
+    let posters = saved_posters(conn, &picks)?;
+    out.extend(
+        played_games(conn)?
+            .into_iter()
+            .map(|(_, p)| p)
+            .filter(|p| p.page_key() != *current)
+            .map(|p| MergeChoice {
+                art: posters
+                    .get(&p.artwork_entry().page_key())
+                    .cloned()
+                    .or_else(|| p.cover_id.as_deref().map(igdb_cover::art_ref)),
+                key: p.page_key(),
+                name: p.title,
+                played: true,
+            }),
+    );
+    Ok(out)
 }
 
 /// `Db.wantedGames`: the Start Playing list.
