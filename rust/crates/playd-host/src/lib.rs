@@ -3,9 +3,12 @@ mod icons;
 mod pages;
 pub mod receiver;
 mod response;
+mod setup_routes;
 mod storage;
 
 use playd_core::{
+    http::Http,
+    refresh::Console,
     report::{html::SetupShown, server_panel::ServerStatus},
     zone::{Instant, Zone},
 };
@@ -30,6 +33,38 @@ pub trait Host: Send + Sync + 'static {
     }
     fn search(&self, title: &str) -> Result<String, ServiceError>;
     fn request_derive(&self);
+
+    // R4e: secrets, scheduling and outbound sign-in checks. R5 supplies the real store, scheduler and client.
+    /// The encrypted secrets store (4.5). Never log or echo a value read from it.
+    fn secrets(&self) -> &dyn SecretStore;
+    /// One catch-up collect run about ten minutes on, unless one is booked already. Failures are ignored, as Kotlin's
+    /// `runCatching` does.
+    fn book_soon(&self, why: &str);
+    /// The early run for a console that stopped being used; when it starts, or None when it could not be booked.
+    fn book_refresh(&self, console: Console) -> Option<Instant>;
+    /// The outbound client for the EA and Nintendo sign-in checks (Kotlin's `UrlHttp(5_000, 8_000)`).
+    fn http(&self) -> Box<dyn Http + '_>;
+    /// Fills `buf` with secure random bytes (`SecureRandom.nextBytes`). Test hosts make this deterministic.
+    fn random(&self, buf: &mut [u8]) {
+        os_random(buf)
+    }
+    /// `LocalZone.current = zone`: Settings' time zone on the home server.
+    fn set_zone(&self, zone: Zone);
+}
+
+/// The secrets store's operations (`SecretStore`). Implementations serialise their own writes.
+pub trait SecretStore: Send + Sync {
+    fn get(&self, key: &str) -> Option<String>;
+    fn put(&self, key: &str, value: &str);
+    fn remove(&self, key: &str);
+}
+
+/// The kernel's generator, as `SecureRandom` reads it on Linux and macOS. No crate needed for one file read.
+pub fn os_random(buf: &mut [u8]) {
+    use std::io::Read;
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(buf))
+        .expect("the system random generator is readable")
 }
 
 pub enum ServiceError {

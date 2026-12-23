@@ -9,6 +9,7 @@ import subprocess
 import struct
 import tempfile
 import zlib
+from urllib.parse import parse_qs, urlparse
 from contextlib import contextmanager, closing
 from decimal import Decimal
 from pathlib import Path
@@ -120,6 +121,7 @@ def suite(servers, mode, directory):
         post("/v1/report-session", 401, PHONE)
         post("/v1/search", 401, FULL)
         post("/v1/search", 401, BROWSER)
+        setup_cases(request, post, directory, mode)
         return count
 
     if mode == "saved":
@@ -214,8 +216,175 @@ def suite(servers, mode, directory):
     post(obs, 403, PHONE, json.dumps([row | {"kind": "total"}]).encode())
     for n, code in [(5000, 200), (5001, 400)]:
         post(obs, code, FULL, json.dumps([row] * n).encode())
+    setup_cases(request, post, directory, mode)
     storage_cases(request, post, directory, row)
     return count
+
+
+def setup_cases(request, post, directory, mode):
+    """R4e: setup, sign-in, server buttons, the phone's EA sign-in and the TV's refresh, against fake secrets, scheduler
+    and clients. A 4xx must leave the fake secrets and bookings alone unless `writes` says it counts a try."""
+    home = mode != "shield"
+    setup, nintendo, server, sign_in = "/v1/setup", "/v1/setup/nintendo", "/v1/server", "/v1/sign-in"
+    ea, refresh = "/v1/ea-session", "/v1/refresh"
+
+    def stored():
+        return json.loads((directory / "kotlin.fakes.json").read_bytes())
+
+    def send(path, value, status=200, headers=BROWSER, writes=False):
+        before = fakes(directory)
+        body = value if isinstance(value, bytes) else json.dumps(value, separators=(",", ":")).encode()
+        result = post(path, status, headers, body)
+        if 400 <= status < 500 and not writes:
+            after = fakes(directory)
+            assert (after["secrets"], after["booked"]) == (before["secrets"], before["booked"]), path
+        return result[1]
+
+    def limits(path, headers, limit, content=b"{}"):
+        post(path, 411, headers)
+        post(path, 411, headers | {"Transfer-Encoding": "chunked"}, content)
+        post(path, 411, headers | {"Content-Length": "-1"})
+        post(path, 413, headers | {"Content-Length": limit + 1})
+        post(path, 400, headers | {"Content-Length": 10}, content)
+
+    if mode == "unprovisioned":
+        send(sign_in, {"code": "ABCD-EFGH"}, 503, ORIGIN)
+        for path in [setup, nintendo, server]:
+            send(path, {"action": "start"}, 401)
+            send(path, {"action": "start"}, 401, FULL)
+        send(ea, {"remid": "fixture-refused"}, 422, PHONE)
+        assert send(refresh, {"console": "switch"}, headers={}) == {"console": "switch", "run_at": "2026-12-18T21:03:00Z"}
+        return
+
+    for path in [setup, nintendo, server, sign_in, ea, refresh]:
+        request(path, 404, BROWSER)
+    browser = [setup, nintendo] + ([server] if home else [])
+    for path in browser:
+        for headers in [{}, PHONE, {"Authorization": "Bearer bad"}]:
+            send(path, {}, 401, headers)
+        for headers in [COOKIE, COOKIE | ORIGIN, COOKIE | CSRF, BROWSER | {"X-CSRF": "bad"},
+                        BROWSER | {"Origin": "http://evil.test"}, BROWSER | {"Origin": "null"}]:
+            send(path, {}, 403, headers)
+        limits(path, BROWSER, 65536)
+        for bad in [b"", b"nope", b"[]", b"{}"]:
+            send(path, bad, 400)
+    if not home:
+        for path in [server, sign_in]:
+            send(path, {"action": "sign-in", "code": "ABCD-EFGH"}, 404, BROWSER)
+            send(path, {"action": "sign-in", "code": "ABCD-EFGH"}, 404, ORIGIN)
+
+    if home:
+        pair = send(server, {"action": "pair", "origin": "http://192.168.1.30:8473"})
+        assert pair["address"] == "192.168.1.20:8473" and pair["svg"].startswith("<svg")
+
+    # Settings' values: shapes, unknown and app-made keys, the keys a new value clears, bearer saves.
+    for bad in [{"key": "steam.apikey", "value": "x"}, {"key": "receiver.token", "value": "a" * 64},
+                {"key": "signin.owner", "value": "x"}, {"key": "steam.id"}, {"key": "steam.id", "value": 5},
+                {"key": "steam.id", "value": "76561190000000002", "x": 1}, {"key": "tailscale.host", "value": "nope"},
+                {"key": "psn.npsso", "value": "f" * 63}, {"key": "nintendo.session", "value": "f" * 32}]:
+        send(setup, bad, 400)
+    assert send(setup, {"key": "steam.apikey", "value": " FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\n"}) == {
+        "stored": 1, "key": "steam.apikey", "shown": "\u2022\u2022\u2022\u2022FFFF"}
+    assert send(setup, {"key": "steam.id", "value": "76561190000000002"})["shown"] == "76561190000000002"
+    send(setup, {"key": "psn.npsso", "value": "f" * 64})
+    send(setup, {"key": "igdb.secret", "value": "f" * 20})
+    send(setup, {"key": "tailscale.host", "value": "playd.tail1234.ts.net"})
+    send(setup, {"key": "xbox.openxbl", "value": "fixture-openxbl"}, headers=FULL)
+    send(setup, json.dumps({"key": "steamgriddb.apikey", "value": "f" * 16}).encode().ljust(65536))
+    secrets = stored()["secrets"]
+    assert "psn.refresh" not in secrets and "igdb.token" not in secrets and "igdb.token.expires" not in secrets
+    assert [b.get("soon") for b in stored()["booked"]][-6:] == [
+        "settings: steam.apikey saved", "settings: steam.id saved", "settings: psn.npsso saved",
+        "settings: igdb.secret saved", "settings: xbox.openxbl saved", "settings: steamgriddb.apikey saved"]
+    if home:
+        assert send(server, {"action": "pair"})["svg"] != pair["svg"]
+
+    # The Nintendo sign-in: start, then the pasted link, with each way the exchange can fail.
+    send(nintendo, {"action": "finish", "link": "x"}, 400)
+    send(nintendo, {"action": "other"}, 400)
+    url = send(nintendo, {"action": "start"})["url"]
+    state = parse_qs(urlparse(url).query)["state"][0]
+    assert url.startswith("https://accounts.nintendo.com/connect/1.0.0/authorize?state=")
+
+    def link(code, st=state):
+        return f"npf54789befb391a838://auth#session_token_code={code}&state={st}&session_state=x"
+
+    for bad in [{"action": "finish"}, {"action": "finish", "link": 5}, {"action": "finish", "link": "https://example.test/"},
+                {"action": "finish", "link": link("fixture-code-ok", "other")},
+                {"action": "finish", "link": "npf54789befb391a838://auth#state=" + state},
+                {"action": "finish", "link": "npf54789befb391a838://auth#session_token_code=&state=" + state}]:
+        send(nintendo, bad, 400)
+    for code in ["fixture-code-bad", "fixture-code-down", "fixture-code-busy", "fixture-code-empty"]:
+        send(nintendo, {"action": "finish", "link": link(code)}, 400)
+    assert send(nintendo, {"action": "finish", "link": " " + link("fixture-code-ok") + " "}) == {
+        "stored": 1, "key": "nintendo.session", "shown": "\u2022\u2022\u2022\u20220001"}
+    send(nintendo, {"action": "finish", "link": link("fixture-code-ok")}, 400)
+    assert stored()["http"][-1]["url"] == "https://accounts.nintendo.com/connect/1.0.0/api/session_token"
+
+    # The phone's EA sign-in: the phone token only, checked with EA before anything is kept.
+    for headers in [{}, FULL, COOKIE, BROWSER, {"Authorization": "Bearer bad"}]:
+        send(ea, {"remid": "fixture-ok"}, 401, headers)
+    limits(ea, PHONE, 4096)
+    for bad in [b"[]", b"nope", {"remid": "x", "other": "y"}, {"remid": 5}, {"sid": "", "remid": ""}, {"_nx_mpcid": "x"}]:
+        send(ea, bad, 400, PHONE)
+    for value, status in [("fixture-refused", 422), ("fixture-blank", 422), ("fixture-down", 502),
+                          ("fixture-busy", 502), ("fixture-error", 502)]:
+        send(ea, {"remid": value}, status, PHONE)
+    assert send(ea, {"sid": "fixture-sid", "remid": "fixture-ok", "_nx_mpcid": "old"}, headers=PHONE) == {"stored": 1}
+    assert send(ea, b'{"remid":"fixture-ok"}'.ljust(4096), headers=PHONE) == {"stored": 1}
+    assert [b.get("soon") for b in stored()["booked"]][-2:] == ["ea sign-in", "ea sign-in"]
+
+    # The TV's nudge: no token, 1 KB, the early run booked and moved.
+    limits(refresh, {}, 1024)
+    for bad in [b"{}", b'{"console":"PS5"}', b'{"console":5}', b"[]", b"nope", b""]:
+        send(refresh, bad, 400, {})
+    for console in ["xbox", "ps5", "switch"]:
+        assert send(refresh, {"console": console, "why": "input changed"}, headers=COOKIE) == {
+            "console": console, "run_at": "2026-12-18T21:03:00Z"}
+    send(refresh, b'{"console":"xbox"}'.ljust(1024), headers={})
+    assert [b.get("force_psn") for b in stored()["booked"]][-4:] == [False, True, True, True]
+    if not home:
+        return
+
+    # Settings' server buttons and the sign-in page.
+    for bad in [{"action": "x"}, {"action": "time-zone", "zone": "+02:00"}, {"action": "time-zone", "zone": 5},
+                {"action": "time-zone", "zone": "Mars/Base"}, {"action": "time-zone", "zone": "Z"}]:
+        send(server, bad, 400)
+    for value, zone, rebuilt in [("", "Europe/London", False), (" Asia/Tokyo ", "Asia/Tokyo", True),
+                                 ("Asia/Tokyo", "Asia/Tokyo", False), ("Europe/London", "Europe/London", True), (None, "Europe/London", False)]:
+        assert send(server, {"action": "time-zone", "zone": value}) == {"zone": zone, "rebuilt": rebuilt}
+    assert "time.zone" not in stored()["secrets"]
+
+    def issue():
+        answer = send(server, {"action": "sign-in", "origin": "http://playd.test:8473"})
+        assert answer["link"] == "http://192.168.1.20:8473/?code=" + answer["code"].replace("-", "")
+        assert answer["minutes"] == 15 and answer["svg"].startswith("<svg")
+        return answer["code"]
+
+    code = issue()
+    good = json.dumps({"code": code.lower().replace("-", " ")}).encode()
+    for headers in [{"Host": "playd.test:8473"}, ORIGIN | {"Origin": "http://evil.test"},
+                    {"Host": "playd.test:8473", "Referer": "http://other.test:8473/"}]:
+        send(sign_in, good, 403, headers)
+    limits(sign_in, ORIGIN, 1024)
+    for bad in [b"[]", b"nope", {"code": 5}, {"other": code}]:
+        send(sign_in, bad, 400, ORIGIN)
+    send(sign_in, {"code": "WRONG-CODE"}, 403, ORIGIN, writes=True)
+    assert json.loads(stored()["secrets"]["signin.code"])["tries"] == 1
+    h, answer = post(sign_in, 200, ORIGIN, good)
+    assert answer == {"first": True, "token": TOKEN}
+    assert h["Set-Cookie"] == f"pt_session={SESSION}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"
+    send(sign_in, good, 403, ORIGIN)
+    code = issue()
+    issue_again = issue()
+    send(sign_in, {"code": code}, 403, ORIGIN, writes=True)
+    assert send(sign_in, {"code": issue_again}, headers={"Host": "playd.test:8473", "Referer": "http://playd.test:8473/"}) == {"first": False}
+    code = issue()
+    for _ in range(5):
+        send(sign_in, {"code": "ABCD-EFGH"}, 403, ORIGIN, writes=True)
+    assert "signin.code" not in stored()["secrets"]
+    send(sign_in, {"code": code}, 403, ORIGIN)
+    send(sign_in, (b'{"code":"' + code.encode() + b'"}').ljust(1024), 403, ORIGIN)
 
 
 def storage_cases(request, post, directory, row):
@@ -412,7 +581,27 @@ def compare(directory, stage):
         for n, (left, right) in enumerate(zip(rows, other)):
             for col, x, y in zip(columns, left, right):
                 assert x == y, (stage, table, n, col, repr(x)[:180], repr(y)[:180])
+    left, right = fakes(directory, "kotlin"), fakes(directory, "rust")
+    for part in sorted(left.keys() | right.keys()):
+        x, y = left.get(part), right.get(part)
+        if x != y and x and y and x[0] == y[0] and x[0] in ("array", "object"):
+            # Point at the first differing entry, not the start of the whole part.
+            n = next((i for i, (p, q) in enumerate(zip(x[1], y[1])) if p != q), min(len(x[1]), len(y[1])))
+            x, y = (n, x[1][n:n + 1]), (n, y[1][n:n + 1])
+        assert x == y, (stage, "fakes", part, repr(x)[:300], repr(y)[:300])
     return a
+
+
+def fakes(directory, name="kotlin"):
+    """The test hosts' fake secret store, bookings and outbound requests (R4e), canonical per part. Secrets holding
+    JSON text are compared parsed: org.json writes HashMap order."""
+    data = json.loads((directory / f"{name}.fakes.json").read_bytes(), parse_float=Decimal)
+    for key, value in data["secrets"].items():
+        try:
+            data["secrets"][key] = canonical_json(json.loads(value, parse_float=Decimal))
+        except ValueError:
+            pass
+    return {part: canonical_json(value) for part, value in data.items()}
 
 
 def drain(proc):

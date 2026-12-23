@@ -27,13 +27,14 @@ object ServerActions {
     /** The zone at start: Settings' value when there is a valid one, else [ServerInfo.defaultZone] (the machine's `TZ`). */
     fun startZone(c: Host, info: ServerInfo) = LocalZone.parse(c.secrets.get(LocalZone.KEY)) ?: info.defaultZone
 
-    fun handle(c: Host, info: ServerInfo, body: String, now: Instant): String {
+    /** [random] makes the sign-in code; the API suite passes a deterministic one. */
+    fun handle(c: Host, info: ServerInfo, body: String, now: Instant, random: java.security.SecureRandom = java.security.SecureRandom()): String {
         val o = try { JSONObject(body) } catch (e: Exception) { throw InvalidObservation("bad request") }
         val origin = o.optString("origin").takeIf { it.isNotEmpty() }?.let(ServerPanel::baseUrl)
         return when (o.optString("action")) {
             "sign-in" -> {
                 val base = info.urls.firstOrNull() ?: origin ?: throw InvalidObservation("This page's address can't be used in a link. Set PLAYD_URL.")
-                val code = SignInCode.issue(store(c.secrets), now)
+                val code = SignInCode.issue(store(c.secrets), now, random)
                 val link = ServerPanel.signInLink(base, code)
                 val qr = if (link.length <= Qr.capacity(Qr.MAX_VERSION)) ServerPanel.svg(Qr.encode(link)) else null
                 Journal.log("settings: sign-in code made")

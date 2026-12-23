@@ -21,6 +21,9 @@ object DeriveRunner {
     const val MIN_GAP_MS = 60_000L
 
     private val runLock = Any()
+
+    /** The clock of the `runs` rows; the API suite fixes it. */
+    @Volatile var clock: () -> Instant = Instant::now
     private val debounce = Debounce(MIN_GAP_MS)
 
     class Stats(val games: Int, val playDays: Int, val lifetime: Int, val sessions: Int, val readMs: Long, val deriveMs: Long, val writeMs: Long)
@@ -39,17 +42,17 @@ object DeriveRunner {
     private fun deriveNow(c: Host, force: Boolean): Stats? {
         debounce.started(Platform.elapsedMs())
         val db = c.db
-        val started = Instant.now()
+        val started = clock()
         val cpu0 = Platform.cpuMs()
         return try {
             val s = rebuild(db.writableDatabase, force) ?: return null
             val cpu = Platform.cpuMs() - cpu0
-            db.recordRun("derive", started.iso(), Instant.now().iso(), true, null, s.playDays, cpu)
+            db.recordRun("derive", started.iso(), clock().iso(), true, null, s.playDays, cpu)
             Journal.log("derive: ${s.games} games, ${s.playDays} play days, ${s.lifetime} lifetime, ${s.sessions} sessions (read ${s.readMs}, derive ${s.deriveMs}, write ${s.writeMs} ms), cpu $cpu ms")
             s
         } catch (e: Exception) {
             val cpu = Platform.cpuMs() - cpu0
-            db.recordRun("derive", started.iso(), Instant.now().iso(), false, e.javaClass.simpleName, null, cpu)
+            db.recordRun("derive", started.iso(), clock().iso(), false, e.javaClass.simpleName, null, cpu)
             Journal.log("derive failed: ${e.javaClass.simpleName}")
             null
         }

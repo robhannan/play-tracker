@@ -29,4 +29,5 @@ pub mod setup;
 
 // R4: receiver protocol and authentication.
 pub mod receiver;
+pub mod refresh;
 pub mod restore;
