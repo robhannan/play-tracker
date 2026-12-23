@@ -69,8 +69,15 @@ const SWITCH2: Icon = Icon {
     wide: true,
 };
 
-/// `ICONS`, in the Kotlin map's order.
-const ICONS: [(&str, &Icon); 11] = [
+/// The 3DS wordmark, the library's IGDB 37 mark (docs/PLATFORM-LOGOS.md).
+const NINTENDO_3DS: Icon = Icon {
+    d: r#"M74 1c-1 0-6 0-10 1l-8 0 0 6 0 6 3-1c1 0 3-1 5-1 14-5 41-2 45 5 4 7-6 11-25 12l-15 0 0 6 0 5 10 0c23 0 34 4 34 12 0 12-28 15-57 6-2 0-2 0-2 6 1 8 0 7 20 9 27 2 47-1 58-9 12-9 6-25-11-29l-5-2 5-1c19-6 18-22 0-28-11-3-34-5-47-3m195 1c-15 2-23 8-23 17 0 9 8 15 28 22 16 6 20 9 20 14 0 9-20 12-43 6l-5-2 0 7 0 6 5 0c35 5 59 0 65-12 6-12-3-21-29-30-25-9-27-21-2-20 9 0 12 0 23 4 2 0 2-1 2-6l0-6-4 0c-10-2-30-2-37 0m-263 1c-3 3-3 26 0 29 3 4 34 4 38 0 3-3 3-26 0-29-3-3-35-3-38 0m139 35l0 36 30 0c32-1 38-2 49-7 26-13 25-48-1-60-11-5-19-6-50-6l-28 0 0 37m-135-20l0 11 15 0 15 0 0-11 0-11-15 0-15 0 0 11m159 19l0 27 13 0c25-1 36-10 36-27 0-17-12-26-37-27l-12 0 0 27m-160 3c-4 1-5 3-5 17 0 17-1 16 21 16l17 0 2-3c3-3 3-24 0-28-2-2-27-4-35-2m1 17l0 11 15 0 15 0 0-12 0-11-15 0-15 0 0 12"#,
+    view_box: "0 0 320 74",
+    wide: true,
+};
+
+/// `ICONS`, in the Kotlin map's order, then the platforms added since.
+const ICONS: [(&str, &Icon); 12] = [
     ("ps5", &PLAYSTATION),
     ("ps4", &PLAYSTATION),
     ("switch2", &SWITCH2),
@@ -82,6 +89,7 @@ const ICONS: [(&str, &Icon); 11] = [
     ("deck", &STEAMDECK),
     ("mac", &APPLE),
     ("android", &ANDROID),
+    ("nintendo3ds", &NINTENDO_3DS),
 ];
 
 fn find(platform: &str) -> Option<&'static Icon> {

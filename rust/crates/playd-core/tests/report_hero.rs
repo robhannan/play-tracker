@@ -426,7 +426,18 @@ fn every_platform_id_has_its_own_colour_in_both_themes() {
 #[test]
 fn every_platform_id_has_an_icon() {
     let ids = [
-        "ps5", "ps4", "switch2", "switch", "xbox", "mac", "deck", "pc", "steam", "ea", "android",
+        "ps5",
+        "ps4",
+        "switch2",
+        "switch",
+        "nintendo3ds",
+        "xbox",
+        "mac",
+        "deck",
+        "pc",
+        "steam",
+        "ea",
+        "android",
     ];
     for p in ids {
         let label = fmt::platform(p, false);
@@ -459,7 +470,11 @@ fn chips_use_one_sprite_per_page() {
     let sprite = platform_icons::sprite();
     for p in platform_icons::ids() {
         assert!(sprite.contains(&format!("<symbol id=\"pi-{p}\"")), "{p}");
-        let pw = if p == "switch2" { " pw" } else { "" };
+        let pw = if matches!(p, "switch2" | "nintendo3ds") {
+            " pw"
+        } else {
+            ""
+        };
         assert_eq!(
             format!("<svg class=\"ci{pw}\" aria-hidden=\"true\" focusable=\"false\"><use href=\"#pi-{p}\"/></svg>"),
             platform_icons::use_icon(p)

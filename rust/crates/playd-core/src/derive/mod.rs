@@ -22,7 +22,7 @@ use crate::zone::Zone;
 pub use games::{AliasRow, GameInfo, GameRow, Resolution};
 pub use totals::{Basis, SeriesKey};
 
-use import_days::{ImportDay, PsnLifetime};
+use import_days::{ImportDay, ImportReconciled, PsnLifetime};
 use totals::NONE;
 
 /// A `play_days` row.
@@ -169,14 +169,21 @@ pub fn run(observations: &[Observation], log: &mut dyn FnMut(&str), zone: &Zone)
         }
     }
     let mut import_days: BTreeMap<i32, Vec<ImportDay>> = BTreeMap::new();
+    let mut own_import_days: BTreeMap<(i32, String), Vec<ImportDay>> = BTreeMap::new();
     let mut rows = Vec::new();
     for ((game, platform, date), a) in acc {
         if a.basis == Basis::Import {
             if a.known {
-                import_days.entry(game).or_default().push(ImportDay {
+                let day = ImportDay {
                     date,
                     minutes: a.minutes,
-                });
+                };
+                // `ps` (an unknown PlayStation) is reconciled with PSN; any other platform is the console's own.
+                if platform == "ps" {
+                    import_days.entry(game).or_default().push(day);
+                } else {
+                    own_import_days.entry((game, platform)).or_default().push(day);
+                }
             }
         } else {
             rows.push(PlayDayRow {
@@ -228,7 +235,9 @@ pub fn run(observations: &[Observation], log: &mut dyn FnMut(&str), zone: &Zone)
     }
     let mut lifetime: Vec<LifetimeRow> = life.into_values().collect();
 
-    // Dated imports: approximate days inside the game's time before tracking, never above its PlayStation lifetime.
+    // Dated imports: approximate days inside the game's time before tracking. A PlayStation import is never above its
+    // PlayStation lifetime; an import on its own console's platform (the 3DS's history) is that platform's lifetime.
+    let mut reconciled: Vec<(i32, ImportReconciled)> = Vec::new();
     if !import_days.is_empty() {
         let mut psn: HashMap<i32, Vec<PsnLifetime>> = HashMap::new();
         for l in totals.lifetime.iter().filter(|l| l.key.source == "psn") {
@@ -243,39 +252,45 @@ pub fn run(observations: &[Observation], log: &mut dyn FnMut(&str), zone: &Zone)
         }
         for (game, list) in import_days {
             for r in import_days::reconcile(&list, psn.get(&game).map_or(&[][..], Vec::as_slice), log) {
-                for d in &r.days {
-                    rows.push(PlayDayRow {
-                        game_id: game,
-                        platform: r.platform.clone(),
-                        date: d.date.clone(),
-                        minutes: d.minutes,
-                        minutes_known: true,
-                        basis: Basis::Import.wire().into(),
-                    });
-                }
-                let Some(sum) = r.lifetime_minutes else { continue };
-                let first = format!("{}T00:00:00Z", r.days.iter().map(|d| &d.date).min().expect("days"));
-                let last = r.days.iter().map(|d| &d.date).max().expect("days");
-                match lifetime
-                    .iter_mut()
-                    .find(|l| l.game_id == game && l.platform == r.platform)
-                {
-                    None => lifetime.push(LifetimeRow {
-                        game_id: game,
-                        platform: r.platform.clone(),
-                        minutes: Some(sum),
-                        first_played: Some(first),
-                        as_of: format!("{last}T12:00:00Z"),
-                        at_least: false,
-                    }),
-                    Some(l) if l.minutes.is_none() => {
-                        l.minutes = Some(sum);
-                        l.first_played = l.first_played.take().or(Some(first));
-                        l.at_least = false;
-                    }
-                    Some(_) => {}
-                }
+                reconciled.push((game, r));
             }
+        }
+    }
+    for ((game, platform), list) in own_import_days {
+        reconciled.extend(import_days::keep(&platform, &list).map(|r| (game, r)));
+    }
+    for (game, r) in reconciled {
+        for d in &r.days {
+            rows.push(PlayDayRow {
+                game_id: game,
+                platform: r.platform.clone(),
+                date: d.date.clone(),
+                minutes: d.minutes,
+                minutes_known: true,
+                basis: Basis::Import.wire().into(),
+            });
+        }
+        let Some(sum) = r.lifetime_minutes else { continue };
+        let first = format!("{}T00:00:00Z", r.days.iter().map(|d| &d.date).min().expect("days"));
+        let last = r.days.iter().map(|d| &d.date).max().expect("days");
+        match lifetime
+            .iter_mut()
+            .find(|l| l.game_id == game && l.platform == r.platform)
+        {
+            None => lifetime.push(LifetimeRow {
+                game_id: game,
+                platform: r.platform.clone(),
+                minutes: Some(sum),
+                first_played: Some(first),
+                as_of: format!("{last}T12:00:00Z"),
+                at_least: false,
+            }),
+            Some(l) if l.minutes.is_none() => {
+                l.minutes = Some(sum);
+                l.first_played = l.first_played.take().or(Some(first));
+                l.at_least = false;
+            }
+            Some(_) => {}
         }
     }
     lifetime.sort_by(|a, b| {

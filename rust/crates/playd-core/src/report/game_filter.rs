@@ -10,8 +10,19 @@ use crate::igdb::meta::IgdbBrief;
 use crate::text::{cmp_utf16, lowercase};
 use crate::zone::{LocalDate, Zone};
 
-pub const ORDER: [&str; 11] = [
-    "ps5", "ps4", "switch2", "switch", "xbox", "steam", "ea", "pc", "deck", "mac", "android",
+pub const ORDER: [&str; 12] = [
+    "ps5",
+    "ps4",
+    "switch2",
+    "switch",
+    "nintendo3ds",
+    "xbox",
+    "steam",
+    "ea",
+    "pc",
+    "deck",
+    "mac",
+    "android",
 ];
 
 /// `attrs`: a card's filter attributes. `platforms` is the card's platform filter keys (the totals' platforms when

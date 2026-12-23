@@ -1939,3 +1939,69 @@ fn a_hidden_key_leaves_derive_and_the_latest_decision_wins() {
     assert_eq!(t.run(&back).games.len(), 2);
     assert!(derive::hidden_games(&back).is_empty());
 }
+
+#[test]
+fn a_3ds_import_keeps_its_platform_and_is_never_reconciled_with_psn() {
+    let mut t = T::default();
+    let three_ds = |t: &mut T, title: &str, date: &str, minutes: i32| Observation {
+        source: "import:3ds".into(),
+        kind: Kind::Daily,
+        observed_at: "2026-12-23T12:00:00Z".into(),
+        source_game_id: Some("3ds:0004000000012300".into()),
+        title: Some(title.into()),
+        platform: Some("nintendo3ds".into()),
+        payload: obj(json!({"date": date, "minutes": minutes, "sessions": 1})),
+        dedupe_key: t.next("3"),
+    };
+    // The same name on PSN with a smaller lifetime: a PlayStation import would be scaled down to it and put on PS4.
+    let o = [
+        t.total_full(
+            "psn",
+            "CUSA9",
+            Some("Example Hunter"),
+            "ps4",
+            PSN_FIRST,
+            Some(30),
+            None,
+            None,
+            None,
+        ),
+        three_ds(&mut t, "Example Hunter", "2013-10-14", 90),
+        three_ds(&mut t, "Example Hunter", "2013-10-15", 1500),
+    ];
+    let r = t.run(&o);
+    assert_eq!(r.games.len(), 1, "one game by name");
+    let gid = r.games[0].id;
+    let mut got: Vec<(String, String, i32, String)> = r
+        .play_days
+        .iter()
+        .filter(|d| d.game_id == gid)
+        .map(|d| (d.platform.clone(), d.date.clone(), d.minutes, d.basis.clone()))
+        .collect();
+    got.sort();
+    assert_eq!(
+        got,
+        [
+            ("nintendo3ds".into(), "2013-10-14".into(), 90, "import".into()),
+            ("nintendo3ds".into(), "2013-10-15".into(), 24 * 60, "import".into()),
+        ]
+    );
+    let life: Vec<(String, Option<i32>, Option<String>)> = r
+        .lifetime
+        .iter()
+        .filter(|l| l.game_id == gid)
+        .map(|l| (l.platform.clone(), l.minutes, l.first_played.clone()))
+        .collect();
+    assert_eq!(
+        life,
+        [
+            (
+                "nintendo3ds".into(),
+                Some(90 + 24 * 60),
+                Some("2013-10-14T00:00:00Z".into())
+            ),
+            ("ps4".into(), Some(30), None),
+        ]
+    );
+    assert!(!t.logs.iter().any(|l| l.contains("scaled down")), "{:?}", t.logs);
+}

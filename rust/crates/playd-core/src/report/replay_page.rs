@@ -38,6 +38,7 @@ fn colour(p: &str) -> &'static str {
         "pc" => "#71d6a0",
         "ea" => "#ff86d6",
         "android" => "#40e6ba",
+        "nintendo3ds" => "#f0cf5a",
         _ => "#b3afbe",
     }
 }

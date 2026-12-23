@@ -388,7 +388,7 @@ fn platform_fills_keep_readable_text_and_distinct_hues() {
         assert!((a + 0.05) / (b + 0.05) >= 4.5, "{name}");
         fills.insert(name.to_string(), fill.to_string());
     }
-    assert_eq!(12, fills.len());
+    assert_eq!(13, fills.len());
     let distinct: std::collections::HashSet<&String> = fills.values().collect();
     assert_eq!(fills.len(), distinct.len());
 }
@@ -396,7 +396,18 @@ fn platform_fills_keep_readable_text_and_distinct_hues() {
 #[test]
 fn platforms_get_their_own_colour_class_and_only_known_ones_become_classes() {
     let ps = [
-        "steam", "deck", "mac", "ps5", "ps4", "switch2", "switch", "xbox", "pc", "ea", "android",
+        "steam",
+        "deck",
+        "mac",
+        "ps5",
+        "ps4",
+        "switch2",
+        "switch",
+        "nintendo3ds",
+        "xbox",
+        "pc",
+        "ea",
+        "android",
     ];
     let mut data = d();
     data.games = ps
