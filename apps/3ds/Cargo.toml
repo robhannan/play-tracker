@@ -1,0 +1,29 @@
+[package]
+name = "playd-3ds-app"
+version = "0.1.0"
+edition = "2024"
+description = "Sends the 3DS's play history to Playd"
+authors = ["Playd"]
+publish = false
+
+# Not a member of rust/'s workspace: it needs nightly and the armv6k-nintendo-3ds target (cargo-3ds builds std).
+[workspace]
+
+[[bin]]
+# The binary's name is the title cargo-3ds writes into the SMDH (HOME Menu, FBI).
+name = "Playd"
+path = "src/main.rs"
+
+[package.metadata.cargo-3ds]
+icon_path = "icon.png"
+
+# Only the console build links libctru; on the Mac `cargo test` runs the portable modules (state, pairing, clock, flow).
+[target.'cfg(target_os = "horizon")'.dependencies]
+# No `rev`: pthread-3ds and shim-3ds name the same git repo without one, and Cargo allows one ctru-sys (`links = "ctru"`).
+# Cargo.lock pins every git dependency to a commit (ctru-rs 6c51d77); `cargo update` moves them on purpose.
+ctru-rs = { git = "https://github.com/rust3ds/ctru-rs.git" }
+ctru-sys = { git = "https://github.com/rust3ds/ctru-rs.git" }
+
+[profile.release]
+lto = true
+opt-level = "s"
