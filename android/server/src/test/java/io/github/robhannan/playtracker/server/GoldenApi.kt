@@ -6,7 +6,17 @@ import io.github.robhannan.playtracker.core.db.Db
 import io.github.robhannan.playtracker.core.db.DbStoryStore
 import io.github.robhannan.playtracker.core.db.PhoneIconRows
 import io.github.robhannan.playtracker.core.db.ReportQueries
+import io.github.robhannan.playtracker.core.art.ArtRole
+import io.github.robhannan.playtracker.core.art.SgdbParse
+import io.github.robhannan.playtracker.core.art.SgdbPick
 import io.github.robhannan.playtracker.core.host.DeriveRunner
+import io.github.robhannan.playtracker.core.host.DiscoverStore
+import io.github.robhannan.playtracker.core.host.IgdbAsk
+import io.github.robhannan.playtracker.core.igdb.Discover
+import io.github.robhannan.playtracker.core.igdb.IgdbApi
+import io.github.robhannan.playtracker.core.igdb.IgdbMeta
+import io.github.robhannan.playtracker.core.igdb.IgdbParse
+import io.github.robhannan.playtracker.core.igdb.IgdbWrite
 import io.github.robhannan.playtracker.core.host.Journal
 import io.github.robhannan.playtracker.core.host.PhoneIcons
 import io.github.robhannan.playtracker.core.host.Platform
@@ -29,6 +39,8 @@ import java.net.ServerSocket
 import java.net.URLDecoder
 import java.security.SecureRandom
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.Locale
 import java.util.TimeZone
 
@@ -125,6 +137,13 @@ fun main(args: Array<String>) {
     check(dir.listFiles()?.isEmpty() == true)
     val seed = File(dir, "handmade.db")
     val original = Golden.handmadeDb(seed, GoldenData.observations(), Golden.defaultFixtures())
+    // Discover's shelves as the collection job would leave them, from the invented catalogue answers (R4d).
+    val catalogue = JSONObject(File("rust/golden/api/catalogue.json").readText())
+    val games = catalogue.getJSONArray("games")
+    val day = LocalDate.ofInstant(Golden.NOW, ZoneOffset.UTC)
+    DiscoverStore.refresh(original, day) { endpoint, _ ->
+        when (endpoint) { "games" -> games.toString(); "popularity_primitives" -> catalogue.getJSONArray("chart").toString(); else -> null }
+    }
     if (mode == "saved") {
         original.insertObservations(listOf(
             WantToPlay("Harbour Lights", igdbId = 42).observation(Golden.NOW, "fixture-want"),
@@ -136,6 +155,9 @@ fun main(args: Array<String>) {
         "WHEN NEW.dedupe_key = 'fixture-failure' BEGIN SELECT RAISE(ABORT, 'fixture'); END")
     original.writableDatabase.execSQL("CREATE TRIGGER fail_item BEFORE INSERT ON ach_items " +
         "WHEN NEW.ach_id = 'fixture-failure' BEGIN SELECT RAISE(ABORT, 'fixture'); END")
+    // R4d: a completion of IGDB game 1009 fails after its played row was inserted in the same save.
+    original.writableDatabase.execSQL("CREATE TRIGGER fail_story BEFORE INSERT ON observations " +
+        "WHEN NEW.kind = 'story' AND NEW.payload LIKE '%\"1009\"%' BEGIN SELECT RAISE(ABORT, 'fixture'); END")
     (original.writableDatabase as AutoCloseable).close()
     seed.copyTo(File(dir, "rust.db"))
     val db = Db(JdbcOpener(seed.copyTo(File(dir, "kotlin.db")))) { Golden.NOW }
@@ -171,6 +193,41 @@ fun main(args: Array<String>) {
     val ids = java.util.concurrent.atomic.AtomicLong()
     val decisions = ReportWeb.Decisions(db, { now }, { "fixture-${ids.incrementAndGet()}" },
         { DeriveRunner.runNow(db, clock = { now }) }, { StoryRunner.forGame(db, it) })
+    // List writes share the decisions' id counter, as the Rust host's one new_id does.
+    val newId = { "fixture-${ids.incrementAndGet()}" }
+    // IgdbPhase.ask without the network: a query naming "busy" is refused, "offline" fails, "garbled" is not JSON, "nothing" is empty.
+    // Every answer leads with a game named after the query's hash, so a different query shows in the results.
+    val igdb = object : IgdbAsk {
+        override fun <T> ask(endpoint: String, query: String, parse: (String) -> T?): T {
+            if ("\"busy\"" in query) throw InvalidObservation("IGDB is busy. Try again shortly.")
+            val hits = JSONArray().put(JSONObject().put("id", 990001).put("name", "Query ${query.hashCode()}")
+                .put("cover", JSONObject().put("image_id", "co990001")).put("platforms", JSONArray(listOf(6, 48, 130, 167))).put("game_type", 0))
+            for (i in 0 until games.length()) hits.put(games.get(i))
+            val body = when {
+                "\"offline\"" in query -> null
+                "\"garbled\"" in query -> "{"
+                "\"nothing\"" in query -> "[]"
+                endpoint == "games" -> hits.toString()
+                endpoint == "multiquery" -> JSONArray(Regex("query games \"([a-z0-9]+)\"").findAll(query)
+                    .map { JSONObject().put("name", it.groupValues[1]).put("result", hits) }.toList()).toString()
+                else -> null
+            }
+            return body?.let(parse) ?: throw InvalidObservation("IGDB is unavailable. Try again later.")
+        }
+    }
+    // IgdbPhase.fetchSaved's cache write without the network: fixture details, or a cached miss.
+    val savedDetails = { requested: List<Long> ->
+        db.commitIgdb(Db.igdbMetaMissing(sql, requested).map { id ->
+            val g = (0 until games.length()).map { games.getJSONObject(it) }.firstOrNull { it.optLong("id") == id }
+            if (g == null) IgdbWrite.Meta(id, "{}", null, null, now.iso())
+            else IgdbMeta.trim(g, null).let { IgdbWrite.Meta(id, it.toString(), IgdbMeta.genresColumn(it), IgdbMeta.releasedColumn(it), now.iso(), IgdbMeta.coverId(g)) }
+        })
+    }
+    // SgdbPhase.artOptions without the network: the matched key, then the fixture images.
+    val artOptions = { id: Long, role: ArtRole ->
+        val game = db.artworkGame(id) ?: throw InvalidObservation("Reload the game to check its artwork match.")
+        SgdbPick.options(game.match!!.sgdbId!!, role, SgdbParse.images(catalogue.getJSONObject("sgdb").toString())!!)
+    }
     val hooks = WebHooks(
         now = { now },
         page = { csrf ->
@@ -200,7 +257,16 @@ fun main(args: Array<String>) {
         },
         readIcon = { PhoneIconRows.read(sql, it) },
         storeIcon = { pkg, bytes -> PhoneIcons.store(sql, pkg, bytes, Icons::reencode) },
-        gameSearch = { "fixture result for $it" },
+        gameSearch = { term ->
+            DiscoverStore.search(sql, igdb.ask("games", IgdbApi.search(term, covers = true, details = true), Discover::searchResults).take(10))
+        },
+        wantSearch = { term -> igdb.ask("games", IgdbApi.search(term, covers = true, details = false), IgdbParse::search).take(10) },
+        continueChoice = { db.storeContinue(it, now, newId) },
+        wantChoice = { db.storeWant(it, now, newId) },
+        wantMove = { db.moveWant(it, now, newId) },
+        discover = { DiscoverStore.report(db, it, true, day, now, newId) },
+        bulkPlayed = { DiscoverStore.bulk(db, it, igdb, savedDetails, now, newId) },
+        artOptions = artOptions,
         setup = { setup.save(it) },
         nintendoSignIn = { setup.nintendo(it) },
         server = info?.let { i -> { body -> ServerActions.handle(host, i, body, now, fakes.random) } },

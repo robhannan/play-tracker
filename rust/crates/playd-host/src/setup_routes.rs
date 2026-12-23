@@ -326,7 +326,6 @@ fn refresh_route(head: &Head, input: &mut impl Read, host: &dyn Host) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ServiceError;
     use playd_core::{
         http::{Http, HttpRequest, HttpResult},
         refresh::Console,
@@ -386,8 +385,8 @@ mod tests {
         fn server_status(&self) -> Option<ServerStatus> {
             None
         }
-        fn search(&self, _: &str) -> Result<String, ServiceError> {
-            Err(ServiceError::Failed)
+        fn catalogue(&self) -> &dyn crate::Catalogue {
+            unreachable!("the setup routes use no catalogue")
         }
         fn request_derive(&self) {}
         fn secrets(&self) -> &dyn SecretStore {

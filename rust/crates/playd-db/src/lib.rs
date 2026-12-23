@@ -18,6 +18,7 @@
 pub mod art;
 pub mod decisions;
 pub mod derive;
+pub mod lists;
 pub mod receiver;
 pub mod report_queries;
 mod row;

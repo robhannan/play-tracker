@@ -13,11 +13,17 @@ import io.github.robhannan.playtracker.core.report.KeyRef
 import io.github.robhannan.playtracker.core.report.PlayedChoice
 import io.github.robhannan.playtracker.core.report.WantToPlay
 import org.json.JSONObject
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
+/** One IGDB request the person asked for ([IgdbPhase.ask]); the API suite supplies fixture answers. */
+interface IgdbAsk {
+    fun <T> ask(endpoint: String, query: String, parse: (String) -> T?): T
+}
+
 /** Only the collection job contacts IGDB. Opening Discover reads the last successful batches. */
-internal object DiscoverStore {
+object DiscoverStore {
     private const val CACHE = "discover"
     private const val HIDDEN = "discover_hidden"
 
@@ -68,15 +74,22 @@ internal object DiscoverStore {
     }
 
     /** `POST /v1/played/bulk`: `browse` a platform's page, `match` pasted lines from `start` ([BulkPlayed.CHUNK] at a time), or `save` the ticked games. */
-    fun bulk(c: Host, body: String): String {
+    fun bulk(c: Host, body: String): String = bulk(c.db, body, object : IgdbAsk {
+        override fun <T> ask(endpoint: String, query: String, parse: (String) -> T?): T = IgdbPhase.ask(c, endpoint, query, parse)
+    }, savedDetails = { IgdbPhase.savedDetails(c, it) })
+
+    /** [bulk] with the IGDB request, the saved-details fetch, the clock and the decision ids supplied (the API suite's fixtures). */
+    fun bulk(
+        db: Db, body: String, igdb: IgdbAsk, savedDetails: (List<Long>) -> Unit,
+        now: Instant = Instant.now(), newId: () -> String = { java.util.UUID.randomUUID().toString() },
+    ): String {
         val request = runCatching { JSONObject(body) }.getOrNull() ?: throw InvalidObservation("Invalid request")
-        val db = c.db
         when {
             request.has("browse") -> {
                 val platform = request.optInt("browse", -1)
                 val offset = request.optInt("offset", 0)
                 val query = BulkPlayed.browseQuery(platform, offset, request.optString("filter").take(100))
-                val games = IgdbPhase.ask(c, "games", query, BulkPlayed::browseResults)
+                val games = igdb.ask("games", query, BulkPlayed::browseResults)
                 offer(games)
                 val html = BulkPlayedView.browse(games, platform, owned(db.readableDatabase, games.map { it.id }))
                 val more = games.size >= BulkPlayed.PAGE && offset + BulkPlayed.PAGE <= BulkPlayed.MAX_OFFSET
@@ -89,7 +102,7 @@ internal object DiscoverStore {
                 val start = request.optInt("start", 0)
                 if (start !in lines.indices) throw InvalidObservation("Invalid line")
                 val chunk = lines.subList(start, minOf(lines.size, start + BulkPlayed.CHUNK))
-                val results = IgdbPhase.ask(c, "multiquery", BulkPlayed.matchQuery(chunk)) { BulkPlayed.matchResults(it, chunk) }
+                val results = igdb.ask("multiquery", BulkPlayed.matchQuery(chunk)) { BulkPlayed.matchResults(it, chunk) }
                 offer(results.flatMap { it.candidates })
                 val html = BulkPlayedView.matches(results, start, owned(db.readableDatabase, results.flatMap { r -> r.candidates.map { it.id } }))
                 val next = start + chunk.size
@@ -102,9 +115,9 @@ internal object DiscoverStore {
                     PlayedChoice(save.id, game.name.take(WantToPlay.MAX_TITLE), true, game.coverId?.takeIf(IgdbMeta.imageId::matches), save.platforms)
                 }
                 val completed = saves.filter { it.completed }.map { it.id }.toSet()
-                val stored = db.storePlayedMany(choices, completed)
+                val stored = db.storePlayedMany(choices, completed, now, newId)
                 // The page reloads after this answer: fetch the details the Library sorts and filters by now, not at the next hourly job.
-                IgdbPhase.savedDetails(c, choices.map { it.igdbId })
+                savedDetails(choices.map { it.igdbId })
                 return JSONObject().put("stored", stored).toString()
             }
             else -> throw InvalidObservation("Invalid request")
@@ -165,14 +178,20 @@ internal object DiscoverStore {
         if (cache.optString("day") == day.toString()) db.putState("discover_date", JSONObject().put("day", day.toString()))
     }
 
+    fun report(db: Db, body: String, configured: Boolean): String = report(db, body, configured, LocalDate.now(ZoneOffset.UTC))
+
+    /** [report] on a given UTC day, clock and decision ids (the API suite's fixtures). */
     @Synchronized
-    fun report(db: Db, body: String, configured: Boolean): String {
+    fun report(
+        db: Db, body: String, configured: Boolean, today: LocalDate,
+        now: Instant = Instant.now(), newId: () -> String = { java.util.UUID.randomUUID().toString() },
+    ): String {
         val request = runCatching { JSONObject(body) }.getOrNull() ?: throw InvalidObservation("Invalid Discover request")
         if (request.has("editPlayed")) {
             val id = request.opt("editPlayed").toString().toLongOrNull() ?: throw InvalidObservation("Invalid game id")
             val entry = Db.playedGames(db.readableDatabase)[id] ?: throw InvalidObservation("Game is no longer marked as played")
             val selected = PlayedChoice.platforms(request)
-            if (entry.platforms != selected) db.storePlayed(entry.copy(platforms = selected))
+            if (entry.platforms != selected) db.storePlayed(entry.copy(platforms = selected), now, newId)
             return ""
         }
         val hidden = db.getState(HIDDEN) ?: JSONObject()
@@ -188,10 +207,10 @@ internal object DiscoverStore {
                 val game = games.find { it.id == id } ?: recent[id] ?: throw InvalidObservation("Game no longer available")
                 val selected = if (request.has("platforms")) PlayedChoice.platforms(request) else emptySet()
                 val choice = PlayedChoice(id, game.info.name, true, game.cover, selected)
-                db.storePlayed(choice)
+                db.storePlayed(choice, now, newId)
                 played[id] = choice
             } else if (!mark) {
-                played.remove(id)?.let { db.storePlayed(it.copy(played = false)) }
+                played.remove(id)?.let { db.storePlayed(it.copy(played = false), now, newId) }
             }
             // A preview opening the new game page does not need refreshed shelves.
             if (mark && request.optBoolean("open")) return ""
@@ -215,6 +234,6 @@ internal object DiscoverStore {
         ReportQueries.hiddenGames(sql).forEach { names.add(WantToPlay.key(it.name)) }
         Db.wantedGames(sql).forEach { it.igdbId?.let(ids::add); names.add(WantToPlay.key(it.title)) }
         val available = games.filterNot { it.id in ids || WantToPlay.key(it.info.name) in names || hidden.has(it.id.toString()) }
-        return DiscoverView.render(cache, available, tastes(sql), hidden, LocalDate.now(ZoneOffset.UTC), configured, played.mapValues { it.value.title })
+        return DiscoverView.render(cache, available, tastes(sql), hidden, today, configured, played.mapValues { it.value.title })
     }
 }

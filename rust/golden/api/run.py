@@ -196,7 +196,7 @@ def suite(servers, mode, directory):
                     BROWSER | {"Origin": "http://evil.test", "Referer": "http://playd.test:8473/"}]:
         post(search, 403, headers)
     for headers in [FULL, BROWSER, COOKIE | CSRF | {"Host": "playd.test", "Referer": "https://playd.test/game/1"}]:
-        assert post(search, 200, headers, term)[1] == {"html": "fixture result for Game"}
+        assert "Query " in post(search, 200, headers, term)[1]["html"]
     post(search, 400, FULL, b"{}")
     assert compare(directory, "R4a reads") == seed
     obs = "/v1/observations"
@@ -217,6 +217,8 @@ def suite(servers, mode, directory):
     for n, code in [(5000, 200), (5001, 400)]:
         post(obs, code, FULL, json.dumps([row] * n).encode())
     setup_cases(request, post, directory, mode)
+    # R4d's expectations assume the seed's artwork matches, so they run before R4c's edits change them.
+    catalogue_cases(request, post, directory)
     decision_cases(request, post)
     storage_cases(request, post, directory, row)
     return count
@@ -386,6 +388,140 @@ def setup_cases(request, post, directory, mode):
     assert "signin.code" not in stored()["secrets"]
     send(sign_in, {"code": code}, 403, ORIGIN)
     send(sign_in, (b'{"code":"' + code.encode() + b'"}').ljust(1024), 403, ORIGIN)
+
+
+def catalogue_cases(request, post, directory):
+    """R4d: Continue Playing, Start Playing, Discover, Add played games, search and the artwork picker."""
+    def send(path, value, status=200, headers=BROWSER):
+        body = value if isinstance(value, bytes) else json.dumps(value, ensure_ascii=False).encode()
+        return post(path, status, headers, body)[1]
+
+    def reload(*paths):
+        for path in ("/", *paths):
+            request(path, 200, COOKIE)
+
+    def restore(rows):
+        base = {"source": "manual", "observed_at": CTX["now"], "payload": {}}
+        assert send("/v1/restore", [base | r for r in rows], headers=FULL)["stored"] == len(rows)
+
+    paths = ["/v1/continue", "/v1/want", "/v1/want/move", "/v1/want/search", "/v1/discover",
+             "/v1/played/bulk", "/v1/art-options", "/v1/thumbnails"]
+    for path in paths:
+        for headers in [{}, PHONE]:
+            post(path, 401, headers)
+        post(path, 403, COOKIE | ORIGIN)
+        post(path, 411, FULL)
+        post(path, 413, FULL | {"Content-Length": 65537})
+        post(path, 400, FULL | {"Content-Length": 9}, b"{}")
+        send(path, b"not json", 400)
+        send(path, b"[1]", 400)
+        request(path, 404, COOKIE)
+    for path in paths[:4] + paths[5:]:
+        send(path, {}, 400)
+
+    cont = "/v1/continue"
+    for drop in [True, False, True]:
+        assert send(cont, {"game": "/game/psn%7CPPSA90001_00", "drop": drop}) == {"stored": 1}
+    send(cont, {"game": "/game/steam%7C480", "drop": True}, headers=FULL)
+    for bad in [{"game": "/game/steam%7C999", "drop": True}, {"game": "/game/steam%7C480"},
+                {"game": "/game/steam%7C480", "drop": "true"}, {"game": 5, "drop": True},
+                {"game": "/game/", "drop": False}, {"game": "steam|480", "drop": False}]:
+        send(cont, bad, 400)
+    reload("/game/steam%7C480")
+
+    want, move = "/v1/want", "/v1/want/move"
+    t = {"add": True}
+    for value in [t | {"title": " Outer \t  Wilds "}, t | {"title": "Harbour Lights", "igdbId": 1005, "coverId": "co1005", "year": 2023},
+                  t | {"title": "Night <Owl> & \"Friends\"", "igdbId": "1002"}, t | {"title": "星 🚀", "igdbId": 1003, "year": "2027"},
+                  {"title": "outer wilds", "add": False}, t | {"title": "Lunar Field", "igdbId": 1006}]:
+        assert send(want, value) == {"stored": 1}
+    for bad in [t | {"title": ""}, t | {"title": "   "}, t | {"title": "a" * 1001}, t | {"title": "a\u0007b"}, t | {"title": 5},
+                t | {"title": "x", "igdbId": "abc"}, t | {"title": "x", "igdbId": 0}, t | {"title": "x", "year": 2020},
+                t | {"title": "x", "igdbId": 7.5}, t | {"title": "x", "igdbId": 7, "coverId": "bad id"},
+                t | {"title": "x", "igdbId": 7, "year": 999}, {"title": "x"}, {"title": "x", "add": "true"}]:
+        send(want, bad, 400)
+    for value in [{"move": "1002", "before": "1005"}, {"move": "1005", "before": None}, {"move": "1003", "before": "1002"}]:
+        assert send(move, value) == {"stored": 1}
+    for bad in [{"move": "9999", "before": None}, {"move": "1002", "before": "9999"}, {"move": "1002", "before": "1002"},
+                {"move": "1002"}, {"move": " ", "before": None}, {"move": 1002, "before": None}]:
+        send(move, bad, 400)
+    reload("/game/start%7C1005", "/game/start%7C1002")
+
+    for path in ["/v1/want/search", "/v1/search"]:
+        for title in [" Lantern ", "Night <Owl>", "nothing", "a" * 200]:
+            assert "html" in send(path, {"title": title})
+        for title in ["busy", "offline", "garbled", "", "\u0001", "a" * 1001]:
+            send(path, {"title": title}, 400)
+        send(path, {"title": 7}, 400)
+
+    disc = "/v1/discover"
+    assert send(disc, {})["html"]
+    for value in [{"played": 1002}, {"played": "1004", "platforms": [130, 6]}, {"played": 1002},
+                  {"played": 990001}, {"unplay": 1004}, {"unplay": 5555}, {"dismiss": 1001}, {"dismiss": "1003"},
+                  {"dismiss": 990001}, {"restore": "1003"}, {"restore": "nope"}, {"played": 1006, "open": True},
+                  {"editPlayed": 1002, "platforms": [6, 14]}, {"editPlayed": "1002", "platforms": [14, 6]},
+                  {"played": 1004, "unplay": 1004}, {"other": 1}]:
+        send(disc, value)
+    for bad in [{"played": 123456}, {"played": "abc"}, {"played": 1002.0}, {"played": None}, {"dismiss": 999},
+                {"dismiss": None}, {"editPlayed": 1003}, {"editPlayed": 1002}, {"editPlayed": 1002, "platforms": [99999]},
+                {"editPlayed": 1002, "platforms": "6"}, {"played": 1005, "platforms": [6.5]}]:
+        send(disc, bad, 400)
+    reload("/game/played%7C1002", "/game/played%7C990001")
+
+    bulk = "/v1/played/bulk"
+    for value in [{"browse": 6}, {"browse": "48", "offset": 40}, {"browse": 130, "filter": " Lantern  Keep "},
+                  {"browse": 6, "filter": "nothing"}]:
+        assert set(send(bulk, value)) == {"html", "more"}
+    for bad in [{"browse": 999}, {"browse": -3}, {"browse": 6, "offset": 3}, {"browse": 6, "offset": 1000},
+                {"browse": 6, "filter": "busy"}, {"browse": 6, "filter": "offline"}, {"browse": 6, "filter": "garbled"}]:
+        send(bulk, bad, 400)
+    lines = "\n".join(["Lantern Keep (PC, 2020)", "Quiet Gem\tSwitch", "Night Owl - PS4", "  ", "Lunar Field | 2021",
+                       "Harbour Lights [Switch]", "Paper Crown", "lantern keep (pc)", "Unknown Thing"])
+    for value in [{"match": lines, "platform": "6"}, {"match": lines, "start": 5}, {"match": "Moss Garden", "platform": None},
+                  {"match": "nothing"}, {"match": lines, "platform": "abc", "start": "5"}]:
+        assert set(send(bulk, value)) == {"html", "total", "next"}
+    for bad in [{"match": ""}, {"match": "x", "start": 1}, {"match": "x", "start": -1}, {"match": "x", "platform": "999"},
+                {"match": "x", "platform": "0"}, {"match": "busy"}, {"match": "\n".join(f"Game {i}" for i in range(201))}]:
+        send(bulk, bad, 400)
+    saves = [{"id": 1001, "platforms": [6], "completed": True}, {"id": "1004"}, {"id": 990001, "completed": True},
+             {"id": 1002, "completed": True}, {"id": 1008, "platforms": [14, 6]}, {"id": 1001, "platforms": [48]}]
+    assert send(bulk, {"save": saves}) == {"stored": 2}  # 1002, 1004 and 990001 are already played; 1001 once
+    assert send(bulk, {"save": [{"id": 1001}]}) == {"stored": 0}
+    for bad in [{"save": [{"id": 424242}]}, {"save": [{"id": 1003}, {"id": 424242}]}, {"save": []}, {"save": {}},
+                {"save": [{"id": 1003, "completed": "yes"}]}, {"save": [{"id": 1003, "platforms": [1]}]},
+                {"save": [{"id": "x"}]}, {"save": [{"id": 1003}] * 201}]:
+        send(bulk, bad, 400)
+    # A failed completion row rolls back the played rows of the same save, and no details are fetched.
+    before = snapshot(directory / "kotlin.db")
+    send(bulk, {"save": [{"id": 1007}]}, 400)
+    send(bulk, {"save": [{"id": 1005}, {"id": 1009, "completed": True}]}, 500)
+    assert before == snapshot(directory / "kotlin.db")
+    reload("/game/played%7C1001", "/game/played%7C1008")
+
+    # Library matches and tastes, through restored decisions: an IGDB pin, a SteamGridDB pin and ratings.
+    steam = {"source": "steam", "source_game_id": "480"}
+    restore([{"kind": "art", "dedupe_key": "r4d-igdb", "payload": {"key": steam, "use": "igdb", "igdb_id": 1001}},
+             {"kind": "art", "dedupe_key": "r4d-sgdb", "payload": {"key": steam, "use": "sgdb", "sgdb_id": 4242}},
+             {"kind": "pref", "dedupe_key": "r4d-rating", "payload": {"game": steam, "pref": "rating", "value": 5}},
+             {"kind": "pref", "dedupe_key": "r4d-fav", "payload": {
+                 "game": {"source": "played", "source_game_id": "1004"}, "pref": "favourite", "value": 1}}])
+    for path in ["/v1/search", "/v1/want/search"]:
+        send(path, {"title": "Lantern"})
+    for value in [{}, {"unplay": 1004}, {"dismiss": 1002}, {"restore": "1001"}, {"unplay": 1001}, {"played": 1004}]:
+        send(disc, value)
+    send(bulk, {"browse": 6})
+
+    opts, thumbs = "/v1/art-options", "/v1/thumbnails"
+    for role in ["poster", "backdrop", "logo", "icon", "landscape"]:
+        assert send(opts, {"sgdbId": "4242", "role": role})["images"] is not None
+    send(opts, {"sgdbId": 4242, "role": "poster"}, headers=FULL)
+    for bad in [{"sgdbId": "77", "role": "poster"}, {"sgdbId": "x", "role": "poster"}, {"sgdbId": "4242"},
+                {"sgdbId": "4242", "role": "banner"}, {"role": "poster"}]:
+        send(opts, bad, 400)
+    assert all(isinstance(u, str) for u in send(thumbs, b"4242")["images"])
+    for bad in [b"nope", b"77", b'{"sgdbId":"4242"}']:
+        send(thumbs, bad, 400)
+    reload("/game/steam%7C480")
 
 
 def storage_cases(request, post, directory, row):

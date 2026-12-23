@@ -3973,6 +3973,7 @@ on observation key or item id `fixture-failure`, so rollback tests can fail afte
 31 server passed). Regeneration left the corpus unchanged. `python3 rust/golden/api/run.py` matched 708 cases
 (349 each for home and SHIELD, five saved and five unprovisioned).
 
+<<<<<<< HEAD
 ### WP16 · R4e · Setup and scheduling (2026-12-23)
 
 - `playd-host::setup_routes` serves POST /v1/setup, /v1/setup/nintendo, /v1/ea-session, /v1/sign-in, /v1/server and
@@ -4078,3 +4079,63 @@ the corpus unchanged. `python3 rust/golden/api/run.py` matched 1,214 cases (602 
 unprovisioned). No device, real credential, user database or live source was used.
 After rebasing onto R4e: DeriveRunner.runNow's `clock` defaults to R4e's `DeriveRunner.clock`, so one clock serves both. Together
 with R4e, `cargo test --locked` passed 592 and `run.py` matched 1,507 cases (771 home, 717 SHIELD, five saved, 14 unprovisioned).
+=======
+### WP16 · R4d · Lists and catalogue (2026-12-23)
+
+- The Rust receiver now answers POST /v1/continue, /v1/want, /v1/want/move, /v1/want/search, /v1/search, /v1/discover,
+  /v1/played/bulk, /v1/art-options and the legacy /v1/thumbnails, all through `reportAction`'s checks and 64 KiB body.
+  The routes and `DiscoverStore`'s search, bulk and report logic are in `playd-host::catalogue`. The list writes and
+  Discover's reads are in `playd-db::lists`, with `Db.kt`'s and `DiscoverStore.kt`'s SQL word for word. The dispatch
+  table gains one arm, which replaces R4a's search arm. No new crates.
+- IGDB and SteamGridDB are reached only through the `Catalogue` trait (`Host::catalogue`). `igdb_ask(endpoint, query)`
+  stands for `IgdbPhase.ask`: `Err(Invalid)` for busy, not set up or paused, `Ok(None)` for a failed request. Rust owns
+  `IgdbRun.search`'s query, the parse, the cut to ten and the "IGDB is unavailable" answer. `saved_details` stands for
+  `IgdbPhase.savedDetails`, `art_options` for `SgdbPhase.artOptions`, `igdb_configured` for `IgdbPhase.configured`.
+  `Host::new_id` gives decision ids and replaces `Host::search`. Kotlin's `recent` and `offered` maps are process-wide
+  statics, as Kotlin's `object` holds them. The `recent` lock also serialises search and report, like `@Synchronized`.
+- Kotlin seams, with no behaviour change: the list writes (`storeContinue`, `storeWant`, `moveWant`, `storePlayed`,
+  `storePlayedMany`, the private `storeListDecision`) take a clock and an id supplier with today's defaults.
+  `ContinueChoice.observation` and `WantToPlay.Move.observation` take an id. `DiscoverStore` is public. Its `bulk` and
+  `report` have overloads with an `IgdbAsk` interface, a saved-details function, the UTC day, clock and ids. The
+  production overloads delegate to them with `IgdbPhase` and `LocalDate.now(UTC)`.
+- The suite's two hosts answer from the invented `rust/golden/api/catalogue.json` (see the api README). Each IGDB answer
+  leads with a game named after the query's hash, so query text is compared too. GoldenApi.kt fills Discover's shelves
+  with `DiscoverStore.refresh` before copying and adds a trigger that aborts IGDB game 1009's completion row. A counter
+  in each host supplies decision ids. The Rust host now counts observations for the server card at render time, as
+  `Golden.status` does, so reloaded home-server pages match. `catalogue_cases` covers auth, CSRF, the limits and wrong
+  methods on each path, and the main report and game pages reloaded after writes. It also covers drops across a merged
+  game's keys, escaped titles, Start Playing order including a refused move, which takes an id in both, and both
+  searches with their failures. Discover covers marks, unmarks, `open`, platform edits as sets, dismissals and
+  restores, and shelves from tracked and historical tastes. Bulk covers browse and match pages, saves with duplicates,
+  already played games, completions, unoffered ids, and fetched or missed details. One save rolls back after its played
+  rows are inserted. The artwork picker covers all five roles and the legacy addresses. Matches and ratings come from
+  restored decisions.
+- `playd-db/tests/lists.rs` covers stamping a second apart, one drop per key, the played-many rules and a refused move.
+
+**Unverified edges.** Bodies that org.json accepts but are not JSON, and repeated keys, behave as R2d describes.
+The "Not interested" list uses R3's JVM order. Colliding HashMap buckets keep sorted insertion order, which matched
+with three dismissals but is not proven for larger sets. A played preference with a non-numeric key fails Discover
+with a 500 in both (Kotlin's `toLong` throws).
+
+**Frozen.** No Kotlin file is newly complete. `DiscoverStore.kt` keeps `refresh` and `due` for R5. `Db.kt`,
+`ReceiverHttp.kt`, `ReceiverServer.kt` and `ReportWeb.kt` have other routes.
+
+**What R5 needs.** Implement `Catalogue` for the real server. `igdb_ask` is `IgdbPhase.ask` over `IgdbRun.ask`, with
+the lock, credentials, `block_until` state and the one-request-a-second client. `saved_details` is `fetchSaved`: the
+missing ids, the pause, credentials, plan, run and `commit_igdb`, swallowing failures. `art_options` is
+`SgdbPhase.artOptions`, checking the lock, pause and key before `artwork_game`, then one `SgdbRun` fetch whose pick is
+not stored. `igdb_configured` reads the secrets. `new_id` is a random UUID. `DiscoverStore.refresh` and `due` remain
+for the collect run.
+
+**Checks.** In rust/, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
+`cargo test --locked` (576 passed) and `cargo deny check` passed. In android/ with JDK 17,
+`./gradlew -Pplayd.serverOnly=true :core:test :server:test :server:golden` passed (780 core passed, 11 skipped,
+31 server passed). Regeneration left the corpus unchanged. `python3 rust/golden/api/run.py` matched 1,188 cases
+(589 each for home and SHIELD, five saved and five unprovisioned). No device, real credential, user database or live
+source was used.
+>>>>>>> a3a3e0c (Port list and catalogue routes with fixture IGDB and SteamGridDB parity tests (WP16 R4d))
+
+After rebasing onto R4e and R4c: the list writes share R4c's one id counter (`fixture-<n>` in both test hosts, one
+`Host::new_id`), R4a's `Host::search` is gone in favour of `Host::catalogue`, and `catalogue_cases` runs before
+`decision_cases` because its artwork cases expect the seed's matches. Together `cargo test --locked` passed 596 and
+`run.py` matched 1,987 cases (1,011 home, 957 SHIELD, five saved, 14 unprovisioned).
