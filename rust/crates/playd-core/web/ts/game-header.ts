@@ -1,4 +1,5 @@
-// The game page header (core/report/GameHeader.kt): the More menu, Share, and the rating, favourite and bookmark buttons.
+// The game page header (game_header.rs): the More menu and the edit dialogs it opens, Share, and the rating, favourite and bookmark
+// buttons.
 // Uses api.ts (key, post), which Html.JS puts first on the game page.
 //
 // Choices are sent with one of the game's source keys, never the rebuilt numeric game id. Choices an older page kept in this browser's
@@ -16,6 +17,49 @@
       });
     } else window.prompt("Copy game title", title);
   };
+
+  // Edit dialogs (game_page.rs `sheet`): a link to a section inside one opens that dialog instead of jumping. Opening adds a history entry,
+  // so the back button (or gesture) closes the dialog instead of leaving the page; report.ts drops that entry before it reloads after a save.
+  const sheets = Array.from(document.querySelectorAll<HTMLDialogElement>("dialog.sheet"));
+  const sheetState = () => (history.state as { sheet?: boolean } | null)?.sheet === true;
+  const sheetFor = (hash: string): [HTMLDialogElement, HTMLElement] | null => {
+    if (hash.length < 2) return null;
+    const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+    const sheet = target?.closest<HTMLDialogElement>("dialog.sheet");
+    return target && sheet ? [sheet, target] : null;
+  };
+  function openSheet(sheet: HTMLDialogElement, target: HTMLElement): void {
+    if (sheet.open) return;
+    sheets.forEach((s) => { if (s.open) s.close(); });
+    sheet.showModal();
+    sheet.scrollTop = 0;
+    if (target !== sheet.querySelector("section")) target.scrollIntoView({ block: "start" });
+    try { history.pushState({ sheet: true }, ""); } catch { /* history unavailable */ }
+  }
+  sheets.forEach((sheet) => {
+    sheet.querySelector<HTMLButtonElement>(".sheet-close")!.onclick = () => sheet.close();
+    sheet.addEventListener("close", () => { if (sheetState()) history.back(); });
+    // A tap on the backdrop closes it, like the other dialogs' Cancel.
+    sheet.addEventListener("click", (e) => {
+      if (e.target !== sheet) return;
+      const r = sheet.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) sheet.close();
+    });
+  });
+  window.addEventListener("popstate", () => sheets.forEach((s) => { if (s.open) s.close(); }));
+  document.addEventListener("click", (e) => {
+    const link = (e.target as Element).closest<HTMLAnchorElement>("a[href^='#']");
+    const found = link && sheetFor(link.hash);
+    if (!found) return;
+    e.preventDefault();
+    openSheet(found[0], found[1]);
+  });
+  // An address with a dialog's section (an old bookmark, or #art from elsewhere) opens that dialog.
+  const atLoad = sheetFor(location.hash);
+  if (atLoad) {
+    try { history.replaceState(null, "", location.pathname + location.search); } catch { /* history unavailable */ }
+    openSheet(atLoad[0], atLoad[1]);
+  }
 
   // A Start Playing entry without a library key has no tracking or preference controls.
   if (!head.dataset.key) return;
@@ -40,12 +84,7 @@
       if (e.key === "Escape") { closeMenu(); menu.querySelector<HTMLElement>("summary")!.focus(); }
     });
     menu.addEventListener("click", (e) => {
-      const link = (e.target as Element).closest("a");
-      if (!link) return;
-      const target = document.getElementById(link.hash.slice(1));
-      if (!target) return;
-      if (target.closest("#advanced")) (document.getElementById("advanced") as HTMLDetailsElement).open = true;
-      closeMenu();
+      if ((e.target as Element).closest("a")) closeMenu();
     });
   }
 

@@ -310,8 +310,22 @@ fn bodies_are_validated_and_stored_as_manual_goal_observations() {
     ))
     .unwrap();
     assert!(matches!(q, GoalDecision::Progress { at: None, .. }));
+    // Rows from the game page: a kept goal sends its id (so a rename keeps progress); a new one is named from its words.
+    let rows = goals::parse_body(&format!(
+        r#"{{{g},"action":"list","goals":[{{"id":"find-all","name":"Find every one","total":10}},{{"name":"Find all","group":"story"}},{{"name":"Find all"}}]}}"#
+    ))
+    .unwrap();
+    let GoalDecision::SetList { goals: rl, .. } = &rows else {
+        panic!()
+    };
+    let ids: Vec<_> = rl.iter().map(|d| d.id.as_str()).collect();
+    assert_eq!(ids, ["find-all", "find-all-2", "find-all-3"]);
+    assert_eq!((rl[0].name.as_str(), rl[0].total), ("Find every one", Some(10)));
+    assert_eq!(rl[1].group, GoalGroup::Story);
     for bad in [
         "nope".to_string(),
+        format!(r#"{{{g},"action":"list","goals":[{{"id":"Bad Id","name":"A"}}]}}"#),
+        format!(r#"{{{g},"action":"list","goals":[{{"name":"  "}}]}}"#),
         "{}".into(),
         format!(r#"{{{g},"action":"burn"}}"#),
         format!(r#"{{{g},"action":"list","goals":[]}}"#),

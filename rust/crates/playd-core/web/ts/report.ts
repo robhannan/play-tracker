@@ -94,10 +94,17 @@
         if (url === "/v1/story" || url === "/v1/discover" || body.pref === "platform") {
           try { sessionStorage.setItem("playedGameChanged", "1"); } catch { /* storage blocked */ }
         }
-        if (destination) location.assign(destination);
-        else if (url === "/v1/want" && body.add === false && document.querySelector('.gamehead[data-key=""]')) location.replace("/#want");
-        else if ((body.action === "split" || body.action === "hide") && location.pathname.indexOf("/game/") === 0) location.assign("/");
-        else location.reload();
+        const leave = () => {
+          if (destination) location.assign(destination);
+          else if (url === "/v1/want" && body.add === false && document.querySelector('.gamehead[data-key=""]')) location.replace("/#want");
+          else if ((body.action === "split" || body.action === "hide") && location.pathname.indexOf("/game/") === 0) location.assign("/");
+          else location.reload();
+        };
+        // A game page edit dialog added a history entry (game-header.ts): drop it first, so Back after the reload leaves the page.
+        if ((history.state as { sheet?: boolean } | null)?.sheet) {
+          window.addEventListener("popstate", leave, { once: true });
+          history.back();
+        } else leave();
       } else {
         failed(r.j.error || "error");
       }
@@ -304,7 +311,7 @@
       if (!nm) { say(b, "Enter the campaign name first", "bad"); return; }
       const body: Body = { game: key(w.dataset.game || ""), action: "dlc", dlc: nm, mode: DLC[a] };
       if (a === "dlctrack" && !endings(b, body, document, 9, "Pick the ending in the Story picker first")) return;
-      if (a === "dlcfin") { const dd = byId<HTMLInputElement>("stdate"); if (dd && dd.value) body.date = dd.value; }
+      if (a === "dlcfin") { const dd = byId<HTMLInputElement>("dlcdate"); if (dd && dd.value) body.date = dd.value; }
       send(b, body, "/v1/story");
     } else if (a === "goalsave") {
       const f = b.closest<HTMLElement>(".gform")!;
@@ -322,8 +329,25 @@
     } else if (a === "goallist" || a === "goalclear") {
       const gw = b.closest<HTMLElement>(".glctl")!;
       const gl: Body = { game: key(gw.dataset.game || ""), action: a === "goallist" ? "list" : "clear" };
-      if (a === "goallist") gl.text = byId<HTMLTextAreaElement>("gltext")!.value;
-      else if (!confirm("Remove the goals and their progress?")) return;
+      if (a === "goallist") {
+        const goals: Body[] = [];
+        for (const r of Array.from(gw.querySelectorAll<HTMLElement>(".glrow"))) {
+          const name = value(r, "input[name=name]").trim(), total = value(r, "input[name=total]").trim();
+          if (!name) continue;
+          const g: Body = { name, group: r.querySelector<HTMLInputElement>("input[name=story]")!.checked ? "story" : "full" };
+          if (r.dataset.id) g.id = r.dataset.id;
+          const icon = r.querySelector<HTMLSelectElement>("select[name=icon]")!.value;
+          if (icon) g.icon = icon;
+          if (total) {
+            const n = Number(total);
+            if (!Number.isInteger(n) || n < 1 || n > 100000) { say(b, "A total must be a whole number from 1 to 100,000 (" + name + ")", "bad"); return; }
+            g.total = n;
+          }
+          goals.push(g);
+        }
+        if (!goals.length) { say(b, "Add a goal first", "bad"); return; }
+        gl.goals = goals;
+      } else if (!confirm("Remove the goals and their progress?")) return;
       send(b, gl, "/v1/goals");
     }
   });
