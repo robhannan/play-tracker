@@ -2891,6 +2891,16 @@ without one a WebView answers `confirm()` with false and shows nothing. The goal
 `confirm` and `prompt` as platform `AlertDialog`s (back or a tap outside counts as Cancel). The played link keeps its on-page question,
 which needs no phone app update.
 
+### WP9 · Played game page: the tracked toolbar (2026-12-23)
+
+A played-only page now has the same pill toolbar as a tracked game, under its platform button (`game_header.rs`): **Story completion**
+(a link to the story card, in the place of Play history), **Bookmark**, **Watch trailer** (when IGDB has one) and **•••**. The menu holds
+**Change artwork** and **Remove from played**, both moved from the links at the bottom of the page, which played pages no longer have
+(Start Playing pages keep their "Change artwork" link). Remove keeps the on-page question from the entry above, now inside the menu
+("Remove? Remove · Cancel"). The bookmark is stored under the page's `played|<igdb id>` key like its rating and favourite, so it also
+counts for library games matched to the same IGDB id, and `attach_played` (merging a played entry into a tracked game) now carries it over
+along with the rating and favourite.
+
 ### EA app source (2026-12-21)
 
 **What it reads.** The EA app's own GraphQL API at `service-aggregation-layer.juno.ea.com` (unofficial, read-only queries; shapes taken from
@@ -5446,13 +5456,16 @@ game has a Start Playing pick (`want_to_play::match_`, by IGDB id, else by name)
 name, its IGDB id and release year when known, no cover (the shelf uses the played game's own art). A game that has one sends that
 pick, so the drop removes the same entry. Like the rating, the button changes at once, and on failure it goes back with a toast.
 It sets `playedGameChanged` so the report reloads Start Playing on Back. The label stays "Play again" with `aria-pressed`;
-the tooltip says "Add to Start Playing" or "On Start Playing". The Start Playing shelf already shows played games (it links them
-to their game page), so it needed no change.
+the tooltip says "Add to Start Playing" or "On Start Playing". The Start Playing shelf already shows tracked games (it links them
+to their game page). A game marked played by hand (since #131 it has the same toolbar) gets Play again too: its page now loads its
+pick (`pages.rs`, matched by its IGDB id), its card on the shelf links to its played page (`played|<id>`) instead of the empty Start
+Playing page, and its artwork keeps the played entry's key.
 
 **Bookmark left as data.** The page no longer sends or shows bookmarks, and the old localStorage move no longer covers them.
 `Pref::Bookmark` stays in `prefs.rs` and `/v1/prefs` still accepts it, so stored observations and the golden API runs read as
 before. Existing bookmarks are not moved to Start Playing.
 
 **Checks.** `game_page.rs` tests the button's off and on states, its add payload, that played games no longer show "Drop from
-Start Playing", and that a game marked played by hand has no Play again. Golden game pages blessed (`PLAYD_BLESS=1`; the
+Start Playing", and a hand-marked game's payload (its IGDB id). `report_shelves.rs`
+(`start_playing_links_a_game_played_by_hand_to_its_played_page`) tests the shelf link. Golden game pages blessed (`PLAYD_BLESS=1`; the
 button, its CSS and script, and the bookmark code removed). `cargo test` (workspace), clippy and fmt pass.

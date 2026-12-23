@@ -811,7 +811,10 @@ fn historical_ratings_and_completion_use_the_played_key() {
             "Played · Time unknown",
             "start|7",
             "class=\"toast\"",
-            r#"Change artwork</a><button type="button" class="link" data-unplay="7">Remove from played</button><span class="unplay-ask""#,
+            r##"<div class="tools"><a href="#story">"##,
+            "id=\"playagain\" data-choice=\"{&quot;add&quot;:true,&quot;igdbId&quot;:7,&quot;title&quot;:&quot;Game&quot;}\"",
+            r##"<details class="more"><summary aria-label="More actions">•••</summary><div><a href="#art" aria-haspopup="dialog">Change artwork</a>"##,
+            r#"Change artwork</a><button type="button" class="quiet" data-unplay="7">Remove from played</button><span class="unplay-ask""#,
             "data-unplay-yes>Remove</button>",
         ],
     );
@@ -823,9 +826,25 @@ fn historical_ratings_and_completion_use_the_played_key() {
             .count(),
         4
     );
-    lacks(body(&html), &["class=\"more\"", "id=\"playagain\"", "Tracking details"]);
+    lacks(
+        body(&html),
+        &[
+            "Tracking details",
+            "Watch trailer",
+            r#"class="edit-links""#,
+            "Manage game details",
+        ],
+    );
     let html = page(&h.detail(detail().now, None, GamePrefs::default(), None, GameArt::default()));
     has(&html, &["Mark as completed", "Add date"]);
+    let html = page(&h.detail(
+        detail().now,
+        Some(portal()),
+        GamePrefs::default(),
+        None,
+        GameArt::default(),
+    ));
+    has(body(&html), &[r#"<a aria-label="Watch trailer""#]);
 }
 
 #[test]
