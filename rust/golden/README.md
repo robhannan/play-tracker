@@ -27,6 +27,7 @@ sees any change under `rust/golden/`. **When Kotlin behaviour changes on purpose
 rust/golden/
   README.md                 this file (hand-written)
   api/README.md             R4's black-box suite (run.py)
+  host/run.py               R5a's host differential: secrets both ways, CLI, scheduler, a collect run
   schema/                   R1: sqlite_master and user_version (not written by this generator)
   parsers/<source>/<case>.json
   derive/synthetic/         params.json, observations.jsonl, <table>.jsonl

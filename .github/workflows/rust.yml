@@ -54,6 +54,8 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - name: Kotlin and Rust receiver parity
         run: python3 golden/api/run.py
+      - name: Kotlin and Rust host parity (secrets, CLI, scheduler, collect run)
+        run: python3 golden/host/run.py
       - name: cargo deny
         uses: EmbarkStudios/cargo-deny-action@v2
         with:

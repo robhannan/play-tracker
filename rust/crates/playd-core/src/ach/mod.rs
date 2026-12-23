@@ -16,6 +16,7 @@ pub mod items_psn;
 pub mod jregex;
 pub mod psn;
 pub mod row;
+pub mod sink;
 pub mod steam;
 pub mod story;
 pub mod story_coverage;

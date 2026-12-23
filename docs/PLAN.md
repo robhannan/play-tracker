@@ -268,8 +268,8 @@ play-tracker/
     crates/playd-db/        the database (R1): open with JdbcSql's meanings, schema v19 (schema_sql.rs is Db.kt's SQL verbatim), Row getters;
                             derive.rs (R2a: readDeriveInput, replaceDerived, signature); other queries come with their callers in R2 to R5
     crates/playd-golden/    dev-dependency only: reads rust/golden/ and compares with readable diffs (tables as multisets, JSON by value, HTML)
-    crates/playd-host/      collect run, receiver, secrets, scheduler behind a Host trait (R4, R5; empty until then)
-    crates/playd/           the binary (R5; a stub until then)
+    crates/playd-host/      collect run, receiver, secrets, scheduler behind a Host trait (R4, R5); ServerHost is the production one
+    crates/playd/           the binary (R5a): serve, token, setup-code, secret set|list|delete
     golden/                 what the Kotlin code produces, for the Rust tests (R0's `playd golden`)
       schema/               v19.sql (the Kotlin server's sqlite_master) and kotlin-v19.db, made by make.sh (R1)
       derive/ parsers/ pages/ api/   R0's corpus (README.md: layout, formats, comparison rules)
@@ -1087,6 +1087,10 @@ Rust and 3 to 5 weeks of agent work, most of it in the report.
   taken from a crate. *In use since R2a (2026-12-22):* `serde_json` =1.0.157 with `arbitrary_precision` and without `preserve_order`; `jiff`
   =1.1.1 with only `std` and `tzdb-bundle-always`; `unicode-normalization` =0.1.26. Their own dependencies: `zmij`, `itoa`, `memchr`,
   `serde_core`, `jiff-core`, `jiff-tzdb`, `tinyvec`. No regex crate: the few Java regexes are matchers in `playd-core::text::pat`.
+  *Added in R5a (2026-12-23):* `ureq` =3.6.0 without default features, with `rustls-no-provider` and `rustls-webpki-roots`; `rustls`
+  =0.23.49 with only `ring`, `std` and `tls12` (not `aws-lc-rs`, which needs CMake and a C toolchain for musl); `aes-gcm` =0.11.1 with
+  `aes` and `alloc`; `getrandom` =0.2.17 (the version `ring` already brings, so no duplicate). `deny.toml` now also allows ISC (`ring`,
+  `rustls-webpki`, `untrusted`), BSD-3-Clause (`subtle`) and CDLA-Permissive-2.0 (`webpki-roots`). No duplicate versions.
 
 **Steps** (each its own PR; the Kotlin server keeps shipping until R7):
 - **R0. Freeze and corpus.** Add `playd golden` and the first corpus; a CI job that fails when `rust/golden/` is stale. Agree D3 (how
@@ -1113,6 +1117,11 @@ Rust and 3 to 5 weeks of agent work, most of it in the report.
   the collect run and its phases (achievements, SteamGridDB, IGDB, story, derive), `runs` rows with CPU time and bytes from
   `/proc/self/net/dev`, the scheduler (hourly, catch-up, early runs; same caps), the secrets store and CLI, `ReplayCover`, sign-in codes and
   the first-run setup page. Every source tested with the fixtures through a fake HTTP, never a real API (section 3).
+  *Split in R5a (2026-12-23, section 8):* **R5a** (done first) the HTTP client, secrets store and CLI, the collect run's skeleton
+  (`RemoteSource`, `SourceContext`, the 20 s limit, `runs` rows) with EA and the fake source, the scheduler, the production host and the
+  `playd` binary. Then two parts that can run in parallel on R5a: **R5b** the Steam, PSN, Nintendo and Xbox runs behind the stubs in
+  `playd-host::sources`; **R5c** the phases (achievements, SteamGridDB, IGDB) behind `playd-host::phases`, the real `Catalogue` and
+  `ReplayCover`.
 - **R6. Image.** A static `musl` build for amd64 and arm64 on a small base (`FROM scratch` or distroless; user 10001, `/data`, `/keys`,
   port 8473), published to the same GHCR name under a new tag first (`playd:rust-<sha>`), same `compose.yaml`. Measure the Rust budget below.
 - **R7. Shadow run and switch.** A week beside the Kotlin image (above), then `latest` points at the Rust image. The Kotlin `:server`
@@ -3973,7 +3982,6 @@ on observation key or item id `fixture-failure`, so rollback tests can fail afte
 31 server passed). Regeneration left the corpus unchanged. `python3 rust/golden/api/run.py` matched 708 cases
 (349 each for home and SHIELD, five saved and five unprovisioned).
 
-<<<<<<< HEAD
 ### WP16 · R4e · Setup and scheduling (2026-12-23)
 
 - `playd-host::setup_routes` serves POST /v1/setup, /v1/setup/nintendo, /v1/ea-session, /v1/sign-in, /v1/server and
@@ -4079,7 +4087,7 @@ the corpus unchanged. `python3 rust/golden/api/run.py` matched 1,214 cases (602 
 unprovisioned). No device, real credential, user database or live source was used.
 After rebasing onto R4e: DeriveRunner.runNow's `clock` defaults to R4e's `DeriveRunner.clock`, so one clock serves both. Together
 with R4e, `cargo test --locked` passed 592 and `run.py` matched 1,507 cases (771 home, 717 SHIELD, five saved, 14 unprovisioned).
-=======
+
 ### WP16 · R4d · Lists and catalogue (2026-12-23)
 
 - The Rust receiver now answers POST /v1/continue, /v1/want, /v1/want/move, /v1/want/search, /v1/search, /v1/discover,
@@ -4133,9 +4141,141 @@ for the collect run.
 31 server passed). Regeneration left the corpus unchanged. `python3 rust/golden/api/run.py` matched 1,188 cases
 (589 each for home and SHIELD, five saved and five unprovisioned). No device, real credential, user database or live
 source was used.
->>>>>>> a3a3e0c (Port list and catalogue routes with fixture IGDB and SteamGridDB parity tests (WP16 R4d))
 
 After rebasing onto R4e and R4c: the list writes share R4c's one id counter (`fixture-<n>` in both test hosts, one
 `Host::new_id`), R4a's `Host::search` is gone in favour of `Host::catalogue`, and `catalogue_cases` runs before
 `decision_cases` because its artwork cases expect the seed's matches. Together `cargo test --locked` passed 596 and
 `run.py` matched 1,987 cases (1,011 home, 957 SHIELD, five saved, 14 unprovisioned).
+
+### WP16 · R5a · Host foundation (2026-12-23)
+
+- **HTTP client** (`playd-host::http_client`, `UrlHttp.kt`). `UrlHttp::new()` (10 s connect, 15 s read) or `with_timeouts`
+  gives an `Arc` with the per-host spacing table. `handle(Cancel)` gives an `impl Http` that refuses to send once its
+  cancel flag is set. It uses ureq without its own redirects, status errors, idle connections or proxy, and rustls with
+  ring and webpki-roots. The JDK's rules it keeps:
+  - redirects followed by hand: 300 to 307 except 304 to 306, same scheme only, POST becomes GET except on 307, 20 at
+    most, 308 not followed;
+  - the JVM's `User-Agent: Java/17` and `Accept` when a request sets none, and `Accept-Encoding: gzip`, decoded with flate2
+    when `Content-Encoding` says gzip in any case;
+  - response headers lower-cased, keeping the **first** value of a repeated header (`getHeaderFields` lists them in
+    reverse and Kotlin takes `last()`), `Set-Cookie` lines in reverse, and `Retry-After` from the **last** one;
+  - 4 MiB for a 2xx body, 4,096 bytes for an error body, lossy UTF-8;
+  - each failure reported by its Java class name (`SocketTimeoutException`, `UnknownHostException`, `ConnectException`,
+    `SSLHandshakeException`, `ZipException`, …).
+  Spacing waits before a request and stamps after the response, as Kotlin does. Seven tests run against a scripted
+  loopback server.
+- **Secrets** (`secrets.rs`, `FileSecrets.kt`). `<key>.enc` is a 12-byte IV, then AES-256-GCM ciphertext and its tag,
+  with the key name as AAD. Files are written through `<key>.tmp` with mode 0600, in a directory with mode 0700. The key
+  file is 32 raw bytes, or a passphrase of at least 32 characters after Kotlin's `trim`, hashed with SHA-256. Lookup is
+  `PLAYD_KEY_FILE`, then `/run/secrets/playd_key`, then `/keys/playd.key`, which is made on first start; a key inside the
+  data directory is refused. Kotlin's messages and its `ensureToken` log lines are unchanged. Seven tests.
+- **CLI** (`cli.rs` plus `playd/src/main.rs`, `Cli.kt`/`Main.kt`): `serve` (the default), `token`, `setup-code`,
+  `secret set|list|delete` and `help`. Values come from stdin, or from a no-echo prompt (`stty -echo`) when both ends are
+  a terminal; never from argv. Usage errors exit 2 and failures print `playd: …` and exit 1. Sign-in codes use
+  `setup::sign_in_code` through the store, the same records as the route's. The development-only `golden` command stays
+  Kotlin's.
+- **Collect run** (`collect.rs`, `Collect.kt`). `RemoteSource { name, collect(&mut SourceContext, Option<JsonObject>) ->
+  Result<Diff, CollectError> }`. `SourceContext` holds the client, `HostSecrets`, zone, `ArtSink`, `AchSink`, clock and
+  cancel flag. Each source runs on its own thread, limited to the lesser of 20 s and what remains of the 60 s cap; a
+  timeout sets the flag and logs "timed out". It handles the PSN force, the commit, the hand-overs and art hints, a `runs`
+  row with CPU time and byte deltas, and the journal line. Then the phases in Kotlin's order with the same time checks:
+  achievements (over 12 s left), derive and story (already whole), SteamGridDB and IGDB (over 8 s each), with their
+  catch-up bookings. `run_with` takes the client factory and sources, so tests inject them.
+- **Scheduler** (`scheduler.rs`, `Scheduler.kt`). One "collect" thread waits on a Condvar until the soonest booking:
+  hourly, one catch-up or one early run. It has no other timer, and with nothing due it sleeps once. Every Kotlin rule
+  is kept: `collect.json`, `firstDelay`, `bookRefresh` through `Refresh.runAt` and `lastEarlyStart`, the PSN force
+  carried into the run, and the log lines. Four unit tests.
+- **Production host** (`server_host.rs`, `ServerHost.kt` plus `ServerPlatform` plus `ServerActions.status`/`startZone`).
+  - Ids are random UUID v4 from getrandom.
+  - CPU time is utime plus stime from `/proc/self/stat` at 10 ms a tick; bytes are `/proc/self/net/dev` without `lo`.
+    Off Linux they are 0 and -1, as `Platform`'s defaults.
+  - Log lines go to `StdoutJournal`: machine-zone stamps, the last 40 kept for Settings.
+  - The zone at start-up is Settings', else `TZ`.
+  - `server_status` is Settings' panel. `Host::http` is the real client at 5 s/8 s. `request_derive` is the debounced
+    runner.
+  - `Catalogue` is `Unavailable` until R5c: IGDB answers "unavailable", artwork options are refused and saved games fetch
+    nothing. `replay_cover` is `None`.
+- **`playd` binary.** It runs Kotlin's `serve` sequence. A manual run on a temp data directory and port 18473 served the
+  sign-in page (401 at `/`), `/v1/health` (`{"ok":true}`), `setup-code` and `secret list`, then stopped.
+
+**Decisions.**
+- rustls uses ring, not aws-lc-rs, so the musl build needs no CMake. The ring provider constructor is marked deprecated
+  in 0.23.49 and is used under an `allow` with a comment.
+- The JVM's request defaults are copied (User-Agent, Accept), so servers see the same headers as from the Kotlin image.
+  Connections are closed after each request, as Kotlin's `disconnect()` does.
+- Sources run on threads that can't be killed. A timed-out source's thread is left behind with its sinks, and its flag
+  makes every further request fail at once (Kotlin's `future.cancel(true)` interrupts it). Its sinks are dropped, so
+  late hints or hand-overs are lost, as in Kotlin.
+- Before calling R5b, the stub sources repeat their Kotlin source's checks that make no request:
+  - Steam: the API key, then the id;
+  - PSN: the schedule's skip with its log line, the forced fetch and the NPSSO check (`auth_plan`);
+  - Nintendo: the session; Xbox: the OpenXBL key.
+  So a server without keys writes the same `runs` rows as Kotlin. The phase stubs do nothing, which is what the Kotlin
+  phases do without keys.
+- The machine zone is `TZ`, else UTC. The image has no zoneinfo; only a Mac without `TZ` differs, where the JVM reads
+  `/etc/localtime`.
+- No shutdown hook: catching SIGTERM needs `unsafe` (forbidden) or a crate, so there is no "stopping" line. Writes are
+  atomic (SQLite and rename), so a kill loses at most the request in flight.
+- The receiver binds `0.0.0.0:<port>`, like `InetSocketAddress(port)`. A failure is logged as "receiver cannot listen on
+  N: BindException" (or `SocketException`, or `IllegalArgumentException` outside 0 to 65535).
+
+**Kotlin changes.**
+- Test seams: `Collect.run` gains `http` and `now` parameters defaulting to `UrlHttp()` and `Instant::now`, so behaviour
+  is unchanged. `Scheduler.earlyForcesPsn` and `lastEarlyStart` become `internal`.
+- New test-source probe: `HostProbe.kt`.
+- **Newly frozen:** `FileSecrets.kt`, `Cli.kt`, `Scheduler.kt`, `Main.kt` (except `golden`), `Inbox.kt` (`plan` ported
+  too), `NetBytes.kt`, `core/host/Http.kt` (`UrlHttp`), `Collect.kt` and `Sources.kt`. The sources and phases they call
+  keep their own status.
+- Not frozen: `ServerHost.kt` (its `Catalogue` and `ReplayCover` are R5c's).
+
+**Unverified edges.**
+- TLS was not tried against real hosts. webpki-roots is not the JDK's cacerts; HTTP/2 is never used, and neither is it
+  by `HttpURLConnection`.
+- CPU time assumes `USER_HZ` is 100.
+- PID 1 in a container ignores SIGTERM without a handler. R6's compose file needs `init: true` (or tini), or `docker
+  stop` waits 10 s and kills.
+- A source stuck in a blocking read past its 20 s keeps its thread until the read times out (at most 15 s more).
+- On a Mac without `TZ`, the journal stamps and default zone are UTC where Kotlin's are local.
+- `next_run` counts from the monotonic clock, as Kotlin's `getDelay`.
+
+**What R5b plugs into.** Replace the bodies of `SteamSource`, `PsnSource`, `NintendoSource` and `XboxSource` in
+`playd-host::sources` (each returns `NOT_PORTED` after its first checks).
+- Each source's `collect(&mut self, ctx: &mut SourceContext, state: Option<JsonObject>) -> Result<Diff, CollectError>`
+  uses:
+  - `ctx.http` (`Box<dyn Http + Send>`; set `min_spacing_ms: 1000` for PSN and Nintendo);
+  - `ctx.secrets` (`HostSecrets`: `get`, `put`, `has`);
+  - `ctx.now()`, `ctx.clock()`, `ctx.log()` and `ctx.is_cancelled()`;
+  - `ctx.art.add(...)` for artwork hints;
+  - for PSN and Xbox, `ctx.ach.psn = Some(PsnHandoff { access, titles, now })` and `ctx.ach.xbox = Some(XboxHandoff {
+    titles, xuid, remaining, now })`, plus `ctx.ach.add(row)` for Xbox's achievement rows.
+- `CollectError::Source(msg)` is a `SourceException`. `Unexpected(class)` is anything else; `?` on a `SourceException`
+  converts.
+- The run already handles the PSN force (`with_force_next`), commits, stores the hand-overs, art hints and ach rows
+  (through `phases::commit_ach_rows`, which R5c fills), and writes the `runs` row.
+- Test each through `collect::run_with` with a fake `MakeHttp`, as `examples/host_probe.rs` does for EA.
+
+**What R5c plugs into.**
+- `playd-host::phases`: `achievements(&mut Phase, Option<PsnHandoff>, Option<XboxHandoff>) -> Result<i32, String>`,
+  `sgdb(&mut Phase) -> Result<(), String>`, `igdb(&mut Phase) -> Result<i32, String>` and `commit_ach_rows(&dyn Host,
+  &[AchRow])`.
+- `Phase { host, http, rx_so_far, wall_left_ms, now }`. `Err` is the Java class name the run logs. Each module's doc
+  comment lists the R2c/R2d parts to wrap.
+- A real `Catalogue` for `ServerHost` (replacing `server_host::Unavailable`), as R4d's notes describe, and
+  `Host::replay_cover` (`ReplayCover`).
+- `DiscoverStore.refresh`/`due` go inside `igdb`.
+
+**Checks.**
+- In rust/: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (625
+  passed) and `cargo deny check` passed.
+- In android/ with JDK 17: `./gradlew -Pplayd.serverOnly=true :core:test :server:test :server:golden` passed (791 core
+  passed, 11 skipped; 31 server passed). Regeneration left the corpus unchanged.
+- `python3 rust/golden/api/run.py` matched 1,987 cases (1,011 home, 957 SHIELD, five saved, 14 unprovisioned).
+- The new `python3 rust/golden/host/run.py` matched:
+  - secrets in four write/read directions (raw and passphrase keys, each side writing for the other);
+  - 29 CLI commands (stdout, stderr and exit codes, then each store read by both sides);
+  - 46 scheduler cases (10 first delays, 36 booking sequences);
+  - one collect run with Steam, PSN, Nintendo, Xbox, EA and the fake source at a fixed clock with scripted EA answers.
+    It compared 17 tables, the log, the requests, the bookings and the secrets afterwards. JSON is compared by value
+    (org.json writes keys in hash order) and derive's own timings are masked.
+- No device, real credential, user database, Keychain or live source was used. Secret values were compared by SHA-256
+  and never printed.
