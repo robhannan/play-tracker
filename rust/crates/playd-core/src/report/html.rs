@@ -946,7 +946,17 @@ fn want_section(sb: &mut String, data: &ReportData, today: LocalDate) {
                 ..entry.clone()
             };
             let upcoming = want_to_play::upcoming(entry, &data.want_releases, today);
-            want_row(sb, &dropped, game, shown.as_ref(), upcoming.as_deref());
+            // A game marked played by hand (Play again) opens its played page, not the Start Playing one.
+            let played = game
+                .is_none()
+                .then(|| {
+                    entry
+                        .igdb_id
+                        .and_then(|i| data.played_games.iter().find(|p| p.played && p.igdb_id == i))
+                })
+                .flatten()
+                .map(|p| p.page_key());
+            want_row(sb, &dropped, game, played, shown.as_ref(), upcoming.as_deref());
         }
         sb.a(r#"</div><div id="want-status" role="status"></div>"#);
     }
@@ -959,7 +969,7 @@ pub fn want_results(hits: &[IgdbCandidate]) -> String {
     for hit in hits {
         let choice = want_to_play::from_hit(hit);
         let cover = choice.cover();
-        want_row(&mut sb, &choice, None, cover.as_ref(), None);
+        want_row(&mut sb, &choice, None, None, cover.as_ref(), None);
     }
     sb
 }
@@ -968,6 +978,7 @@ fn want_row(
     sb: &mut String,
     choice: &WantToPlay,
     game: Option<&ReportGame>,
+    played: Option<KeyRef>,
     art: Option<&ArtRef>,
     upcoming: Option<&str>,
 ) {
@@ -981,7 +992,8 @@ fn want_row(
     }
     sb.a(r#"<div class="gb"><span class="gname">"#);
     let key = choice.page_key();
-    name_link(sb, game, &choice.title, if choice.add { None } else { Some(&key) });
+    let link = played.as_ref().unwrap_or(&key);
+    name_link(sb, game, &choice.title, if choice.add { None } else { Some(link) });
     sb.a("</span>");
     if let Some(y) = choice.year {
         sb.a(format!(r#"<span class="muted small">{y}</span>"#));

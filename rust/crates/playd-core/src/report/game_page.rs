@@ -157,11 +157,12 @@ pub fn render(d: &GameDetail, csrf: &str, zone: &Zone) -> String {
         .a(esc(&igdb_id::search_url(&g.name)))
         .a(r#"" target="_blank" rel="noopener noreferrer">Search IGDB</a></section>"#);
         }
+        // A played game's own key first: Play again can give it a Start Playing pick too.
         if let Some(key) = d
-            .wanted
+            .historical
             .as_ref()
-            .map(|w| w.page_key())
-            .or_else(|| d.historical.as_ref().map(|h| h.artwork_entry().page_key()))
+            .map(|h| h.artwork_entry().page_key())
+            .or_else(|| d.wanted.as_ref().map(|w| w.page_key()))
         {
             let keys = esc(&html::keys_json(&[ReportKey::new(
                 &key.source,

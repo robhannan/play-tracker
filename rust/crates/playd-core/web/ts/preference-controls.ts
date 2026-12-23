@@ -1,5 +1,5 @@
 // Shared by game details and the toolbar prompt. Each caller owns its save and rollback.
-type PrefName = "rating" | "favourite" | "bookmark";
+type PrefName = "rating" | "favourite";
 
 function preferenceControls(buttons: NodeListOf<HTMLButtonElement>) {
   function sparkle(container: HTMLElement, delay: number): void {
@@ -21,7 +21,6 @@ function preferenceControls(buttons: NodeListOf<HTMLButtonElement>) {
       const value = Number(b.value);
       const pressed = value <= n;
       b.setAttribute("aria-pressed", String(pressed));
-      if (pref === "bookmark") return;
       const icon = b.querySelector("svg")!;
       icon.getAnimations?.().forEach((a) => a.cancel());
       b.querySelectorAll(".pref-spark").forEach((spark) => spark.remove());

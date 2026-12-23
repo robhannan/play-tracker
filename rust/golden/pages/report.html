@@ -3298,8 +3298,6 @@ function preferenceControls(buttons) {
             const value = Number(b.value);
             const pressed = value <= n;
             b.setAttribute("aria-pressed", String(pressed));
-            if (pref === "bookmark")
-                return;
             const icon = b.querySelector("svg");
             icon.getAnimations?.().forEach((a) => a.cancel());
             b.querySelectorAll(".pref-spark").forEach((spark) => spark.remove());

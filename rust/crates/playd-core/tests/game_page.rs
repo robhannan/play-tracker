@@ -764,9 +764,25 @@ fn saved_games_offer_drop_and_artwork_without_tracking_or_preferences() {
     let html = page(&w.detail(detail().now, Some(portal()), GameArt::default()));
     has(&html, &["Watch trailer</a>", "id=\"about\""]);
     let mut tracked = detail();
-    assert!(!body(&page(&tracked)).contains("data-act=\"want\""));
+    let off = page(&tracked);
+    has(
+        &off,
+        &[
+            "id=\"playagain\"",
+            "title=\"Play again · Add to Start Playing\" aria-pressed=\"false\"",
+            "&quot;add&quot;:true",
+        ],
+    );
+    assert!(!body(&off).contains("data-act=\"want\""));
     tracked.wanted = Some(w);
-    has(&page(&tracked), &[">Drop from Start Playing</button>", "Play history"]);
+    has(
+        &page(&tracked),
+        &[
+            "title=\"Play again · On Start Playing\" aria-pressed=\"true\"",
+            "Play history",
+        ],
+    );
+    assert!(!body(&page(&tracked)).contains("Drop from Start Playing"));
 }
 
 #[test]
@@ -796,7 +812,7 @@ fn historical_ratings_and_completion_use_the_played_key() {
             "start|7",
             "class=\"toast\"",
             r##"<div class="tools"><a href="#story">"##,
-            "data-pref=\"bookmark\"",
+            "id=\"playagain\" data-choice=\"{&quot;add&quot;:true,&quot;igdbId&quot;:7,&quot;title&quot;:&quot;Game&quot;}\"",
             r##"<details class="more"><summary aria-label="More actions">•••</summary><div><a href="#art" aria-haspopup="dialog">Change artwork</a>"##,
             r#"Change artwork</a><button type="button" class="quiet" data-unplay="7">Remove from played</button><span class="unplay-ask""#,
             "data-unplay-yes>Remove</button>",
