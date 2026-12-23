@@ -5259,3 +5259,64 @@ own title counted as a game (`plan_sends_game_days_only_…`); the receiver chan
 receiver fix is for this); the colours, the title bar and the wrap at exactly 40/50 characters; that FBI installs the CIA and the
 HOME Menu shows the icon. Nothing has run on a console; the SHIELD, the TV and the 3DS were not touched.
 
+
+### WP17 · S4 · The CIA hung on the boot logo (2026-12-23)
+
+**Seen.** On the user's 3DS XL (Luma3DS), the installed CIA showed the "homebrew" boot logo (`Logo: Homebrew` in the RSF)
+and never drew its screen; no Luma crash screen. Attaching devkitARM gdb to Rosalina's debugger (`target extended-remote
+<3ds-ip>:4003`) crashed Rosalina itself (data abort) and the console had to shut down: don't use the console's debugger.
+
+**Emulator.** Azahar 2127.1.1 (portable, in a temp folder) runs both the `.3dsx` and the installed CIA past start-up to the
+main screen (title bar, colours, the `ptm:play` calls Azahar leaves unimplemented). So the code and the CIA's exheader start
+fine; the hang is something only the console does.
+
+**Likely cause, not confirmed on the console.** The app opened services and read its save and the play history before
+presenting its first frame, so any wait there leaves the boot logo up. libctru's `srvGetServiceHandle` blocks by default
+while a service's port is full (session limit), and Azahar has no such limit; `ptm:play` (the Activity Log's service, with
+few sessions) is the prime suspect.
+
+**Fix** (`apps/3ds/src/ui.rs`). `srvSetBlockingPolicy(true)` before any service is opened, so a busy service is an error
+(and a busy `ptm:play` falls back to `PlayHistory.dat` in PTM's save, which the RSF already allows); and the screens are
+presented first, with each start-up step on the bottom screen ("Opening the app's save data…", "Reading the play
+history…"), so if anything else stalls on the console the screen says where. Checked: `build.sh test` (29 pass), fmt,
+clippy for the 3DS target, and the CIA in Azahar reaching the main screen. The console run is the real check.
+
+**Cause found on the console: the RSF's `Dependency` list.** The fix above still hung on the logo, so the hang was before
+`main`. The same build as a `.3dsx` (Homebrew Launcher) reached the main screen on the console (clock right, 1,100 pending
+days, as on the Mac), so the code was fine and the exheader was not. Five test CIAs (own unique ids 0xFA7D4–0xFA7D8), each
+dropping one part of the RSF: FS access plus the PTM save id; save size 0; the `Dependency` list; the services the app adds;
+all four. Only the one without the `Dependency` list started. The list is gone from `meta/playd.rsf` (every service the app
+uses runs from boot; homebrew RSFs normally have none). The memory mappings and New 3DS settings from the usual homebrew
+template made no difference ("Playd test" CIA).
+
+**Second console-only difference: an unformatted save is 0xC8A04555** (FS, invalid state, description 341), where Azahar
+gives 0xC8A04554; the app formatted only on the latter and stopped with "Couldn't read the app's save data". `sys.rs` now
+formats on either full code and nothing else. The installed CIA then reached the main screen with no error. The
+start-up screens above stay (the screen says where any later stall is); the non-blocking service policy did not (below).
+
+**Getting builds onto the console.** FBI's remote install (Receive URLs over the network) failed twice with 0xD8A0A028 (HTTP
+invalid state), clock right or wrong. ftpd (already on the card, port 5000) works: `curl -T out/Playd.cia
+ftp://<3ds-ip>:5000/cias/`, read back and compared, then install in FBI.
+
+**Pairing and the first upload, four more console-only problems** (each fixed in turn, the CIA sent with ftpd):
+- *X froze the console, the `.3dsx` too:* opening `soc:U` (for the console's address, to suggest Playd's) was the first
+  suspect and is gone (the address box starts at `http://192.168.1.`), but the freeze was in the keyboard launch.
+- *The keyboard launch froze with libctru's own `swkbdInputText` as well* (FBI's keyboard worked): the app had set
+  `srvSetBlockingPolicy(true)` (above), and libctru's APT code opens an `APT:U` session per command, which may find the
+  port full while an applet starts. Removed; libctru's default (wait) stays. The keyboard is libctru's `swkbdInputText`
+  now, not ctru-rs's Rust copy, which never sets the initial text's offset (the address box came up empty).
+- *Then a data abort* (Luma's screen, FAR 0x1F4C7800, PC in libctru's `aptConvertScreenForCapture`): starting an applet
+  captures the screen and reads the displayed framebuffer from VRAM, which the RSF didn't map. `MemoryMapping:
+  1f000000-1f5fffff:r`, as in the usual homebrew template.
+- *Pairing then failed at the body* (0xD8A0A003 from `httpcAddPostDataRaw`): `httpcInit(0)` gives http:C no shared memory,
+  and a real 3DS puts a request body there. 256 KiB now (a batch of 200 days is about 60 KB; a larger body is an error).
+- Also: the console font has no "…", so the screens say "...".
+
+**Result on the console (2026-12-23 16:51).** Paired with the SHIELD (`http://192.168.1.40:8473`, code from "Pair 3DS");
+the upload sent 1,100 game days, 1,100 stored, 0 already there; pending 0 after. 2 titles had no name in the console's
+cache (the Mac's backup run had 6). The 3DS clock had jumped to 2038 and 2050 before this and was set right; the
+2038/2050 events are dropped as after the history's last day.
+
+**Open.** A clock set far ahead at upload time would set `sent_through` ahead and block later uploads as "clock behind":
+compare with the receiver's clock (its HTTP `Date`) before sending. The test titles ("Playd test", "Playd A"–"E",
+unique ids 0xFA7D3–0xFA7D8) can be deleted in FBI.

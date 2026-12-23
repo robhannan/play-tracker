@@ -81,11 +81,10 @@ Keys: **A** upload now, **X** pair (keyboard for Playd's address, starting from 
 | Play history | Service `ptm:play`: GetPlayHistoryStart (header `0x08080000` → start), GetPlayHistoryLength (`0x08090000` → length), GetPlayHistory (`0x08070082`: start index, count, write buffer `count*12` bytes → end index), read in chunks of 2,048 events from the ring of 73,000. The same 12-byte events as `PlayHistory.dat`. | `ptm:play` |
 | … fallback | `PlayHistory.dat` in PTM's system save `00010022` (`ARCHIVE_SYSTEM_SAVEDATA2` 0x1234567C, then 0x8; binary path `{NAND, 0x00010022}`); header u32 start, u32 count, then the ring. | `SystemSaveDataId1: 0x00010022`, `CategorySystemApplication` |
 | Name cache | Shared extdata `0x00048000F000000B` on NAND: `ARCHIVE_SHARED_EXTDATA` (7), binary path `{NAND, 0xF000000B, 0x00048000}`, files `/user/idbt.dat` and `/user/idb.dat` (then `/idbt.dat`, `/idb.dat`). FS decrypts and unwraps the DIFF containers and the VSXE directory. | `CategorySystemApplication`, `CategoryHomeMenu`, `CategoryFileSystemTool`, `CtrNandRo` |
-| App state | Own save (`ARCHIVE_SAVEDATA`), file `/playd.state` (text: address, token, position, last upload), committed with `ARCHIVE_ACTION_COMMIT_SAVE_DATA`; formatted on first use when FS says "not formatted" (0xC8A04554), never on other errors. | `SaveDataSize: 256K` |
+| App state | Own save (`ARCHIVE_SAVEDATA`), file `/playd.state` (text: address, token, position, last upload), committed with `ARCHIVE_ACTION_COMMIT_SAVE_DATA`; formatted on first use when FS says "not formatted" (0xC8A04554 in Azahar, 0xC8A04555 on a real 3DS), never on other errors. | `SaveDataSize: 256K` |
 | HTTP | `http:C` (httpc): POST, `Content-Type: application/json`, `Authorization: Bearer …`, keep-alive off, 15 s to the status line and per read, answers up to 64 KiB. | `http:C` |
 | Wi-Fi | `ac:u` ACU_GetStatus: 0 off, 1 not connected, 2/3 connected. | `ac:u` |
 | Clock | `osGetTime()` (ms since 1900, console local time). Uploads refused before 2011-02-26 or behind the last upload, and while the history ends on or before the last day sent. | – |
-| Console address | `soc:U` `gethostid`, only to suggest Playd's address when pairing. | `soc:U` |
 
 **Why not libctru's `PTMPLAYS_*`:** libctru 2.7.1 added them (2025-11), but its `ptmPlaysInit` asks the service manager
 for `"ptm:plays"`, nine characters; service names are at most eight, and the service is `ptm:play` (Azahar, Panda3DS,
