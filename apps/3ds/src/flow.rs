@@ -2,8 +2,8 @@
 //!
 //! - [`System`]: what the console gives us (play history, name cache, save data, HTTP, clock, Wi-Fi); `sys.rs` is the
 //!   real one, the tests use a fake.
-//! - [`Planner`]: turns the history and name cache into `import:3ds` observations and says how far it got. The shared
-//!   crate `rust/crates/playd-3ds` implements it in S3b; until then [`NotYet`] says so.
+//! - [`Planner`]: turns the history and name cache into `import:3ds` observations and says how far it got;
+//!   `planner::Shared` is the one over the shared crate `rust/crates/playd-3ds`.
 
 use crate::clock::{Now, clock_problem};
 use crate::pairing;
@@ -107,31 +107,29 @@ pub trait System {
 pub struct Plan {
     /// JSON arrays of observations, each one `POST /v1/observations` body.
     pub batches: Vec<Vec<u8>>,
-    /// The position to keep once every batch is stored.
-    pub new_position: String,
-    /// Days (title-days) in the plan, for the status line.
+    /// The position to keep once every batch is stored (None: nothing to keep yet, an empty history).
+    pub new_position: Option<String>,
+    /// Game days (title-days) in the plan, for the status line.
     pub days: usize,
+    /// Titles in the plan, and how many of them the name cache doesn't name (sent with `"title":null`).
+    pub titles: usize,
+    pub unnamed: usize,
+    /// Why the name cache couldn't be used, when it couldn't (every title is then sent without a name).
+    pub names_problem: Option<String>,
 }
 
-/// The upload logic; S3b implements it with the shared crate.
+/// The upload logic (`planner::Shared` over the shared crate). An `Err` is a message for the user, and nothing is sent.
 pub trait Planner {
     /// Days that the next upload would send (complete days after `position`), for the status screen.
     fn pending_days(&self, history: &History, position: Option<&str>, now: Now) -> Result<usize, String>;
-    fn plan(&self, history: &History, names: &NameCache, position: Option<&str>, now: Now) -> Result<Plan, String>;
-}
-
-/// The planner until the shared crate is plugged in (S3b).
-pub struct NotYet;
-
-const NOT_YET: &str = "The upload logic arrives with the shared playd-3ds crate (WP17 S3b).";
-
-impl Planner for NotYet {
-    fn pending_days(&self, _: &History, _: Option<&str>, _: Now) -> Result<usize, String> {
-        Err(NOT_YET.into())
-    }
-    fn plan(&self, _: &History, _: &NameCache, _: Option<&str>, _: Now) -> Result<Plan, String> {
-        Err(NOT_YET.into())
-    }
+    /// `names` is None when the name cache couldn't be read; the days are still sent, without names.
+    fn plan(
+        &self,
+        history: &History,
+        names: Option<&NameCache>,
+        position: Option<&str>,
+        now: Now,
+    ) -> Result<Plan, String>;
 }
 
 /// Reads the state; a missing file is an empty state, an unreadable one an error (never overwritten silently).
@@ -177,7 +175,12 @@ pub fn pair(sys: &mut dyn System, state: &mut AppState, address: &str, code: &st
             *state = next;
             Ok(format!("Paired with {address}."))
         }
-        401 => Err("Wrong or expired code. Make a new one in Playd and try again.".into()),
+        401 => Err(
+            "Wrong or expired code: get a new one in Playd (Settings, This server, or the SHIELD's status screen) and \
+             try again."
+                .into(),
+        ),
+        429 => Err("Too many tries: wait a minute, then try again.".into()),
         404 => Err(format!("{address} doesn't know pairing: is it Playd, and up to date?")),
         s => Err(format!("Playd answered {s}: {}", snippet(&body))),
     }
@@ -188,9 +191,54 @@ pub struct Uploaded {
     pub days: usize,
     pub stored: u64,
     pub duplicates: u64,
+    /// Titles sent without a name (`"title":null`).
+    pub unnamed: usize,
+    /// Why the name cache couldn't be used, when it couldn't.
+    pub names_problem: Option<String>,
 }
 
-/// Uploads what's new. The position moves only after every batch is stored, so a failure resends next time.
+impl Uploaded {
+    /// The first line after an upload: what was sent.
+    pub fn headline(&self) -> String {
+        if self.days == 0 {
+            "Nothing new: every finished day is already in Playd. (Today is sent once it's over.)".to_string()
+        } else {
+            format!(
+                "Done: {} game days sent, {} stored, {} already there.",
+                self.days, self.stored, self.duplicates
+            )
+        }
+    }
+
+    /// What the user should know about names, if anything.
+    pub fn note(&self) -> Option<String> {
+        if let Some(p) = &self.names_problem {
+            Some(format!(
+                "{p}, so games were sent without names: Playd shows their title ids."
+            ))
+        } else if self.unnamed > 0 {
+            Some(format!(
+                "{} title(s) have no name on the console (homebrew, mostly): Playd shows their title ids, and you \
+                 can hide them there.",
+                self.unnamed
+            ))
+        } else {
+            None
+        }
+    }
+
+    /// The whole message after an upload (the Mac runner's; the console shows the two parts in their colours).
+    #[cfg_attr(target_os = "horizon", allow(dead_code))]
+    pub fn message(&self) -> String {
+        match self.note() {
+            Some(n) => format!("{}\n\n{n}", self.headline()),
+            None => self.headline(),
+        }
+    }
+}
+
+/// Uploads what's new. The position moves only after every batch is stored, so a failure resends next time (the
+/// receiver counts the repeats as duplicates). A refused token (401/403) is forgotten, so the app asks to pair again.
 pub fn upload(sys: &mut dyn System, planner: &dyn Planner, state: &mut AppState) -> Result<Uploaded, String> {
     let (Some(address), Some(token)) = (state.address.clone(), state.token.clone()) else {
         return Err("Not paired yet: press X to pair with Playd.".into());
@@ -203,19 +251,22 @@ pub fn upload(sys: &mut dyn System, planner: &dyn Planner, state: &mut AppState)
     let history = sys
         .history()
         .map_err(|e| format!("Couldn't read the play history: {e}"))?;
-    let names = sys
-        .name_cache()
-        .map_err(|e| format!("Couldn't read the name cache: {e}"))?;
-    let plan = planner.plan(&history, &names, state.position.as_deref(), now)?;
+    let (names, names_problem) = match sys.name_cache() {
+        Ok(n) => (Some(n), None),
+        Err(e) => (None, Some(format!("Couldn't read the name cache ({e})"))),
+    };
+    let plan = planner.plan(&history, names.as_ref(), state.position.as_deref(), now)?;
     let url = pairing::observations_url(&address);
     let mut done = Uploaded {
         days: plan.days,
+        unnamed: plan.unnamed,
+        names_problem: names_problem.or(plan.names_problem),
         ..Uploaded::default()
     };
     for (i, batch) in plan.batches.iter().enumerate() {
         let (status, body) = sys.post(&url, Some(&token), batch).map_err(|e| {
             format!(
-                "Couldn't reach Playd at {address} (batch {} of {}): {e}",
+                "Couldn't reach Playd at {address} (request {} of {}): {e}. Nothing is lost: try again later.",
                 i + 1,
                 plan.batches.len()
             )
@@ -225,15 +276,30 @@ pub fn upload(sys: &mut dyn System, planner: &dyn Planner, state: &mut AppState)
                 done.stored += pairing::json_number_field(&body, "stored").unwrap_or(0);
                 done.duplicates += pairing::json_number_field(&body, "duplicates").unwrap_or(0);
             }
-            401 | 403 => return Err(format!("Playd refused the token ({status}): press X to pair again.")),
-            s => return Err(format!("Playd answered {s}: {}", snippet(&body))),
+            401 | 403 => {
+                let mut next = state.clone();
+                next.token = None;
+                let saved = sys.save_state(&next.encode());
+                *state = next;
+                let mut message = format!("Playd refused this 3DS ({status}): press X to pair again.");
+                if let Err(e) = saved {
+                    message += &format!(" (Couldn't save that: {e}.)");
+                }
+                return Err(message);
+            }
+            s => {
+                return Err(format!(
+                    "Playd answered {s}: {}. Nothing is lost: try again later.",
+                    snippet(&body)
+                ));
+            }
         }
     }
     let mut next = state.clone();
-    next.position = Some(plan.new_position);
+    next.position = plan.new_position.or(next.position);
     next.last_upload_minutes = Some(now.minutes_since_2000);
     next.last_summary = Some(format!(
-        "{}: {} days, {} new, {} already there",
+        "{}: {} days, {} stored, {} already there",
         now.display(),
         done.days,
         done.stored,
@@ -319,6 +385,10 @@ mod tests {
         replies: Vec<(u16, &'static str)>,
         posts: Vec<(String, Option<String>, Vec<u8>)>,
         save_fails: bool,
+        /// None: the two-event history below.
+        history: Option<History>,
+        /// None: the name cache can't be read.
+        names: Option<NameCache>,
     }
 
     impl Fake {
@@ -332,6 +402,11 @@ mod tests {
                 replies: vec![],
                 posts: vec![],
                 save_fails: false,
+                history: None,
+                names: Some(NameCache {
+                    idbt: vec![2, 0, 0, 0],
+                    idb: vec![0; 4],
+                }),
             }
         }
     }
@@ -346,6 +421,9 @@ mod tests {
 
     impl System for Fake {
         fn history(&mut self) -> Result<History, SysError> {
+            if let Some(h) = &self.history {
+                return Ok(h.clone());
+            }
             let mut entries = event(0x0004000000055D00, 6_000_000, 0);
             entries.extend(event(0x0004000000055D00, 6_000_090, 1));
             Ok(History {
@@ -354,10 +432,7 @@ mod tests {
             })
         }
         fn name_cache(&mut self) -> Result<NameCache, SysError> {
-            Ok(NameCache {
-                idbt: vec![2, 0, 0, 0],
-                idb: vec![0; 4],
-            })
+            self.names.clone().ok_or(SysError::code("open", 0xC8804478))
         }
         fn load_state(&mut self) -> Result<Option<Vec<u8>>, SysError> {
             Ok(self.state.clone())
@@ -372,6 +447,9 @@ mod tests {
         fn post(&mut self, url: &str, token: Option<&str>, body: &[u8]) -> Result<(u16, Vec<u8>), SysError> {
             self.posts.push((url.into(), token.map(str::to_string), body.to_vec()));
             let (s, b) = self.replies.remove(0);
+            if s == 0 {
+                return Err(SysError::code("httpc", 0xD840A02B));
+            }
             Ok((s, b.as_bytes().to_vec()))
         }
         fn now(&self) -> Now {
@@ -387,12 +465,13 @@ mod tests {
         fn pending_days(&self, _: &History, _: Option<&str>, _: Now) -> Result<usize, String> {
             Ok(2)
         }
-        fn plan(&self, h: &History, _: &NameCache, position: Option<&str>, _: Now) -> Result<Plan, String> {
+        fn plan(&self, h: &History, _: Option<&NameCache>, position: Option<&str>, _: Now) -> Result<Plan, String> {
             assert_eq!(position, Some("old"));
             Ok(Plan {
                 batches: vec![b"[1]".to_vec(), b"[2]".to_vec()],
-                new_position: h.len().to_string(),
+                new_position: Some(h.len().to_string()),
                 days: 2,
+                ..Plan::default()
             })
         }
     }
@@ -458,7 +537,8 @@ mod tests {
             Uploaded {
                 days: 2,
                 stored: 5,
-                duplicates: 1
+                duplicates: 1,
+                ..Uploaded::default()
             }
         );
         assert_eq!(sys.posts.len(), 2);
@@ -482,12 +562,114 @@ mod tests {
         assert_eq!(state, paired());
         assert_eq!(sys.state, None);
 
-        sys.replies = vec![(403, "")];
+        // A network error on the second request: the same, and the message says to try later.
+        sys.replies = vec![(200, r#"{"stored":3,"duplicates":0}"#), (0, "")];
+        let e = upload(&mut sys, &TwoBatches, &mut state).unwrap_err();
         assert!(
-            upload(&mut sys, &TwoBatches, &mut state)
-                .unwrap_err()
-                .contains("pair again")
+            e.contains("Couldn't reach Playd") && e.contains("try again later"),
+            "{e}"
         );
+        assert_eq!(state, paired());
+        assert_eq!(sys.state, None);
+    }
+
+    #[test]
+    fn a_refused_token_is_forgotten_so_the_app_asks_to_pair_again() {
+        for status in [401, 403] {
+            let mut sys = Fake::new();
+            sys.replies = vec![(status, "")];
+            let mut state = paired();
+            assert!(
+                upload(&mut sys, &TwoBatches, &mut state)
+                    .unwrap_err()
+                    .contains("press X to pair again")
+            );
+            assert_eq!(state.token, None);
+            assert_eq!(state.position.as_deref(), Some("old"), "the position stays");
+            assert_eq!(load(&mut sys).unwrap(), state);
+            assert!(
+                upload(&mut sys, &TwoBatches, &mut state)
+                    .unwrap_err()
+                    .contains("Not paired")
+            );
+        }
+    }
+
+    #[test]
+    fn pairing_too_often_says_wait_a_minute() {
+        let mut sys = Fake::new();
+        sys.replies = vec![(429, r#"{"error":"too many tries"}"#)];
+        let e = pair(&mut sys, &mut AppState::default(), "192.168.1.20", "ABCDEFGH").unwrap_err();
+        assert!(e.contains("wait a minute"), "{e}");
+    }
+
+    /// The real planner over the made-up golden history: first upload, nothing new, then a new day.
+    #[test]
+    fn uploads_with_the_shared_crate() {
+        use crate::planner::Shared;
+        use crate::planner::tests::{at, golden_history, golden_names};
+        let mut sys = Fake::new();
+        sys.history = Some(golden_history());
+        sys.names = Some(golden_names());
+        sys.now = at(2026, 12, 23);
+        let mut state = paired();
+        state.position = None;
+        sys.replies = vec![(200, r#"{"stored":10,"duplicates":0}"#)];
+        let done = upload(&mut sys, &Shared, &mut state).unwrap();
+        assert_eq!((done.days, done.stored, done.unnamed), (10, 10, 1));
+        assert!(done.message().contains("1 title(s) have no name"), "{}", done.message());
+        assert_eq!(state.position.as_deref(), Some("2014-12-31"));
+        assert_eq!(sys.posts.len(), 1);
+
+        let done = upload(&mut sys, &Shared, &mut state).unwrap();
+        assert_eq!(done.days, 0);
+        assert!(done.message().starts_with("Nothing new"));
+        assert_eq!(sys.posts.len(), 1, "nothing to post");
+
+        // The name cache can't be read: still sent, every title without a name, and the message says so.
+        sys.names = None;
+        state.position = Some("2013-02-10".into());
+        sys.replies = vec![(200, r#"{"stored":0,"duplicates":4}"#)];
+        let done = upload(&mut sys, &Shared, &mut state).unwrap();
+        assert_eq!((done.days, done.duplicates, done.unnamed), (4, 4, 2));
+        assert!(
+            done.message().contains("Couldn't read the name cache"),
+            "{}",
+            done.message()
+        );
+        let body = String::from_utf8(sys.posts[1].2.clone()).unwrap();
+        assert_eq!(body.matches("\"title\":null").count(), 4);
+        assert_eq!(state.position.as_deref(), Some("2014-12-31"));
+
+        // The clock went back behind what was sent: nothing is posted and the position stays.
+        state.position = Some("2015-01-01".into());
+        let e = upload(&mut sys, &Shared, &mut state).unwrap_err();
+        assert!(e.contains("Set the date and time"), "{e}");
+        assert_eq!(sys.posts.len(), 2);
+        assert_eq!(state.position.as_deref(), Some("2015-01-01"));
+    }
+
+    #[test]
+    fn a_failed_request_of_a_long_upload_keeps_the_position() {
+        use crate::planner::Shared;
+        use crate::planner::tests::{at, long_history};
+        let mut sys = Fake::new();
+        sys.history = Some(long_history(450));
+        sys.now = at(2026, 12, 23);
+        let mut state = paired();
+        state.position = None;
+        sys.replies = vec![(200, r#"{"stored":200}"#), (200, r#"{"stored":200}"#), (503, "busy")];
+        assert!(upload(&mut sys, &Shared, &mut state).is_err());
+        assert_eq!(sys.posts.len(), 3);
+        assert_eq!(state.position, None);
+        sys.replies = vec![
+            (200, r#"{"duplicates":200}"#),
+            (200, r#"{"duplicates":200}"#),
+            (200, r#"{"stored":50}"#),
+        ];
+        let done = upload(&mut sys, &Shared, &mut state).unwrap();
+        assert_eq!((done.days, done.stored, done.duplicates), (450, 50, 400));
+        assert_eq!(state.position.as_deref(), Some("2021-03-25"));
     }
 
     #[test]
@@ -521,11 +703,7 @@ mod tests {
                 .contains("Not connected")
         );
         assert!(sys.posts.is_empty());
-        assert!(
-            upload(&mut Fake::new(), &NotYet, &mut paired())
-                .unwrap_err()
-                .contains("S3b")
-        );
+        assert!(sys.state.is_none());
     }
 
     #[test]

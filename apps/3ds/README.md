@@ -4,14 +4,16 @@ A homebrew app for a 3DS running Luma3DS. It reads the console's play history an
 posts `import:3ds` `daily` observations to Playd's receiver over plain HTTP on the LAN (WP17; formats in
 `docs/LEGACY-CONSOLES.md`, "3DS"). Written in Rust with [ctru-rs](https://github.com/rust3ds/ctru-rs).
 
-Status (S3a): the app skeleton and all system access. The upload logic (history → days, names, observation JSON, "what's
-new since the last upload") comes from the shared crate `rust/crates/playd-3ds` in S3b; until then A says so.
+Status (S3b, 2026-12-23): complete on the Mac. The upload logic (history → days, names, observation JSON, what's new since
+the last upload) is the shared crate `rust/crates/playd-3ds`, the same code `tools/import-3ds` runs. The whole flow has
+been run end to end on the Mac against a real Playd server (`e2e.py`, below); nothing has run on a console yet.
 
 ## Build
 
 ```sh
 apps/3ds/build.sh        # out/Playd.3dsx and out/Playd.cia
 apps/3ds/build.sh test   # the portable tests on the Mac (cargo test)
+python3 apps/3ds/e2e.py  # the app's flow against a real Playd server on this Mac (below)
 ```
 
 | Tool | Version | Where |
@@ -29,6 +31,15 @@ ctru-rs's CI names nightly-2025-07-25 as known good, but ctru-rs at 6c51d77 need
 lacks. The app is its own Cargo project, not part of `rust/`'s workspace (nightly, another target, `build-std`). On the
 Mac `cargo test` builds only the portable modules (ctru-rs is a dependency for `target_os = "horizon"` only).
 
+**On the Mac without a console (`e2e.py`).** On the Mac the `Playd` binary is a small runner (`src/host.rs`) that runs the
+same flow with files in place of the console's services and a plain socket in place of httpc:
+`Playd --state DIR (--history PTM_SAVE | --entries FILE) [--names F000000B_DIR] [--now "YYYY-MM-DD HH:MM"] pair ADDRESS
+CODE | upload | pending | entries OUT`. `e2e.py` builds `playd` from `rust/`, starts it on a free port with a temporary
+data directory and key, makes a pairing code as Settings' "Pair a 3DS" does, and runs the app through pairing, uploads,
+resends, new days, a wrong clock, a missing name cache and a revoked token, checking the server's database each time
+(made-up data from `rust/golden/3ds/input/`). `--real DIR` also uploads a real backup (`ptm-00010022.disa` and
+`f000000b/`) read only into a second throwaway server and prints only the totals. Everything is deleted afterwards.
+
 ## Install and run
 
 - **CIA (the real thing):** copy `out/Playd.cia` to the SD card and install it with FBI. Title id `000400000FA7D200`
@@ -43,6 +54,26 @@ Mac `cargo test` builds only the portable modules (ctru-rs is a dependency for `
 Keys: **A** upload now, **X** pair (keyboard for Playd's address, starting from the console's own network, then the
 8-character code Playd shows), **Y** check system access, **START** exit.
 
+## How uploads work
+
+- **What goes out:** one `import:3ds` `daily` observation per game and day (minutes in front, launches), the same rows as
+  `tools/import-3ds`. Games only (system apps, applets and the HOME Menu are left out). The history's last day is never
+  sent: it may not be over, and Playd keeps the first row of a day and drops any later one. So today goes out with the
+  first upload after a later day has some play.
+- **Where it got to:** the app keeps the last day it sent (`position=YYYY-MM-DD` in its state) and moves it only after
+  every request of an upload was answered 200. A failed upload (no network, Playd down) changes nothing: the next one
+  sends the same days, and Playd counts the repeats as "already there".
+- **Names:** from the console's name cache. A title the cache doesn't name (homebrew, mostly) is sent with no title;
+  Playd shows its title id, and you can hide it there. If the cache can't be read at all, the days are still sent
+  without names and the app says so.
+- **Requests:** at most 200 observations each (about 60 KB).
+- **The clock:** nothing is sent while the console's date is before 2011-02-26 (a reset clock), behind the last upload,
+  or while the play history ends on or before the last day already sent (the clock was set back). The message says to
+  set the date and time in System Settings.
+- **Answers:** 401 or 403 to an upload means Playd no longer accepts this 3DS (its token was replaced): the app forgets
+  the token and asks to pair again (the position is kept). Pairing: 401 is a wrong or expired code, 429 too many tries
+  (wait a minute).
+
 ## System access
 
 | What | How | Needs (RSF) |
@@ -53,7 +84,7 @@ Keys: **A** upload now, **X** pair (keyboard for Playd's address, starting from 
 | App state | Own save (`ARCHIVE_SAVEDATA`), file `/playd.state` (text: address, token, position, last upload), committed with `ARCHIVE_ACTION_COMMIT_SAVE_DATA`; formatted on first use when FS says "not formatted" (0xC8A04554), never on other errors. | `SaveDataSize: 256K` |
 | HTTP | `http:C` (httpc): POST, `Content-Type: application/json`, `Authorization: Bearer …`, keep-alive off, 15 s to the status line and per read, answers up to 64 KiB. | `http:C` |
 | Wi-Fi | `ac:u` ACU_GetStatus: 0 off, 1 not connected, 2/3 connected. | `ac:u` |
-| Clock | `osGetTime()` (ms since 1900, console local time). Uploads refused before 2011-02-26 or behind the last upload. | – |
+| Clock | `osGetTime()` (ms since 1900, console local time). Uploads refused before 2011-02-26 or behind the last upload, and while the history ends on or before the last day sent. | – |
 | Console address | `soc:U` `gethostid`, only to suggest Playd's address when pairing. | `soc:U` |
 
 **Why not libctru's `PTMPLAYS_*`:** libctru 2.7.1 added them (2025-11), but its `ptmPlaysInit` asks the service manager
@@ -64,30 +95,54 @@ doesn't implement these commands, so an emulator can't check them.
 
 ## On-device checklist
 
-Nothing here has run on a console yet; everything above is verified only by building (and the exheader read back with
-ctrtool 1.3.0). Install the CIA with FBI, start Playd, and note what each step shows (photo of the screen is fine):
+Nothing has run on a console yet: the system calls are verified only by building, and the upload flow on the Mac
+(`e2e.py`). Please go through this once and note what each step shows (a photo of the screen is fine). You need Playd
+running at home (the home server or the SHIELD) and the 3DS on the same Wi-Fi.
 
-1. **Start:** the top screen shows "Not paired", "Pending days: ? (N events in the history)". N should be close to
-   the backfill's count (19,842 on 2026-12-23, plus what's been played since). "? (history: …)" means both routes failed:
-   note the error.
-2. **Y, check system access** (bottom screen):
-   - `Clock: … ok`.
-   - `Wi-Fi: Connected` (with Wi-Fi on), `Off` with the switch off.
-   - `History: N events via ptm:play (start 0), 2011-07-02 … to <today>`. Report if it says `via the PTM save after
-     ptm:play failed: …` (the service route is refused: an RSF or Luma matter) or shows `end … after …` notes (the end
-     index means something else than assumed; harmless).
-   - `Names: idbt.dat 8200 B (194 titles), idb.dat 7159808 B` or similar sizes (idbt 8 + 512×16 bytes; idb 512×0x36A0).
-     A failure here gives the FS result code: try whether `/user/` is the right folder (the app already falls back to
-     the archive root).
-   - `Save data: ok, no state yet` on the first run.
-3. **X, pair:** with Playd showing a 3DS pairing code (S1), type the address and the code. Expect "Paired with
-   http://…:8473". A wrong code: "Wrong or expired code". Then exit with START, start Playd again: still paired (the save
-   data kept it; `Save data: ok, state N B` under Y).
-4. **A, upload:** before S3b it says the upload logic arrives with the shared crate. After S3b: "Done: N days, N new, 0
-   already there"; a second A sends nothing new or only duplicates.
-5. **Wi-Fi off, then A or X:** "Wi-Fi is off…". **Clock set to 2011-01-01, then A:** "Set the date and time…".
-6. **.3dsx (optional):** the same from the Homebrew Launcher, with "Test run (.3dsx): nothing is kept after exit."
-   on top.
+**Install.** Copy `Playd.cia` to the 3DS's SD card, start FBI, go to SD, select `Playd.cia`, "Install CIA". Playd
+appears on the HOME Menu (a blue Playd icon). Start it.
+
+**What it looks like.** The top screen has a magenta title bar across the whole width ("Playd for 3DS 0.1.0"). Colours:
+green for things that worked ("Paired with …", "Done: …", "… ok", "Connected"), yellow for something you can fix
+("Not paired: press X", the clock, Wi-Fi, a name note after an upload), red for failures ("FAILED …", errors), and the
+pending-days count bright when it is above 0. Messages wrap between words (top 50 columns, bottom 40). Note it if the
+colours don't show, a word is split across lines, or a blank line appears where one shouldn't (the console's own wrap
+at exactly 50 or 40 characters is the thing to watch).
+
+1. **First start.** The top screen says "Not paired: press X", "Last upload: never", "Pending days: N". N is the number
+   of game days the first upload will send: on 2026-12-23 the backup gave 1,100, so expect about that plus what you've
+   played since. If it says "Pending days: ? …", note the whole line.
+2. **Y, check system access** (bottom screen). Expect:
+   - `Clock: <today's date and time> ok`.
+   - `Wi-Fi: Connected`.
+   - `History: N events via ptm:play (start 0), 2011-… to <today>`. Note it if it says `via the PTM save after
+     ptm:play failed: …`.
+   - `Names: idbt.dat … B (… titles), idb.dat … B`. Note any `FAILED` line with its code.
+   - `Save data: ok, no state yet`.
+3. **Get a pairing code in Playd.** Home server: open the report, Settings, "This server", the Devices card, "Pair a
+   3DS". SHIELD: the Playd app's status screen, "Pair 3DS". It shows an 8-character code like `ABCD-EFGH`, the address
+   to type (like `192.168.1.20:8473`) and that it lasts 10 minutes.
+4. **X, pair.** The first keyboard starts with your network's address: complete it as Playd showed (just the address
+   and port; `http://` is added). Then type the code (capitals, spaces and the dash don't matter). Expect "Paired with
+   http://…:8473." To check the messages too (optional): a wrong code says "Wrong or expired code: get a new one in
+   Playd …", and more than 10 tries in a minute says "Too many tries: wait a minute, then try again."
+5. **A, first upload.** "Uploading…", then something like "Done: 1100 game days sent, 1100 stored, 0 already there.",
+   and below it "2 title(s) have no name on the console (homebrew, mostly) …". The top screen's "Last upload" now shows
+   the time and counts, and "Pending days: 0". In Playd, the report shows the 3DS games and the 3DS's "Last send".
+   Note how long the upload took (about 6 requests).
+6. **A again.** "Nothing new: every finished day is already in Playd. (Today is sent once it's over.)" Nothing is sent.
+7. **START, then start Playd again.** Still paired, "Last upload" kept (the save data works).
+8. **Clock message.** In System Settings set the date back a few days (for example to last week), play any game for a
+   minute, start Playd, press A. Expect, in yellow, "The clock (…) is behind the last upload … Set the date and time in
+   System Settings." or "… the clock went back. Set the date and time in System Settings, then upload again. Nothing was
+   sent." Set the clock right again and play any game for a minute: A then works as before. The minute played with the
+   wrong date is not sent.
+9. **Wi-Fi off, then A:** "Wi-Fi is off…".
+10. **The next day:** after playing something, A sends the previous day(s): "Done: N game days sent, N stored, 0 already
+    there."
+
+What to report: anything that differs from the above, any `FAILED` line or result code (`0x…`), and the counts of
+step 5.
 
 ## Layout
 
@@ -100,16 +155,13 @@ apps/3ds/
   meta/banner.png .wav   the HOME Menu banner (256×128 from brand/playd.png) and a quarter second of silence
   src/main.rs            entry point; the console modules build only for target_os = "horizon"
   src/flow.rs            the core flow: System and Planner traits, pair, upload, check (tested with a fake System)
+  src/planner.rs         the Planner over rust/crates/playd-3ds: days after the position, names, batches of 200
+  src/host.rs            the Mac runner: the flow over files and a socket, for e2e.py (not in the console build)
+  e2e.py                 the flow end to end against a real Playd server on this Mac
   src/state.rs           the state file format
   src/pairing.rs         address and code rules, pairing request and answer
   src/clock.rs           console clock and the 2011-02-26 rule
   src/sys.rs             the real System: ptm:play, FS archives, httpc, ac:u (3DS only)
+  src/text.rs            word wrap and ANSI colours for the console screens (tested on the Mac)
   src/ui.rs              the text UI (3DS only)
 ```
-
-For S3b: implement `flow::Planner` with the shared crate (`pending_days` for the status line; `plan` returns the
-observation batches as JSON arrays and the new position, an opaque string kept in the state) and pass it instead of
-`NotYet` in `ui.rs`. `History.entries` is the ring in order, oldest first: an index into it shifts once the ring wraps
-(73,000 events; 19,842 used after 13 years), so a position that names the last event sent (time, title, type) survives a
-wrap where a plain index would not. Large first uploads should be split into batches (httpc's limit for a POST body is
-unknown; a few hundred observations per request is safe).

@@ -312,3 +312,24 @@ fn the_3ds_token_sends_only_3ds_play_days() {
     let (status, _) = s.send("GET", &format!("/?t={token}"), &[], "");
     assert_eq!(status, 401, "the report link");
 }
+
+/// The 3DS (like any client) sends the whole body, then reads the answer. A refused token is answered before the body is
+/// read; the receiver then reads the rest, so closing doesn't reset the connection and lose the 401 (WP17 S3b: the
+/// app's "pair again" depends on it).
+#[test]
+fn a_refused_large_body_still_gets_its_answer() {
+    let s = server("refused-body");
+    let batch = json!(
+        (0..200)
+            .map(|i| day("0004000000eeee00", &format!("2025-{:02}-{:02}", 1 + i % 12, 1 + i % 28)))
+            .collect::<Vec<_>>()
+    )
+    .to_string();
+    assert!(batch.len() > 50_000);
+    for _ in 0..20 {
+        let (status, _) = s.bearer("POST", "/v1/observations", "wrong", &batch);
+        assert_eq!(status, 401);
+        let (status, _) = s.bearer("POST", "/v1/gpg", PHONE, &batch);
+        assert_eq!(status, 401);
+    }
+}
