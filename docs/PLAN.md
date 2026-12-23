@@ -5468,4 +5468,5 @@ before. Existing bookmarks are not moved to Start Playing.
 **Checks.** `game_page.rs` tests the button's off and on states, its add payload, that played games no longer show "Drop from
 Start Playing", and a hand-marked game's payload (its IGDB id). `report_shelves.rs`
 (`start_playing_links_a_game_played_by_hand_to_its_played_page`) tests the shelf link. Golden game pages blessed (`PLAYD_BLESS=1`; the
-button, its CSS and script, and the bookmark code removed). `cargo test` (workspace), clippy and fmt pass.
+button, its CSS and script, and the bookmark code removed), and `golden/api/run.py --bless` (only page lengths and hashes change).
+`cargo test` (workspace), `run.py`, clippy and fmt pass.
