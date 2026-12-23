@@ -5292,7 +5292,7 @@ template made no difference ("Playd test" CIA).
 **Second console-only difference: an unformatted save is 0xC8A04555** (FS, invalid state, description 341), where Azahar
 gives 0xC8A04554; the app formatted only on the latter and stopped with "Couldn't read the app's save data". `sys.rs` now
 formats on either full code and nothing else. The installed CIA then reached the main screen with no error. The
-start-up changes above stay: they cost nothing and the screen now says where any later stall is.
+start-up screens above stay (the screen says where any later stall is); the non-blocking service policy did not (below).
 
 **Getting builds onto the console.** FBI's remote install (Receive URLs over the network) failed twice with 0xD8A0A028 (HTTP
 invalid state), clock right or wrong. ftpd (already on the card, port 5000) works: `curl -T out/Playd.cia
