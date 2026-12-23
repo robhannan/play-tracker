@@ -1,4 +1,4 @@
 #!/bin/sh
 # Import a 3DS play history (PTM save or PlayHistory.dat). See tools/import-3ds.ts for the details.
-#   tools/import-3ds FILE [--names NAMES.tsv] [--date YYYY-MM-DD] [--dry-run]
+#   tools/import-3ds FILE --console F000000B_DIR [--skip-unnamed] [--date YYYY-MM-DD] [--dry-run]
 exec node "$(cd "$(dirname "$0")" && pwd)/import-3ds.ts" "$@"

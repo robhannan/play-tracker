@@ -37,13 +37,13 @@ Shared rules that apply to all of it:
 - **Backfill (in progress, 2026-12-23):** GodMode9 copies the PTM save (`1:/data/<id0>/sysdata/00010022/00000000`) to the
   SD card; `tools/import-3ds` reads it on the Mac (no homebrew app needed) and posts `import:3ds` daily observations.
   The server has a `nintendo3ds` platform (label "3DS", gold, the 3DS wordmark) and keeps an import day's own platform
-  (only `ps` days are reconciled with PSN). Names: the history has none; `--names` takes a `<title id>\t<name>` file, kept with the
-  data (`~/play-tracker-data/3ds/names.tsv`), never in the repo. Built once (2026-12-23): the installed titles' SMDH long
-  names from the SD card (pyctr with `movable.sed` from the essential backup and `boot9.bin`; titles needing a seed fail
-  without SEEDDB), then whole public lists matched locally, so no title id leaves the Mac: hax0kartik/3dsdb's eShop
-  lists for 3DS ids (cartridge games share the eShop id) and GameTDB's DS list for game codes. Homebrew installed as
-  CIAs (FBI, Checkpoint, PKSM, the Homebrew Launcher loader, Luma Updater) is logged like a game: left out of the list.
-  `--skip-unnamed` sends the rest without the titles nothing named.
+  (only `ps` days are reconciled with PSN). Names: the history has none, but the console keeps a name for every title it
+  has run (below, "HOME Menu play-log cache"): GodMode9 copies `1:/data/<id0>/extdata/00048000/f000000b` too and
+  `--console` reads it. The names are sent as the console has them; tidying and merging happen in Playd, as for every
+  source. Homebrew installed as CIAs (FBI, Checkpoint, PKSM, the Homebrew Launcher loader, Luma Updater, a DSP dumper)
+  is logged like a game: hidden in Playd, or left out by `--skip-unnamed` when the cache has no name. The first approach, SMDH names from the SD card's installed titles plus public title lists
+  (hax0kartik/3dsdb, GameTDB) matched locally, named 82 of 93 and could not name deleted titles; the console's cache
+  replaced it (2026-12-23).
 - **Ongoing uploads (later): a homebrew app posts straight to the receiver.** Under Luma it reads `PlayHistory.dat`
   directly (PTM save archive, no GodMode9), turns it into the same `import:3ds` daily observations (the logic of
   `tools/import-3ds`), sends only days after its last upload (it keeps the event index it got to) and leaves out the
@@ -82,6 +82,17 @@ All integers little-endian; times count from 2000-01-01 in console local time (n
     u16 first-played day, u16 last-played day (days since 2000-01-01), u32 0. The totals match the hourly slots.
 - DS cartridges appear as `00048000` + the 4-character game code (e.g. `ABCD`). Injected GB/GBC/GBA forwarders
   are logged as normal titles; plain `.3dsx` apps are not.
+- **HOME Menu play-log cache, NAND shared extdata `00048000/f000000b`** (files `00000000/0000000N`, DIFF containers:
+  the same DIFI/IVFC/DPFS partition as a save, no encryption of their own). File `00000001` is a VSXE filesystem (the
+  SAVE filesystem's tables, no data) listing `/user/idb.dat`, `/user/idbt.dat`, `gamecoin.dat`, `ubll.lst`, `CFL_DB.dat`
+  and others; a file's DIFF number is its file-table index + 1 (`idb.dat` 3, `idbt.dat` 4).
+  - `idbt.dat`: u32 count, u32 0, then 512 slots of 16 bytes: u64 title id, u32 time, u32 0. One slot per title run,
+    in first-run order (system apps repeat).
+  - `idb.dat`: 512 entries of 0x36A0 bytes, one per `idbt.dat` slot: 0x20 bytes, the title's 16 SMDH title blocks
+    (0x200 each: short name 0x80, long name 0x100, publisher 0x80, UTF-16; English is the second), then its icons.
+    No `SMDH` magic and no title id inside: the slot number links them.
+  - Here 194 slots: every played game is in it, cartridges, DS games (long name ends with a publisher line) and titles
+    since deleted included. Only three homebrew tools (Checkpoint, PKSM, Luma Updater) are missing.
 - Wrong-clock periods show up as entries dated 2011-01-01 (the reset date) or in the future. The importer reports
   them and doesn't send them (0.1 h here); a clock that went backwards credits nothing.
 

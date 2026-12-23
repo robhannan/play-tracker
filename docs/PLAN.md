@@ -1831,13 +1831,15 @@ Built `mac-agent/` (Swift 6.4.4, no packages): library `PlayTrackerAgentCore` (n
   resume, sleep, wake, power off and clock change to the minute since system setup; the Activity Log app's `pld.dat`
   is hourly totals derived from it, updated only when that app is opened. Formats, event types and the plan for later
   uploads straight from the console are in `docs/LEGACY-CONSOLES.md` ("3DS").
-- **Import.** `tools/import-3ds FILE [--names NAMES.tsv] [--skip-unnamed] [--date YYYY-MM-DD] [--dry-run]` (`tools/import-3ds.ts`; tests
+- **Import.** `tools/import-3ds FILE --console F000000B_DIR [--skip-unnamed] [--date YYYY-MM-DD] [--dry-run]` (`tools/import-3ds.ts`; tests
   `node --test tools/import-3ds.test.ts`, made-up events, the save image built in the test). FILE is the save container
   as GodMode9 copies it (read with no packages: DISA → DPFS → IVFC → SAVE filesystem) or `PlayHistory.dat` itself. One
   `daily` observation per (title, day): source `import:3ds`, `source_game_id` `3ds:<title id>`, platform `nintendo3ds`, payload
   `{date, minutes, sessions}`, dedupe key `import:3ds:<title id>:<date>`. Games only (applications, demos, DS
   cartridges, DSiWare); days on a wrong clock and the history's last, incomplete day are reported and not sent. Every
-  title sent needs a name from `--names`, unless `--skip-unnamed` leaves the unnamed ones out.
+  title sent needs a name: `--console` reads the console's own name cache (NAND extdata `f000000b`, `idb.dat` and
+  `idbt.dat` in DIFF containers with a VSXE directory, read with no packages), and `--skip-unnamed` leaves the unnamed
+  ones out.
 - **Check against the console.** On the real save (19,842 events, 2011-07-02 to 2026-12-23) the per-title-day time agrees
   with `pld.dat`'s hourly slots for 96 % of title-days within 2 minutes; 1,550 h against the Activity Log's 1,566 h.
   Dry run: 93 games, 1,100 days, 1,497.1 h, 2011-07-02 to 2022-03-09; left out 53.3 h of system apps and applets and
@@ -1850,9 +1852,16 @@ Built `mac-agent/` (Swift 6.4.4, no packages): library `PlayTrackerAgentCore` (n
   (`import_days::keep`); `ps` days are reconciled with PSN as before. Tests: `derive_rules`
   (`a_3ds_import_keeps_its_platform_and_is_never_reconciled_with_psn`, which fails with the old rule), the platform
   icon and colour tests; the golden pages differ only by the 3DS colour rules and icon symbol (blessed).
-- **Names (2026-12-23).** `~/play-tracker-data/3ds/names.tsv` (outside the repo; how it was built: `docs/LEGACY-CONSOLES.md`).
-  82 of the 93 played games named; the other 11 (5.0 h: setup-day apps, a 2019 inject, homebrew) and 4 homebrew tools are
-  left out with `--skip-unnamed`, which a later run with their names fills in.
+- **Names (2026-12-23).** First a list built from the SD card's titles and public title lists: 82 of 93 named, and
+  newly played games would have needed the list rebuilt. Then the console's own cache (`f000000b`) turned out to name
+  all 93 except two homebrew tools, so `--console` replaced the list (user decision, 2026-12-23: the console's own data
+  from the start, as the later upload app will read it). A `--names` overrides file followed briefly and was dropped
+  (user decision, 2026-12-23): its spelling fixes (colons, case) change nothing, since derive's name normalising merges
+  them anyway, and the rest is done in Playd like any source: merges there, homebrew (FBI, the Homebrew Launcher loader,
+  a DSP dumper; 0.5 h) hidden there. Dry run: 93 games, 1,094 days, 2 unnamed (Checkpoint and PKSM, 0.9 h; left out
+  with `--skip-unnamed`). Tests: 12
+  (the cache and the extdata folder built in the test; breaking the file numbering, the DS publisher rule or the
+  partition-table choice each fails one).
 - **Next.** The real import once the server with this change runs on the SHIELD (asking first).
 
 ### Game artwork (2026-12-15; reworked the same day: links, not downloads, SteamGridDB first)

@@ -1,5 +1,5 @@
 // Import a Nintendo 3DS's play history (the PTM system save) as dated daily play. See docs/LEGACY-CONSOLES.md, "3DS".
-//   tools/import-3ds FILE [--names NAMES.tsv] [--skip-unnamed] [--date YYYY-MM-DD] [--dry-run]
+//   tools/import-3ds FILE --console F000000B_DIR [--skip-unnamed] [--date YYYY-MM-DD] [--dry-run]
 //
 // FILE is either the PTM system save container as GodMode9 copies it (`1:/data/<id0>/sysdata/00010022/00000000`, a DISA
 // image; NAND saves carry no encryption of their own once GodMode9 has decrypted the NAND) or the `PlayHistory.dat` inside it.
@@ -23,17 +23,21 @@
 //
 // Each (title, day) becomes one `daily` observation, source `import:3ds`, source_game_id `3ds:<16 hex digits>`, platform
 // `nintendo3ds` (the id is a CSS class, which can't start with a digit), payload {"date","minutes","sessions"} (sessions =
-// launches that day), dedupe_key `import:3ds:<title id>:<date>`: a rerun stores nothing. Titles come from --names, a
-// tab-separated file of `<title id>\t<name>` lines (`#` comments): the console stores no names in the history. Every
-// title sent needs a name; --dry-run lists the unnamed ones with their hours, and --skip-unnamed leaves them out (a later
-// run with their names adds them).
+// launches that day), dedupe_key `import:3ds:<title id>:<date>`: a rerun stores nothing.
+//
+// The history holds no names. --console takes the HOME Menu's play-log cache, which names every title the console has run
+// (cartridges, DS games and deleted titles too): the NAND shared extdata folder `1:/data/<id0>/extdata/00048000/f000000b`
+// as GodMode9 copies it. Its DIFF files (same DIFI/IVFC/DPFS partition as the save) hold a VSXE directory (file 00000001)
+// that gives `/user/idb.dat` and `/user/idbt.dat` their file numbers (table index + 1). The names are sent as the console
+// has them: tidying, merging and hiding (homebrew installed as a CIA is logged like a game) happen in Playd. Every title
+// sent needs a name; --dry-run lists every title with its hours and name, and --skip-unnamed leaves the unnamed ones out.
 //
 // The receiver token comes from the Mac Keychain (`swift tools/keychain.swift get receiver.token`) and goes to curl through a
 // 0600 config file in a 0700 temp dir (never argv, never printed). --dry-run sends nothing and reads no Keychain.
 // Receiver: http://192.168.1.40:8473, or PLAY_TRACKER_RECEIVER (a base URL, or the full /v1/observations URL).
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,10 +76,10 @@ function level(d: Buffer, o: number) { return { offset: u64(d, o), size: u64(d, 
 
 function partition(file: Buffer, desc: Buffer, offset: number, size: number): Buffer {
   const part = file.subarray(offset, offset + size);
-  if (desc.toString("latin1", 0, 8) !== "DIFI\0\0\x01\0") bad("the save has no DIFI descriptor");
+  if (desc.toString("latin1", 0, 8) !== "DIFI\0\0\x01\0") bad("the container has no DIFI descriptor");
   const ivfc = desc.subarray(u64(desc, 0x08), u64(desc, 0x08) + u64(desc, 0x10));
   const dpfs = desc.subarray(u64(desc, 0x18), u64(desc, 0x18) + u64(desc, 0x20));
-  if (ivfc.toString("latin1", 0, 8) !== "IVFC\0\0\x02\0" || dpfs.toString("latin1", 0, 8) !== "DPFS\0\0\x01\0") bad("the save's descriptors are not IVFC/DPFS");
+  if (ivfc.toString("latin1", 0, 8) !== "IVFC\0\0\x02\0" || dpfs.toString("latin1", 0, 8) !== "DPFS\0\0\x01\0") bad("the container's descriptors are not IVFC/DPFS");
   const externalLv4 = desc[0x38] !== 0, lv1Selector = desc[0x39], externalOffset = u64(desc, 0x3c);
   const [lv1, lv2, lv3] = [0x08, 0x20, 0x38].map((o) => level(dpfs, o));
   const lv4 = level(ivfc, 0x10 + 3 * 0x18);
@@ -96,9 +100,11 @@ function partition(file: Buffer, desc: Buffer, offset: number, size: number): Bu
   return externalLv4 ? Buffer.from(part.subarray(externalOffset, externalOffset + lv4.size)) : lv3Data.subarray(lv4.offset, lv4.offset + lv4.size);
 }
 
-/** The files of a SAVE filesystem, by path. `b` is the second partition, which holds the data region when there is one. */
-export function saveFiles(a: Buffer, b?: Buffer): Map<string, Buffer> {
-  if (a.toString("latin1", 0, 4) !== "SAVE") bad("the save has no SAVE filesystem");
+interface FsEntry { path: string; index: number; first: number; size: number }
+
+/** The file table of a SAVE or VSXE filesystem (each file's path, table index, first block and size), and its block reader. */
+function fsEntries(a: Buffer, b: Buffer | undefined, magic: string): { entries: FsEntry[]; chain: (first: number, size?: number) => Buffer } {
+  if (a.toString("latin1", 0, 4) !== magic) bad(`the container has no ${magic} filesystem`);
   const f = a.subarray(u64(a, 8), u64(a, 8) + 0x68);
   const bs = u32(f, 0x04);
   const fatOffset = u64(f, 0x28), fatCount = u32(f, 0x30);
@@ -108,7 +114,7 @@ export function saveFiles(a: Buffer, b?: Buffer): Map<string, Buffer> {
     const parts: Buffer[] = [];
     let block = first, guard = 0;
     for (;;) {
-      if (block < 0 || block >= fatCount || ++guard > fatCount) bad("the save's block chain is broken");
+      if (block < 0 || block >= fatCount || ++guard > fatCount) bad("the container's block chain is broken");
       const [, v] = fat(block + 1);
       const end = v & 0x80000000 ? (fat(block + 2)[1] & 0x7fffffff) - 1 : block;
       parts.push(data.subarray(block * bs, (end + 1) * bs));
@@ -126,15 +132,34 @@ export function saveFiles(a: Buffer, b?: Buffer): Map<string, Buffer> {
     const e = dirs.subarray(i * 0x28, i * 0x28 + 0x28);
     return `${dirName(u32(e, 0), depth + 1)}/${e.toString("latin1", 4, 20).replace(/\0.*$/s, "")}`;
   };
-  const out = new Map<string, Buffer>();
+  const entries: FsEntry[] = [];
   for (let i = 1; i <= maxFiles + 1 && (i + 1) * 0x30 <= files.length; i++) {
     const e = files.subarray(i * 0x30, i * 0x30 + 0x30);
     const name = e.toString("latin1", 4, 20).replace(/\0.*$/s, "");
-    if (!name) continue;
-    const first = u32(e, 0x1c), size = u64(e, 0x20);
-    out.set(`${dirName(u32(e, 0))}/${name}`, size === 0 || first === 0x80000000 ? Buffer.alloc(0) : chain(first, size));
+    if (name) entries.push({ path: `${dirName(u32(e, 0))}/${name}`, index: i, first: u32(e, 0x1c), size: u64(e, 0x20) });
   }
-  return out;
+  return { entries, chain };
+}
+
+/** The files of a SAVE filesystem, by path. `b` is the second partition, which holds the data region when there is one. */
+export function saveFiles(a: Buffer, b?: Buffer): Map<string, Buffer> {
+  const { entries, chain } = fsEntries(a, b, "SAVE");
+  return new Map(entries.map((e) => [e.path, e.size === 0 || e.first === 0x80000000 ? Buffer.alloc(0) : chain(e.first, e.size)]));
+}
+
+/** The files of an extdata VSXE filesystem (the data of its DIFF file 00000001), by path: the DIFF file number holding each. */
+export function extdataFiles(vsxe: Buffer): Map<string, number> {
+  return new Map(fsEntries(vsxe, undefined, "VSXE").entries.map((e) => [e.path, e.index + 1]));
+}
+
+/** The data inside an extdata DIFF file. NAND extdata carries no encryption of its own once GodMode9 has decrypted the NAND. */
+export function diffData(file: Buffer): Buffer {
+  if (file.length < 0x200 || file.toString("latin1", 0x100, 0x108) !== "DIFF\0\0\x03\0") bad("not a DIFF extdata file");
+  const h = file.subarray(0x100, 0x200);
+  const size = u64(h, 0x18), hash = h.subarray(0x34, 0x54);
+  const table = [u64(h, 0x10), u64(h, 0x08)].map((o) => file.subarray(o, o + size)).find((t) => createHash("sha256").update(t).digest().equals(hash));
+  if (!table) bad("the extdata file's partition table is corrupt");
+  return partition(file, table, u64(h, 0x20), u64(h, 0x28));
 }
 
 /** PlayHistory.dat from FILE: the PTM save container, or the file itself. */
@@ -229,17 +254,45 @@ export function plan(evs: Event[]): Plan {
   return { days, lastDate: lastDay, ...out };
 }
 
-/** `<title id>\t<name>` lines; `#` starts a comment. Ids are 16 hex digits, any case. */
-export function parseNames(text: string): Map<string, string> {
+export const IDB_ENTRY = 0x36a0;
+const LANGUAGES = [1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; // English first; the SMDH language order
+
+/**
+ * The names the console keeps for every title it has run: the HOME Menu's play-log cache, `idbt.dat` (u32 count, u32 0,
+ * then 16-byte entries: u64 title id, u32 time, u32 0) and `idb.dat` (one 0x36a0-byte entry per idbt slot: 0x20 bytes, then
+ * the title's SMDH titles, 0x200 bytes a language: short name 0x80, long name 0x100, publisher 0x80, UTF-16; then its icons).
+ * The name is the long name with its lines joined; a DS title's long name ends with a publisher line, which is dropped.
+ */
+export function consoleNames(idbt: Buffer, idb: Buffer): Map<string, string> {
+  if (idbt.length < 8) bad("idbt.dat is too short");
+  const n = u32(idbt, 0);
+  if (8 + n * 16 > idbt.length || n * IDB_ENTRY > idb.length) bad("idbt.dat counts more titles than idbt.dat/idb.dat hold");
+  const text = (o: number, len: number) => idb.toString("utf16le", o, o + len).replace(/\0.*$/s, "");
   const m = new Map<string, string>();
-  for (const [i, raw] of text.split(/\r?\n/).entries()) {
-    const line = raw.replace(/#.*$/, "").trim();
-    if (!line) continue;
-    const t = line.match(/^([0-9a-fA-F]{16})\s+(.+)$/);
-    if (!t) bad(`names line ${i + 1}: expected "<16 hex digit title id><tab><name>"`);
-    m.set(t[1].toLowerCase(), t[2].trim());
+  for (let i = 0; i < n; i++) {
+    const tid = u32(idbt, 12 + i * 16).toString(16).padStart(8, "0") + u32(idbt, 8 + i * 16).toString(16).padStart(8, "0");
+    for (const lang of LANGUAGES) {
+      const o = i * IDB_ENTRY + 0x20 + lang * 0x200;
+      let lines = (text(o + 0x80, 0x100) || text(o, 0x80)).split("\n").map((l) => l.trim()).filter(Boolean);
+      if (DS_HIGH.has(tid.slice(0, 8)) && lines.length > 1) lines = lines.slice(0, -1);
+      if (lines.length) { m.set(tid, lines.join(" ")); break; }
+    }
   }
   return m;
+}
+
+/** consoleNames from the extdata folder GodMode9 copies (`1:/data/<id0>/extdata/00048000/f000000b`), or its `00000000`. */
+export function consoleNamesDir(dir: string): Map<string, string> {
+  const inner = existsSync(join(dir, "00000000", "00000001")) ? join(dir, "00000000") : dir;
+  const read = (id: number) => {
+    const f = join(inner, id.toString(16).padStart(8, "0"));
+    if (!existsSync(f)) bad(`${f} is missing (is ${dir} the extdata folder f000000b?)`);
+    return diffData(readFileSync(f));
+  };
+  const files = extdataFiles(read(1));
+  const idb = files.get("/user/idb.dat"), idbt = files.get("/user/idbt.dat");
+  if (!idb || !idbt) bad(`${dir} has no /user/idb.dat and /user/idbt.dat (is it the extdata folder f000000b?)`);
+  return consoleNames(read(idbt), read(idb));
 }
 
 export function build(days: Day[], names: Map<string, string>, importDate: string): object[] {
@@ -271,7 +324,7 @@ export function perTitle(days: Day[]): { tid: string; hours: number; days: numbe
 // ---- main ----
 
 function usage(): never {
-  console.error("usage: import-3ds FILE [--names NAMES.tsv] [--skip-unnamed] [--date YYYY-MM-DD] [--dry-run]");
+  console.error("usage: import-3ds FILE --console F000000B_DIR [--skip-unnamed] [--date YYYY-MM-DD] [--dry-run]");
   process.exit(2);
 }
 
@@ -294,17 +347,17 @@ function post(url: string, token: string, body: string): { status: string; text:
 
 function main() {
   const args = process.argv.slice(2);
-  let file = "", namesFile = "", date = "", dry = false, skipUnnamed = false;
+  let file = "", consoleDir = "", date = "", dry = false, skipUnnamed = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--dry-run") dry = true;
     else if (a === "--date") date = args[++i] ?? "";
-    else if (a === "--names") namesFile = args[++i] ?? "";
+    else if (a === "--console") consoleDir = args[++i] ?? "";
     else if (a === "--skip-unnamed") skipUnnamed = true;
     else if (a.startsWith("--") || file) usage();
     else file = a;
   }
-  if (!file) usage();
+  if (!file || !consoleDir) usage();
   if (!date) date = new Date().toISOString().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { console.error("import-3ds: --date must be YYYY-MM-DD"); process.exit(2); }
 
@@ -313,7 +366,7 @@ function main() {
     const evs = events(playHistoryFile(readFileSync(file)));
     count = evs.length;
     p = plan(evs);
-    names = namesFile ? parseNames(readFileSync(namesFile, "utf8")) : new Map();
+    names = consoleNamesDir(consoleDir);
   } catch (e) {
     if (e instanceof ImportError) { console.error(`import-3ds: ${e.message}`); process.exit(1); }
     throw e;
@@ -325,11 +378,11 @@ function main() {
   console.log(`  left out: system apps and applets ${h(p.notGame)} h; wrong clock ${h(p.wrongClock)} h; the history's last day (${p.lastDate}, incomplete) ${h(p.lastDay)} h`);
   const unnamed = titles.filter((t) => !names.has(t.tid));
   if (dry) {
-    for (const t of unnamed) console.log(`  unnamed ${t.tid}  ${t.hours.toFixed(1)} h  ${t.days} days  ${t.first} .. ${t.last}`);
-    console.log(`import-3ds: dry run, ${p.days.length} observations, ${unnamed.length} titles unnamed, nothing sent`);
+    for (const t of titles) console.log(`  ${t.tid}  ${t.hours.toFixed(1).padStart(6)} h  ${String(t.days).padStart(4)} days  ${t.first} .. ${t.last}  ${names.get(t.tid) ?? "(unnamed)"}`);
+    console.log(`import-3ds: dry run, ${p.days.filter((d) => names.has(d.tid)).length} observations, ${unnamed.length} titles unnamed, nothing sent`);
     return;
   }
-  if (unnamed.length && !skipUnnamed) { console.error(`import-3ds: ${unnamed.length} titles have no name; run with --dry-run to list them and add them to --names, or pass --skip-unnamed`); process.exit(1); }
+  if (unnamed.length && !skipUnnamed) { console.error(`import-3ds: ${unnamed.length} titles have no name; run with --dry-run to list them, or pass --skip-unnamed to leave them out`); process.exit(1); }
   if (unnamed.length) console.log(`  skipped ${unnamed.length} unnamed titles, ${unnamed.reduce((a, t) => a + t.hours, 0).toFixed(1)} h`);
   const obs = build(p.days.filter((d) => names.has(d.tid)), names, date);
 
