@@ -1,0 +1,277 @@
+# Run Playd on an NVIDIA SHIELD
+
+The always-on part of Playd can be a small app on an NVIDIA SHIELD (Android TV 11) instead of a Docker container. This
+guide builds and installs it from a Mac, which also runs the Mac agent and keeps the backup. For the simpler Docker
+route see the [README](../README.md#quick-start-docker).
+
+You need a Mac, an NVIDIA SHIELD on the same network, and the accounts you want to track. Allow an evening; most of it is
+fetching API keys. Placeholders used below: `<shield-ip>` (the SHIELD's address on your network),
+`<your-steam-id-64>`, `shield.example.ts.net` (the SHIELD's Tailscale name).
+
+## 1. Prerequisites
+
+| Needed | Why | Notes |
+|---|---|---|
+| JDK 17 or newer | Gradle and the Android build | The code targets Java 17. |
+| Android SDK with **platform 36** | `compileSdk`/`targetSdk` are 36, `minSdk` 28 | Point to it with `ANDROID_HOME` or `sdk.dir=` in `android/local.properties`. Android Studio's command-line tools are enough. |
+| `adb` on your PATH | Install, secrets, token, log | The SHIELD runs Android TV 11. |
+| Gradle | none to install | The wrapper (Gradle 9.9.1, Android Gradle Plugin 9.5.1, Kotlin 2.4.21) downloads itself. |
+| Rust (rustup) with the `aarch64-linux-android` target, and the Android **NDK 30.0.16248370** | The SHIELD app's logic, receiver and database are the Rust library `rust/crates/playd-android` (`libplayd_android.so` in the APK) | `rustup` installs the pinned toolchain from `rust/rust-toolchain.toml` by itself; then `rustup target add aarch64-linux-android` (in `rust/`). The NDK: `sdkmanager "ndk;30.0.16248370"` (or let Gradle install it). Node and npm compile the report's scripts (`rust/crates/playd-core/web`) into the library. |
+| Node 26 | `tools/*.ts` run directly with `node file.ts` (type stripping, no npm packages, no build step) | `tools/story-coverage` also uses `node:sqlite`. |
+| Xcode Command Line Tools (Swift 6, macOS 14 or newer) | Builds the Mac agent; `tools/keychain.swift` | `xcode-select --install` |
+| `sqlite3`, `curl` | Only for `tools/perf-check` and your own checks | Both ship with macOS. |
+| Tailscale (optional) | Open the report away from home | See "Open the report over Tailscale". |
+
+On the SHIELD: turn on Developer options, then **Network debugging** (adb over the network, port 5555), and give the
+SHIELD a fixed address (a DHCP reservation on your router). Then from the Mac:
+
+    adb connect <shield-ip>:5555
+    export ANDROID_SERIAL=<shield-ip>:5555     # so adb and the tools pick the right device
+
+The tools below (`get-receiver-token`, `open-report`, `perf-check`) all use `ANDROID_SERIAL`; `open-report` also reads the
+host from it. The SHIELD asks you to accept the Mac's key the first time.
+
+## 2. Get the code
+
+    git clone https://github.com/robhannan/play-tracker.git && cd play-tracker
+
+## 3. Build properties (do not skip)
+
+Only one Gradle property is needed, and without it the build succeeds but **Steam collection is silently off**:
+
+| Property | Holds | Where |
+|---|---|---|
+| `playtracker.steamId` | Your 64-bit Steam ID, 17 digits (`<your-steam-id-64>`). Not a secret, but personal, so it is never in the repo | `android/local.properties` (gitignored) or `~/.gradle/gradle.properties` |
+
+    echo 'playtracker.steamId=<your-steam-id-64>' >> android/local.properties
+
+Your Steam profile's **Game details** must be set to Public, or the API returns no games. The report colours and the brand
+SVGs are read from `android/app/src/main/res/values*/colors.xml` and `brand/` at build time (by `rust/crates/playd-core/build.rs`): nothing to configure.
+
+## 4. Build and install
+
+    cd android
+    ./gradlew assembleDebug
+    adb install -r app/build/outputs/apk/debug/app-debug.apk
+
+Playd is a debug build on purpose: `tools/get-receiver-token` and `tools/open-report` rely on a debug-only export of the
+receiver token. The build runs cargo for the Rust library first (`:app:cargoAndroid`; about a second when nothing changed). Run the
+unit tests (on the Mac, no device) with `./gradlew --console=plain -q testDebugUnitTest` and, in `rust/`, `cargo test` and the
+recorded suites `python3 golden/api/run.py` and `python3 golden/host/run.py` (see [rust/golden/README.md](../rust/golden/README.md), also
+for changing what they expect). The SHIELD library's own tests are `cargo test -p playd-android`; `crates/playd-android/jvm-check/run.sh`
+checks its JNI layer on a JVM.
+
+Open **Playd** once from the SHIELD's launcher (or `adb shell am start -n io.github.robhannan.playtracker/.android.MainActivity`).
+That starts the receiver (a foreground service) and schedules the hourly job. After a reboot or an update both start on
+their own.
+
+## 5. Doze allowlist (once per install)
+
+The SHIELD goes into deep doze when idle, which holds the hourly job back for hours. Put the app on the user allowlist:
+
+    adb shell dumpsys deviceidle whitelist +io.github.robhannan.playtracker
+
+It survives reboots and `adb install -r`, but not an uninstall. Check it with
+`adb shell dumpsys deviceidle whitelist | grep playtracker`.
+
+## 6. Secrets
+
+The easiest way to set them is the report's **Settings → Accounts and keys**: one card per integration with its status, the plain values
+(Steam ID, IGDB client ID, Tailscale name) filled in, and each secret shown only by its last four characters. Type a new value and press Save;
+Nintendo and EA have their sign-in buttons there too. Alternatively, secrets are pushed from the Mac with `tools/push-secret <key>`. It asks for the value without echoing it, sends it over
+adb's stdin (never on a command line) into the app's inbox, and the app encrypts it into its Keystore-backed store the next
+time it starts or runs (opening the app does it at once). Push only what you want; each source works alone.
+
+| Key | Needed for | Where to get it |
+|---|---|---|
+| `steam.apikey` | Steam | steamcommunity.com/dev/apikey (any domain name) |
+| `steamgriddb.apikey` | Primary artwork source | steamgriddb.com, Profile, Preferences, API |
+| `igdb.clientid`, `igdb.secret` | Discover, the "About" section, genre filter and fallback Android covers | A Twitch application at dev.twitch.tv/console (client credentials); push the client id and the secret as two keys |
+| `psn.npsso` | PlayStation | Sign in at playstation.com, then open `https://ca.account.sony.com/api/v1/ssocookie` and copy the `npsso` value |
+| `xbox.openxbl` | Xbox | Sign in at xbl.io with your Xbox account and create an API key |
+| `ea.session` | EA app | Not pushed by hand: in the Playd phone app open the report's Settings and choose **Sign in to EA** under Accounts (the phone sends the sign-in to the SHIELD). On the Mac, `swift tools/auth-ea.swift` does the same and also keeps a copy in the Keychain. The EA source runs only once this is on the SHIELD |
+| `nintendo.session` | Nintendo | Not pushed by hand: run `node tools/auth-nintendo.ts start`, sign in at the printed address, then pipe the "Select this account" link into `node tools/auth-nintendo.ts finish` (it keeps the session token in the Keychain and pushes it for you) |
+| `tailscale.host` | The "Show Tailscale link" button | Your SHIELD's full Tailscale name, for example `shield.example.ts.net` (four labels, ending `.ts.net`) |
+
+    tools/push-secret steam.apikey
+    tools/push-secret xbox.openxbl        # and so on for each key you have
+
+Made by the app, never pushed: `receiver.token` (a random token made on first start; see below), `psn.refresh` (PSN's
+rotating refresh token) and `igdb.token`, `igdb.token.expires` (the IGDB access token, renewed about every 60 days). How each sign-in flow works is in
+[PLAN.md](PLAN.md) sections 4.5 and 8. Game details come from [IGDB.com](https://www.igdb.com), used under its free
+non-commercial terms for this personal tracker; the pages credit IGDB.
+
+## 7. First run and health
+
+    curl http://<shield-ip>:8473/v1/health        # {"ok":true}
+
+The first hourly run fetches every source (there is no history: Steam, PSN and Xbox give lifetime totals, so earlier play
+appears as "before tracking" and dated play starts from now; Nintendo gives daily history from the day the console was
+linked). To see it sooner, wait for the job or force one (forced runs can shift the hourly schedule, so do not repeat
+them):
+
+    adb shell cmd jobscheduler run -f io.github.robhannan.playtracker 1
+
+The TV status screen (the Playd app) lists each source's last run, the next job time and recent log lines.
+
+## 8. Open the report
+
+- **Phone:** in Playd on the TV choose **Show phone link** and scan the QR code (60 seconds, the screen is marked secure so it
+  cannot be captured). The link carries the receiver token, answers with a cookie and redirects to a clean address, so
+  bookmark that. Keep the QR code private.
+- **Mac:** `tools/open-report` (debug build and `ANDROID_SERIAL` set). It reads the token once, opens the browser signed in,
+  and deletes the temporary files; the token is never on a command line.
+- **Away from home (Tailscale):** see the next section.
+
+### Open the report over Tailscale
+
+Connect the SHIELD and phone to the same tailnet with [MagicDNS](https://tailscale.com/docs/features/magicdns)
+enabled. With the debug app installed and adb connected to the SHIELD, run this once from the Mac.
+
+    tools/push-secret tailscale.host
+
+At the hidden prompt, enter the SHIELD's full machine name (for example, `shield.example.ts.net`).
+Copy it from Tailscale and omit the scheme, port and path. Repeat if the machine name changes.
+
+Open Playd on the SHIELD, choose **Show Tailscale link** and check the displayed hostname before scanning.
+Bookmark the clean address after sign-in. The browser keeps separate sessions for the Tailscale name and
+the local IP used by **Show phone link**. Keep both QR codes private because they contain the receiver token.
+
+### Install the report as an app
+
+The report has a web app manifest, but the receiver serves plain HTTP. Chrome-based browsers install web apps only
+from HTTPS, so on the phone they offer only a shortcut. To install it on one phone, open `chrome://flags` (`vivaldi://flags`
+in Vivaldi), turn on **Insecure origins treated as secure**, add the exact origin you use (for example
+`http://shield.example.ts.net:8473`) and relaunch the browser. Then choose **Install** from the browser menu. The installed app
+shares the browser's sign-in. Browsers other than Chrome install a shortcut, which Android marks with a small badge
+of the browser.
+
+If the phone app is installed (`android/phone`), its **Playd** icon opens the report full screen with no flag and no browser
+badge (long-press it for **Phone tracking**: status, game lists and pairing). It signs in with the phone app's pairing (**Pair Android phone** on the TV), so
+there is nothing to scan or paste; pair with the Tailscale name included and it works away from home too.
+
+## 9. Mac agent (exact sessions for Mac games, and the backup)
+
+The agent is a launchd LaunchAgent that listens to macOS app events (no polling, no Screen Recording or Accessibility
+permission). It sends sessions to the SHIELD and pulls the daily backup.
+
+    cd mac-agent && make install          # builds, signs ad hoc, installs and starts the LaunchAgent
+    cd .. && tools/set-mac-agent-token    # first time: reads the token from the SHIELD (debug build running; touches the SHIELD)
+
+The agent's default receiver address is a fixed LAN address that will not be yours, so tell it where the SHIELD is. Create
+`~/Library/Application Support/play-tracker/config.json` (every field is optional):
+
+    { "receiver_url": "http://<shield-ip>:8473",
+      "allow": ["Some Game Name", "com.example.SomeGame", "/Applications/Games/"],
+      "deny":  ["com.example.NotAGame"] }
+
+`allow` and `deny` match an app by bundle id, display name or (starting with `/`) path prefix. Apps in the Games category
+and games inside a Steam library are detected without any entry. Restart it with
+`launchctl kickstart -k gui/$(id -u)/io.github.robhannan.play-tracker`. macOS asks once to let it reach the local network:
+allow it.
+
+The token is a Keychain item (service `play-tracker`, account `receiver.token`) that the agent creates itself
+(`play-tracker-agent --store-token`, token on stdin), so only the agent can read it without a macOS prompt; it reads it once
+per start and again only after a 401. An ad-hoc signature is tied to the exact binary, so **every rebuild needs the item
+re-owned**: `make install` does that for you (`tools/set-mac-agent-token --from-keychain`, before the agent starts) and macOS
+may ask to allow the old item to be read and deleted, once. To re-own it with no SHIELD:
+
+    tools/set-mac-agent-token --from-keychain
+
+`make uninstall` stops the agent and removes the binary and LaunchAgent (spool, config and backups stay); `make purge` also
+deletes those and the Keychain token. The agent's log is `~/Library/Logs/play-tracker-agent.log`. Mac tests: `make test`.
+
+## 10. Backfill from data exports (optional)
+
+Platform APIs only report totals from the day tracking starts, so older play can be imported once. Both importers send to
+the SHIELD with the token from the Keychain (`tools/keychain.swift`); set `PLAY_TRACKER_RECEIVER` to
+`http://<shield-ip>:8473` first (the default is a fixed address that will not be yours). Each has `--dry-run` and is safe
+to run twice.
+
+- `tools/import-psn-gdpr FILE.xlsx` reads the "Gameplay Online" sheet of Sony's GDPR data report as dated daily play.
+- `node tools/import-play-activity.ts FILE.csv` imports the Switch's "Play Activity" screen as lower-bound lifetime totals.
+  The CSV (`title,hours_at_least,platform`) is made by hand, so see the header of the script for its format.
+
+## Backup and restore
+
+The SHIELD's observations (every play figure and every merge/split decision; they are the source of truth, the report is
+rebuilt from them) are copied to the Mac. The Mac agent does it when the Mac wakes and when the agent starts, at most once a
+day, by reading the app's `GET /v1/export` and appending to:
+
+    ~/Library/Application Support/play-tracker/backup/observations.jsonl      (folder 0700, files 0600; state.json beside it)
+
+One observation a line; it only grows. If the agent finds the SHIELD has been reinstalled (it no longer has the rows the
+backup ends with) it renames the old file `observations-<date>.jsonl` and starts a new one; keep those files. The log is
+`~/Library/Logs/play-tracker-agent.log` ("backup: N new observation(s)"). Copy the `backup/` folder somewhere safe now and
+then (Time Machine covers it).
+
+**Restore after a reinstall or a new SHIELD:** install, push the secrets, open the app, then re-own the receiver token in
+the Mac Keychain (`tools/set-mac-agent-token`, because a new install has a new token), set `PLAY_TRACKER_RECEIVER` to
+`http://<shield-ip>:8473`, and run:
+
+    tools/restore --dry-run          # reads the backup, says what would be sent, sends nothing
+    tools/restore                    # sends it to the app; run it twice if you like, it stores each row once
+    # with rotated files, oldest first, then the current one:
+    tools/restore ~/Library/"Application Support"/play-tracker/backup/observations-*.jsonl ~/Library/"Application Support"/play-tracker/backup/observations.jsonl
+
+The app rebuilds the report within a minute. Artwork, IGDB details and achievements are fetched again by the hourly job (the
+first fill spreads over a few runs). The report's "use platform art" and SteamGridDB pin choices, IGDB pins and story
+decisions are in the backup too and are applied again after a restore. `tools/restore` reads the token with
+`keychain.swift`, which is not on the item's access list: it prompts once per run.
+
+## Updating
+
+Rebuild and install over the top; the database, secrets and allowlist survive `install -r`:
+
+    cd android && ./gradlew assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk
+
+The receiver and job restart by themselves and the database migrates at start. The first install of a build with the Rust
+library opens the Kotlin app's `databases/play.db` in place: same file, schema and secrets, nothing to move. Do not reinstall in the middle of a
+source run if you can avoid it (the status screen shows the last run). `adb uninstall` deletes the database, secrets and
+the allowlist entry: restore from backup afterwards. After rebuilding the Mac agent, `make install` re-owns the token.
+
+## Troubleshooting
+
+- **The log:** `adb exec-out run-as io.github.robhannan.playtracker tail -n 80 files/log.txt` (256 KB, then rotated to
+  `log.old.txt`). It never holds secrets. The same lines show at the bottom of the TV status screen.
+- **A source needs attention:** the report's Sources section and the status screen show each source's last error with the
+  fix, such as "PSN needs a new NPSSO" (push a fresh `psn.npsso`), "Nintendo needs a new sign-in" (run
+  `tools/auth-nintendo.ts` again), "OpenXBL key rejected" (new `xbox.openxbl`), or "`xxx.yyy` not set" (push that key).
+- **No Steam games at all:** the build has an empty Steam ID. Set `playtracker.steamId` ([step 3](#3-build-properties-do-not-skip)), rebuild and reinstall.
+  The error reads "steam id not set". Also check the profile's Game details are Public.
+- **The report does not load or `/v1/health` fails:** open Playd on the TV once (it restarts the receiver) and check the
+  SHIELD's address has not changed. Nothing is listening until the app has been opened after an install.
+- **Runs are late or missing:** check the doze allowlist ([step 5](#5-doze-allowlist-once-per-install)), and the log: "audio playing: deferred 15 min (n/8)" means
+  an app was actually playing audio. After 8 deferrals the run goes ahead anyway. An app that only holds the audio output
+  open (Kodi's "keep audio device alive") does not count: the log says "audio output open but no app playing … not deferring".
+- **401 from the Mac agent or tools:** the Keychain token is out of date after a reinstall; run
+  `tools/set-mac-agent-token`.
+- **Debug flags (debug builds only):** an empty file in the app's `files/` folder changes one thing, for example
+  `adb shell "run-as io.github.robhannan.playtracker touch files/debug-ignore-audio"` lets a forced run go ahead during
+  playback. The others are `debug-force-psn` (fetch PSN now, once), `debug-force-derive` (rebuild the derived tables once) and
+  `debug-fake-source` (a dummy source). Remove one with `rm`.
+- **Performance check:** `tools/perf-check [--cpu-secs N]` prints memory, job timing, wake locks, network and database size
+  for the app (numbers only).
+
+## Tools
+
+All run from the repo root, on the Mac. Those marked (device) use adb or the receiver and so touch the SHIELD.
+
+| Tool | What it does |
+|---|---|
+| `tools/push-secret <key>` (device) | Pushes one secret from stdin into the app's inbox |
+| `tools/get-receiver-token --out FILE` or `--stdout` (device) | One-shot read of the receiver token from a debug build; used by the next two |
+| `tools/set-mac-agent-token [--from-keychain]` (device unless `--from-keychain`) | Stores the receiver token in the Keychain as an item owned by the Mac agent |
+| `tools/open-report` (device) | Opens the report in the Mac's browser, signed in; needs `ANDROID_SERIAL` or `PLAY_TRACKER_HOST` |
+| `tools/restore [FILE...] [--dry-run]` (device) | Sends the Mac's backup to the app after a reinstall |
+| `tools/story-pin FILE.json [--dry-run]` (device) | Stores story-ending decisions (pick the ending achievement, no story, finished by hand) from a JSON file; the format is in the script header. Keep the file out of the repo |
+| `tools/story-coverage <play.db>` | Offline: measures the story classifier on a database pulled from the SHIELD; runs Gradle; prints to the terminal only |
+| `tools/import-psn-gdpr FILE.xlsx [--dry-run] [--date YYYY-MM-DD]` (device) | Imports Sony's GDPR data report |
+| `node tools/import-play-activity.ts FILE.csv [--name N] [--date D] [--dry-run]` (device) | Imports the Switch's Play Activity as lifetime totals |
+| `node tools/auth-nintendo.ts start` / `finish` | Nintendo Account sign-in; pushes `nintendo.session` |
+| `tools/perf-check [--cpu-secs N]` (device) | Reads the SHIELD's performance figures |
+| `swift tools/keychain.swift set\|get\|delete <account>` | Mac Keychain helper (service `play-tracker`) used by the others |
+
+The tools that talk to the receiver use `PLAY_TRACKER_RECEIVER` (a base URL such as `http://<shield-ip>:8473`) and read the
+token from the Keychain; they never print it. Tests: `node --test tools/import-psn-gdpr.test.ts tools/story-pin.test.ts`.
+

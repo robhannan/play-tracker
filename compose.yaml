@@ -2,7 +2,7 @@
 #   docker compose up -d                       start (and on every boot, until you stop it)
 #   docker exec playd playd setup-code         a one-time code; then open http://<this machine>:8473 and enter it
 #   docker compose pull && docker compose up -d    update
-# HTTPS (needed to install the report as an app): PLAYD_HOST=playd.example docker compose --profile https up -d   (see the README)
+# HTTPS (needed to install the report as an app): PLAYD_HOST=playd.example docker compose --profile https up -d   (see docs/DOCKER.md)
 name: playd
 
 services:
