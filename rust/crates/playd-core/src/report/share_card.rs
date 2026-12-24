@@ -116,14 +116,26 @@ pub fn render(sb: &mut String, d: &GameDetail, f: &CardFacts) {
     }
     sb.a("</dl>");
     split(sb, d, f, both);
-    // The loader covers the card while its image is made (share-card.ts), after the shared 200 ms wait.
-    sb.a(r#"</div><div class="sc-wait" hidden>"#)
-        .a(overview::LOADER)
-        .a("</div></div>")
-        .a(r#"<p class="sc-status" role="status"></p><div class="sc-act">"#)
+    sb.a("</div>");
+    wait(sb, overview::LOADER);
+    sb.a("</div>");
+    actions(sb, r#"<button type="button" class="sc-close">Close</button>"#);
+    sb.a("</div></dialog>");
+}
+
+/// The cover over a card (inside its `.sc-box`) while its image is made (card-share.ts): [loader] is the Playd loader, by
+/// reference where the page holds its artwork ([`overview::LOADER`]) or inline.
+pub fn wait(sb: &mut String, loader: &str) {
+    sb.a(r#"<div class="sc-wait" hidden>"#).a(loader).a("</div>");
+}
+
+/// A card's status line and its Share image (shown by card-share.ts where it can share) and Save image buttons, then [extra].
+pub fn actions(sb: &mut String, extra: &str) {
+    sb.a(r#"<p class="sc-status" role="status"></p><div class="sc-act">"#)
         .a(r#"<button type="button" class="sc-share" hidden>Share image</button>"#)
         .a(r#"<button type="button" class="sc-save">Save image</button>"#)
-        .a(r#"<button type="button" class="sc-close">Close</button></div></div></dialog>"#);
+        .a(extra)
+        .a("</div>");
 }
 
 /// Playtime by platform for a game played on more than one: a bar of each platform's share (when any time is known) and a
@@ -262,13 +274,24 @@ fn cells(d: &GameDetail, f: &CardFacts) -> Vec<(&'static str, String)> {
     out
 }
 
+/// The [`wait`] cover and [`actions`] buttons, on both cards' pages.
+pub const ACTIONS_CSS: &str = r##"
+@keyframes sc-in{from{opacity:0}to{opacity:1}}
+.sc-box{position:relative}
+.sc-wait{position:absolute;inset:0;z-index:2;display:grid;place-items:center;border-radius:28px;background:#0b0a10a6;cursor:progress;animation:sc-in 200ms steps(1,end)}
+.sc-wait[hidden]{display:none}.sc-wait svg{display:block;margin:0;width:64px;height:64px}
+.sc-status{min-height:1.4em;margin:10px 0 0;text-align:center;font-size:.9rem;color:#d8d3e3}
+.sc-act{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+.sc-act button{border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer;background:#2b2934;color:#fff}
+.sc-act .sc-share,.sc-act .sc-save{background:#fff;color:#18171e}.can-share .sc-act .sc-save{background:#2b2934;color:#fff}
+.sc-act button[hidden]{display:none}.sc-act button:disabled{opacity:.55;cursor:wait}
+@media(hover:hover){.sc-act button:hover{filter:brightness(1.12)}}
+"##;
+
 pub const CSS: &str = r##"
 .sharecard{border:0;padding:0;background:none;color:#fff;max-width:calc(100vw - 24px);width:424px;max-height:calc(100dvh - 24px);overflow:auto}
 .sharecard::backdrop{background:#0b0a10d9}
 .scw{padding:12px}
-.sc-box{position:relative}
-.sc-wait{position:absolute;inset:0;z-index:2;display:grid;place-items:center;border-radius:28px;background:#0b0a10a6;cursor:progress;animation:playd-wait 200ms steps(1,end)}
-.sc-wait[hidden]{display:none}.sc-wait .widget-loader{margin:0;width:64px;height:64px}
 .gcard{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(145deg,#5123cc,#96144e 72%,#c34318);border-radius:28px;padding:22px;box-shadow:0 20px 60px #0008;color:#fff;
  font:16px/1.4 Roboto,system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;text-align:left}
 .gcard::before{content:"";position:absolute;z-index:-1;inset:-40%;background:repeating-radial-gradient(circle at 85% 25%,transparent 0 17px,#ffffff12 18px 20px)}
@@ -313,11 +336,5 @@ pub const CSS: &str = r##"
 .gc-s div{min-width:0}.gc-s .gc-first{grid-column:1}
 .gc-s dt{font-size:.75rem;text-transform:uppercase;letter-spacing:.1em;font-weight:700;opacity:.8}
 .gc-s dd{margin:2px 0 0;font-size:1.3rem;font-weight:900;letter-spacing:-.02em;overflow-wrap:anywhere}
-.sc-status{min-height:1.4em;margin:10px 0 0;text-align:center;font-size:.9rem;color:#d8d3e3}
-.sc-act{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}
-.sc-act button{border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer;background:#2b2934;color:#fff}
-.sc-act .sc-share,.sc-act .sc-save{background:#fff;color:#18171e}.can-share .sc-act .sc-save{background:#2b2934;color:#fff}
-.sc-act button[hidden]{display:none}.sc-act button:disabled{opacity:.55;cursor:wait}
-@media(hover:hover){.sc-act button:hover{filter:brightness(1.12)}}
 @media(max-width:380px){.gcard{padding:16px}.gc-po{width:104px}.gc-n{font-size:1.25rem}.gc-g{gap:14px}}
 "##;

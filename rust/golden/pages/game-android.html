@@ -426,9 +426,6 @@ details.rd ul{list-style:none;margin:4px 0 0;padding:0;font-size:.82rem;font-wei
 .sharecard{border:0;padding:0;background:none;color:#fff;max-width:calc(100vw - 24px);width:424px;max-height:calc(100dvh - 24px);overflow:auto}
 .sharecard::backdrop{background:#0b0a10d9}
 .scw{padding:12px}
-.sc-box{position:relative}
-.sc-wait{position:absolute;inset:0;z-index:2;display:grid;place-items:center;border-radius:28px;background:#0b0a10a6;cursor:progress;animation:playd-wait 200ms steps(1,end)}
-.sc-wait[hidden]{display:none}.sc-wait .widget-loader{margin:0;width:64px;height:64px}
 .gcard{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(145deg,#5123cc,#96144e 72%,#c34318);border-radius:28px;padding:22px;box-shadow:0 20px 60px #0008;color:#fff;
  font:16px/1.4 Roboto,system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;text-align:left}
 .gcard::before{content:"";position:absolute;z-index:-1;inset:-40%;background:repeating-radial-gradient(circle at 85% 25%,transparent 0 17px,#ffffff12 18px 20px)}
@@ -473,13 +470,18 @@ details.rd ul{list-style:none;margin:4px 0 0;padding:0;font-size:.82rem;font-wei
 .gc-s div{min-width:0}.gc-s .gc-first{grid-column:1}
 .gc-s dt{font-size:.75rem;text-transform:uppercase;letter-spacing:.1em;font-weight:700;opacity:.8}
 .gc-s dd{margin:2px 0 0;font-size:1.3rem;font-weight:900;letter-spacing:-.02em;overflow-wrap:anywhere}
+@media(max-width:380px){.gcard{padding:16px}.gc-po{width:104px}.gc-n{font-size:1.25rem}.gc-g{gap:14px}}
+
+@keyframes sc-in{from{opacity:0}to{opacity:1}}
+.sc-box{position:relative}
+.sc-wait{position:absolute;inset:0;z-index:2;display:grid;place-items:center;border-radius:28px;background:#0b0a10a6;cursor:progress;animation:sc-in 200ms steps(1,end)}
+.sc-wait[hidden]{display:none}.sc-wait svg{display:block;margin:0;width:64px;height:64px}
 .sc-status{min-height:1.4em;margin:10px 0 0;text-align:center;font-size:.9rem;color:#d8d3e3}
 .sc-act{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}
 .sc-act button{border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer;background:#2b2934;color:#fff}
 .sc-act .sc-share,.sc-act .sc-save{background:#fff;color:#18171e}.can-share .sc-act .sc-save{background:#2b2934;color:#fff}
 .sc-act button[hidden]{display:none}.sc-act button:disabled{opacity:.55;cursor:wait}
 @media(hover:hover){.sc-act button:hover{filter:brightness(1.12)}}
-@media(max-width:380px){.gcard{padding:16px}.gc-po{width:104px}.gc-n{font-size:1.25rem}.gc-g{gap:14px}}
 
 #merge-q{width:100%;margin:4px 0}
 #merge-hits{list-style:none;margin:6px 0;padding:0;max-height:min(50vh,360px);overflow-y:auto}
@@ -1933,6 +1935,74 @@ function preferenceControls(buttons) {
     });
 })();
 "use strict";
+function cardActions(root, fileName, title, make) {
+    const status = root.querySelector(".sc-status");
+    const wait = root.querySelector(".sc-wait");
+    const shareButton = root.querySelector(".sc-share");
+    const saveButton = root.querySelector(".sc-save");
+    let made = null;
+    function ready() {
+        if (!made) {
+            made = make();
+            made.catch(() => { made = null; });
+        }
+        return made;
+    }
+    function busy(on) {
+        shareButton.disabled = saveButton.disabled = on;
+        wait.hidden = !on;
+        status.textContent = on ? "Preparing image…" : "";
+    }
+    function base64(blob) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
+        });
+    }
+    async function withImage(use, failed) {
+        busy(true);
+        try {
+            await use(await ready());
+        }
+        catch (e) {
+            if (e?.name !== "AbortError")
+                status.textContent = failed;
+        }
+        finally {
+            shareButton.disabled = saveButton.disabled = false;
+            wait.hidden = true;
+            if (status.textContent === "Preparing image…")
+                status.textContent = "";
+        }
+    }
+    const probe = new File([new Uint8Array(0)], fileName, { type: "image/png" });
+    const canShare = !!window.PlaydApp || (!!navigator.canShare && navigator.canShare({ files: [probe] }));
+    shareButton.hidden = !canShare;
+    root.classList.toggle("can-share", canShare);
+    shareButton.onclick = () => withImage(async (blob) => {
+        const app = window.PlaydApp;
+        if (app)
+            return app.share(await base64(blob), fileName, title);
+        wait.hidden = true;
+        status.textContent = "";
+        await navigator.share({ files: [new File([blob], fileName, { type: "image/png" })], title });
+    }, "Could not share. Try Save image.");
+    saveButton.onclick = () => withImage(async (blob) => {
+        const app = window.PlaydApp;
+        if (app)
+            return app.save(await base64(blob), fileName);
+        const link = document.createElement("a");
+        link.download = fileName;
+        link.href = URL.createObjectURL(blob);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    }, "Could not save the card. Please try again.");
+}
+"use strict";
 (function () {
     const dialog = document.querySelector("dialog.sharecard");
     const opener = document.getElementById("share");
@@ -1940,12 +2010,8 @@ function preferenceControls(buttons) {
         return;
     const card = dialog.querySelector(".gcard");
     const status = dialog.querySelector(".sc-status");
-    const wait = dialog.querySelector(".sc-wait");
-    const shareButton = dialog.querySelector(".sc-share");
-    const saveButton = dialog.querySelector(".sc-save");
     const name = card.querySelector(".gc-n").textContent || "Game";
     const fileName = "Playd-" + (name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "game") + ".png";
-    let made = null;
     function art(img) {
         if (!img || !img.isConnected || !img.getAttribute("src"))
             return Promise.resolve(null);
@@ -2149,67 +2215,8 @@ function preferenceControls(buttons) {
             copy.remove();
         }
     }
-    function ready() {
-        if (!made) {
-            made = make();
-            made.catch(() => { made = null; });
-        }
-        return made;
-    }
-    function busy(on) {
-        shareButton.disabled = saveButton.disabled = on;
-        wait.hidden = !on;
-        status.textContent = on ? "Preparing image…" : "";
-    }
-    function base64(blob) {
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
-            reader.onerror = () => reject(reader.error);
-            reader.readAsDataURL(blob);
-        });
-    }
-    async function withImage(use, failed) {
-        busy(true);
-        try {
-            await use(await ready());
-        }
-        catch (e) {
-            if (e?.name !== "AbortError")
-                status.textContent = failed;
-        }
-        finally {
-            shareButton.disabled = saveButton.disabled = false;
-            wait.hidden = true;
-            if (status.textContent === "Preparing image…")
-                status.textContent = "";
-        }
-    }
-    const probe = new File([new Uint8Array(0)], fileName, { type: "image/png" });
-    const canShare = !!window.PlaydApp || (!!navigator.canShare && navigator.canShare({ files: [probe] }));
-    shareButton.hidden = !canShare;
-    dialog.classList.toggle("can-share", canShare);
+    cardActions(dialog, fileName, name, make);
     opener.onclick = () => { status.textContent = ""; dialog.showModal(); };
-    shareButton.onclick = () => withImage(async (blob) => {
-        const app = window.PlaydApp;
-        if (app)
-            return app.share(await base64(blob), fileName, name);
-        wait.hidden = true;
-        status.textContent = "";
-        await navigator.share({ files: [new File([blob], fileName, { type: "image/png" })], title: name });
-    }, "Could not share. Try Save image.");
-    saveButton.onclick = () => withImage(async (blob) => {
-        const app = window.PlaydApp;
-        if (app)
-            return app.save(await base64(blob), fileName);
-        const link = document.createElement("a");
-        link.download = fileName;
-        link.href = URL.createObjectURL(blob);
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-    }, "Could not save the card. Please try again.");
     dialog.querySelector(".sc-close").onclick = () => dialog.close();
     dialog.addEventListener("click", (e) => {
         if (e.target !== dialog)

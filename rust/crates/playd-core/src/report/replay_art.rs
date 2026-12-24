@@ -13,9 +13,6 @@ pub const STARS: &str = r##"<svg class="stars" viewBox="0 0 240 100" fill="curre
             <path d="M34 10Q34 26 48 26Q34 26 34 42Q34 26 20 26Q34 26 34 10M195 46Q195 67 214 67Q195 67 195 88Q195 67 176 67Q195 67 195 46"/>
             <circle cx="54" cy="75" r="3"/><circle cx="184" cy="18" r="4"/><circle cx="226" cy="39" r="2"/><circle cx="13" cy="57" r="2"/>
         </svg>"##;
-pub const SAVE: &str = r##"<button class="save" type="button" data-year="{year}" aria-label="Download Replay card as PNG" title="Download Replay card as PNG">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></button></div>"##;
 pub const CROWN: &str = r##"<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 69 9 28 32 45 50 15 68 45 91 28 81 69Z M24 82H76"/><path d="M50 45V56M45 50H55"/></svg>"##;
 pub const SUN: &str = r##"<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><circle cx="50" cy="50" r="24"/><path d="M50 5V14M50 86V95M5 50H14M86 50H95M18 18L25 25M75 75L82 82M18 82L25 75M75 25L82 18"/></svg>"##;
 pub const MOON: &str = r##"<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M79 69A38 38 0 0 1 37 10 41 41 0 1 0 79 69Z"/><path fill="currentColor" stroke="none" d="M68 8Q68 30 48 30Q68 30 68 52Q68 30 88 30Q68 30 68 8"/></svg>"##;

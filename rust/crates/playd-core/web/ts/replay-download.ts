@@ -1,10 +1,11 @@
-// "Save as PNG" on the Replay summary card (ReplayDownload.kt): paints a copy of the card on a canvas (background, rings, the marks,
-// text line by line, the posters) and downloads it. Posters from other hosts go through the receiver's cover proxy (data-cover).
+// Share image and Save image under the Replay summary card: paints a copy of the card on a canvas (background, rings, the marks, text
+// line by line, the posters), which card-share.ts shares or saves. Posters from other hosts go through the receiver's cover proxy
+// (data-cover).
 
 (function () {
-  const button = document.querySelector<HTMLButtonElement>(".card .save");
-  if (!button) return;
-  const status = document.getElementById("save-status")!;
+  const box = document.querySelector<HTMLElement>(".sc-box");
+  if (!box) return;
+  const card = box.querySelector<HTMLElement>(".card")!;
 
   function cover(tile: HTMLElement): Promise<HTMLImageElement | null> {
     const img = tile.querySelector("img");
@@ -105,29 +106,23 @@
     return canvas;
   }
 
-  button.addEventListener("click", async () => {
-    button.disabled = true; status.textContent = "Preparing PNG…";
-    let copy: HTMLElement | undefined;
+  /** Lays out a copy at the export width, loads the posters and paints it. */
+  async function make(): Promise<Blob> {
+    const images = await Promise.all(Array.from(card.querySelectorAll<HTMLElement>(".po"), cover));
+    const copy = card.cloneNode(true) as HTMLElement;
+    copy.classList.remove("rv");
+    copy.style.cssText = "position:fixed;left:0;top:0;width:400px;padding:22px;visibility:hidden;pointer-events:none";
+    document.body.appendChild(copy);
     try {
-      const card = button.closest<HTMLElement>(".card")!;
-      const images = await Promise.all(Array.from(card.querySelectorAll<HTMLElement>(".po"), cover));
-      copy = card.cloneNode(true) as HTMLElement;
-      copy.querySelector("button")!.remove(); copy.classList.remove("rv");
-      copy.style.cssText = "position:fixed;left:0;top:0;width:400px;padding:22px;visibility:hidden;pointer-events:none";
-      document.body.appendChild(copy);
       const canvas = paint(copy, images);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
       if (!blob) throw Error();
-      const link = document.createElement("a");
-      link.download = "Playd-Replay-" + button.dataset.year + ".png"; link.href = URL.createObjectURL(blob);
-      document.body.appendChild(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-      status.textContent = "";
-    } catch (e) {
-      status.textContent = "Could not save the card. Please try again.";
+      return blob;
     } finally {
-      if (copy) copy.remove();
-      button.disabled = false;
+      copy.remove();
     }
-  });
+  }
+
+  const year = box.dataset.year || "";
+  cardActions(box.parentElement!, "Playd-Replay-" + year + ".png", "Playd " + year + " Replay", make);
 })();

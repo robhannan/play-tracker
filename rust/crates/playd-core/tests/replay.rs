@@ -251,14 +251,17 @@ fn names_escaped_no_remote_scripts_and_card_excludes_navigation() {
         .split("aria-label=\"Summary\"")
         .nth(1)
         .unwrap()
-        .split("id=\"save-status\"")
+        .split("class=\"sc-status\"")
         .next()
         .unwrap();
     assert!(
-        card.contains("Download Replay card as PNG")
+        card.contains("<div class=\"sc-box\" data-year=\"2026\">")
+            && card.contains("<div class=\"sc-wait\" hidden><svg ")
+            && card.contains("id=\"playd-loading\"")
             && card.contains("data-cover=\"/replay/cover/1\"")
             && !card.contains("Replay another year")
     );
+    assert!(html.contains(r#"<button type="button" class="sc-share" hidden>Share image</button><button type="button" class="sc-save">Save image</button></div>"#));
 }
 #[test]
 fn single_game_and_empty_year() {
@@ -271,7 +274,7 @@ fn single_game_and_empty_year() {
     data.year = 2023;
     let html = page(&data);
     assert!(html.contains("Nothing recorded for 2023.") && html.contains("href=\"/replay?y=2026\""));
-    assert!(!html.contains("class=\"save\"") && !html.contains("game of the year"));
+    assert!(!html.contains("class=\"sc-save\"") && !html.contains("game of the year"));
 }
 
 #[test]

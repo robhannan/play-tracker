@@ -5523,6 +5523,12 @@ answering in under 0.25 s).
   non-exported provider (`ShareFiles`, read-only, per-share grant). Save goes to Pictures/Playd through MediaStore, which needs no
   permission on minSdk 29. A JPEG export (8× smaller, 7× faster to encode on the Mac) was tried and dropped: the user preferred the
   PNG's rounded corners, and making the image only on tap removed the wait on opening.
+- **The loader, and the Replay card too.** While the image is made, the Playd loader covers the card (after the usual 200 ms, so a
+  quick tap never flashes it) until the image is handed over. The user then asked for the Replay summary card to get the same buttons,
+  so the buttons, the bridge, the loader and making the image on tap moved into `card-share.ts` (`cardActions`) and
+  `share_card::{wait, actions, ACTIONS_CSS}`. Each card keeps its own painter. The Replay's round download icon in the card's header
+  became Share image and Save image under the card; they are hidden without JavaScript. The Replay page has no reload dialog to
+  reference, so it carries the loader inline.
 - **Nothing private in the card.** No report address or link, only the game's name, art and numbers.
 - **Several platforms.** At first the card showed only the most played platform, so a PS5 + Steam Deck game read as "PS5". A game
   played on more than one now shows every platform's mark in the header (most played first), and under the numbers a bar of each
@@ -5531,7 +5537,7 @@ answering in under 0.25 s).
 
 **Checks.** `game_page.rs` (`share_card_shows_the_art_and_key_numbers_without_links`): escaping, art, rating, the 100% medallion, no links, and a
 game without art or play (only the monogram); `share_card_splits_playtime_across_platforms`: the dates' row, order, bar shares, legend
-times, and no split for one platform; `ShareImageTest` (phone): image types, size cap, refused input and file names. `golden/api/run.py` checks the route: 401 without the cookie, the poster's bytes, and
+times, and no split for one platform; `replay.rs`: the Replay card's cover, inline loader and buttons; `ShareImageTest` (phone): image types, size cap, refused input and file names. `golden/api/run.py` checks the route: 401 without the cookie, the poster's bytes, and
 404 for an empty or unknown kind, an extra path part and unknown games. Blessed all three recordings: the game pages change by the
 card's CSS, markup and script; the API logs by the new cases (later case numbers shift). In headless Chrome at 500 px wide, with
 made-up art, the dialog and the exported PNG matched. Not tried on a phone or the SHIELD. The whole CI list passes.
