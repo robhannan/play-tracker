@@ -1,7 +1,9 @@
 // Share on the game page (share_card.rs): opens the game's card in a dialog and paints a copy of it on a canvas (background, rings,
-// backdrop, the marks, text line by line, the poster), adapted from the Replay card's download (replay-download.ts). The PNG is shared
-// as a file where the browser can, and saved otherwise. Art from other hosts goes through the receiver's `<page>/card-art/<kind>`,
-// because a canvas holding an image without CORS headers can't be exported.
+// backdrop, the marks, text line by line, the poster), adapted from the Replay card's download (replay-download.ts). The PNG is made
+// only when Share image or Save image is tapped (then kept for the next tap), so opening the card costs nothing. It is shared as a file
+// where the browser can, and saved otherwise; in the phone app, whose WebView can do neither, both go through its `PlaydApp` bridge
+// (ReportActivity.kt). Art from other hosts goes through the receiver's `<page>/card-art/<kind>`, because a canvas holding an image
+// without CORS headers can't be exported.
 
 (function () {
   const dialog = document.querySelector<HTMLDialogElement>("dialog.sharecard");
@@ -14,7 +16,6 @@
   const name = card.querySelector(".gc-n")!.textContent || "Game";
   const fileName = "Playd-" + (name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "game") + ".png";
   let made: Promise<Blob> | null = null;
-  let file: File | null = null;
 
   function art(img: HTMLImageElement | null): Promise<HTMLImageElement | null> {
     if (!img || !img.isConnected || !img.getAttribute("src")) return Promise.resolve(null);
@@ -177,39 +178,54 @@
     status.textContent = on ? "Preparing image…" : "";
   }
 
-  // The image is made when the dialog opens, so Share runs straight from the tap (browsers want that for navigator.share).
-  opener.onclick = () => {
-    dialog.showModal();
-    busy(true);
-    ready().then((blob) => {
-      file = new File([blob], fileName, { type: "image/png" });
-      const can = !!navigator.canShare && navigator.canShare({ files: [file] });
-      shareButton.hidden = !can;
-      dialog.classList.toggle("can-share", can);
-      busy(false);
-    }).catch(() => { busy(false); status.textContent = "Could not make the card. Please try again."; });
-  };
-
-  shareButton.onclick = () => {
-    if (!file) return;
-    navigator.share({ files: [file], title: name }).catch((e: Error) => {
-      if (e.name !== "AbortError") status.textContent = "Could not share. Try Save image.";
+  /** The image as base64, for the phone app's bridge. */
+  function base64(blob: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
     });
-  };
+  }
 
-  saveButton.onclick = async () => {
+  /** Makes the image (once) and hands it to [use]; says what went wrong otherwise. */
+  async function withImage(use: (blob: Blob) => Promise<void> | void, failed: string): Promise<void> {
     busy(true);
     try {
       const blob = await ready();
-      const link = document.createElement("a");
-      link.download = fileName; link.href = URL.createObjectURL(blob);
-      document.body.appendChild(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-      busy(false);
-    } catch {
-      busy(false); status.textContent = "Could not save the card. Please try again.";
+      status.textContent = "";
+      await use(blob);
+    } catch (e) {
+      if ((e as Error)?.name !== "AbortError") status.textContent = failed;
+    } finally {
+      shareButton.disabled = saveButton.disabled = false;
+      if (status.textContent === "Preparing image…") status.textContent = "";
     }
-  };
+  }
+
+  // Share shows where the browser can share a PNG file, and always in the phone app.
+  const probe = new File([new Uint8Array(0)], fileName, { type: "image/png" });
+  const canShare = !!window.PlaydApp || (!!navigator.canShare && navigator.canShare({ files: [probe] }));
+  shareButton.hidden = !canShare;
+  dialog.classList.toggle("can-share", canShare);
+
+  opener.onclick = () => { status.textContent = ""; dialog.showModal(); };
+
+  shareButton.onclick = () => withImage(async (blob) => {
+    const app = window.PlaydApp;
+    if (app) return app.share(await base64(blob), fileName, name);
+    // Browsers allow navigator.share for a few seconds after the tap, which covers making the image.
+    await navigator.share({ files: [new File([blob], fileName, { type: "image/png" })], title: name });
+  }, "Could not share. Try Save image.");
+
+  saveButton.onclick = () => withImage(async (blob) => {
+    const app = window.PlaydApp;
+    if (app) return app.save(await base64(blob), fileName);
+    const link = document.createElement("a");
+    link.download = fileName; link.href = URL.createObjectURL(blob);
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  }, "Could not save the card. Please try again.");
 
   dialog.querySelector<HTMLButtonElement>(".sc-close")!.onclick = () => dialog.close();
   dialog.addEventListener("click", (e) => {

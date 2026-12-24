@@ -1952,7 +1952,6 @@ function preferenceControls(buttons) {
     const name = card.querySelector(".gc-n").textContent || "Game";
     const fileName = "Playd-" + (name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "game") + ".png";
     let made = null;
-    let file = null;
     function art(img) {
         if (!img || !img.isConnected || !img.getAttribute("src"))
             return Promise.resolve(null);
@@ -2167,43 +2166,54 @@ function preferenceControls(buttons) {
         shareButton.disabled = saveButton.disabled = on;
         status.textContent = on ? "Preparing image…" : "";
     }
-    opener.onclick = () => {
-        dialog.showModal();
-        busy(true);
-        ready().then((blob) => {
-            file = new File([blob], fileName, { type: "image/png" });
-            const can = !!navigator.canShare && navigator.canShare({ files: [file] });
-            shareButton.hidden = !can;
-            dialog.classList.toggle("can-share", can);
-            busy(false);
-        }).catch(() => { busy(false); status.textContent = "Could not make the card. Please try again."; });
-    };
-    shareButton.onclick = () => {
-        if (!file)
-            return;
-        navigator.share({ files: [file], title: name }).catch((e) => {
-            if (e.name !== "AbortError")
-                status.textContent = "Could not share. Try Save image.";
+    function base64(blob) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
         });
-    };
-    saveButton.onclick = async () => {
+    }
+    async function withImage(use, failed) {
         busy(true);
         try {
             const blob = await ready();
-            const link = document.createElement("a");
-            link.download = fileName;
-            link.href = URL.createObjectURL(blob);
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-            busy(false);
+            status.textContent = "";
+            await use(blob);
         }
-        catch {
-            busy(false);
-            status.textContent = "Could not save the card. Please try again.";
+        catch (e) {
+            if (e?.name !== "AbortError")
+                status.textContent = failed;
         }
-    };
+        finally {
+            shareButton.disabled = saveButton.disabled = false;
+            if (status.textContent === "Preparing image…")
+                status.textContent = "";
+        }
+    }
+    const probe = new File([new Uint8Array(0)], fileName, { type: "image/png" });
+    const canShare = !!window.PlaydApp || (!!navigator.canShare && navigator.canShare({ files: [probe] }));
+    shareButton.hidden = !canShare;
+    dialog.classList.toggle("can-share", canShare);
+    opener.onclick = () => { status.textContent = ""; dialog.showModal(); };
+    shareButton.onclick = () => withImage(async (blob) => {
+        const app = window.PlaydApp;
+        if (app)
+            return app.share(await base64(blob), fileName, name);
+        await navigator.share({ files: [new File([blob], fileName, { type: "image/png" })], title: name });
+    }, "Could not share. Try Save image.");
+    saveButton.onclick = () => withImage(async (blob) => {
+        const app = window.PlaydApp;
+        if (app)
+            return app.save(await base64(blob), fileName);
+        const link = document.createElement("a");
+        link.download = fileName;
+        link.href = URL.createObjectURL(blob);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    }, "Could not save the card. Please try again.");
     dialog.querySelector(".sc-close").onclick = () => dialog.close();
     dialog.addEventListener("click", (e) => {
         if (e.target !== dialog)

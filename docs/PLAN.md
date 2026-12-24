@@ -5495,8 +5495,10 @@ the query's hash. The cargo and host recordings did not change. The whole CI lis
 the Replay summary card's gradient and rings, the backdrop faded behind them, the poster (or monogram), the name, release year and
 developer, the person's rating and favourite, the completion seal ("100% complete" or "Story completed"), and up to six numbers:
 playtime, days played, achievements, goals, first and last played (a Start Playing entry shows its status and release date; a played
-game added by hand shows "Played"). **Share image** (shown only when `navigator.canShare` accepts a file) and **Save image** use one
-PNG, made as the dialog opens so that sharing runs directly from the tap.
+game added by hand shows "Played"). **Share image** (shown when `navigator.canShare` accepts a PNG file, and always in the phone app) and
+**Save image** use one PNG, made when either is first tapped and kept for the next tap, so opening the card costs nothing. Browsers allow
+`navigator.share` for a few seconds after the tap, which covers making it (about 0.3 s on the Mac against the SHIELD, the card art route
+answering in under 0.25 s).
 
 **Decisions.**
 - **Same painter approach as the Replay card, separate code.** `share-card.ts` is adapted from `replay-download.ts`: it lays out a copy
@@ -5513,6 +5515,14 @@ PNG, made as the dialog opens so that sharing runs directly from the tap.
   from `brand/` without their `<title>`, so the canvas can trace their paths as it does the wordmark.
 - **Dates side by side.** First played always starts a row of the numbers grid (`grid-column:1`), so it and Last played share one
   row even when an odd number of cells comes before them, which leaves a gap beside the last of those.
+- **The phone app (2026-12-24, after the first install).** Opened in the phone app, the card took a long time on "Preparing image…" (then
+  made as the dialog opened), and Save image and Share did nothing: the app's WebView has no `navigator.share` and ignores `<a download>`
+  of a blob. The report screen now adds one JavaScript interface, `PlaydApp` (`share`, `save`), the first in that WebView. The page passes
+  the PNG as base64. `phone/core/ShareImage` accepts only a JPEG or PNG of at most 8 MiB, under a name of plain characters. The bridge acts
+  only while the WebView shows the report's own origin. Share writes the one image to `cache/shared/` and opens the share sheet through a
+  non-exported provider (`ShareFiles`, read-only, per-share grant). Save goes to Pictures/Playd through MediaStore, which needs no
+  permission on minSdk 29. A JPEG export (8× smaller, 7× faster to encode on the Mac) was tried and dropped: the user preferred the
+  PNG's rounded corners, and making the image only on tap removed the wait on opening.
 - **Nothing private in the card.** No report address or link, only the game's name, art and numbers.
 - **Several platforms.** At first the card showed only the most played platform, so a PS5 + Steam Deck game read as "PS5". A game
   played on more than one now shows every platform's mark in the header (most played first), and under the numbers a bar of each
@@ -5521,7 +5531,7 @@ PNG, made as the dialog opens so that sharing runs directly from the tap.
 
 **Checks.** `game_page.rs` (`share_card_shows_the_art_and_key_numbers_without_links`): escaping, art, rating, the 100% medallion, no links, and a
 game without art or play (only the monogram); `share_card_splits_playtime_across_platforms`: the dates' row, order, bar shares, legend
-times, and no split for one platform. `golden/api/run.py` checks the route: 401 without the cookie, the poster's bytes, and
+times, and no split for one platform; `ShareImageTest` (phone): image types, size cap, refused input and file names. `golden/api/run.py` checks the route: 401 without the cookie, the poster's bytes, and
 404 for an empty or unknown kind, an extra path part and unknown games. Blessed all three recordings: the game pages change by the
 card's CSS, markup and script; the API logs by the new cases (later case numbers shift). In headless Chrome at 500 px wide, with
 made-up art, the dialog and the exported PNG matched. Not tried on a phone or the SHIELD. The whole CI list passes.

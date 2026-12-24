@@ -46,6 +46,13 @@
             </intent-filter>
         </activity>
 
+        <!-- The report's share card, handed to the app picked in the share sheet (ReportActivity): read-only, per-share grants. -->
+        <provider
+            android:name=".android.ShareFiles"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <!-- The app's one launcher icon: the SHIELD's report in a WebView. Rotation keeps the page. -->
         <activity
             android:name=".android.ReportActivity"

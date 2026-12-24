@@ -3,16 +3,21 @@ package io.github.robhannan.playtracker.phone.android
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.view.View
 import android.view.Window
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.WebChromeClient
@@ -23,9 +28,11 @@ import android.webkit.WebViewClient
 import android.window.OnBackInvokedDispatcher
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.Toast
 import io.github.robhannan.playtracker.phone.core.EaSignIn
 import io.github.robhannan.playtracker.phone.R
 import io.github.robhannan.playtracker.phone.core.ReportSession
+import io.github.robhannan.playtracker.phone.core.ShareImage
 
 /**
  * The report as an app: its own launcher icon ("Playd", adaptive, with a themed variant) opening the SHIELD's report full screen in a WebView. The
@@ -37,8 +44,12 @@ import io.github.robhannan.playtracker.phone.core.ReportSession
  * receiver token never reaches the phone. Not paired, or the pairing refused: a panel says to pair, with a button to the phone tracking screen.
  *
  * The WebView stays on that one origin: any other address (store pages, SteamGridDB) opens in the browser. JavaScript is on (the report's scripts);
- * file and content access are off; no JavaScript interface is added. The page's `confirm`, `alert` and `prompt` show as native dialogs ([Chrome]):
- * a WebView without a WebChromeClient answers them at once (`confirm` is false) and shows nothing.
+ * file and content access are off. The page's `confirm`, `alert` and `prompt` show as native dialogs ([Chrome]): a WebView without a
+ * WebChromeClient answers them at once (`confirm` is false) and shows nothing.
+ *
+ * One JavaScript interface, `PlaydApp` ([Bridge]), for the game page's share card: a WebView has neither `navigator.share` nor downloads of a
+ * blob, so the page hands the image over to share (the share sheet) or save (Pictures/Playd). It takes only an image ([ShareImage]) and acts only
+ * while the WebView shows the report's own origin.
  */
 class ReportActivity : Activity() {
     private lateinit var web: WebView
@@ -63,6 +74,7 @@ class ReportActivity : Activity() {
             settings.setSupportMultipleWindows(false)
             webViewClient = Client()
             webChromeClient = Chrome()
+            addJavascriptInterface(Bridge(), "PlaydApp")
         }
         panel = StatusPanel(this)
         val root = FrameLayout(this).apply {
@@ -203,6 +215,68 @@ class ReportActivity : Activity() {
             }
         }
     }
+
+    /** `window.PlaydApp` in the page (share-card.ts). Called on a WebView thread: the image is checked there, then acted on from the UI thread. */
+    private inner class Bridge {
+        @JavascriptInterface fun share(data: String?, name: String?, title: String?) = image(data, name) { shareImage(it, title) }
+        @JavascriptInterface fun save(data: String?, name: String?) = image(data, name) { saveImage(it) }
+
+        private fun image(data: String?, name: String?, act: (ShareImage.Image) -> Unit) {
+            val image = ShareImage.parse(data, name)
+            runOnUiThread {
+                val o = origin
+                val url = web.url
+                if (isDestroyed || o == null || url == null || !ReportSession.sameOrigin(o, url)) return@runOnUiThread
+                if (image == null) toast("That image can't be shared.") else act(image)
+            }
+        }
+    }
+
+    /** Writes [image] to the share folder (replacing the last one) and opens the share sheet with read access to it alone. */
+    private fun shareImage(image: ShareImage.Image, title: String?) {
+        Thread({
+            val uri = runCatching {
+                val dir = ShareFiles.dir(this).apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+                val file = java.io.File(dir, image.fileName).apply { writeBytes(image.bytes) }
+                ShareFiles.uri(this, file)
+            }.getOrNull()
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                if (uri == null) { toast("Couldn't share the image."); return@runOnUiThread }
+                val send = Intent(Intent.ACTION_SEND).setType(image.mime).putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                send.clipData = ClipData.newRawUri(image.fileName, uri)
+                title?.take(200)?.let { send.putExtra(Intent.EXTRA_TITLE, it) }
+                runCatching { startActivity(Intent.createChooser(send, null)) }.onFailure { toast("No app can share images.") }
+            }
+        }, "share-image").start()
+    }
+
+    /** Saves [image] to Pictures/Playd through MediaStore (no storage permission from Android 10 on). */
+    private fun saveImage(image: ShareImage.Image) {
+        Thread({
+            val ok = runCatching {
+                val resolver = contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, image.fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, image.mime)
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Playd")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)!!
+                try {
+                    resolver.openOutputStream(uri)!!.use { it.write(image.bytes) }
+                    resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+                } catch (e: Exception) {
+                    resolver.delete(uri, null, null)
+                    throw e
+                }
+            }.isSuccess
+            runOnUiThread { if (!isDestroyed) toast(if (ok) "Saved to Pictures/Playd" else "Couldn't save the image.") }
+        }, "save-image").start()
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
     /** The page's own dialogs (goals removal, Share's copy fallback). Dismissing one counts as Cancel. */
     private inner class Chrome : WebChromeClient() {
