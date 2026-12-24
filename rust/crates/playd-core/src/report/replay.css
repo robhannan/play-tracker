@@ -130,11 +130,8 @@ a{color:inherit}
 .pt{font-size:clamp(2.6rem,12vw,4.6rem);line-height:.95;font-weight:900;letter-spacing:-.04em;margin:8px 0 0;background:linear-gradient(90deg,#ffd23f,#ff8193 50%,#a08efe);-webkit-background-clip:text;background-clip:text;color:transparent}
 .card{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(145deg,#5123cc,#96144e 72%,#c34318);border-radius:28px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .ch{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:1.15rem}
-.save{display:none;border:1px solid #ffffff66;border-radius:50%;width:44px;height:44px;flex:none;color:white;background:#160d453d;cursor:pointer}
-.js .save{display:grid;place-items:center}
-@media(hover:hover){.save:hover{background:#ffffff38}}.save:focus-visible{background:#ffffff38}
-.save:disabled{opacity:.55;cursor:wait}
 .ch b{margin-left:auto}
+html:not(.js) .sc-act{display:none}
 @media(max-width:380px){.ch{gap:6px;font-size:1rem}.ch .logo svg{width:68px}.card{padding:16px}}
 .ch .logo svg{--accent:#fff;--btnfg:#6a3cff}
 .cg{display:flex;gap:18px;margin-top:18px;align-items:flex-start}

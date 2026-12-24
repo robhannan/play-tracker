@@ -43,6 +43,7 @@ pub mod report_data;
 pub mod report_link;
 pub mod resolve;
 pub mod server_panel;
+pub mod share_card;
 pub mod story_view;
 pub mod tv_status;
 pub mod want_to_play;

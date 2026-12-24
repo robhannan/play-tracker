@@ -8,7 +8,7 @@ use super::{
     igdb_view, library_icons, motion, overview, platform_icons, played_platforms,
     rating_prompt::start_of_day,
     report_data::{GameDetail, KeyRef, ReportDay, ReportFact, ReportKey, ReportSession, ReportTotal, fmt, weeks},
-    story_view, web_scripts,
+    share_card, story_view, web_scripts,
 };
 use crate::{
     ach::dlc,
@@ -120,6 +120,8 @@ pub fn render(d: &GameDetail, csrf: &str, zone: &Zone) -> String {
         .a(igdb_view::CSS)
         .a(game_header::PREFERENCE_CSS)
         .a(game_header::CSS)
+        .a(share_card::CSS)
+        .a(share_card::ACTIONS_CSS)
         .a(CSS)
         .a(&*motion::CSS)
         .a("</style></head><body>")
@@ -145,6 +147,29 @@ pub fn render(d: &GameDetail, csrf: &str, zone: &Zone) -> String {
         "–".into()
     };
     game_header::render(&mut sb, d, main, &platforms, &total, last);
+    let days = d.days.iter().map(|r| &r.date).collect::<HashSet<_>>().len();
+    let split: Vec<_> = platforms
+        .iter()
+        .map(|p| {
+            (
+                p.clone(),
+                per.iter().find(|(t, _)| &t.platform == p).map_or(0, |(_, m)| *m),
+            )
+        })
+        .collect();
+    share_card::render(
+        &mut sb,
+        d,
+        &share_card::CardFacts {
+            platform: main,
+            time: &total,
+            first,
+            last,
+            days,
+            platforms: &split,
+            zone,
+        },
+    );
     if d.planned_only() || d.historical.is_some() {
         if let Some(h) = &d.historical {
             story_view::played_controls(&mut sb, &h.page_key(), d.story.as_ref(), zone);
@@ -271,7 +296,6 @@ pub fn render(d: &GameDetail, csrf: &str, zone: &Zone) -> String {
             |s| format!("since {}", fmt::date_label(s)),
         ),
     );
-    let days = d.days.iter().map(|r| &r.date).collect::<HashSet<_>>().len();
     stat(
         if days == 1 { "Day played" } else { "Days played" },
         days.to_string(),
@@ -325,6 +349,8 @@ fn finish(mut sb: String) -> String {
         .a(&*html::JS)
         .a(web_scripts::PREFERENCE_CONTROLS)
         .a(web_scripts::GAME_HEADER)
+        .a(web_scripts::CARD_SHARE)
+        .a(web_scripts::SHARE_CARD)
         .a(web_scripts::GOAL_VIEW)
         .a(motion::JS)
         .a("</script></body></html>");

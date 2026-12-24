@@ -2,7 +2,7 @@
 use super::html::{Push, esc};
 use super::replay::{self, MONTHS, ReplayGame, ReplayInput, ReplayPlatform, ReplayStats, TOP, WEEKDAYS};
 use super::report_data::fmt;
-use super::{brand, favicon, game_key, html, platform_icons, replay_art as art, web_scripts};
+use super::{brand, favicon, game_key, html, platform_icons, replay_art as art, share_card, web_scripts};
 use crate::zone::{Instant, LocalDate, Zone};
 
 pub const PATH: &str = "/replay";
@@ -25,7 +25,7 @@ pub fn year_param(target: &str, now: Instant, zone: &Zone) -> Option<i32> {
     (1990..=now.date(zone).year + 1).contains(&n).then_some(n)
 }
 
-fn colour(p: &str) -> &'static str {
+pub(crate) fn colour(p: &str) -> &'static str {
     match p {
         "steam" => "#af92ff",
         "deck" => "#ffb879",
@@ -189,6 +189,7 @@ pub fn render(s: &ReplayStats, input: &ReplayInput, zone: &Zone) -> String {
     b.a(favicon::LINK)
         .a(format!("<title>{} Replay - Playd</title><style>", s.year))
         .a(CSS)
+        .a(share_card::ACTIONS_CSS)
         .a("</style></head><body>")
         .a(platform_icons::sprite());
     b.a(r#"<div class="bar" id="bar" aria-hidden="true"></div><a class="x" href="/" aria-label="Close Replay, back to report" title="Back to report"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></a><main class="deck" id="deck">"#);
@@ -246,6 +247,7 @@ pub fn render(s: &ReplayStats, input: &ReplayInput, zone: &Zone) -> String {
     }
     b.a("</main><script>")
         .a(web_scripts::REPLAY)
+        .a(web_scripts::CARD_SHARE)
         .a(web_scripts::REPLAY_DOWNLOAD)
         .a("</script></body></html>");
     b
@@ -751,13 +753,14 @@ fn milestones(b: &mut String, s: &ReplayStats, input: &ReplayInput) {
 fn summary(b: &mut String, s: &ReplayStats, input: &ReplayInput, zone: &Zone) {
     open(b, "t13", "Summary");
     b.a(format!(
-        r#"<div class="card{}"><div class="ch"><span class="logo sm">{}</span><b>{}{} Replay</b>"#,
+        r#"<div class="sc-box" data-year="{}"><div class="card{}"><div class="ch"><span class="logo sm">{}</span><b>{}{} Replay</b>"#,
+        s.year,
         rv(0),
         brand::PLAYD_LOGO,
         brand::PLAYD_REPLAY,
         s.year
     ))
-    .a(art::SAVE.replace("{year}", &s.year.to_string()));
+    .a("</div>");
     b.a(r#"<div class="cg">"#);
     poster(b, input, &s.games[0], "lg");
     b.a(r#"<div><span class="cl">Top games</span><ol>"#);
@@ -793,7 +796,10 @@ fn summary(b: &mut String, s: &ReplayStats, input: &ReplayInput, zone: &Zone) {
     for g in s.games.iter().skip(1).take(4) {
         poster(b, input, g, "xs")
     }
-    b.a(r#"</div></div><div id="save-status" role="status"></div>"#);
+    b.a("</div></div>");
+    share_card::wait(b, brand::PLAYD_LOADING);
+    b.a("</div>");
+    share_card::actions(b, "");
     years(b, input);
     line(b, esc(&footnote(s, input, zone)), 2, "foot");
     back(b);

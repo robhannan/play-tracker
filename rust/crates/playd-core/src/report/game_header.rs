@@ -38,11 +38,9 @@ static CUP: LazyLock<String> =
 static HISTORY: LazyLock<String> = LazyLock::new(|| icon("M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2"));
 static VIDEO: LazyLock<String> =
     LazyLock::new(|| icon("M2 12Q2 5 5 5Q12 4 19 5Q22 5 22 12T19 19Q12 20 5 19Q2 19 2 12ZM10 9v6l5-3Z"));
-static SHARE: LazyLock<String> = LazyLock::new(|| {
-    icon(
-        "M8 11 16 6M8 13l8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
-    )
-});
+/// The share mark (also on the share card's share button).
+pub(crate) const SHARE_PATH: &str = "M8 11 16 6M8 13l8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0";
+static SHARE: LazyLock<String> = LazyLock::new(|| icon(SHARE_PATH));
 
 pub fn render(
     sb: &mut String,

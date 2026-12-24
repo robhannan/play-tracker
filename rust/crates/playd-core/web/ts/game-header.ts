@@ -1,4 +1,4 @@
-// The game page header (game_header.rs): the More menu and the edit dialogs it opens, Share, and Play again, and the rating and favourite
+// The game page header (game_header.rs): the More menu and the edit dialogs it opens, and Play again, and the rating and favourite
 // buttons.
 // Uses api.ts (key, post), which Html.JS puts first on the game page.
 //
@@ -7,17 +7,6 @@
 
 (function () {
   const head = document.querySelector<HTMLElement>(".gamehead")!;
-  // Share the game name only. The report URL is private and may include sign-in parameters.
-  document.getElementById("share")!.onclick = () => {
-    const heading = head.querySelector("h1")!;
-    const title = heading.querySelector("img")?.alt || heading.textContent || "";
-    if (navigator.share) {
-      navigator.share({ text: title }).catch((e: Error) => {
-        if (e.name !== "AbortError") window.prompt("Copy game title", title);
-      });
-    } else window.prompt("Copy game title", title);
-  };
-
   // Edit dialogs (game_page.rs `sheet`): a link to a section inside one opens that dialog instead of jumping. Opening adds a history entry,
   // so the back button (or gesture) closes the dialog instead of leaving the page; report.ts drops that entry before it reloads after a save.
   const sheets = Array.from(document.querySelectorAll<HTMLDialogElement>("dialog.sheet"));

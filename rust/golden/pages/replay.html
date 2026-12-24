@@ -131,11 +131,8 @@ a{color:inherit}
 .pt{font-size:clamp(2.6rem,12vw,4.6rem);line-height:.95;font-weight:900;letter-spacing:-.04em;margin:8px 0 0;background:linear-gradient(90deg,#ffd23f,#ff8193 50%,#a08efe);-webkit-background-clip:text;background-clip:text;color:transparent}
 .card{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(145deg,#5123cc,#96144e 72%,#c34318);border-radius:28px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .ch{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:1.15rem}
-.save{display:none;border:1px solid #ffffff66;border-radius:50%;width:44px;height:44px;flex:none;color:white;background:#160d453d;cursor:pointer}
-.js .save{display:grid;place-items:center}
-@media(hover:hover){.save:hover{background:#ffffff38}}.save:focus-visible{background:#ffffff38}
-.save:disabled{opacity:.55;cursor:wait}
 .ch b{margin-left:auto}
+html:not(.js) .sc-act{display:none}
 @media(max-width:380px){.ch{gap:6px;font-size:1rem}.ch .logo svg{width:68px}.card{padding:16px}}
 .ch .logo svg{--accent:#fff;--btnfg:#6a3cff}
 .cg{display:flex;gap:18px;margin-top:18px;align-items:flex-start}
@@ -215,6 +212,19 @@ a{color:inherit}
 .months i,.hours i{transform-origin:bottom}
 @media (min-width:760px){.s{padding-inline:40px}.wall{grid-template-columns:repeat(5,1fr)}.shelf{max-width:100%;grid-template-columns:repeat(6,1fr)}}
 @media (prefers-reduced-motion:reduce){.js .rv,.js .on .rv{opacity:1;transform:none;transition:none}.js .on .meter,.js .on .months i,.js .on .hours i{animation:none}.deck{scroll-behavior:auto}}
+
+@keyframes sc-in{from{opacity:0}to{opacity:1}}
+.sc-box{position:relative}
+.sc-wait{position:absolute;inset:0;z-index:2;display:grid;place-items:center;border-radius:28px;background:#0b0a10a6;cursor:progress;animation:sc-in 200ms steps(1,end)}
+.sc-wait[hidden]{display:none}.sc-wait svg{display:block;margin:0;width:64px;height:64px}
+.sc-status{min-height:1.4em;margin:10px 0 0;text-align:center;font-size:.9rem;color:#d8d3e3}
+.sc-act{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+.sc-act button{border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer;background:#2b2934;color:#fff}
+.sc-act .sc-share,.sc-act .sc-save{background:#fff;color:#18171e}.can-share .sc-act .sc-save{background:#2b2934;color:#fff}
+.sc-act .sc-icon{width:50px;height:50px;padding:0;display:grid;place-items:center;border-radius:50%}
+.sc-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sc-act button[hidden]{display:none}.sc-act button:disabled{opacity:.55;cursor:wait}
+@media(hover:hover){.sc-act button:hover{filter:brightness(1.12)}}
 </style></head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="pi-ps5" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8.984 2.596v17.547l3.915 1.261V6.688c0-.69.304-1.151.794-.991.636.18.76.814.76 1.505v5.875c2.441 1.193 4.362-.002 4.362-3.152 0-3.237-1.126-4.675-4.438-5.827-1.307-.448-3.728-1.186-5.39-1.502zm4.656 16.241l6.296-2.275c.715-.258.826-.625.246-.818-.586-.192-1.637-.139-2.357.123l-4.205 1.5V14.98l.24-.085s1.201-.42 2.913-.615c1.696-.18 3.785.03 5.437.661 1.848.601 2.04 1.472 1.576 2.072-.465.6-1.622 1.036-1.622 1.036l-8.544 3.107V18.86zM1.807 18.6c-1.9-.545-2.214-1.668-1.352-2.32.801-.586 2.16-1.052 2.16-1.052l5.615-2.013v2.313L4.205 17c-.705.271-.825.632-.239.826.586.195 1.637.15 2.343-.12L8.247 17v2.074c-.12.03-.256.044-.39.073-1.939.331-3.996.196-6.038-.479z"/></symbol><symbol id="pi-ps4" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8.984 2.596v17.547l3.915 1.261V6.688c0-.69.304-1.151.794-.991.636.18.76.814.76 1.505v5.875c2.441 1.193 4.362-.002 4.362-3.152 0-3.237-1.126-4.675-4.438-5.827-1.307-.448-3.728-1.186-5.39-1.502zm4.656 16.241l6.296-2.275c.715-.258.826-.625.246-.818-.586-.192-1.637-.139-2.357.123l-4.205 1.5V14.98l.24-.085s1.201-.42 2.913-.615c1.696-.18 3.785.03 5.437.661 1.848.601 2.04 1.472 1.576 2.072-.465.6-1.622 1.036-1.622 1.036l-8.544 3.107V18.86zM1.807 18.6c-1.9-.545-2.214-1.668-1.352-2.32.801-.586 2.16-1.052 2.16-1.052l5.615-2.013v2.313L4.205 17c-.705.271-.825.632-.239.826.586.195 1.637.15 2.343-.12L8.247 17v2.074c-.12.03-.256.044-.39.073-1.939.331-3.996.196-6.038-.479z"/></symbol><symbol id="pi-switch2" viewBox="32 40 198 109"><path fill-rule="evenodd" d="M83.3 45.87H61.67c-14.01 0-25.37 11.36-25.37 25.37v48.2c0 14.01 11.36 25.37 25.37 25.37H83.3c.4 0 .73-.32.73-.73V46.59c0-.4-.32-.72-.73-.72m-7.26 90.96H61.67c-4.65 0-9.01-1.81-12.3-5.09s-5.09-7.65-5.09-12.3v-48.2c0-4.65 1.81-9.02 5.09-12.3a17.3 17.3 0 0 1 12.3-5.09h14.37v82.99ZM61.01 66.25c5.14 0 9.3 4.17 9.3 9.3s-4.16 9.3-9.3 9.3-9.3-4.17-9.3-9.3 4.17-9.3 9.3-9.3m48.86-20.38H94.56a.64.64 0 0 0-.64.65v97.57c0 .4.32.73.72.73h15.23c14.01 0 25.37-11.36 25.37-25.37v-48.2c0-14.01-11.36-25.37-25.37-25.37Zm3.63 64.42c-5.53 0-10-4.48-10-10s4.48-10 10-10 10 4.48 10 10-4.48 10-10 10M151.91 144.81V127.8c1.76-1.44 8.4-7.16 15.43-13.2 6.32-5.44 12.63-10.89 19.07-16.18 4.85-3.99 14.07-11.31 14.36-18.49.35-8.44-5.64-13.91-14.58-13.91-5.33 0-11.58 2.96-15.37 6.18s-8.65 7.38-8.65 7.38L148.16 64.4c11.89-13.33 24.68-20.09 38-20.09 28.4-.7 49.8 30.95 28.2 55.76-7.84 8.64-16.73 16.73-25.88 23.92h37.08v20.82h-73.67z"/></symbol><symbol id="pi-switch" viewBox="-1 -1 26 26"><path fill-rule="evenodd" d="M14.176 24h3.674c3.376 0 6.15-2.774 6.15-6.15V6.15C24 2.775 21.226 0 17.85 0H14.1c-.074 0-.15.074-.15.15v23.7c-.001.076.075.15.226.15zm4.574-13.199c1.351 0 2.399 1.125 2.399 2.398 0 1.352-1.125 2.4-2.399 2.4-1.35 0-2.4-1.049-2.4-2.4-.075-1.349 1.05-2.398 2.4-2.398zM11.4 0H6.15C2.775 0 0 2.775 0 6.15v11.7C0 21.226 2.775 24 6.15 24h5.25c.074 0 .15-.074.15-.149V.15c.001-.076-.075-.15-.15-.15zM9.676 22.051H6.15c-2.326 0-4.201-1.875-4.201-4.201V6.15c0-2.326 1.875-4.201 4.201-4.201H9.6l.076 20.102zM3.75 7.199c0 1.275.975 2.25 2.25 2.25s2.25-.975 2.25-2.25c0-1.273-.975-2.25-2.25-2.25s-2.25.977-2.25 2.25z"/></symbol><symbol id="pi-xbox" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4.102 21.033C6.211 22.881 8.977 24 12 24c3.026 0 5.789-1.119 7.902-2.967 1.877-1.912-4.316-8.709-7.902-11.417-3.582 2.708-9.779 9.505-7.898 11.417zm11.16-14.406c2.5 2.961 7.484 10.313 6.076 12.912C23.002 17.48 24 14.861 24 12.004c0-3.34-1.365-6.362-3.57-8.536 0 0-.027-.022-.082-.042-.063-.022-.152-.045-.281-.045-.592 0-1.985.434-4.805 3.246zM3.654 3.426c-.057.02-.082.041-.086.042C1.365 5.642 0 8.664 0 12.004c0 2.854.998 5.473 2.661 7.533-1.401-2.605 3.579-9.951 6.08-12.91-2.82-2.813-4.216-3.245-4.806-3.245-.131 0-.223.021-.281.046v-.002zM12 3.551S9.055 1.828 6.755 1.746c-.903-.033-1.454.295-1.521.339C7.379.646 9.659 0 11.984 0H12c2.334 0 4.605.646 6.766 2.085-.068-.046-.615-.372-1.52-.339C14.946 1.828 12 3.545 12 3.545v.006z"/></symbol><symbol id="pi-steam" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z"/></symbol><symbol id="pi-ea" viewBox="0.6 0.5 398 398"><path fill-rule="evenodd" d="M0.625 199.473C0.625 89.626 89.7992 0.465332 199.633 0.465332C309.597 0.465332 398.64 89.4951 398.64 199.473C398.64 309.451 309.597 398.481 199.633 398.481C89.6684 398.481 0.625 309.32 0.625 199.473ZM234.413 120.917H120.919L103.659 148.543H217.154L234.413 120.917ZM293.383 231.288L310.643 258.782L310.512 258.913H343.07L256.903 120.917L187.996 231.288H109.935L127.195 203.663H180.019L197.279 176.037H86.6611L69.4016 203.663H94.7679L60.2488 258.782H203.424L257.034 172.895L276.254 203.663H260.302L243.043 231.288H293.383Z"/></symbol><symbol id="pi-pc" viewBox="-1.5 -1.5 27 27"><path fill-rule="evenodd" d="M0,0H11.377V11.372H0ZM12.623,0H24V11.372H12.623ZM0,12.623H11.377V24H0Zm12.623,0H24V24H12.623"/></symbol><symbol id="pi-deck" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8.999 0v4.309c4.242 0 7.694 3.45 7.694 7.691s-3.452 7.691-7.694 7.691V24c6.617 0 12-5.383 12-12s-5.383-12-12-12Zm0 6.011c-3.313 0-6 2.687-5.998 6a5.999 5.999 0 1 0 5.998-6z"/></symbol><symbol id="pi-mac" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol><symbol id="pi-android" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z"/></symbol><symbol id="pi-nintendo3ds" viewBox="0 0 320 74"><path fill-rule="evenodd" d="M74 1c-1 0-6 0-10 1l-8 0 0 6 0 6 3-1c1 0 3-1 5-1 14-5 41-2 45 5 4 7-6 11-25 12l-15 0 0 6 0 5 10 0c23 0 34 4 34 12 0 12-28 15-57 6-2 0-2 0-2 6 1 8 0 7 20 9 27 2 47-1 58-9 12-9 6-25-11-29l-5-2 5-1c19-6 18-22 0-28-11-3-34-5-47-3m195 1c-15 2-23 8-23 17 0 9 8 15 28 22 16 6 20 9 20 14 0 9-20 12-43 6l-5-2 0 7 0 6 5 0c35 5 59 0 65-12 6-12-3-21-29-30-25-9-27-21-2-20 9 0 12 0 23 4 2 0 2-1 2-6l0-6-4 0c-10-2-30-2-37 0m-263 1c-3 3-3 26 0 29 3 4 34 4 38 0 3-3 3-26 0-29-3-3-35-3-38 0m139 35l0 36 30 0c32-1 38-2 49-7 26-13 25-48-1-60-11-5-19-6-50-6l-28 0 0 37m-135-20l0 11 15 0 15 0 0-11 0-11-15 0-15 0 0 11m159 19l0 27 13 0c25-1 36-10 36-27 0-17-12-26-37-27l-12 0 0 27m-160 3c-4 1-5 3-5 17 0 17-1 16 21 16l17 0 2-3c3-3 3-24 0-28-2-2-27-4-35-2m1 17l0 11 15 0 15 0 0-12 0-11-15 0-15 0 0 12"/></symbol></defs></svg><div class="bar" id="bar" aria-hidden="true"></div><a class="x" href="/" aria-label="Close Replay, back to report" title="Back to report"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></a><main class="deck" id="deck"><section class="s t0" aria-label="Introduction"><div class="in"><div class="emblem rv" style="--d:0;--ink:#c4abff" aria-hidden="true"><svg class="orbit" viewBox="-180 -115 360 230" fill="none" stroke="currentColor">
             <g transform="rotate(-18)">
                 <ellipse rx="174" ry="64" opacity=".35"/>
@@ -331,7 +341,7 @@ a{color:inherit}
 </svg></div><p class="k rv" style="--d:0">You saw it through</p><p class="big rv" style="--d:1"><b data-n="2">2</b> <span>stories finished</span></p><ul class="fin"><li class=" rv" style="--d:2"><span data-cover="/replay/cover/1" class="po xs" style="--c:#919cff"><b aria-hidden="true">LK</b></span><span><a href="/game/psn%7CCUSA90002_00">Lantern Keep</a></span><span class="when">9 Dec</span></li><li class=" rv" style="--d:3"><span data-cover="/replay/cover/8" class="po xs" style="--c:#af92ff"><b aria-hidden="true">PC</b><img src="https://cdn.cloudflare.steamstatic.com/steam/apps/900008/library_600x900.jpg" width="300" height="450" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></span><span><a href="/game/steam%7C900008">Paper Crown</a></span><span class="when">12 Dec</span></li></ul></div></section><section class="s t12 p-streaker" aria-label="Your player type"><div class="in"><div class="art rv" style="--d:0" aria-hidden="true"><svg class="stars" viewBox="0 0 240 100" fill="currentColor">
             <path d="M34 10Q34 26 48 26Q34 26 34 42Q34 26 20 26Q34 26 34 10M195 46Q195 67 214 67Q195 67 195 88Q195 67 176 67Q195 67 195 46"/>
             <circle cx="54" cy="75" r="3"/><circle cx="184" cy="18" r="4"/><circle cx="226" cy="39" r="2"/><circle cx="13" cy="57" r="2"/>
-        </svg><svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M56 6 16 58H45L39 94 84 40H54Z"/></svg></div><p class="k rv" style="--d:0">Your 2026 player type</p><h2 class="pt rv" style="--d:1">The Regular</h2><p class="t rv" style="--d:2">You played 25 days in a row.</p></div></section><section class="s t13" aria-label="Summary"><div class="in"><div class="card rv" style="--d:0"><div class="ch"><span class="logo sm"><svg role="img" aria-label="Playd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 339 100">
+        </svg><svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M56 6 16 58H45L39 94 84 40H54Z"/></svg></div><p class="k rv" style="--d:0">Your 2026 player type</p><h2 class="pt rv" style="--d:1">The Regular</h2><p class="t rv" style="--d:2">You played 25 days in a row.</p></div></section><section class="s t13" aria-label="Summary"><div class="in"><div class="sc-box" data-year="2026"><div class="card rv" style="--d:0"><div class="ch"><span class="logo sm"><svg role="img" aria-label="Playd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 339 100">
   <circle cx="50" cy="50" r="50" fill="#5135a4" style="fill:var(--accent, #5135a4)"/>
   <g fill="none" stroke="#fff" style="stroke:var(--btnfg, #fff)" stroke-width="5.6" stroke-linejoin="round">
     <path d="M65 32H71Q78 32 80 40L88 68Q90 77 81 77Q78 77 75 74L64 63H36L25 74Q22 77 19 77Q10 77 12 68L20 40Q22 32 29 32H44L50 38L72 16"/>
@@ -359,9 +369,57 @@ a{color:inherit}
 <circle cx="71" cy="44" r="3.4"/>
 </g>
 </g>
-</svg>2026 Replay</b><button class="save" type="button" data-year="2026" aria-label="Download Replay card as PNG" title="Download Replay card as PNG">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></button></div><div class="cg"><span data-cover="/replay/cover/2" class="po lg" style="--c:#70deeb"><b aria-hidden="true">SO</b><img src="https://cdn.cloudflare.steamstatic.com/steam/apps/900001/library_600x900.jpg" width="300" height="450" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></span><div><span class="cl">Top games</span><ol><li>STARFALL ODYSSEY™</li><li>Lighthouse Shift</li><li>Paper Crown</li><li>Example Quest</li><li>Ember Trail</li></ol></div></div><dl class="cs"><div><dt>Time played</dt><dd>18 hours+</dd></div><div><dt>Days played</dt><dd>27</dd></div><div><dt>Games</dt><dd>10</dd></div><div><dt>Top platform</dt><dd><svg class="ci" aria-hidden="true" focusable="false"><use href="#pi-ps5"/></svg>PS5</dd></div><div><dt>Achievements</dt><dd>3</dd></div><div><dt>Player type</dt><dd>Regular</dd></div></dl><div class="strip" aria-hidden="true"><span data-cover="/replay/cover/10" class="po xs" style="--c:#80baff"><b aria-hidden="true">LS</b></span><span data-cover="/replay/cover/8" class="po xs" style="--c:#af92ff"><b aria-hidden="true">PC</b><img src="https://cdn.cloudflare.steamstatic.com/steam/apps/900008/library_600x900.jpg" width="300" height="450" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></span><span data-cover="/replay/cover/7" class="po xs" style="--c:#af92ff"><b aria-hidden="true">EQ</b><img src="https://cdn.cloudflare.steamstatic.com/steam/apps/480/library_600x900.jpg" width="300" height="450" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></span><span data-cover="/replay/cover/11" class="po xs" style="--c:#ff8193"><b aria-hidden="true">ET</b></span></div></div><div id="save-status" role="status"></div><nav class="yrs rv" style="--d:1" aria-label="Other years"><span>Replay another year</span><a href="/replay?y=2023">2023</a></nav><p class="foot rv" style="--d:2">2026 so far, to 18 Dec. Built from 24 days tracked live, 2 days from Sony&#39;s data report (times approximate), 1 day known only from achievements or last-played dates (no time counted). Live tracking began on 18 Dec 2026; play before then counts only where a platform or import recorded it. Days are local (Europe/London).</p><p class=" rv" style="--d:3"><a class="btn ghost" href="/">Back to report</a></p></div></section></main><script>"use strict";
+</svg>2026 Replay</b></div><div class="cg"><span data-cover="/replay/cover/2" class="po lg" style="--c:#70deeb"><b aria-hidden="true">SO</b><img src="https://cdn.cloudflare.steamstatic.com/steam/apps/900001/library_600x900.jpg" width="300" height="450" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></span><div><span class="cl">Top games</span><ol><li>STARFALL ODYSSEY™</li><li>Lighthouse Shift</li><li>Paper Crown</li><li>Example Quest</li><li>Ember Trail</li></ol></div></div><dl class="cs"><div><dt>Time played</dt><dd>18 hours+</dd></div><div><dt>Days played</dt><dd>27</dd></div><div><dt>Games</dt><dd>10</dd></div><div><dt>Top platform</dt><dd><svg class="ci" aria-hidden="true" focusable="false"><use href="#pi-ps5"/></svg>PS5</dd></div><div><dt>Achievements</dt><dd>3</dd></div><div><dt>Player type</dt><dd>Regular</dd></div></dl><div class="strip" aria-hidden="true"><span data-cover="/replay/cover/10" class="po xs" style="--c:#80baff"><b aria-hidden="true">LS</b></span><span data-cover="/replay/cover/8" class="po xs" style="--c:#af92ff"><b aria-hidden="true">PC</b><img src="https://cdn.cloudflare.steamstatic.com/steam/apps/900008/library_600x900.jpg" width="300" height="450" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></span><span data-cover="/replay/cover/7" class="po xs" style="--c:#af92ff"><b aria-hidden="true">EQ</b><img src="https://cdn.cloudflare.steamstatic.com/steam/apps/480/library_600x900.jpg" width="300" height="450" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></span><span data-cover="/replay/cover/11" class="po xs" style="--c:#ff8193"><b aria-hidden="true">ET</b></span></div></div><div class="sc-wait" hidden><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" role="img" aria-label="Loading Playd">
+  <style>
+    .playd-loader { --disc: #5135a4; --ink: #fff; }
+    @media (prefers-color-scheme: dark) {
+      .playd-loader { --disc: #a08efe; --ink: #0f0e11; }
+    }
+    .playd-loader { color: var(--playd-ink, var(--ink)); }
+    .playd-loader .disc { fill: var(--playd-accent, var(--disc)); }
+    @media (prefers-reduced-motion: no-preference) {
+      .playd-loader .trace {
+        stroke-dasharray: 100 100;
+        animation: playd-draw 2s cubic-bezier(.36,0,.24,1) infinite;
+      }
+      .playd-loader .control {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: playd-press 2s ease-out infinite backwards;
+        animation-delay: var(--delay);
+      }
+      .playd-loader .active { animation: playd-fade 2s infinite; }
+    }
+    @keyframes playd-draw {
+      0% { stroke-dashoffset: 100; }
+      68%, 100% { stroke-dashoffset: 0; }
+    }
+    @keyframes playd-press {
+      0%, 20%, 81%, 100% { opacity: 0; transform: scale(.65); }
+      30% { opacity: 1; transform: scale(1.16); }
+      37%, 70% { opacity: 1; transform: scale(1); }
+    }
+    @keyframes playd-fade {
+      0%, 79% { opacity: 1; }
+      98%, 100% { opacity: 0; }
+    }
+  </style>
+  <defs>
+    <path id="playd-outline" pathLength="100" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linejoin="round"
+      d="M65 32H71Q78 32 80 40L88 68Q90 77 81 77Q78 77 75 74L64 63H36L25 74Q22 77 19 77Q10 77 12 68L20 40Q22 32 29 32H44L50 38L72 16"/>
+  </defs>
+  <g id="playd-loading" class="playd-loader" fill="currentColor">
+    <circle class="disc" cx="50" cy="50" r="50"/>
+    <use href="#playd-outline" opacity=".24"/>
+    <g class="active">
+      <use class="trace" href="#playd-outline"/>
+      <path class="control" style="--delay:0s" stroke="currentColor" stroke-width="5.6" d="M24 48H40M32 40V56"/>
+      <path class="control" style="--delay:.14s" d="M41 55L58 38H66L49 55Z"/>
+      <circle class="control" style="--delay:.26s" cx="63" cy="52" r="3.4"/>
+      <circle class="control" style="--delay:.36s" cx="71" cy="44" r="3.4"/>
+    </g>
+  </g>
+</svg></div></div><p class="sc-status" role="status"></p><div class="sc-act"><button type="button" class="sc-share sc-icon" aria-label="Share image" title="Share image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11 16 6M8 13l8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg></button><button type="button" class="sc-save sc-icon" aria-label="Save image" title="Save image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></button></div><nav class="yrs rv" style="--d:1" aria-label="Other years"><span>Replay another year</span><a href="/replay?y=2023">2023</a></nav><p class="foot rv" style="--d:2">2026 so far, to 18 Dec. Built from 24 days tracked live, 2 days from Sony&#39;s data report (times approximate), 1 day known only from achievements or last-played dates (no time counted). Live tracking began on 18 Dec 2026; play before then counts only where a platform or import recorded it. Days are local (Europe/London).</p><p class=" rv" style="--d:3"><a class="btn ghost" href="/">Back to report</a></p></div></section></main><script>"use strict";
 (function () {
     const d = document, deck = d.getElementById("deck"), bar = d.getElementById("bar");
     d.documentElement.className += " js";
@@ -481,11 +539,79 @@ a{color:inherit}
     deck.setAttribute("tabindex", "-1");
 })();
 "use strict";
+function cardActions(root, fileName, title, make) {
+    const status = root.querySelector(".sc-status");
+    const wait = root.querySelector(".sc-wait");
+    const shareButton = root.querySelector(".sc-share");
+    const saveButton = root.querySelector(".sc-save");
+    let made = null;
+    function ready() {
+        if (!made) {
+            made = make();
+            made.catch(() => { made = null; });
+        }
+        return made;
+    }
+    function busy(on) {
+        shareButton.disabled = saveButton.disabled = on;
+        wait.hidden = !on;
+        status.textContent = on ? "Preparing image…" : "";
+    }
+    function base64(blob) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
+        });
+    }
+    async function withImage(use, failed) {
+        busy(true);
+        try {
+            await use(await ready());
+        }
+        catch (e) {
+            if (e?.name !== "AbortError")
+                status.textContent = failed;
+        }
+        finally {
+            shareButton.disabled = saveButton.disabled = false;
+            wait.hidden = true;
+            if (status.textContent === "Preparing image…")
+                status.textContent = "";
+        }
+    }
+    const probe = new File([new Uint8Array(0)], fileName, { type: "image/png" });
+    const canShare = !!window.PlaydApp || (!!navigator.canShare && navigator.canShare({ files: [probe] }));
+    shareButton.hidden = !canShare;
+    root.classList.toggle("can-share", canShare);
+    shareButton.onclick = () => withImage(async (blob) => {
+        const app = window.PlaydApp;
+        if (app)
+            return app.share(await base64(blob), fileName, title);
+        wait.hidden = true;
+        status.textContent = "";
+        await navigator.share({ files: [new File([blob], fileName, { type: "image/png" })], title });
+    }, "Could not share. Try Save image.");
+    saveButton.onclick = () => withImage(async (blob) => {
+        const app = window.PlaydApp;
+        if (app)
+            return app.save(await base64(blob), fileName);
+        const link = document.createElement("a");
+        link.download = fileName;
+        link.href = URL.createObjectURL(blob);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    }, "Could not save the card. Please try again.");
+}
+"use strict";
 (function () {
-    const button = document.querySelector(".card .save");
-    if (!button)
+    const box = document.querySelector(".sc-box");
+    if (!box)
         return;
-    const status = document.getElementById("save-status");
+    const card = box.querySelector(".card");
     function cover(tile) {
         const img = tile.querySelector("img");
         if (!img)
@@ -632,39 +758,24 @@ a{color:inherit}
         });
         return canvas;
     }
-    button.addEventListener("click", async () => {
-        button.disabled = true;
-        status.textContent = "Preparing PNG…";
-        let copy;
+    async function make() {
+        const images = await Promise.all(Array.from(card.querySelectorAll(".po"), cover));
+        const copy = card.cloneNode(true);
+        copy.classList.remove("rv");
+        copy.style.cssText = "position:fixed;left:0;top:0;width:400px;padding:22px;visibility:hidden;pointer-events:none";
+        document.body.appendChild(copy);
         try {
-            const card = button.closest(".card");
-            const images = await Promise.all(Array.from(card.querySelectorAll(".po"), cover));
-            copy = card.cloneNode(true);
-            copy.querySelector("button").remove();
-            copy.classList.remove("rv");
-            copy.style.cssText = "position:fixed;left:0;top:0;width:400px;padding:22px;visibility:hidden;pointer-events:none";
-            document.body.appendChild(copy);
             const canvas = paint(copy, images);
             const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
             if (!blob)
                 throw Error();
-            const link = document.createElement("a");
-            link.download = "Playd-Replay-" + button.dataset.year + ".png";
-            link.href = URL.createObjectURL(blob);
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-            status.textContent = "";
-        }
-        catch (e) {
-            status.textContent = "Could not save the card. Please try again.";
+            return blob;
         }
         finally {
-            if (copy)
-                copy.remove();
-            button.disabled = false;
+            copy.remove();
         }
-    });
+    }
+    const year = box.dataset.year || "";
+    cardActions(box.parentElement, "Playd-Replay-" + year + ".png", "Playd " + year + " Replay", make);
 })();
 </script></body></html>
