@@ -992,6 +992,7 @@ fn share_card_shows_the_art_and_key_numbers_without_links() {
             "</span><p class=\"gc-bl\"><b>100%</b><small>Complete</small></p></div>",
             "class=\"sc-share\" hidden",
             "class=\"sc-save\"",
+            "<div class=\"sc-wait\" hidden><svg class=\"widget-loader\" viewBox=\"0 0 100 100\" role=\"img\" aria-label=\"Loading\"><use href=\"#playd-loading\"/></svg></div>",
         ],
     );
     lacks(card, &["href=\"/", "/game/"]);

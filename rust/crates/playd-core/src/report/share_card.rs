@@ -4,7 +4,7 @@
 use super::{
     ach_view, brand,
     html::{self, Push, esc},
-    platform_icons, replay_page,
+    overview, platform_icons, replay_page,
     report_data::{GameDetail, fmt},
     story_view,
 };
@@ -37,7 +37,9 @@ const SPLIT: usize = 4;
 pub fn render(sb: &mut String, d: &GameDetail, f: &CardFacts) {
     let g = &d.game;
     let art = d.art.as_ref();
-    sb.a(r#"<dialog class="sharecard" aria-label="Share card"><div class="scw"><div class="gcard">"#);
+    sb.a(
+        r#"<dialog class="sharecard" aria-label="Share card"><div class="scw"><div class="sc-box"><div class="gcard">"#,
+    );
     if let Some(b) = art.and_then(|a| a.backdrop.as_ref()) {
         sb.a(format!(
             r#"<img class="gc-bd" src="{}" data-art="{BACKDROP}" alt=""{}>"#,
@@ -114,7 +116,10 @@ pub fn render(sb: &mut String, d: &GameDetail, f: &CardFacts) {
     }
     sb.a("</dl>");
     split(sb, d, f, both);
-    sb.a("</div>")
+    // The loader covers the card while its image is made (share-card.ts), after the shared 200 ms wait.
+    sb.a(r#"</div><div class="sc-wait" hidden>"#)
+        .a(overview::LOADER)
+        .a("</div></div>")
         .a(r#"<p class="sc-status" role="status"></p><div class="sc-act">"#)
         .a(r#"<button type="button" class="sc-share" hidden>Share image</button>"#)
         .a(r#"<button type="button" class="sc-save">Save image</button>"#)
@@ -261,6 +266,9 @@ pub const CSS: &str = r##"
 .sharecard{border:0;padding:0;background:none;color:#fff;max-width:calc(100vw - 24px);width:424px;max-height:calc(100dvh - 24px);overflow:auto}
 .sharecard::backdrop{background:#0b0a10d9}
 .scw{padding:12px}
+.sc-box{position:relative}
+.sc-wait{position:absolute;inset:0;z-index:2;display:grid;place-items:center;border-radius:28px;background:#0b0a10a6;cursor:progress;animation:playd-wait 200ms steps(1,end)}
+.sc-wait[hidden]{display:none}.sc-wait .widget-loader{margin:0;width:64px;height:64px}
 .gcard{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(145deg,#5123cc,#96144e 72%,#c34318);border-radius:28px;padding:22px;box-shadow:0 20px 60px #0008;color:#fff;
  font:16px/1.4 Roboto,system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;text-align:left}
 .gcard::before{content:"";position:absolute;z-index:-1;inset:-40%;background:repeating-radial-gradient(circle at 85% 25%,transparent 0 17px,#ffffff12 18px 20px)}

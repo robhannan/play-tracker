@@ -11,6 +11,7 @@
   if (!dialog || !opener) return;
   const card = dialog.querySelector<HTMLElement>(".gcard")!;
   const status = dialog.querySelector<HTMLElement>(".sc-status")!;
+  const wait = dialog.querySelector<HTMLElement>(".sc-wait")!;
   const shareButton = dialog.querySelector<HTMLButtonElement>(".sc-share")!;
   const saveButton = dialog.querySelector<HTMLButtonElement>(".sc-save")!;
   const name = card.querySelector(".gc-n")!.textContent || "Game";
@@ -175,6 +176,7 @@
 
   function busy(on: boolean): void {
     shareButton.disabled = saveButton.disabled = on;
+    wait.hidden = !on;
     status.textContent = on ? "Preparing image…" : "";
   }
 
@@ -188,17 +190,17 @@
     });
   }
 
-  /** Makes the image (once) and hands it to [use]; says what went wrong otherwise. */
+  /** Makes the image (once) and hands it to [use], with the loader over the card until [use] is done; says what went wrong
+   *  otherwise. */
   async function withImage(use: (blob: Blob) => Promise<void> | void, failed: string): Promise<void> {
     busy(true);
     try {
-      const blob = await ready();
-      status.textContent = "";
-      await use(blob);
+      await use(await ready());
     } catch (e) {
       if ((e as Error)?.name !== "AbortError") status.textContent = failed;
     } finally {
       shareButton.disabled = saveButton.disabled = false;
+      wait.hidden = true;
       if (status.textContent === "Preparing image…") status.textContent = "";
     }
   }
@@ -215,6 +217,7 @@
     const app = window.PlaydApp;
     if (app) return app.share(await base64(blob), fileName, name);
     // Browsers allow navigator.share for a few seconds after the tap, which covers making the image.
+    wait.hidden = true; status.textContent = "";
     await navigator.share({ files: [new File([blob], fileName, { type: "image/png" })], title: name });
   }, "Could not share. Try Save image.");
 
