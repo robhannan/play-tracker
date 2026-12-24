@@ -25,6 +25,9 @@ pub mod api {
 
     /// Game types the matching accepts: main game, standalone expansion, remake, remaster, expanded game, port.
     pub const ACCEPTED_TYPES: [i32; 6] = [0, 4, 8, 9, 10, 11];
+    /// Game types a person's own search shows: the accepted ones and bundles (Super Mario All-Stars is one). Automatic
+    /// matching keeps to [`ACCEPTED_TYPES`] so a title never lands on a compilation.
+    pub const SEARCH_TYPES: [i32; 7] = [0, 3, 4, 8, 9, 10, 11];
     pub const SOURCE_STEAM: i32 = 1;
     pub const SOURCE_PSN: i32 = 36;
     /// The 360 store's uid prefix; the last 8 hex digits are the Xbox title id.
@@ -90,8 +93,18 @@ aggregated_rating,aggregated_rating_count,rating,rating_count,url,websites.url,w
         uid_query("(11,31)", &title_ids.iter().map(|&t| x360_uid(t)).collect::<Vec<_>>())
     }
 
-    /// `search`: `covers` adds the cover id; `details` asks for Discover's fields.
+    /// `search`: automatic matching's search, [`ACCEPTED_TYPES`] only; `covers` adds the cover id; `details` asks for
+    /// Discover's fields.
     pub fn search(name: &str, covers: bool, details: bool) -> String {
+        search_types(name, covers, details, &ACCEPTED_TYPES)
+    }
+
+    /// `personSearch`: [`search`] for a search the person types, which also shows bundles ([`SEARCH_TYPES`]).
+    pub fn person_search(name: &str, covers: bool, details: bool) -> String {
+        search_types(name, covers, details, &SEARCH_TYPES)
+    }
+
+    fn search_types(name: &str, covers: bool, details: bool, accepted: &[i32]) -> String {
         let fields = if details {
             super::discover::FIELDS.to_string()
         } else {
@@ -100,7 +113,7 @@ aggregated_rating,aggregated_rating_count,rating,rating_count,url,websites.url,w
                 if covers { "cover.image_id," } else { "" }
             )
         };
-        let types: Vec<String> = ACCEPTED_TYPES.iter().map(i32::to_string).collect();
+        let types: Vec<String> = accepted.iter().map(i32::to_string).collect();
         format!(
             "search {}; fields {fields},game_type,parent_game,version_parent; where game_type = ({}); limit 10;",
             quote(&clean_term(name)),

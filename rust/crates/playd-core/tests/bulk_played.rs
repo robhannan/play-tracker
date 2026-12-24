@@ -81,6 +81,27 @@ fn browse_queries_one_platform_by_ratings_or_by_search() {
 }
 
 #[test]
+fn browsing_shows_bundles_but_pasted_lines_never_match_one() {
+    assert!(
+        bp::browse_query(19, 0, "Super Mario All-Stars")
+            .unwrap()
+            .contains("game_type = (0,3,4,8,9,10,11)")
+    );
+    assert!(
+        bp::match_query(&[line("Super Mario All-Stars", None, None)])
+            .unwrap()
+            .contains("game_type = (0,4,8,9,10,11)")
+    );
+    let all_stars = r#"[{"id":5,"name":"Super Mario All-Stars","platforms":[19],"game_type":3},
+        {"id":6,"name":"Super Mario All-Stars DLC","platforms":[19],"game_type":1}]"#;
+    let shown: Vec<i64> = bp::browse_results(all_stars).unwrap().iter().map(|g| g.id).collect();
+    assert_eq!(shown, [5]);
+    let lines = [line("Super Mario All-Stars", None, None)];
+    let matched = bp::match_results(&format!(r#"[{{"name":"a0","result":{all_stars}}}]"#), &lines).unwrap();
+    assert_eq!(matched[0].pick, None);
+}
+
+#[test]
 fn match_query_asks_within_the_platform_and_openly() {
     let q = bp::match_query(&[line("Ico", Some(8), None), line("Halo", None, None)]).unwrap();
     assert_eq!(q.matches("query games").count(), 3);

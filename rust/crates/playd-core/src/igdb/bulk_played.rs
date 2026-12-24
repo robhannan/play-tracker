@@ -18,7 +18,9 @@ pub const CHUNK: usize = 5;
 pub const MAX_SAVE: usize = 200;
 const MAX_TITLE: usize = 100;
 const FIELDS: &str = "name,cover.image_id,first_release_date,platforms,game_type";
+/// Pasted lines are matched automatically, so they keep to `api::ACCEPTED_TYPES`; browsing also shows bundles.
 const TYPES: &str = "0,4,8,9,10,11";
+const BROWSE_TYPES: &str = "0,3,4,8,9,10,11";
 
 fn invalid(m: impl Into<String>) -> InvalidObservation {
     InvalidObservation(m.into())
@@ -270,8 +272,9 @@ pub fn browse_query(platform: i32, offset: i32, filter: &str) -> Result<String, 
     if !(0..=MAX_OFFSET).contains(&offset) || offset % PAGE != 0 {
         return Err(invalid("Invalid page"));
     }
-    let where_ =
-        format!("where platforms = ({platform}) & game_type = ({TYPES}) & version_parent = null & cover != null");
+    let where_ = format!(
+        "where platforms = ({platform}) & game_type = ({BROWSE_TYPES}) & version_parent = null & cover != null"
+    );
     let term = api::clean_term(filter);
     Ok(if term.is_empty() {
         format!(
@@ -286,7 +289,15 @@ pub fn browse_query(platform: i32, offset: i32, filter: &str) -> Result<String, 
 }
 
 fn usable(g: &IgdbCandidate) -> bool {
-    api::ACCEPTED_TYPES.contains(&g.type_) && utf16_len(&g.name) <= 200 && !g.name.chars().any(kt::is_iso_control)
+    api::ACCEPTED_TYPES.contains(&g.type_) && plain(g)
+}
+
+fn browsable(g: &IgdbCandidate) -> bool {
+    api::SEARCH_TYPES.contains(&g.type_) && plain(g)
+}
+
+fn plain(g: &IgdbCandidate) -> bool {
+    utf16_len(&g.name) <= 200 && !g.name.chars().any(kt::is_iso_control)
 }
 
 fn distinct(hits: impl IntoIterator<Item = IgdbCandidate>) -> Vec<IgdbCandidate> {
@@ -301,7 +312,7 @@ fn distinct(hits: impl IntoIterator<Item = IgdbCandidate>) -> Vec<IgdbCandidate>
 
 /// `browseResults`.
 pub fn browse_results(body: &str) -> Option<Vec<IgdbCandidate>> {
-    Some(distinct(parse::search(body)?.into_iter().filter(usable)))
+    Some(distinct(parse::search(body)?.into_iter().filter(browsable)))
 }
 
 /// `matchQuery`: one multiquery for up to [`CHUNK`] lines: a search within the line's platform (when it has one) and an

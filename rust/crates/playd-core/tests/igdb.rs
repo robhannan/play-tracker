@@ -113,6 +113,10 @@ fn the_queries_are_apicalypse_with_quoted_values() {
         "search \"Tears \\\"of\\\" the \\\\ Kingdom\"; fields name,first_release_date,platforms,game_type,parent_game,version_parent; where game_type = (0,4,8,9,10,11); limit 10;"
     );
     assert_eq!(
+        api::person_search("Super Mario All-Stars", true, false),
+        "search \"Super Mario All-Stars\"; fields name,cover.image_id,first_release_date,platforms,game_type,parent_game,version_parent; where game_type = (0,3,4,8,9,10,11); limit 10;"
+    );
+    assert_eq!(
         api::slug("portal-2"),
         "fields name; where slug = \"portal-2\"; limit 1;"
     );

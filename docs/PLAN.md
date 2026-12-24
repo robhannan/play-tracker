@@ -5472,3 +5472,19 @@ Start Playing", and a hand-marked game's payload (its IGDB id). `report_shelves.
 (`start_playing_links_a_game_played_by_hand_to_its_played_page`) tests the shelf link. Golden game pages blessed (`PLAYD_BLESS=1`; the
 button, its CSS and script, and the bookmark code removed), and `golden/api/run.py --bless` (only page lengths and hashes change).
 `cargo test` (workspace), `run.py`, clippy and fmt pass.
+
+### WP9 · Searches show bundles (2026-12-24)
+
+**Why.** Super Mario All-Stars never showed up in a search. IGDB files it as a bundle (`game_type` 3), and every search asked
+only for `ACCEPTED_TYPES` (main game, standalone expansion, remake, remaster, expanded game, port).
+
+**What.** A search the person types now also asks for bundles: `api::person_search` with `SEARCH_TYPES` (the accepted types and
+3), used by the toolbar search (`/v1/search`) and Start Playing's search (`/v1/want/search`). Browsing in Add played games
+(`bulk_played::browse_query`, `browse_results`) shows bundles too. Automatic matching keeps to `ACCEPTED_TYPES`, so a title never
+lands on a compilation without the person choosing it: imports (`IgdbRun`, `api::search`, `igdb_match::choose`) and pasted lines
+in Add played games (`match_query`, `match_results`). DLC, expansions, episodes, seasons, mods and packs stay hidden.
+
+**Checks.** `igdb.rs` tests the person's query; `bulk_played.rs`
+(`browsing_shows_bundles_but_pasted_lines_never_match_one`) tests that browsing keeps a bundle and a pasted line does not match
+it. `golden/api/run.py --bless`: only the search answers' lengths and hashes change, because the fixture names its first hit after
+the query's hash. The cargo and host recordings did not change. The whole CI list passes.
