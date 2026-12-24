@@ -160,14 +160,14 @@ fn ask<T>(host: &dyn Host, endpoint: &str, query: &str, parse: impl FnOnce(&str)
         .ok_or_else(|| bad("IGDB is unavailable. Try again later."))
 }
 
-/// `IgdbPhase.search` and `toolbarSearch`: `IgdbRun.search`'s query, at most ten results.
+/// `IgdbPhase.search` and `toolbarSearch`: the person's search (bundles too), at most ten results.
 fn igdb_search<T>(
     host: &dyn Host,
     title: &str,
     details: bool,
     parse: fn(&str) -> Option<Vec<T>>,
 ) -> Result<Vec<T>, Response> {
-    let mut hits = ask(host, "games", &api::search(title, true, details), parse)?;
+    let mut hits = ask(host, "games", &api::person_search(title, true, details), parse)?;
     hits.truncate(10);
     Ok(hits)
 }
