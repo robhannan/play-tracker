@@ -2,7 +2,7 @@
 //! PNG to share or save (adapted from the Replay summary card and its download). The card shows the game's art and its key
 //! numbers; nothing in it links back to the report, whose address is private.
 use super::{
-    ach_view, brand,
+    ach_view, brand, game_header,
     html::{self, Push, esc},
     overview, platform_icons, replay_page,
     report_data::{GameDetail, fmt},
@@ -119,7 +119,13 @@ pub fn render(sb: &mut String, d: &GameDetail, f: &CardFacts) {
     sb.a("</div>");
     wait(sb, overview::LOADER);
     sb.a("</div>");
-    actions(sb, r#"<button type="button" class="sc-close">Close</button>"#);
+    actions(
+        sb,
+        &format!(
+            r#"<button type="button" class="sc-close sc-icon" aria-label="Close" title="Close">{}</button>"#,
+            icon(CLOSE_PATH)
+        ),
+    );
     sb.a("</div></dialog>");
 }
 
@@ -129,13 +135,24 @@ pub fn wait(sb: &mut String, loader: &str) {
     sb.a(r#"<div class="sc-wait" hidden>"#).a(loader).a("</div>");
 }
 
-/// A card's status line and its Share image (shown by card-share.ts where it can share) and Save image buttons, then [extra].
+/// A card's status line and its share (shown by card-share.ts where it can share) and download icon buttons, then [extra].
 pub fn actions(sb: &mut String, extra: &str) {
     sb.a(r#"<p class="sc-status" role="status"></p><div class="sc-act">"#)
-        .a(r#"<button type="button" class="sc-share" hidden>Share image</button>"#)
-        .a(r#"<button type="button" class="sc-save">Save image</button>"#)
+        .a(r#"<button type="button" class="sc-share sc-icon" aria-label="Share image" title="Share image" hidden>"#)
+        .a(icon(game_header::SHARE_PATH))
+        .a(r#"</button><button type="button" class="sc-save sc-icon" aria-label="Save image" title="Save image">"#)
+        .a(icon(DOWNLOAD_PATH))
+        .a("</button>")
         .a(extra)
         .a("</div>");
+}
+
+/// A download arrow into a tray (the Replay card's old download button).
+const CLOSE_PATH: &str = "M6 6l12 12M18 6 6 18";
+const DOWNLOAD_PATH: &str = "M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4";
+
+fn icon(d: &str) -> String {
+    format!(r#"<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{d}"/></svg>"#)
 }
 
 /// Playtime by platform for a game played on more than one: a bar of each platform's share (when any time is known) and a
@@ -284,6 +301,8 @@ pub const ACTIONS_CSS: &str = r##"
 .sc-act{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}
 .sc-act button{border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer;background:#2b2934;color:#fff}
 .sc-act .sc-share,.sc-act .sc-save{background:#fff;color:#18171e}.can-share .sc-act .sc-save{background:#2b2934;color:#fff}
+.sc-act .sc-icon{width:50px;height:50px;padding:0;display:grid;place-items:center;border-radius:50%}
+.sc-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .sc-act button[hidden]{display:none}.sc-act button:disabled{opacity:.55;cursor:wait}
 @media(hover:hover){.sc-act button:hover{filter:brightness(1.12)}}
 "##;

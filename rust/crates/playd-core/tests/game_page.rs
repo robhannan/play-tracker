@@ -990,8 +990,9 @@ fn share_card_shows_the_art_and_key_numbers_without_links() {
             "<span class=\"on\">★★★</span><span class=\"off\">★★</span><span class=\"fav\">♥</span>",
             "<div class=\"gc-aw perfect\"><span class=\"gc-bm\"><svg aria-hidden=\"true\" ",
             "</span><p class=\"gc-bl\"><b>100%</b><small>Complete</small></p></div>",
-            "class=\"sc-share\" hidden",
-            "class=\"sc-save\"",
+            "class=\"sc-share sc-icon\" aria-label=\"Share image\" title=\"Share image\" hidden><svg ",
+            "class=\"sc-save sc-icon\" aria-label=\"Save image\" title=\"Save image\"><svg ",
+            "class=\"sc-close sc-icon\" aria-label=\"Close\" title=\"Close\"><svg ",
             "<div class=\"sc-wait\" hidden><svg class=\"widget-loader\" viewBox=\"0 0 100 100\" role=\"img\" aria-label=\"Loading\"><use href=\"#playd-loading\"/></svg></div>",
         ],
     );

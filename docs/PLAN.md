@@ -5529,6 +5529,9 @@ answering in under 0.25 s).
   `share_card::{wait, actions, ACTIONS_CSS}`. Each card keeps its own painter. The Replay's round download icon in the card's header
   became Share image and Save image under the card; they are hidden without JavaScript. The Replay page has no reload dialog to
   reference, so it carries the loader inline.
+- **Icon buttons.** At the user's request the Share image and Save image pills became round icon buttons: the header's share mark and a
+  download arrow, with the old labels as `aria-label` and `title`. The game card's Close became a × to match. Share stays white where
+  it shows; otherwise download is the white one.
 - **Nothing private in the card.** No report address or link, only the game's name, art and numbers.
 - **Several platforms.** At first the card showed only the most played platform, so a PS5 + Steam Deck game read as "PS5". A game
   played on more than one now shows every platform's mark in the header (most played first), and under the numbers a bar of each
