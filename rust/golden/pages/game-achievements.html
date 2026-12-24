@@ -423,6 +423,61 @@ details.rd ul{list-style:none;margin:4px 0 0;padding:0;font-size:.82rem;font-wei
  .band>.sum1,.band>.sumw{text-align:left;margin-top:10px}
 }
 
+.sharecard{border:0;padding:0;background:none;color:#fff;max-width:calc(100vw - 24px);width:424px;max-height:calc(100dvh - 24px);overflow:auto}
+.sharecard::backdrop{background:#0b0a10d9}
+.scw{padding:12px}
+.gcard{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(145deg,#5123cc,#96144e 72%,#c34318);border-radius:28px;padding:22px;box-shadow:0 20px 60px #0008;color:#fff;
+ font:16px/1.4 Roboto,system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;text-align:left}
+.gcard::before{content:"";position:absolute;z-index:-1;inset:-40%;background:repeating-radial-gradient(circle at 85% 25%,transparent 0 17px,#ffffff12 18px 20px)}
+.gcard::after{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(#0000 35%,#0b0a1066)}
+.gc-bd{position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:cover;opacity:.3}
+.gc-h{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:1.05rem}
+.gc-logo svg{display:block;width:84px;height:auto;--accent:#fff;--btnfg:#6a3cff;--text:#fff}
+.gc-h b{display:inline-flex;align-items:center;gap:.35em;font-weight:800}
+.gc-h .ci{display:block;width:1.3em;height:1.2em;fill:currentColor}.gc-h .ci.pw{width:2.2em}
+.gc-g{display:flex;gap:18px;margin-top:18px;align-items:center}
+.gc-po{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;width:130px;aspect-ratio:2/3;border-radius:14px;background:#ffffff26;
+ font-size:1.8rem;font-weight:800;box-shadow:0 6px 20px #0006;transform:rotate(-3deg)}
+.gc-po img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.gc-po img[src^="/v1/android-icon/"]{object-fit:contain;background:#fff}
+.gc-t{min-width:0}.gc-t p{margin:0}
+.gc-n{font-size:1.5rem;line-height:1.15;font-weight:900;letter-spacing:-.02em;overflow-wrap:anywhere}
+.gc-m{margin-top:6px!important;font-size:.9rem;font-weight:600;opacity:.85}
+.gc-r{margin-top:10px!important;font-size:1.25rem;letter-spacing:.08em}
+.gc-r .on{color:#ffce68}.gc-r .off{color:#ffffff4d}.gc-r .fav{color:#fc8198;margin-left:.3em}
+.gc-aws{display:grid;gap:10px;margin-top:14px}
+.gc-aw{display:flex;align-items:center;gap:10px;min-width:0}
+.gc-bm{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:#1c1430;box-shadow:0 4px 14px #0005,inset 0 0 0 2px #fff6}
+.gc-bm svg{width:30px;height:30px}
+.perfect .gc-bm{background:#ffce68}.done .gc-bm{background:#85ecc0}
+.gc-bl{display:grid;line-height:1.15;min-width:0}
+.gc-bl b{font-size:1.05rem;font-weight:900;letter-spacing:-.01em}
+.perfect .gc-bl b{color:#ffdb8a}.done .gc-bl b{color:#a6f3d2}
+.gc-bl small{font-size:.78rem;font-weight:600;opacity:.85}
+.gc-s{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:20px 0 0;border-top:1px dashed #fff8;padding-top:16px}
+.gc-s:empty{display:none}
+.gc-pi{gap:.45em!important}
+.gc-pl{margin-top:18px;border-top:1px dashed #fff8;padding-top:14px}
+.gc-s:empty+.gc-pl{margin-top:20px}
+.gc-bar{display:flex;gap:3px;height:8px;margin-bottom:10px}
+.gc-bar i{min-width:6px;border-radius:4px}
+.gc-pl ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.gc-pl li{display:flex;align-items:center;gap:8px;font-weight:700;font-size:.95rem;min-width:0}
+.gc-pl li>i{flex:none;width:10px;height:10px;border-radius:50%}
+.gc-pl .ci{flex:none;width:1.15em;height:1.05em;fill:currentColor}.gc-pl .ci.pw{width:1.9em}
+.gc-pl span{overflow-wrap:anywhere}.gc-pl .m{margin-left:auto;white-space:nowrap;opacity:.85;padding-left:10px}
+.gc-pl .more span{opacity:.75;font-weight:600;padding-left:18px}
+.gc-s div{min-width:0}.gc-s .gc-first{grid-column:1}
+.gc-s dt{font-size:.75rem;text-transform:uppercase;letter-spacing:.1em;font-weight:700;opacity:.8}
+.gc-s dd{margin:2px 0 0;font-size:1.3rem;font-weight:900;letter-spacing:-.02em;overflow-wrap:anywhere}
+.sc-status{min-height:1.4em;margin:10px 0 0;text-align:center;font-size:.9rem;color:#d8d3e3}
+.sc-act{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+.sc-act button{border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer;background:#2b2934;color:#fff}
+.sc-act .sc-share,.sc-act .sc-save{background:#fff;color:#18171e}.can-share .sc-act .sc-save{background:#2b2934;color:#fff}
+.sc-act button[hidden]{display:none}.sc-act button:disabled{opacity:.55;cursor:wait}
+@media(hover:hover){.sc-act button:hover{filter:brightness(1.12)}}
+@media(max-width:380px){.gcard{padding:16px}.gc-po{width:104px}.gc-n{font-size:1.25rem}.gc-g{gap:14px}}
+
 #merge-q{width:100%;margin:4px 0}
 #merge-hits{list-style:none;margin:6px 0;padding:0;max-height:min(50vh,360px);overflow-y:auto}
 #merge-hits button{display:flex;width:100%;align-items:center;gap:12px;text-align:left;background:transparent;color:var(--text);border:0;border-radius:var(--r);padding:6px 8px;min-height:var(--control);font-weight:500}
@@ -699,7 +754,35 @@ details[open]>:not(summary){animation:playd-open .22s ease-out}
 <circle cx="71" cy="44" r="3.4"/>
 </g>
 </g>
-</svg></button><details class="more"><summary aria-label="More actions">•••</summary><div><a href="#storyctl" aria-haspopup="dialog">Edit story completion</a><a href="#perfectctl" aria-haspopup="dialog">Edit 100% completion</a><a href="#goalsctl" aria-haspopup="dialog">Track goals</a><a href="#art" aria-haspopup="dialog">Change artwork</a><a href="#igdb" aria-haspopup="dialog">Manage game details</a><a href="#keys" aria-haspopup="dialog">Manage linked platforms</a><a href="#merge" aria-haspopup="dialog">Merge with another game</a><a href="#platform-facts">View source data</a></div></details></div></div><div class="rating" role="group" aria-label="Your rating and favourite"><button data-pref="rating" value="1" aria-label="Rate 1 out of 5" title="Rate 1 out of 5" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l3.2 6.5 7.2 1-5.2 5.1 1.2 7.1L12 18.3l-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z"/></svg></button><button data-pref="rating" value="2" aria-label="Rate 2 out of 5" title="Rate 2 out of 5" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l3.2 6.5 7.2 1-5.2 5.1 1.2 7.1L12 18.3l-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z"/></svg></button><button data-pref="rating" value="3" aria-label="Rate 3 out of 5" title="Rate 3 out of 5" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l3.2 6.5 7.2 1-5.2 5.1 1.2 7.1L12 18.3l-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z"/></svg></button><button data-pref="rating" value="4" aria-label="Rate 4 out of 5" title="Rate 4 out of 5" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l3.2 6.5 7.2 1-5.2 5.1 1.2 7.1L12 18.3l-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z"/></svg></button><button data-pref="rating" value="5" aria-label="Rate 5 out of 5" title="Rate 5 out of 5" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l3.2 6.5 7.2 1-5.2 5.1 1.2 7.1L12 18.3l-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z"/></svg></button><button data-pref="favourite" value="1" aria-label="Favourite" title="Favourite" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21S2 15 2 8.5C2 3 8 1 12 6 16 1 22 3 22 8.5 22 15 12 21 12 21Z"/></svg></button></div></section></div><div class="toast" role="status" aria-live="polite"></div><div class="cols overview"><div class="col"><section id="platforms"><h2>Playtime by platform</h2><div class="bar" aria-hidden="true"><i class="steam" style="flex:330"></i></div><div class="cards"><details class="card pl"><summary><span class="chip steam"><svg class="ci" aria-hidden="true" focusable="false"><use href="#pi-steam"/></svg>PC</span><span class="total">5 h 30 m</span></summary><p class="muted">Before tracking 4 h · Tracked 1 h 30 m · 9 days</p></details></div></section></div><div class="col"><section id="achievements"><h2>Achievements <span class="sub">50%</span><a class="achlink" href="/game/steam%7C480/achievements">View all ›</a></h2><div class="cards"><div class="card achc"><h3>Steam<span class="total">2 of 4</span></h3><div class="meter" role="progressbar" aria-label="Steam progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><i style="width:50%"></i></div><p class="muted small">50%</p><div class="achlatest"><span class="ai ph" aria-hidden="true"></span><div><div class="muted small">Latest unlock · 20 Nov 2023 <span class="muted">(3 years ago)</span></div><strong>The End</strong></div></div></div></div></section><section id="story"><h2>Story <span class="sub">finished on 20 Nov 2023</span></h2><div class="card storyc done"><p class="small muted">Finished when any one of these is earned:</p><ul class="kvs stm"><li><span class="an"><span class="ai ph" aria-hidden="true"></span><span>&#9675; Hard Hero <span class="muted">Steam</span></span></span><b>not earned</b></li><li><span class="an"><span class="ai ph" aria-hidden="true"></span><span>&#10003; The End <span class="muted">Steam</span></span></span><b>20 Nov 2023</b></li></ul></div></section></div></div><details class="tracking"><summary>Tracking details</summary><p class="muted">First played 5 Dec 2026 · Last played 13 Dec 2026 <span class="muted">(5 days ago)</span></p><div class="hero stats"><div class="stat lead"><span class="muted">Total</span><strong>5 h 30 m</strong></div><div class="stat"><span class="muted">Before tracking</span><strong>4 h</strong><span class="muted">undated</span></div><div class="stat"><span class="muted">Tracked</span><strong>1 h 30 m</strong><span class="muted">since 5 Dec 2026</span></div><div class="stat"><span class="muted">Days played</span><strong>9</strong></div><div class="stat"><span class="muted">Last played</span><strong>5 days ago</strong><span class="muted">13 Dec 2026</span></div></div></details><div class="cols"><div class="col"><section id="history"><h2>Play history <span class="sub">9 days</span></h2><details class="mon" open><summary><span>December 2026</span><span class="sub">9 days</span><span class="total">1 h 30 m</span></summary><ul class="days"><li class="htk" aria-hidden="true"><span></span><div><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div><span></span></li><li class="hd"><div class="hd-n">Sun 13 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Sat 12 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Fri 11 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Thu 10 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Wed 9 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Tue 8 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Mon 7 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Sun 6 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Sat 5 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li></ul></details></section></div><div class="col"><section id="activity"><h2>Activity <span class="sub">last 26 weeks</span><span class="total">1 h 30 m</span></h2><div class="wk" role="img" aria-label="Minutes played per week, oldest first"><span title="Week of 22 Jun: no play"><i class="z" style="height:2%"></i><b>Jun</b></span><span title="Week of 29 Jun: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 6 Jul: no play"><i class="z" style="height:2%"></i><b>Jul</b></span><span title="Week of 13 Jul: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 20 Jul: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 27 Jul: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 3 Aug: no play"><i class="z" style="height:2%"></i><b>Aug</b></span><span title="Week of 10 Aug: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 17 Aug: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 24 Aug: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 31 Aug: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 7 Sep: no play"><i class="z" style="height:2%"></i><b>Sep</b></span><span title="Week of 14 Sep: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 21 Sep: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 28 Sep: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 5 Oct: no play"><i class="z" style="height:2%"></i><b>Oct</b></span><span title="Week of 12 Oct: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 19 Oct: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 26 Oct: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 2 Nov: no play"><i class="z" style="height:2%"></i><b>Nov</b></span><span title="Week of 9 Nov: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 16 Nov: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 23 Nov: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 30 Nov: 20 m"><i style="height:28%"></i><b></b></span><span title="Week of 7 Dec: 1 h 10 m"><i style="height:100%"></i><b>Dec</b></span><span title="Week of 14 Dec: no play"><i class="z" style="height:2%"></i><b></b></span></div><p class="muted small">Played in 2 weeks of 26. Hover or tap a bar for its week.</p></section><section id="platform-facts"><h2>From the platforms</h2><div class="cards"><div class="card"><h3>Steam <span class="sub">as of Sun 13 Dec 22:00</span></h3><ul class="kvs"><li><span class="k"><span class="chip steam"><svg class="ci" aria-hidden="true" focusable="false"><use href="#pi-steam"/></svg>PC</span></span><b>5 h 30 m</b></li><li><span class="k">Last played</span><b>13 Dec 2026 <span class="muted">(5 days ago)</span></b></li></ul></div></div></section></div></div><div class="edit"><button type="button" class="quiet" data-act="hide" data-keys="[&quot;steam|480&quot;]">Hide game</button><span class="muted small">Exclude all linked platforms from reports and totals. Restore from Hidden games on the report.</span><span class="msg" role="status"></span></div><dialog class="sheet" aria-label="Story completion"><div class="sheet-bar"><h2>Story completion</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><section id="storyctl"><h2>Story</h2><div class="edit stctl" data-game="steam|480"><label for="stach" class="small">Ending achievement</label><select id="stach" multiple size="8" aria-describedby="sthint"><optgroup label="Steam 480"><option data-s="steam" data-g="480" data-a="ACH_FIRST_STEPS">&#10003; First Steps</option><option data-s="steam" data-g="480" data-a="ACH_HARD">Hard Hero</option><option data-s="steam" data-g="480" data-a="ACH_SECRET">Secret Thing</option><option data-s="steam" data-g="480" data-a="ACH_STORY_END">&#10003; The End</option></optgroup></select><p class="muted small" id="sthint">Pick one, or hold Ctrl or Cmd to pick several endings.</p><div class="stneed" role="group" aria-label="When several are picked"><label><input type="radio" name="stneed" value="any" checked> Any one finishes the story</label><label><input type="radio" name="stneed" value="all"> All are required (collections)</label></div><div id="stcampaigns" hidden><p class="small muted">Name each campaign to track a collection. Leave all names blank for a plain list of required achievements.</p><div></div></div><button type="button" data-act="storyach">Use as the ending</button> <div class="stbtns"><label class="small" for="stdate">Completed on <span>(optional)</span></label><input type="date" id="stdate"></div><div class="stbtns"><button type="button" data-act="storyfin">Completed</button><button type="button" class="quiet" data-act="storynot">Not completed</button><button type="button" class="quiet" data-act="storyno">No story</button></div><span class="msg" role="status"></span><p class="muted small">Your choice stays until you choose Automatic.</p></div></section><section id="dlcctl"><h2>DLC campaigns</h2><div class="edit stctl" data-game="steam|480"><p class="small muted">Tracked separately from the story and from 100%. A DLC counts only when an ending is earned or you mark it Completed.</p><label for="dlcname" class="small">Campaign name</label><input type="text" id="dlcname" maxlength="120" list="dlcnames" autocomplete="off"><div class="stbtns"><label for="dlcdate" class="small">Completed on <span>(optional)</span></label><input type="date" id="dlcdate"></div><div class="stbtns"><button type="button" data-act="dlctrack">Track with the picked ending</button><button type="button" class="quiet" data-act="dlcfin">Completed</button><button type="button" class="quiet" data-act="dlcnot">Not completed</button></div><span class="msg" role="status"></span><p class="muted small">Pick the DLC's ending in the Story picker above (several with "All are required" when each must be earned). The date applies to the campaign named here or to one in the list.</p></div></section></dialog><dialog class="sheet" aria-label="100% completion"><div class="sheet-bar"><h2>100% completion</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><section id="perfectctl"><h2>100% completion</h2><div class="edit stctl" data-game="steam|480"><p class="small muted">This trophy is separate from story completion and platform achievements.</p><button type="button" data-act="perfect">Mark as 100%</button><span class="msg" role="status"></span></div></section></dialog><dialog class="sheet" aria-label="Goals"><div class="sheet-bar"><h2>Goals</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><section id="goalsctl"><h2>Goals</h2><div class="edit glctl" data-game="steam|480"><label for="gltpl" class="small">Start from</label><select id="gltpl"><option value="">This list</option><option data-goals="[{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Defeat Ganon and save Hyrule&quot;,&quot;story&quot;:true,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Find all Pieces of Heart&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Lift the Curse of the Gold Skulltula&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Plant every Magic Bean&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Find all item upgrades&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Find all Great Fairy boons&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Find all hidden grottos&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Find all scarecrow spots&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Find all business scrubs&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Open all treasure chests&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Sell every Big Poe soul&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Catch the Hylian Loach&quot;,&quot;story&quot;:false,&quot;total&quot;:null}]">The Legend of Zelda: Ocarina of Time (100%)</option></select><ol class="glrows" aria-label="Goals"><li class="glrow"><input type="text" name="name" aria-label="Goal" placeholder="Goal" maxlength="80" value=""><input type="number" name="total" aria-label="Total (optional)" placeholder="Total" min="1" max="100000" inputmode="numeric" value=""><select name="icon" aria-label="Icon"><option value="">Automatic icon</option><option value="story">Story</option><option value="heart">Heart</option><option value="skull">Skull</option><option value="bean">Bean</option><option value="upgrade">Upgrade</option><option value="fairy">Fairy</option><option value="hole">Hole</option><option value="scarecrow">Scarecrow</option><option value="scrub">Scrub</option><option value="chest">Chest</option><option value="poe">Poe</option><option value="fishing">Fishing</option><option value="event">Event</option><option value="star">Star</option></select><label class="glstory"><input type="checkbox" name="story"> Story</label><button type="button" class="quiet glrm" data-act="goalrm" aria-label="Remove goal" title="Remove goal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></li></ol><template id="glrow"><li class="glrow"><input type="text" name="name" aria-label="Goal" placeholder="Goal" maxlength="80" value=""><input type="number" name="total" aria-label="Total (optional)" placeholder="Total" min="1" max="100000" inputmode="numeric" value=""><select name="icon" aria-label="Icon"><option value="">Automatic icon</option><option value="story">Story</option><option value="heart">Heart</option><option value="skull">Skull</option><option value="bean">Bean</option><option value="upgrade">Upgrade</option><option value="fairy">Fairy</option><option value="hole">Hole</option><option value="scarecrow">Scarecrow</option><option value="scrub">Scrub</option><option value="chest">Chest</option><option value="poe">Poe</option><option value="fishing">Fishing</option><option value="event">Event</option><option value="star">Star</option></select><label class="glstory"><input type="checkbox" name="story"> Story</label><button type="button" class="quiet glrm" data-act="goalrm" aria-label="Remove goal" title="Remove goal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></li></template><button type="button" class="quiet" data-act="goaladd">Add goal</button><p class="muted small">Tick Story for the goals that finish the story; when they are all done, the story counts as completed. Give a total for things you count, such as 100 Gold Skulltulas. A goal keeps its progress when you rename it.</p><div class="stbtns"><button type="button" data-act="goallist">Track these goals</button></div><span class="msg" role="status"></span></div></section></dialog><dialog class="sheet" aria-label="Game details"><div class="sheet-bar"><h2>Game details</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><section id="igdb"><h2>Game details</h2><p class="small" id="ignow">IGDB game: no IGDB match yet · <a href="https://www.igdb.com/search?type=1&amp;q=Example%20Quest" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Search on IGDB</a></p><div class="edit sgform"><label for="igid">IGDB game</label><input id="igid" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="ID or igdb.com/games/..."><button type="button" data-act="igpin" data-keys="[&quot;steam|480&quot;]">Use this</button><span class="msg" role="status"></span></div><p class="muted small">Game details come from <a href="https://www.igdb.com" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">IGDB.com</a>, used for this personal, non-commercial tracker.</p></section></dialog><dialog class="sheet" aria-label="Artwork"><div class="sheet-bar"><h2>Artwork</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><section id="art"><h2>Artwork</h2><p class="small">Art: the platforms' images (no SteamGridDB art)</p><p class="small" id="sgnow">SteamGridDB game: no SteamGridDB match yet · <a href="https://www.steamgriddb.com/search/grids?term=Example%20Quest" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Search on SteamGridDB</a></p><div class="edit sgform"><label for="sgid">SteamGridDB game</label><input id="sgid" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="ID or steamgriddb.com/game/..."><button type="button" data-act="sgpin" data-keys="[&quot;steam|480&quot;]">Use this</button><span class="msg" role="status"></span></div></section></dialog><dialog class="sheet" aria-label="Linked platforms"><div class="sheet-bar"><h2>Linked platforms</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><section id="keys"><h2>Linked platforms <span class="sub">1</span></h2><ul class="kl"><li><div><strong>Steam</strong> <code>480</code></div><div class="rm"><span class="chip steam"><svg class="ci" aria-hidden="true" focusable="false"><use href="#pi-steam"/></svg>PC</span> <span class="pill">exact</span></div></li></ul><p class="muted small">Each key is one game on one platform's store. This game is not merged by name and has not been edited. To join it with another game, use Merge with another game in the ••• menu.</p></section></dialog><dialog class="sheet" aria-label="Merge with another game"><div class="sheet-bar"><h2>Merge with another game</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><section id="merge" data-key="steam|480"><input type="search" id="merge-q" placeholder="Loading games…" aria-label="Search for a game to merge with Example Quest" aria-controls="merge-hits" autocomplete="off" enterkeyhint="search" disabled><ul id="merge-hits"></ul><p class="msg" role="status"></p><div class="edit"><button type="button" data-act="merge" disabled>Merge</button></div><p class="muted small">Merging joins the two games and everything tracked for them. Undo it with "Reset" in Linked platforms. A game added by hand is folded into this one: its platforms join this game's, and its rating, favourite and Completed carry over when this game has none.</p></section></dialog><dialog id="played-picker" aria-labelledby="played-title"><form>
+</svg></button><details class="more"><summary aria-label="More actions">•••</summary><div><a href="#storyctl" aria-haspopup="dialog">Edit story completion</a><a href="#perfectctl" aria-haspopup="dialog">Edit 100% completion</a><a href="#goalsctl" aria-haspopup="dialog">Track goals</a><a href="#art" aria-haspopup="dialog">Change artwork</a><a href="#igdb" aria-haspopup="dialog">Manage game details</a><a href="#keys" aria-haspopup="dialog">Manage linked platforms</a><a href="#merge" aria-haspopup="dialog">Merge with another game</a><a href="#platform-facts">View source data</a></div></details></div></div><div class="rating" role="group" aria-label="Your rating and favourite"><button data-pref="rating" value="1" aria-label="Rate 1 out of 5" title="Rate 1 out of 5" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l3.2 6.5 7.2 1-5.2 5.1 1.2 7.1L12 18.3l-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z"/></svg></button><button data-pref="rating" value="2" aria-label="Rate 2 out of 5" title="Rate 2 out of 5" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l3.2 6.5 7.2 1-5.2 5.1 1.2 7.1L12 18.3l-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z"/></svg></button><button data-pref="rating" value="3" aria-label="Rate 3 out of 5" title="Rate 3 out of 5" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l3.2 6.5 7.2 1-5.2 5.1 1.2 7.1L12 18.3l-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z"/></svg></button><button data-pref="rating" value="4" aria-label="Rate 4 out of 5" title="Rate 4 out of 5" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l3.2 6.5 7.2 1-5.2 5.1 1.2 7.1L12 18.3l-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z"/></svg></button><button data-pref="rating" value="5" aria-label="Rate 5 out of 5" title="Rate 5 out of 5" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l3.2 6.5 7.2 1-5.2 5.1 1.2 7.1L12 18.3l-6.4 3.4 1.2-7.1-5.2-5.1 7.2-1Z"/></svg></button><button data-pref="favourite" value="1" aria-label="Favourite" title="Favourite" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21S2 15 2 8.5C2 3 8 1 12 6 16 1 22 3 22 8.5 22 15 12 21 12 21Z"/></svg></button></div></section></div><div class="toast" role="status" aria-live="polite"></div><dialog class="sharecard" aria-label="Share card"><div class="scw"><div class="gcard"><img class="gc-bd" src="https://cdn.cloudflare.steamstatic.com/steam/apps/480/header.jpg" data-art="backdrop" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><div class="gc-h"><span class="gc-logo"><svg role="img" aria-label="Playd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 339 100">
+  <circle cx="50" cy="50" r="50" fill="#5135a4" style="fill:var(--accent, #5135a4)"/>
+  <g fill="none" stroke="#fff" style="stroke:var(--btnfg, #fff)" stroke-width="5.6" stroke-linejoin="round">
+    <path d="M65 32H71Q78 32 80 40L88 68Q90 77 81 77Q78 77 75 74L64 63H36L25 74Q22 77 19 77Q10 77 12 68L20 40Q22 32 29 32H44L50 38L72 16"/>
+    <path d="M24 48H40M32 40V56"/>
+  </g>
+  <path fill="#fff" style="fill:var(--btnfg, #fff)" d="M41 55L58 38H66L49 55Z"/>
+  <g fill="#fff" style="fill:var(--btnfg, #fff)">
+    <circle cx="63" cy="52" r="3.4"/>
+    <circle cx="71" cy="44" r="3.4"/>
+  </g>
+  <g fill="#201e23" style="fill:var(--text, #201e23)" fill-rule="evenodd" transform="translate(118 20)">
+    <path d="M0 0H24C39 0 47 8 47 21S38 42 24 42H13V59H0ZM13 12V30H24C37 30 37 12 24 12Z"/>
+    <path d="M53 0H65V59H53Z"/>
+    <path d="M108 15H120V59H108V54C105 58 100 60 94 60C82 60 73 50 73 37S82 14 94 14C100 14 105 16 108 20ZM97 25C82 25 82 49 97 49S112 25 97 25Z"/>
+    <path d="M125 15H139L150 44L160 15H173L155 62Q150 77 137 77H130V66H136Q142 66 144 59Z"/>
+    <path d="M209 0H221V59H209V54C206 58 201 60 195 60C183 60 174 50 174 37S183 14 195 14C201 14 206 16 209 20ZM198 25C183 25 183 49 198 49S213 25 198 25Z"/>
+  </g>
+</svg></span><b><svg class="ci" aria-hidden="true" focusable="false"><use href="#pi-steam"/></svg>PC</b></div><div class="gc-g"><span class="gc-po"><b>EQ</b><img src="https://cdn.cloudflare.steamstatic.com/steam/apps/480/library_600x900.jpg" data-art="poster" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></span><div class="gc-t"><p class="gc-n">Example Quest</p><div class="gc-aws"><div class="gc-aw done"><span class="gc-bm"><svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="6 10 88 74">
+  <g fill="none" stroke="currentColor" stroke-width="5.6" stroke-linejoin="round">
+    <path d="M65 32H71Q78 32 80 40L88 68Q90 77 81 77Q78 77 75 74L64 63H36L25 74Q22 77 19 77Q10 77 12 68L20 40Q22 32 29 32H44L50 38L72 16"/>
+    <path d="M24 48H40M32 40V56"/>
+  </g>
+  <path fill="currentColor" d="M41 55L58 38H66L49 55Z"/>
+  <g fill="currentColor">
+    <circle cx="63" cy="52" r="3.4"/>
+    <circle cx="71" cy="44" r="3.4"/>
+  </g>
+</svg></span><p class="gc-bl"><b>Completed</b><small>Story · 20 Nov 2023</small></p></div></div></div></div><dl class="gc-s"><div><dt>Playtime</dt><dd>5 h 30 m</dd></div><div><dt>Days played</dt><dd>9</dd></div><div><dt>Achievements</dt><dd>2 / 4</dd></div><div class="gc-first"><dt>First played</dt><dd>5 Dec 2026</dd></div><div><dt>Last played</dt><dd>13 Dec 2026</dd></div></dl></div><p class="sc-status" role="status"></p><div class="sc-act"><button type="button" class="sc-share" hidden>Share image</button><button type="button" class="sc-save">Save image</button><button type="button" class="sc-close">Close</button></div></div></dialog><div class="cols overview"><div class="col"><section id="platforms"><h2>Playtime by platform</h2><div class="bar" aria-hidden="true"><i class="steam" style="flex:330"></i></div><div class="cards"><details class="card pl"><summary><span class="chip steam"><svg class="ci" aria-hidden="true" focusable="false"><use href="#pi-steam"/></svg>PC</span><span class="total">5 h 30 m</span></summary><p class="muted">Before tracking 4 h · Tracked 1 h 30 m · 9 days</p></details></div></section></div><div class="col"><section id="achievements"><h2>Achievements <span class="sub">50%</span><a class="achlink" href="/game/steam%7C480/achievements">View all ›</a></h2><div class="cards"><div class="card achc"><h3>Steam<span class="total">2 of 4</span></h3><div class="meter" role="progressbar" aria-label="Steam progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><i style="width:50%"></i></div><p class="muted small">50%</p><div class="achlatest"><span class="ai ph" aria-hidden="true"></span><div><div class="muted small">Latest unlock · 20 Nov 2023 <span class="muted">(3 years ago)</span></div><strong>The End</strong></div></div></div></div></section><section id="story"><h2>Story <span class="sub">finished on 20 Nov 2023</span></h2><div class="card storyc done"><p class="small muted">Finished when any one of these is earned:</p><ul class="kvs stm"><li><span class="an"><span class="ai ph" aria-hidden="true"></span><span>&#9675; Hard Hero <span class="muted">Steam</span></span></span><b>not earned</b></li><li><span class="an"><span class="ai ph" aria-hidden="true"></span><span>&#10003; The End <span class="muted">Steam</span></span></span><b>20 Nov 2023</b></li></ul></div></section></div></div><details class="tracking"><summary>Tracking details</summary><p class="muted">First played 5 Dec 2026 · Last played 13 Dec 2026 <span class="muted">(5 days ago)</span></p><div class="hero stats"><div class="stat lead"><span class="muted">Total</span><strong>5 h 30 m</strong></div><div class="stat"><span class="muted">Before tracking</span><strong>4 h</strong><span class="muted">undated</span></div><div class="stat"><span class="muted">Tracked</span><strong>1 h 30 m</strong><span class="muted">since 5 Dec 2026</span></div><div class="stat"><span class="muted">Days played</span><strong>9</strong></div><div class="stat"><span class="muted">Last played</span><strong>5 days ago</strong><span class="muted">13 Dec 2026</span></div></div></details><div class="cols"><div class="col"><section id="history"><h2>Play history <span class="sub">9 days</span></h2><details class="mon" open><summary><span>December 2026</span><span class="sub">9 days</span><span class="total">1 h 30 m</span></summary><ul class="days"><li class="htk" aria-hidden="true"><span></span><div><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div><span></span></li><li class="hd"><div class="hd-n">Sun 13 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Sat 12 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Fri 11 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Thu 10 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Wed 9 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Tue 8 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Mon 7 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Sun 6 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li><li class="hd"><div class="hd-n">Sat 5 Dec</div><div class="hd-t none">no times reported</div><div class="hd-m">10 m</div><div class="hd-s"><span> <span class="muted">from total change</span></span></div></li></ul></details></section></div><div class="col"><section id="activity"><h2>Activity <span class="sub">last 26 weeks</span><span class="total">1 h 30 m</span></h2><div class="wk" role="img" aria-label="Minutes played per week, oldest first"><span title="Week of 22 Jun: no play"><i class="z" style="height:2%"></i><b>Jun</b></span><span title="Week of 29 Jun: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 6 Jul: no play"><i class="z" style="height:2%"></i><b>Jul</b></span><span title="Week of 13 Jul: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 20 Jul: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 27 Jul: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 3 Aug: no play"><i class="z" style="height:2%"></i><b>Aug</b></span><span title="Week of 10 Aug: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 17 Aug: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 24 Aug: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 31 Aug: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 7 Sep: no play"><i class="z" style="height:2%"></i><b>Sep</b></span><span title="Week of 14 Sep: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 21 Sep: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 28 Sep: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 5 Oct: no play"><i class="z" style="height:2%"></i><b>Oct</b></span><span title="Week of 12 Oct: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 19 Oct: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 26 Oct: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 2 Nov: no play"><i class="z" style="height:2%"></i><b>Nov</b></span><span title="Week of 9 Nov: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 16 Nov: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 23 Nov: no play"><i class="z" style="height:2%"></i><b></b></span><span title="Week of 30 Nov: 20 m"><i style="height:28%"></i><b></b></span><span title="Week of 7 Dec: 1 h 10 m"><i style="height:100%"></i><b>Dec</b></span><span title="Week of 14 Dec: no play"><i class="z" style="height:2%"></i><b></b></span></div><p class="muted small">Played in 2 weeks of 26. Hover or tap a bar for its week.</p></section><section id="platform-facts"><h2>From the platforms</h2><div class="cards"><div class="card"><h3>Steam <span class="sub">as of Sun 13 Dec 22:00</span></h3><ul class="kvs"><li><span class="k"><span class="chip steam"><svg class="ci" aria-hidden="true" focusable="false"><use href="#pi-steam"/></svg>PC</span></span><b>5 h 30 m</b></li><li><span class="k">Last played</span><b>13 Dec 2026 <span class="muted">(5 days ago)</span></b></li></ul></div></div></section></div></div><div class="edit"><button type="button" class="quiet" data-act="hide" data-keys="[&quot;steam|480&quot;]">Hide game</button><span class="muted small">Exclude all linked platforms from reports and totals. Restore from Hidden games on the report.</span><span class="msg" role="status"></span></div><dialog class="sheet" aria-label="Story completion"><div class="sheet-bar"><h2>Story completion</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><section id="storyctl"><h2>Story</h2><div class="edit stctl" data-game="steam|480"><label for="stach" class="small">Ending achievement</label><select id="stach" multiple size="8" aria-describedby="sthint"><optgroup label="Steam 480"><option data-s="steam" data-g="480" data-a="ACH_FIRST_STEPS">&#10003; First Steps</option><option data-s="steam" data-g="480" data-a="ACH_HARD">Hard Hero</option><option data-s="steam" data-g="480" data-a="ACH_SECRET">Secret Thing</option><option data-s="steam" data-g="480" data-a="ACH_STORY_END">&#10003; The End</option></optgroup></select><p class="muted small" id="sthint">Pick one, or hold Ctrl or Cmd to pick several endings.</p><div class="stneed" role="group" aria-label="When several are picked"><label><input type="radio" name="stneed" value="any" checked> Any one finishes the story</label><label><input type="radio" name="stneed" value="all"> All are required (collections)</label></div><div id="stcampaigns" hidden><p class="small muted">Name each campaign to track a collection. Leave all names blank for a plain list of required achievements.</p><div></div></div><button type="button" data-act="storyach">Use as the ending</button> <div class="stbtns"><label class="small" for="stdate">Completed on <span>(optional)</span></label><input type="date" id="stdate"></div><div class="stbtns"><button type="button" data-act="storyfin">Completed</button><button type="button" class="quiet" data-act="storynot">Not completed</button><button type="button" class="quiet" data-act="storyno">No story</button></div><span class="msg" role="status"></span><p class="muted small">Your choice stays until you choose Automatic.</p></div></section><section id="dlcctl"><h2>DLC campaigns</h2><div class="edit stctl" data-game="steam|480"><p class="small muted">Tracked separately from the story and from 100%. A DLC counts only when an ending is earned or you mark it Completed.</p><label for="dlcname" class="small">Campaign name</label><input type="text" id="dlcname" maxlength="120" list="dlcnames" autocomplete="off"><div class="stbtns"><label for="dlcdate" class="small">Completed on <span>(optional)</span></label><input type="date" id="dlcdate"></div><div class="stbtns"><button type="button" data-act="dlctrack">Track with the picked ending</button><button type="button" class="quiet" data-act="dlcfin">Completed</button><button type="button" class="quiet" data-act="dlcnot">Not completed</button></div><span class="msg" role="status"></span><p class="muted small">Pick the DLC's ending in the Story picker above (several with "All are required" when each must be earned). The date applies to the campaign named here or to one in the list.</p></div></section></dialog><dialog class="sheet" aria-label="100% completion"><div class="sheet-bar"><h2>100% completion</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><section id="perfectctl"><h2>100% completion</h2><div class="edit stctl" data-game="steam|480"><p class="small muted">This trophy is separate from story completion and platform achievements.</p><button type="button" data-act="perfect">Mark as 100%</button><span class="msg" role="status"></span></div></section></dialog><dialog class="sheet" aria-label="Goals"><div class="sheet-bar"><h2>Goals</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><section id="goalsctl"><h2>Goals</h2><div class="edit glctl" data-game="steam|480"><label for="gltpl" class="small">Start from</label><select id="gltpl"><option value="">This list</option><option data-goals="[{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Defeat Ganon and save Hyrule&quot;,&quot;story&quot;:true,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Find all Pieces of Heart&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Lift the Curse of the Gold Skulltula&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Plant every Magic Bean&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Find all item upgrades&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Find all Great Fairy boons&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Find all hidden grottos&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Find all scarecrow spots&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Find all business scrubs&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Open all treasure chests&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Sell every Big Poe soul&quot;,&quot;story&quot;:false,&quot;total&quot;:null},{&quot;icon&quot;:&quot;&quot;,&quot;name&quot;:&quot;Catch the Hylian Loach&quot;,&quot;story&quot;:false,&quot;total&quot;:null}]">The Legend of Zelda: Ocarina of Time (100%)</option></select><ol class="glrows" aria-label="Goals"><li class="glrow"><input type="text" name="name" aria-label="Goal" placeholder="Goal" maxlength="80" value=""><input type="number" name="total" aria-label="Total (optional)" placeholder="Total" min="1" max="100000" inputmode="numeric" value=""><select name="icon" aria-label="Icon"><option value="">Automatic icon</option><option value="story">Story</option><option value="heart">Heart</option><option value="skull">Skull</option><option value="bean">Bean</option><option value="upgrade">Upgrade</option><option value="fairy">Fairy</option><option value="hole">Hole</option><option value="scarecrow">Scarecrow</option><option value="scrub">Scrub</option><option value="chest">Chest</option><option value="poe">Poe</option><option value="fishing">Fishing</option><option value="event">Event</option><option value="star">Star</option></select><label class="glstory"><input type="checkbox" name="story"> Story</label><button type="button" class="quiet glrm" data-act="goalrm" aria-label="Remove goal" title="Remove goal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></li></ol><template id="glrow"><li class="glrow"><input type="text" name="name" aria-label="Goal" placeholder="Goal" maxlength="80" value=""><input type="number" name="total" aria-label="Total (optional)" placeholder="Total" min="1" max="100000" inputmode="numeric" value=""><select name="icon" aria-label="Icon"><option value="">Automatic icon</option><option value="story">Story</option><option value="heart">Heart</option><option value="skull">Skull</option><option value="bean">Bean</option><option value="upgrade">Upgrade</option><option value="fairy">Fairy</option><option value="hole">Hole</option><option value="scarecrow">Scarecrow</option><option value="scrub">Scrub</option><option value="chest">Chest</option><option value="poe">Poe</option><option value="fishing">Fishing</option><option value="event">Event</option><option value="star">Star</option></select><label class="glstory"><input type="checkbox" name="story"> Story</label><button type="button" class="quiet glrm" data-act="goalrm" aria-label="Remove goal" title="Remove goal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></li></template><button type="button" class="quiet" data-act="goaladd">Add goal</button><p class="muted small">Tick Story for the goals that finish the story; when they are all done, the story counts as completed. Give a total for things you count, such as 100 Gold Skulltulas. A goal keeps its progress when you rename it.</p><div class="stbtns"><button type="button" data-act="goallist">Track these goals</button></div><span class="msg" role="status"></span></div></section></dialog><dialog class="sheet" aria-label="Game details"><div class="sheet-bar"><h2>Game details</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><section id="igdb"><h2>Game details</h2><p class="small" id="ignow">IGDB game: no IGDB match yet · <a href="https://www.igdb.com/search?type=1&amp;q=Example%20Quest" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Search on IGDB</a></p><div class="edit sgform"><label for="igid">IGDB game</label><input id="igid" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="ID or igdb.com/games/..."><button type="button" data-act="igpin" data-keys="[&quot;steam|480&quot;]">Use this</button><span class="msg" role="status"></span></div><p class="muted small">Game details come from <a href="https://www.igdb.com" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">IGDB.com</a>, used for this personal, non-commercial tracker.</p></section></dialog><dialog class="sheet" aria-label="Artwork"><div class="sheet-bar"><h2>Artwork</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><section id="art"><h2>Artwork</h2><p class="small">Art: the platforms' images (no SteamGridDB art)</p><p class="small" id="sgnow">SteamGridDB game: no SteamGridDB match yet · <a href="https://www.steamgriddb.com/search/grids?term=Example%20Quest" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Search on SteamGridDB</a></p><div class="edit sgform"><label for="sgid">SteamGridDB game</label><input id="sgid" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="ID or steamgriddb.com/game/..."><button type="button" data-act="sgpin" data-keys="[&quot;steam|480&quot;]">Use this</button><span class="msg" role="status"></span></div></section></dialog><dialog class="sheet" aria-label="Linked platforms"><div class="sheet-bar"><h2>Linked platforms</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><section id="keys"><h2>Linked platforms <span class="sub">1</span></h2><ul class="kl"><li><div><strong>Steam</strong> <code>480</code></div><div class="rm"><span class="chip steam"><svg class="ci" aria-hidden="true" focusable="false"><use href="#pi-steam"/></svg>PC</span> <span class="pill">exact</span></div></li></ul><p class="muted small">Each key is one game on one platform's store. This game is not merged by name and has not been edited. To join it with another game, use Merge with another game in the ••• menu.</p></section></dialog><dialog class="sheet" aria-label="Merge with another game"><div class="sheet-bar"><h2>Merge with another game</h2><button type="button" class="sheet-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><section id="merge" data-key="steam|480"><input type="search" id="merge-q" placeholder="Loading games…" aria-label="Search for a game to merge with Example Quest" aria-controls="merge-hits" autocomplete="off" enterkeyhint="search" disabled><ul id="merge-hits"></ul><p class="msg" role="status"></p><div class="edit"><button type="button" data-act="merge" disabled>Merge</button></div><p class="muted small">Merging joins the two games and everything tracked for them. Undo it with "Reset" in Linked platforms. A game added by hand is folded into this one: its platforms join this game's, and its rating, favourite and Completed carry over when this game has none.</p></section></dialog><dialog id="played-picker" aria-labelledby="played-title"><form>
             <div class="played-head"><h2 id="played-title">Change platforms</h2><p></p></div>
             <div class="played-scroll"><p class="muted">Select all platforms you played on. Playtime stays combined.</p><select id="tracked-platform" aria-label="Tracked entry" hidden><option value="steam" data-key="steam|480" data-selected="" data-auto="Steam" data-id="-1">PC</option></select><button type="button" class="auto-platform" aria-pressed="false">Automatic</button><div id="platform-groups"><fieldset class="played-brand"><legend>Nintendo</legend><div class="played-options"><button type="button" value="18" aria-pressed="false" aria-label="NES" title="NES"><img class="system-logo wordmark shaded" alt="" src="/platforms/18.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">NES</span></button><button type="button" value="33" aria-pressed="false" aria-label="Game Boy" title="Game Boy"><img class="system-logo wordmark mono" alt="" src="/platforms/33.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Game Boy</span></button><button type="button" value="19" aria-pressed="false" aria-label="SNES" title="SNES"><img class="system-logo wordmark mono" alt="" src="/platforms/19.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">SNES</span></button><button type="button" value="4" aria-pressed="false" aria-label="N64" title="N64"><img class="system-logo wordmark shaded" alt="" src="/platforms/4.svg?v=2" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">N64</span></button><button type="button" value="22" aria-pressed="false" aria-label="Game Boy Color" title="Game Boy Color"><img class="system-logo wordmark mono" alt="" src="/platforms/22.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Game Boy Color</span></button><button type="button" value="24" aria-pressed="false" aria-label="Game Boy Advance" title="Game Boy Advance"><img class="system-logo wordmark shaded" alt="" src="/platforms/24.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Game Boy Advance</span></button><button type="button" value="21" aria-pressed="false" aria-label="GameCube" title="GameCube"><img class="system-logo wordmark mono" alt="" src="/platforms/21.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">GameCube</span></button><button type="button" value="20" aria-pressed="false" aria-label="DS" title="DS"><img class="system-logo wordmark mono" alt="" src="/platforms/20.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">DS</span></button><button type="button" value="5" aria-pressed="false" aria-label="Wii" title="Wii"><img class="system-logo wordmark mono" alt="" src="/platforms/5.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Wii</span></button><button type="button" value="37" aria-pressed="false" aria-label="3DS" title="3DS"><img class="system-logo wordmark mono" alt="" src="/platforms/37.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">3DS</span></button><button type="button" value="41" aria-pressed="false" aria-label="Wii U" title="Wii U"><img class="system-logo wordmark mono" alt="" src="/platforms/41.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Wii U</span></button><button type="button" value="137" aria-pressed="false" aria-label="New 3DS" title="New 3DS"><img class="system-logo wordmark mono" alt="" src="/platforms/137.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">New 3DS</span></button><button type="button" value="130" aria-pressed="false" aria-label="Switch" title="Switch"><img class="system-logo wordmark mono" alt="" src="/platforms/130.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Switch</span></button><button type="button" value="508" aria-pressed="false" aria-label="Switch 2" title="Switch 2"><img class="system-logo wordmark mono" alt="" src="/platforms/508.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Switch 2</span></button></div></fieldset><fieldset class="played-brand"><legend>PlayStation</legend><div class="played-options"><button type="button" value="7" aria-pressed="false" aria-label="PlayStation" title="PlayStation"><svg class="ci" aria-hidden="true" focusable="false"><use href="#pi-ps4"/></svg><img class="system-logo wordmark ps-wordmark mono" alt="" src="/platforms/7.png" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">PlayStation</span></button><button type="button" value="8" aria-pressed="false" aria-label="PS2" title="PS2"><img class="system-logo wordmark mono" alt="" src="/platforms/8.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">PS2</span></button><button type="button" value="38" aria-pressed="false" aria-label="PSP" title="PSP"><img class="system-logo wordmark mono" alt="" src="/platforms/38.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">PSP</span></button><button type="button" value="9" aria-pressed="false" aria-label="PS3" title="PS3"><img class="system-logo wordmark mono" alt="" src="/platforms/9.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">PS3</span></button><button type="button" value="46" aria-pressed="false" aria-label="Vita" title="Vita"><img class="system-logo wordmark mono" alt="" src="/platforms/46.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Vita</span></button><button type="button" value="48" aria-pressed="false" aria-label="PS4" title="PS4"><img class="system-logo wordmark mono" alt="" src="/platforms/48.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">PS4</span></button><button type="button" value="167" aria-pressed="false" aria-label="PS5" title="PS5"><img class="system-logo wordmark mono" alt="" src="/platforms/167.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">PS5</span></button></div></fieldset><fieldset class="played-brand"><legend>Sega</legend><div class="played-options"><button type="button" value="29" aria-pressed="false" aria-label="Mega Drive" title="Mega Drive"><img class="system-logo wordmark shaded" alt="" src="/platforms/29.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Mega Drive</span></button><button type="button" value="35" aria-pressed="false" aria-label="Game Gear" title="Game Gear"><img class="system-logo wordmark mono" alt="" src="/platforms/35.svg?v=2" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Game Gear</span></button><button type="button" value="23" aria-pressed="false" aria-label="Dreamcast" title="Dreamcast"><img class="system-logo wordmark mono" alt="" src="/platforms/23.svg?v=2" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Dreamcast</span></button></div></fieldset><fieldset class="played-brand"><legend>Xbox</legend><div class="played-options"><button type="button" value="11" aria-pressed="false" aria-label="Original Xbox" title="Original Xbox"><img class="system-logo wordmark silver" alt="" src="/platforms/11.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Original Xbox</span></button><button type="button" value="12" aria-pressed="false" aria-label="Xbox 360" title="Xbox 360"><img class="system-logo wordmark silver" alt="" src="/platforms/12.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Xbox 360</span></button><button type="button" value="49" aria-pressed="false" aria-label="Xbox One" title="Xbox One"><img class="system-logo wordmark mono" alt="" src="/platforms/49.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Xbox One</span></button><button type="button" value="169" aria-pressed="false" aria-label="Xbox Series X|S" title="Xbox Series X|S"><img class="system-logo wordmark mono" alt="" src="/platforms/169.png" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Xbox Series X|S</span></button></div></fieldset><fieldset class="played-brand"><legend>Computers</legend><div class="played-options"><button type="button" value="13" aria-pressed="false" aria-label="DOS" title="DOS"><img class="system-logo wordmark shaded" alt="" src="/platforms/13.svg?v=2" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">DOS</span></button><button type="button" value="14" aria-pressed="false" aria-label="Mac" title="Mac"><img class="system-logo wordmark mono" alt="" src="/platforms/14.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Mac</span></button><button type="button" value="6" aria-pressed="false" aria-label="PC" title="PC"><img class="system-logo wordmark mono" alt="" src="/platforms/6.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">PC</span></button><button type="button" value="3" aria-pressed="false" aria-label="Linux" title="Linux"><img class="system-logo mark silver" alt="" src="/platforms/3.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Linux</span></button><button type="button" value="-1" aria-pressed="false" aria-label="Steam" title="Steam"><img class="system-logo wordmark mono" alt="" src="/platforms/steam.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Steam</span></button><button type="button" value="-3" aria-pressed="false" aria-label="Xbox PC" title="Xbox PC"><svg class="ci" aria-hidden="true" focusable="false"><use href="#pi-xbox"/></svg><span class="platform-name">Xbox PC</span></button><button type="button" value="-5" aria-pressed="false" aria-label="EA app" title="EA app"><img class="system-logo wordmark mono" alt="" src="/platforms/ea.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">EA app</span></button><button type="button" value="-2" aria-pressed="false" aria-label="Steam Deck" title="Steam Deck"><img class="system-logo wordmark mono" alt="" src="/platforms/deck.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Steam Deck</span></button></div></fieldset><fieldset class="played-brand"><legend>Mobile</legend><div class="played-options"><button type="button" value="39" aria-pressed="false" aria-label="iOS" title="iOS"><img class="system-logo wordmark mono" alt="" src="/platforms/39.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">iOS</span></button><button type="button" value="34" aria-pressed="false" aria-label="Android" title="Android"><img class="system-logo wordmark mono" alt="" src="/platforms/34.svg" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"><span class="platform-name">Android</span></button></div></fieldset></div>
             <button type="button" class="show-platforms quiet" aria-controls="platform-groups">Show all platforms</button></div>
@@ -1672,18 +1755,6 @@ function preferenceControls(buttons) {
 "use strict";
 (function () {
     const head = document.querySelector(".gamehead");
-    document.getElementById("share").onclick = () => {
-        const heading = head.querySelector("h1");
-        const title = heading.querySelector("img")?.alt || heading.textContent || "";
-        if (navigator.share) {
-            navigator.share({ text: title }).catch((e) => {
-                if (e.name !== "AbortError")
-                    window.prompt("Copy game title", title);
-            });
-        }
-        else
-            window.prompt("Copy game title", title);
-    };
     const sheets = Array.from(document.querySelectorAll("dialog.sheet"));
     const sheetState = () => history.state?.sheet === true;
     const sheetFor = (hash) => {
@@ -1866,6 +1937,280 @@ function preferenceControls(buttons) {
             return;
         }
         store(pref, v, 0).then(forget).catch(() => { });
+    });
+})();
+"use strict";
+(function () {
+    const dialog = document.querySelector("dialog.sharecard");
+    const opener = document.getElementById("share");
+    if (!dialog || !opener)
+        return;
+    const card = dialog.querySelector(".gcard");
+    const status = dialog.querySelector(".sc-status");
+    const shareButton = dialog.querySelector(".sc-share");
+    const saveButton = dialog.querySelector(".sc-save");
+    const name = card.querySelector(".gc-n").textContent || "Game";
+    const fileName = "Playd-" + (name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "game") + ".png";
+    let made = null;
+    let file = null;
+    function art(img) {
+        if (!img || !img.isConnected || !img.getAttribute("src"))
+            return Promise.resolve(null);
+        return new Promise((resolve) => {
+            const pic = new Image(), timer = setTimeout(() => resolve(null), 12000);
+            pic.onload = pic.onerror = () => { clearTimeout(timer); resolve(pic.naturalWidth ? pic : null); };
+            const own = img.src.startsWith("data:") || img.src.startsWith(location.origin + "/");
+            pic.src = own ? img.src : location.pathname + "/card-art/" + img.dataset.art;
+        });
+    }
+    function paint(card, backdrop, poster) {
+        const box = card.getBoundingClientRect(), w = box.width, h = box.height;
+        const canvas = document.createElement("canvas"), scale = Math.min(1200 / w, 4096 / h);
+        canvas.width = Math.round(w * scale);
+        canvas.height = Math.round(h * scale);
+        const c = canvas.getContext("2d");
+        c.scale(scale, scale);
+        const rounded = (x, y, width, height, r) => { c.beginPath(); c.roundRect(x, y, width, height, r); };
+        function fit(img, x, y, bw, bh, contain = false) {
+            const ratio = (contain ? Math.min : Math.max)(bw / img.naturalWidth, bh / img.naturalHeight);
+            const iw = img.naturalWidth * ratio, ih = img.naturalHeight * ratio;
+            c.drawImage(img, x + (bw - iw) / 2, y + (bh - ih) / 2, iw, ih);
+        }
+        rounded(0, 0, w, h, 28);
+        c.clip();
+        const g = c.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, "#5123cc");
+        g.addColorStop(.72, "#96144e");
+        g.addColorStop(1, "#c34318");
+        c.fillStyle = g;
+        c.fillRect(0, 0, w, h);
+        const bd = card.querySelector(".gc-bd");
+        if (backdrop && bd) {
+            c.globalAlpha = Number(getComputedStyle(bd).opacity);
+            fit(backdrop, 0, 0, w, h);
+            c.globalAlpha = 1;
+        }
+        c.strokeStyle = "#ffffff12";
+        c.lineWidth = 2;
+        for (let r = 19; r < 2 * (w + h); r += 20) {
+            c.beginPath();
+            c.arc(w * 1.13, h * .05, r, 0, Math.PI * 2);
+            c.stroke();
+        }
+        const shade = c.createLinearGradient(0, 0, 0, h);
+        shade.addColorStop(.35, "#0b0a1000");
+        shade.addColorStop(1, "#0b0a1066");
+        c.fillStyle = shade;
+        c.fillRect(0, 0, w, h);
+        card.querySelectorAll(".gc-s,.gc-pl").forEach((rule) => {
+            if (!rule.children.length)
+                return;
+            const s = rule.getBoundingClientRect();
+            c.setLineDash([4, 3]);
+            c.strokeStyle = "#ffffff88";
+            c.lineWidth = 1;
+            c.beginPath();
+            c.moveTo(s.left - box.left, s.top - box.top);
+            c.lineTo(s.right - box.left, s.top - box.top);
+            c.stroke();
+            c.setLineDash([]);
+        });
+        card.querySelectorAll(".gc-bm").forEach((el) => {
+            const b = el.getBoundingClientRect(), r = b.width / 2, x = b.left - box.left + r, y = b.top - box.top + r;
+            c.save();
+            c.beginPath();
+            c.arc(x, y, r, 0, Math.PI * 2);
+            c.fillStyle = getComputedStyle(el).backgroundColor;
+            c.shadowColor = "#0005";
+            c.shadowBlur = 14 * scale;
+            c.shadowOffsetY = 4 * scale;
+            c.fill();
+            c.restore();
+            c.beginPath();
+            c.arc(x, y, r - 1, 0, Math.PI * 2);
+            c.strokeStyle = "#fff6";
+            c.lineWidth = 2;
+            c.stroke();
+        });
+        card.querySelectorAll(".gc-logo path,.gc-logo circle,.gc-bm path,.gc-bm circle").forEach((el) => {
+            const m = el.getScreenCTM(), style = getComputedStyle(el);
+            c.save();
+            c.transform(m.a, m.b, m.c, m.d, m.e - box.left, m.f - box.top);
+            const path = new Path2D(el.getAttribute("d") || "");
+            if (el instanceof SVGCircleElement)
+                path.arc(el.cx.baseVal.value, el.cy.baseVal.value, el.r.baseVal.value, 0, Math.PI * 2);
+            if (style.fill !== "none") {
+                c.fillStyle = style.fill;
+                c.fill(path, style.fillRule);
+            }
+            if (style.stroke !== "none") {
+                c.strokeStyle = style.stroke;
+                c.lineWidth = parseFloat(style.strokeWidth);
+                c.lineJoin = style.strokeLinejoin;
+                c.lineCap = style.strokeLinecap;
+                c.stroke(path);
+            }
+            c.restore();
+        });
+        card.querySelectorAll(".ci").forEach((icon) => {
+            const symbol = document.querySelector(icon.querySelector("use").getAttribute("href"));
+            if (!symbol)
+                return;
+            const v = symbol.viewBox.baseVal, b = icon.getBoundingClientRect(), k = Math.min(b.width / v.width, b.height / v.height);
+            c.save();
+            c.translate(b.left - box.left + b.width / 2, b.top - box.top + b.height / 2);
+            c.scale(k, k);
+            c.translate(-v.x - v.width / 2, -v.y - v.height / 2);
+            c.fillStyle = getComputedStyle(icon).color;
+            c.fill(new Path2D(symbol.querySelector("path").getAttribute("d") || ""), "evenodd");
+            c.restore();
+        });
+        const tile = card.querySelector(".gc-po");
+        {
+            const b = tile.getBoundingClientRect(), style = getComputedStyle(tile), tw = tile.offsetWidth, th = tile.offsetHeight;
+            c.save();
+            c.translate(b.left - box.left + b.width / 2, b.top - box.top + b.height / 2);
+            if (style.transform !== "none") {
+                const m = new DOMMatrix(style.transform);
+                c.transform(m.a, m.b, m.c, m.d, 0, 0);
+            }
+            rounded(-tw / 2, -th / 2, tw, th, parseFloat(style.borderRadius));
+            const inner = tile.querySelector("img"), contain = !!poster && !!inner && getComputedStyle(inner).objectFit === "contain";
+            c.fillStyle = contain ? "white" : poster ? "#1b1922" : style.backgroundColor;
+            c.shadowColor = "#0006";
+            c.shadowBlur = 12 * scale;
+            c.shadowOffsetY = 5 * scale;
+            c.fill();
+            c.shadowColor = "transparent";
+            c.clip();
+            if (poster)
+                fit(poster, -tw / 2, -th / 2, tw, th, contain);
+            else {
+                font(getComputedStyle(tile.querySelector("b")));
+                c.textAlign = "center";
+                c.fillText(tile.textContent || "", 0, 0, tw);
+            }
+            c.restore();
+        }
+        card.querySelectorAll(".gc-bar i,.gc-pl li>i").forEach((el) => {
+            const b = el.getBoundingClientRect(), style = getComputedStyle(el);
+            rounded(b.left - box.left, b.top - box.top, b.width, b.height, Math.min(parseFloat(style.borderRadius), b.height / 2));
+            c.fillStyle = style.backgroundColor;
+            c.fill();
+        });
+        function font(style) {
+            c.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
+            if ("letterSpacing" in c)
+                c.letterSpacing = style.letterSpacing === "normal" ? "0px" : style.letterSpacing;
+            c.fillStyle = style.color;
+            c.textBaseline = "middle";
+            c.textAlign = "left";
+        }
+        card.querySelectorAll(".gc-h b,.gc-n,.gc-m,.gc-r span,.gc-bl b,.gc-bl small,dt,dd,.gc-pl span").forEach((el) => {
+            const style = getComputedStyle(el), node = el.lastChild;
+            if (!node || node.nodeType !== Node.TEXT_NODE)
+                return;
+            const range = document.createRange();
+            font(style);
+            let alpha = 1;
+            for (let e = el; e && e !== card; e = e.parentElement)
+                alpha *= Number(getComputedStyle(e).opacity);
+            c.globalAlpha = alpha;
+            let line = "", rect = null, index = 0;
+            const flush = () => {
+                if (rect)
+                    c.fillText(style.textTransform === "uppercase" ? line.toUpperCase() : line, rect.left - box.left, rect.top - box.top + rect.height / 2);
+            };
+            for (const ch of node.textContent || "") {
+                range.setStart(node, index);
+                index += ch.length;
+                range.setEnd(node, index);
+                const next = range.getBoundingClientRect();
+                if (!rect || Math.abs(next.top - rect.top) > 1) {
+                    flush();
+                    line = "";
+                    rect = next;
+                }
+                line += ch;
+            }
+            flush();
+            c.globalAlpha = 1;
+        });
+        return canvas;
+    }
+    async function make() {
+        const [backdrop, poster] = await Promise.all([art(card.querySelector(".gc-bd")), art(card.querySelector(".gc-po img"))]);
+        const copy = card.cloneNode(true);
+        if (!poster)
+            copy.querySelector(".gc-po img")?.remove();
+        copy.style.cssText = "position:fixed;left:0;top:0;width:400px;visibility:hidden;pointer-events:none";
+        document.body.appendChild(copy);
+        try {
+            const canvas = paint(copy, backdrop, poster);
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+            if (!blob)
+                throw Error();
+            return blob;
+        }
+        finally {
+            copy.remove();
+        }
+    }
+    function ready() {
+        if (!made) {
+            made = make();
+            made.catch(() => { made = null; });
+        }
+        return made;
+    }
+    function busy(on) {
+        shareButton.disabled = saveButton.disabled = on;
+        status.textContent = on ? "Preparing image…" : "";
+    }
+    opener.onclick = () => {
+        dialog.showModal();
+        busy(true);
+        ready().then((blob) => {
+            file = new File([blob], fileName, { type: "image/png" });
+            const can = !!navigator.canShare && navigator.canShare({ files: [file] });
+            shareButton.hidden = !can;
+            dialog.classList.toggle("can-share", can);
+            busy(false);
+        }).catch(() => { busy(false); status.textContent = "Could not make the card. Please try again."; });
+    };
+    shareButton.onclick = () => {
+        if (!file)
+            return;
+        navigator.share({ files: [file], title: name }).catch((e) => {
+            if (e.name !== "AbortError")
+                status.textContent = "Could not share. Try Save image.";
+        });
+    };
+    saveButton.onclick = async () => {
+        busy(true);
+        try {
+            const blob = await ready();
+            const link = document.createElement("a");
+            link.download = fileName;
+            link.href = URL.createObjectURL(blob);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+            busy(false);
+        }
+        catch {
+            busy(false);
+            status.textContent = "Could not save the card. Please try again.";
+        }
+    };
+    dialog.querySelector(".sc-close").onclick = () => dialog.close();
+    dialog.addEventListener("click", (e) => {
+        if (e.target !== dialog)
+            return;
+        const r = dialog.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+            dialog.close();
     });
 })();
 "use strict";

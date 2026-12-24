@@ -25,7 +25,7 @@ pub fn year_param(target: &str, now: Instant, zone: &Zone) -> Option<i32> {
     (1990..=now.date(zone).year + 1).contains(&n).then_some(n)
 }
 
-fn colour(p: &str) -> &'static str {
+pub(crate) fn colour(p: &str) -> &'static str {
     match p {
         "steam" => "#af92ff",
         "deck" => "#ffb879",

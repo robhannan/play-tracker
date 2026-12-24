@@ -163,7 +163,8 @@ def suite(server, mode, directory, rec):
     assert list(time) == ["today"] and re.fullmatch(r"\d{4}-\d{2}-\d{2}", time["today"]), time
     request("/ea-signin")
     request("/unknown", 404)
-    for path in ["/", "/game/no", "/game/steam%7C480/achievements", "/replay", "/replay/cover/7"]:
+    for path in ["/", "/game/no", "/game/steam%7C480/achievements", "/replay", "/replay/cover/7",
+                 "/game/steam%7C480/card-art/poster"]:
         for headers in [{}, FULL, PHONE, {"Cookie": "pt_session=wrong"}]:
             h, page = request(path, 401, headers)
             assert "Set-Cookie" not in h and TOKEN.encode() not in page
@@ -192,6 +193,11 @@ def suite(server, mode, directory, rec):
     for suffix in ["", "0", "x", "999"]:
         request("/replay/cover/" + suffix, 404, COOKIE)
     assert request("/replay/cover/7", 200, COOKIE)[1] == bytes([0, 255, 42])
+    # The game page's share card art (share_card.rs): the page's own poster through the same proxy, nothing else.
+    assert request("/game/steam%7C480/card-art/poster", 200, COOKIE)[1] == bytes([0, 255, 42])
+    for path in ["/game/steam%7C480/card-art/", "/game/steam%7C480/card-art/logo", "/game/no/card-art/poster",
+                 "/game/steam%7C0/card-art/poster", "/game/steam%7C480/card-art/poster/x"]:
+        request(path, 404, COOKIE)
     resources = RESOURCES
     assets = ["/favicon.svg", "/manifest.webmanifest"]
     assets += ["/" + p.relative_to(resources).as_posix() for pattern in ("app-icon-*.png", "platforms/*")

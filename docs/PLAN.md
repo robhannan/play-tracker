@@ -5488,3 +5488,40 @@ in Add played games (`match_query`, `match_results`). DLC, expansions, episodes,
 (`browsing_shows_bundles_but_pasted_lines_never_match_one`) tests that browsing keeps a bundle and a pasted line does not match
 it. `golden/api/run.py --bless`: only the search answers' lengths and hashes change, because the fixture names its first hit after
 the query's hash. The cargo and host recordings did not change. The whole CI list passes.
+
+### WP9 · Share card on the game page (2026-12-24)
+
+**What.** Share in the game page header used to share the game's name as text. It now opens a dialog with a card for the game:
+the Replay summary card's gradient and rings, the backdrop faded behind them, the poster (or monogram), the name, release year and
+developer, the person's rating and favourite, the completion seal ("100% complete" or "Story completed"), and up to six numbers:
+playtime, days played, achievements, goals, first and last played (a Start Playing entry shows its status and release date; a played
+game added by hand shows "Played"). **Share image** (shown only when `navigator.canShare` accepts a file) and **Save image** use one
+PNG, made as the dialog opens so that sharing runs directly from the tap.
+
+**Decisions.**
+- **Same painter approach as the Replay card, separate code.** `share-card.ts` is adapted from `replay-download.ts`: it lays out a copy
+  400 px wide and paints the gradient, backdrop, rings, wordmark, platform mark, poster, seal and the text line by line on a canvas.
+  The Replay script is unchanged. Its selectors are specific to the Replay card, and the game page already uses `.card`, `.ci` and
+  `.k` for other things, so the card's classes are `gc-*`.
+- **Art through the receiver, as for Replay covers.** `GET <game page>/card-art/poster|backdrop` loads the page's own detail (the
+  same queries as the page, without the saved-game fetch) and streams its poster or backdrop through `Host::replay_cover`: approved
+  HTTPS hosts only, no redirects, 5 MiB cap, no client-supplied URL, behind the session cookie. This covers every page kind (tracked,
+  Start Playing, played by hand), which the `/replay/cover/<gameId>` route can't. Same-origin art, such as phone icons, is drawn directly.
+- **Completion as Playd medallions.** The header's text pill ("Story completed") was replaced by medallions with the report's own
+  brand marks: the Playd trophy on gold for 100% ("100% · Complete"), and the controller mark (or the stacked collection mark) on
+  mint for a finished story ("Completed · Story · <date>", the date when one is known). A game can show both. The marks are inlined
+  from `brand/` without their `<title>`, so the canvas can trace their paths as it does the wordmark.
+- **Dates side by side.** First played always starts a row of the numbers grid (`grid-column:1`), so it and Last played share one
+  row even when an odd number of cells comes before them, which leaves a gap beside the last of those.
+- **Nothing private in the card.** No report address or link, only the game's name, art and numbers.
+- **Several platforms.** At first the card showed only the most played platform, so a PS5 + Steam Deck game read as "PS5". A game
+  played on more than one now shows every platform's mark in the header (most played first), and under the numbers a bar of each
+  platform's share of the known time with a legend: mark, name and time. The colours are the Replay's (`replay_page::colour`). Up to
+  four platforms are named, and any more are counted as "+ N more". The bar is left out when no time is known.
+
+**Checks.** `game_page.rs` (`share_card_shows_the_art_and_key_numbers_without_links`): escaping, art, rating, the 100% medallion, no links, and a
+game without art or play (only the monogram); `share_card_splits_playtime_across_platforms`: the dates' row, order, bar shares, legend
+times, and no split for one platform. `golden/api/run.py` checks the route: 401 without the cookie, the poster's bytes, and
+404 for an empty or unknown kind, an extra path part and unknown games. Blessed all three recordings: the game pages change by the
+card's CSS, markup and script; the API logs by the new cases (later case numbers shift). In headless Chrome at 500 px wide, with
+made-up art, the dialog and the exported PNG matched. Not tried on a phone or the SHIELD. The whole CI list passes.

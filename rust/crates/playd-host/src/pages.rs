@@ -3,7 +3,8 @@ use crate::{Host, Response};
 use playd_core::{
     receiver::*,
     report::{
-        ach_view, art_view::apply_choices, game_key, game_page, html, played_choice, replay, replay_page, want_to_play,
+        ach_view, art_view::apply_choices, game_key, game_page, html, played_choice, replay, replay_page, share_card,
+        want_to_play,
     },
 };
 use playd_db::{Result, report_queries as queries, story::DbStoryStore};
@@ -57,7 +58,14 @@ pub fn get(head: &Head, host: &dyn Host) -> Result<Response> {
         ));
     }
     if game {
-        let base = path.strip_suffix(game_key::ACHIEVEMENTS);
+        // The share card's art (share_card.rs): the page's own poster or backdrop, streamed like the Replay card's covers.
+        let card_art = path
+            .rsplit_once(share_card::ART)
+            .filter(|(_, kind)| [share_card::POSTER, share_card::BACKDROP].contains(kind));
+        let base = card_art
+            .map(|(page, _)| page)
+            .or_else(|| path.strip_suffix(game_key::ACHIEVEMENTS));
+        let achievements = base.is_some() && card_art.is_none();
         let missing = || Response::page(404, html::not_found());
         let Some(key) = game_key::parse_path(base.unwrap_or(path)) else {
             return Ok(missing());
@@ -66,7 +74,7 @@ pub fn get(head: &Head, host: &dyn Host) -> Result<Response> {
             fetch_saved(host, &key)?;
         }
         let detail = db.read(|c| {
-            if base.is_some() {
+            if achievements {
                 return queries::load_game(c, now, &key);
             }
             let saved = |entry: &want_to_play::WantToPlay| -> Result<_> {
@@ -107,9 +115,20 @@ pub fn get(head: &Head, host: &dyn Host) -> Result<Response> {
             }
         })?;
         let Some(detail) = detail else { return Ok(missing()) };
+        if let Some((_, kind)) = card_art {
+            let art = detail.art.as_ref();
+            let image = if kind == share_card::POSTER {
+                art.and_then(|a| a.tile()).map(|t| t.large.as_deref().unwrap_or(&t.src))
+            } else {
+                art.and_then(|a| a.backdrop.as_ref()).map(|b| b.src.as_str())
+            };
+            return Ok(image
+                .and_then(|src| host.replay_cover(src))
+                .unwrap_or_else(|| Response::json(404, serde_json::json!({}))));
+        }
         return Ok(Response::page(
             200,
-            if base.is_some() {
+            if achievements {
                 ach_view::page(&detail, &zone)
             } else {
                 game_page::render(&detail, &csrf_value(&token), &zone)

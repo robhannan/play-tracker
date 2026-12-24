@@ -953,3 +953,91 @@ fn achievement_dates_are_only_an_estimate_when_there_is_no_play_date() {
     d.ach[0].last_unlock = Some("2019-01-14 invalid".into());
     assert!(!body(&page(&d)).contains("Last unlock"));
 }
+
+#[test]
+fn share_card_shows_the_art_and_key_numbers_without_links() {
+    let mut d = detail();
+    d.game.name = "A & <b>".into();
+    d.game.manual_perfect = true;
+    d.prefs = GamePrefs {
+        rating: 3,
+        favourite: true,
+        set: [Pref::Rating, Pref::Favourite].into(),
+        ..Default::default()
+    };
+    let poster = ArtRef {
+        src: "https://cdn2.steamgriddb.com/grid/p.png".into(),
+        width: 600,
+        height: 900,
+        large: None,
+    };
+    d.art = Some(GameArt {
+        poster: Some(poster.clone()),
+        backdrop: Some(ArtRef {
+            src: "https://cdn2.steamgriddb.com/hero/b.png".into(),
+            ..poster
+        }),
+        ..Default::default()
+    });
+    let html = page(&d);
+    let card = before(after(&html, "<dialog class=\"sharecard\""), "</dialog>");
+    has(
+        card,
+        &[
+            "<p class=\"gc-n\">A &amp; &lt;b&gt;</p>",
+            "src=\"https://cdn2.steamgriddb.com/grid/p.png\" data-art=\"poster\"",
+            "src=\"https://cdn2.steamgriddb.com/hero/b.png\" data-art=\"backdrop\"",
+            "<span class=\"on\">★★★</span><span class=\"off\">★★</span><span class=\"fav\">♥</span>",
+            "<div class=\"gc-aw perfect\"><span class=\"gc-bm\"><svg aria-hidden=\"true\" ",
+            "</span><p class=\"gc-bl\"><b>100%</b><small>Complete</small></p></div>",
+            "class=\"sc-share\" hidden",
+            "class=\"sc-save\"",
+        ],
+    );
+    lacks(card, &["href=\"/", "/game/"]);
+    assert!(html.contains("dialog.sharecard"), "the share script is on the page");
+
+    // A game without art or play still has a card: the monogram and nothing made up.
+    let html = page(&detail());
+    let card = before(after(&html, "<dialog class=\"sharecard\""), "</dialog>");
+    lacks(card, &["gc-bd", "data-art", "gc-r", "gc-aw", "<dt>"]);
+    has(card, &["<span class=\"gc-po\"><b>G</b></span>"]);
+}
+
+#[test]
+fn share_card_splits_playtime_across_platforms() {
+    let mut d = detail();
+    d.totals = vec![
+        total(1, "deck", Some(60), 0, None, None, None),
+        total(1, "ps5", Some(600), 120, None, None, None),
+    ];
+    d.days = vec![
+        day(1, "ps5", "2026-12-10", 30, true),
+        day(1, "ps5", "2026-12-12", 30, true),
+    ];
+    let html = page(&d);
+    let card = before(after(&html, "<dialog class=\"sharecard\""), "</dialog>");
+    // Playtime and days fill a row, so the dates share the next: First played starts it.
+    has(
+        card,
+        &[
+            "<div class=\"gc-first\"><dt>First played</dt><dd>10 Dec 2026</dd></div><div><dt>Last played</dt><dd>12 Dec 2026</dd></div>",
+        ],
+    );
+    // Most played first: the marks in the header, then the bar and the legend with each platform's time.
+    has(
+        card,
+        &[
+            "<b class=\"gc-pi\"><svg class=\"ci\" aria-hidden=\"true\" focusable=\"false\"><use href=\"#pi-ps5\"/></svg><svg class=\"ci\" aria-hidden=\"true\" focusable=\"false\"><use href=\"#pi-deck\"/></svg></b>",
+            "<i style=\"flex:720;background:#70deeb\"></i><i style=\"flex:60;background:#ffb879\"></i>",
+            "<span>PS5</span><span class=\"m\">12 h</span>",
+            "<span>Steam Deck</span><span class=\"m\">1 h</span>",
+        ],
+    );
+    // One platform: its name in the header and no split.
+    d.totals.remove(0);
+    let html = page(&d);
+    let card = before(after(&html, "<dialog class=\"sharecard\""), "</dialog>");
+    has(card, &["<use href=\"#pi-ps5\"/></svg>PS5</b>"]);
+    lacks(card, &["gc-pl", "gc-pi"]);
+}
