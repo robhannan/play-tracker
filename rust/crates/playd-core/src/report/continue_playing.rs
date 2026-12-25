@@ -51,20 +51,23 @@ fn parse(json: &JsonObject) -> Option<ContinueChoice> {
     Some(ContinueChoice { game, drop })
 }
 
-/// `ContinueChoice.dropped`: the keys currently dropped from the shelf.
-pub fn dropped(rows: &[Observation]) -> HashSet<KeyRef> {
+/// `ContinueChoice.dropped`: the keys currently dropped from the shelf, each with the moment of its drop.
+pub fn dropped(rows: &[Observation]) -> HashMap<KeyRef, Instant> {
     let mut sorted: Vec<&Observation> = rows.iter().collect();
     sorted.sort_by(|a, b| text::cmp_utf16(&a.observed_at, &b.observed_at));
-    let mut result = HashSet::new();
+    let mut result = HashMap::new();
     for row in sorted {
         if row.source != "manual" || row.kind != Kind::Drop {
             continue;
         }
         let Some(choice) = parse(&row.payload) else { continue };
-        if choice.drop {
-            result.insert(choice.game);
-        } else {
-            result.remove(&choice.game);
+        match Instant::parse(&row.observed_at) {
+            Some(at) if choice.drop => {
+                result.insert(choice.game, at);
+            }
+            _ => {
+                result.remove(&choice.game);
+            }
         }
     }
     result
@@ -79,13 +82,26 @@ pub struct Entry<'a> {
 }
 
 pub fn ranked<'a>(data: &'a ReportData, zone: &Zone) -> Vec<Entry<'a>> {
-    active(data, &recent(data, zone))
+    active(data, &recent(data, zone), zone)
 }
 
-pub fn active<'a>(data: &ReportData, recent: &[Entry<'a>]) -> Vec<Entry<'a>> {
+/// The recent games that are not dropped. Playing a game after its drop brings it back: a later play day, or a later
+/// moment on the drop's own day. A same-day play with no known moment (daily figures only) leaves it dropped.
+pub fn active<'a>(data: &ReportData, recent: &[Entry<'a>], zone: &Zone) -> Vec<Entry<'a>> {
     recent
         .iter()
-        .filter(|e| e.game.keys.iter().all(|k| !data.dropped_keys.contains(&k.key_ref())))
+        .filter(|e| {
+            let Some(drop) = e
+                .game
+                .keys
+                .iter()
+                .filter_map(|k| data.dropped_keys.get(&k.key_ref()))
+                .max()
+            else {
+                return true;
+            };
+            e.moment.is_some_and(|m| m > *drop) || e.last.is_some_and(|d| d > drop.date(zone))
+        })
         .cloned()
         .collect()
 }

@@ -352,7 +352,7 @@ pub struct ReportData {
     pub reported_last: BTreeMap<i32, LocalDate>,
     pub hidden_games: Vec<HiddenGame>,
     pub seen_at: HashMap<(i32, String), Instant>,
-    pub dropped_keys: HashSet<KeyRef>,
+    pub dropped_keys: HashMap<KeyRef, Instant>,
     pub game_prefs: BTreeMap<i32, GamePrefs>,
     pub wanted_games: Vec<WantToPlay>,
     pub saved_posters: HashMap<KeyRef, ArtRef>,

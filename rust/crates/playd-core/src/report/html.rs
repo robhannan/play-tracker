@@ -270,7 +270,13 @@ pub fn render(
         .then_with(|| cmp_utf16(&lowercase(&a.game.name), &lowercase(&b.game.name)))
     });
     let recent = continue_playing::recent(data, zone);
-    continue_section(&mut sb, data, &rows, today, &continue_playing::active(data, &recent));
+    continue_section(
+        &mut sb,
+        data,
+        &rows,
+        today,
+        &continue_playing::active(data, &recent, zone),
+    );
     let prompts = rating_prompt::candidates(data, &recent, &historical, zone, &totals_by_game);
     for p in &prompts {
         rating_prompt::render(&mut sb, p);
@@ -1092,11 +1098,12 @@ impl Row {
     }
 }
 
+/// Continue Playing shows only the most recently played games.
+const CONTINUE_LIMIT: usize = 10;
+
 fn continue_section(sb: &mut String, data: &ReportData, rows: &[Row], today: LocalDate, active: &[Entry]) {
-    sb.a(format!(
-        r#"<section id="continue"><h2>Continue Playing <span class="sub">{}</span></h2>"#,
-        active.len()
-    ));
+    let active = &active[..active.len().min(CONTINUE_LIMIT)];
+    sb.a(r#"<section id="continue"><h2>Continue Playing</h2>"#);
     if active.is_empty() {
         sb.a(r#"<p class="muted">No unfinished games to continue.</p>"#);
     } else {
