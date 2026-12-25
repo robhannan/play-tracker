@@ -150,17 +150,21 @@ fn drop_and_restore_survive_backup_and_do_not_change_history_or_start_playing() 
     choice.drop = false;
     let rows = [drop, choice.observation(at("2026-12-18T18:00:01Z"), "second")];
     let mut restored = Observation::parse_array(&Observation::to_json_array(&rows).to_string(), false).unwrap();
-    assert_eq!(continue_playing::dropped(&restored[..1]), [kref("steam", "1")].into());
+    assert_eq!(
+        continue_playing::dropped(&restored[..1]),
+        [(kref("steam", "1"), d.now)].into()
+    );
     restored.reverse();
     assert!(continue_playing::dropped(&restored).is_empty());
     assert_eq!(
         derive::run(&[], &mut |_| {}, &Zone::utc()),
         derive::run(&rows, &mut |_| {}, &Zone::utc())
     );
-    assert!(render(&d, "csrf").contains(r#"Continue Playing <span class="sub">9"#));
-    d.dropped_keys.insert(kref("steam", "1"));
+    assert!(render(&d, "csrf").contains(r#"<h2>Continue Playing</h2>"#));
+    assert_eq!(continue_playing::ranked(&d, &Zone::utc()).len(), 9);
+    d.dropped_keys.insert(kref("steam", "1"), d.now);
     let h = render(&d, "csrf");
-    assert!(h.contains(r#"Continue Playing <span class="sub">8"#));
+    assert_eq!(continue_playing::ranked(&d, &Zone::utc()).len(), 8);
     assert!(!h.contains("continue-dropped") && !h.contains("Dropped ("));
     assert!(
         !continue_playing::ranked(&d, &Zone::utc())
@@ -169,6 +173,62 @@ fn drop_and_restore_survive_backup_and_do_not_change_history_or_start_playing() 
     );
     assert!(h.contains(r#"Start Playing <span class="sub">2"#));
     assert!(h.contains("Drop from Start Playing") && h.contains("<span>10 games</span>"));
+}
+
+#[test]
+fn shows_only_the_ten_most_recent_games_and_refills_after_a_drop() {
+    let mut d = games("2026-12-21T12:00:00Z", 12, "Game");
+    d.days = (1..=12)
+        .map(|i| day(i, "steam", &format!("2026-12-{:02}", i + 1), 30, true))
+        .collect();
+    let shown = |d: &ReportData| count(before(after(&render(d, "csrf"), "data-plays=\""), "\""), "[");
+    // The outer array plus one per game.
+    assert_eq!(shown(&d), 11);
+    d.dropped_keys.insert(kref("steam", "12"), d.now);
+    assert_eq!(shown(&d), 11);
+    let ids: Vec<_> = continue_playing::ranked(&d, &Zone::utc())
+        .iter()
+        .map(|e| e.game.id)
+        .collect();
+    assert_eq!(ids[..10], [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
+}
+
+#[test]
+fn playing_a_dropped_game_again_brings_it_back() {
+    let mut d = games("2026-12-21T12:00:00Z", 2, "Game");
+    d.days = vec![
+        day(1, "steam", "2026-12-20", 30, true),
+        day(2, "steam", "2026-12-20", 30, true),
+    ];
+    let ids = |d: &ReportData| -> Vec<i32> {
+        continue_playing::ranked(d, &Zone::utc())
+            .iter()
+            .map(|e| e.game.id)
+            .collect()
+    };
+    d.dropped_keys.insert(kref("steam", "1"), at("2026-12-20T20:00:00Z"));
+    assert_eq!(ids(&d), [2]);
+    // A play day after the drop.
+    d.days.push(day(1, "steam", "2026-12-21", 30, true));
+    assert_eq!(ids(&d), [1, 2]);
+    // The same day: only a session ending after the drop counts.
+    d.days.pop();
+    d.sessions = vec![session(
+        Some(1),
+        "steam",
+        "2026-12-20T18:00:00Z",
+        Some("2026-12-20T19:00:00Z"),
+        "exact",
+    )];
+    assert_eq!(ids(&d), [2]);
+    d.sessions = vec![session(
+        Some(1),
+        "steam",
+        "2026-12-20T21:00:00Z",
+        Some("2026-12-20T22:00:00Z"),
+        "exact",
+    )];
+    assert_eq!(ids(&d), [1, 2]);
 }
 
 fn library() -> ReportData {

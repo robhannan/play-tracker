@@ -902,7 +902,7 @@ fn read_kinds(conn: &Connection, kinds_sql: &str) -> Result<Vec<Observation>> {
 }
 
 /// `Db.droppedKeys`: the games dropped from Continue Playing.
-pub fn dropped_keys(conn: &Connection) -> Result<HashSet<KeyRef>> {
+pub fn dropped_keys(conn: &Connection) -> Result<HashMap<KeyRef, Instant>> {
     Ok(continue_playing::dropped(&read_kinds(conn, "'drop'")?))
 }
 

@@ -51,79 +51,66 @@
       const badge = group.children[index]?.querySelector<HTMLElement>(".play-prefs");
       if (badge) showPreferences(badge, item[3], item[4]);
     });
-    let offset = 0;
-    function append() {
-      const end = Math.min(offset + 10, items.length);
-      for (; offset < end; offset++) {
-        const item = items[offset],
-          card = cards[item[0]],
-          row = template!.content.firstElementChild!.cloneNode(true) as HTMLElement;
-        const name = card.querySelector(".gname")!.cloneNode(true) as HTMLElement,
-          link = name.querySelector("a"),
-          btn = row.querySelector("button")!;
-        const source = card.querySelector(".tile")!;
-        const tile = source.cloneNode(false) as HTMLElement;
-        const time = card.querySelector(".gt");
-        function useTile() {
-          tile.replaceChildren(...Array.from(source.children, (child) => child.cloneNode(true)));
-          const cover = tile.querySelector("img");
-          if (!cover) return;
-          watchCover(tile);
-          // Keep portrait and square covers intact, using their colours to fill the sides.
-          cover.onload = () => {
-            if (!cover.naturalWidth || cover.naturalWidth > cover.naturalHeight) return;
-            const background = cover.cloneNode(true) as HTMLImageElement;
-            background.alt = "";
-            background.className = "play-blur";
-            tile.classList.add("play-cover");
-            tile.prepend(background);
-          };
-        }
-        const wide = item[2] ?? [];
-        function loadWide(index: number) {
-          if (index >= wide.length) return useTile();
-          const image = new Image();
-          image.referrerPolicy = "no-referrer";
-          image.loading = "lazy";
-          image.alt = "";
-          image.src = wide[index];
-          tile.appendChild(image);
-          watchCover(tile);
-          image.onerror = () => { image.remove(); loadWide(index + 1); };
-        }
-        loadWide(0);
-        row.prepend(tile);
-        if (time) {
-          const badge = document.createElement("span");
-          badge.className = "play-time";
-          // Reuse the library's labelled platform icons, including merged games.
-          for (const platform of card.querySelectorAll(".gm > summary > [role=img]")) {
-            badge.appendChild(platform.cloneNode(true));
-          }
-          const duration = document.createElement("span");
-          duration.textContent = time.textContent;
-          badge.appendChild(duration);
-          row.appendChild(badge);
-        }
-        row.querySelector(".gb")!.prepend(name);
-        row.querySelector(".small")!.textContent = item[1] ? "Last played " + item[1] : "Last played date unknown";
-        if (link) {
-          btn.dataset.game = link.getAttribute("href")!;
-          showPreferences(row.querySelector<HTMLElement>(".play-prefs")!, item[3], item[4]);
-          btn.setAttribute("aria-label", btn.textContent + " " + name.textContent + " · Continue Playing");
-          row.querySelector("summary")!.setAttribute("aria-label", "Actions for " + name.textContent);
-        } else row.querySelector("details")!.remove();
-        group.appendChild(row);
+    for (const item of items) {
+      const card = cards[item[0]],
+        row = template!.content.firstElementChild!.cloneNode(true) as HTMLElement;
+      const name = card.querySelector(".gname")!.cloneNode(true) as HTMLElement,
+        link = name.querySelector("a"),
+        btn = row.querySelector("button")!;
+      const source = card.querySelector(".tile")!;
+      const tile = source.cloneNode(false) as HTMLElement;
+      const time = card.querySelector(".gt");
+      function useTile() {
+        tile.replaceChildren(...Array.from(source.children, (child) => child.cloneNode(true)));
+        const cover = tile.querySelector("img");
+        if (!cover) return;
+        watchCover(tile);
+        // Keep portrait and square covers intact, using their colours to fill the sides.
+        cover.onload = () => {
+          if (!cover.naturalWidth || cover.naturalWidth > cover.naturalHeight) return;
+          const background = cover.cloneNode(true) as HTMLImageElement;
+          background.alt = "";
+          background.className = "play-blur";
+          tile.classList.add("play-cover");
+          tile.prepend(background);
+        };
       }
+      const wide = item[2] ?? [];
+      function loadWide(index: number) {
+        if (index >= wide.length) return useTile();
+        const image = new Image();
+        image.referrerPolicy = "no-referrer";
+        image.loading = "lazy";
+        image.alt = "";
+        image.src = wide[index];
+        tile.appendChild(image);
+        watchCover(tile);
+        image.onerror = () => { image.remove(); loadWide(index + 1); };
+      }
+      loadWide(0);
+      row.prepend(tile);
+      if (time) {
+        const badge = document.createElement("span");
+        badge.className = "play-time";
+        // Reuse the library's labelled platform icons, including merged games.
+        for (const platform of card.querySelectorAll(".gm > summary > [role=img]")) {
+          badge.appendChild(platform.cloneNode(true));
+        }
+        const duration = document.createElement("span");
+        duration.textContent = time.textContent;
+        badge.appendChild(duration);
+        row.appendChild(badge);
+      }
+      row.querySelector(".gb")!.prepend(name);
+      row.querySelector(".small")!.textContent = item[1] ? "Last played " + item[1] : "Last played date unknown";
+      if (link) {
+        btn.dataset.game = link.getAttribute("href")!;
+        showPreferences(row.querySelector<HTMLElement>(".play-prefs")!, item[3], item[4]);
+        btn.setAttribute("aria-label", btn.textContent + " " + name.textContent + " · Continue Playing");
+        row.querySelector("summary")!.setAttribute("aria-label", "Actions for " + name.textContent);
+      } else row.querySelector("details")!.remove();
+      group.appendChild(row);
     }
-    append();
-    group.addEventListener(
-      "scroll",
-      function () {
-        if (offset < items.length && group.scrollWidth - group.clientWidth - group.scrollLeft < 400) append();
-      },
-      { passive: true },
-    );
   });
   document.querySelectorAll(".play-strip").forEach(function (strip) {
     const heading = strip.closest("section")!.querySelector("h2")!;

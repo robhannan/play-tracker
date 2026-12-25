@@ -68,7 +68,7 @@ fn continue_stores_every_key_of_the_game_and_the_next_decision_a_second_later() 
     assert!(got[3..].iter().all(|r| r.0 == "2026-12-18T21:00:01Z"));
     assert_eq!(got[0].1, "drop:id-1");
     let dropped = db.read(report_queries::dropped_keys).unwrap();
-    assert!(dropped.contains(&KeyRef::new("steam", "900001")));
+    assert!(dropped.contains_key(&KeyRef::new("steam", "900001")));
 
     let unknown = ContinueChoice {
         game: KeyRef::new("steam", "999"),
