@@ -504,6 +504,7 @@ blocked in `ServerSocket.accept()`; each request handled on a short-lived thread
 | `GET /manifest.webmanifest`, `GET /app-icon-{192,512}.png`, `GET /app-icon-maskable-{192,512}.png` | none | The web app manifest (`core/report/WebApp.kt`; linked from every page next to the favicon, `<link rel="manifest" href="/manifest.webmanifest">`) and its PNG icons, class-path resources: `any` (`brand/playd-icon.png` scaled) and `maskable` (the mark at 80 % on a full-bleed square of its purple). Constants with no data, `Cache-Control: public, max-age=604800` (the manifest: a day), CSP `default-src 'none'`, `nosniff`, no cookie. Manifest is `application/manifest+json`: name Playd, start URL and scope `/`, `display: standalone`. Only a GET of these exact paths |
 | `POST /v1/gpg` | bearer receiver token only (no cookie; the phone token gets 401) | The Mac's Google Play Games push (WP14 part B, `tools/gpg.ts push`, daily by launchd): `{"player_id","gamer_tag","fetched_at","games":[{"app_id","package","name","last_played","unlocked","total","icon"}],"achievements":[{"app_id","package","id","unlocked_at","xp","name","description","icon","rarity"}]}` (unlocked achievements only; any field may be null; `player_id`/`gamer_tag` ignored). `Content-Length` required (411), at most 1 MB (413), at most 2000 games and 20000 achievements (400). Parsed by `core/ach/AchGpg.kt`; stored in one transaction (`Db.commitGpg`: `achievements` and `ach_items` rows keyed `('android', <package>)`, and one `total` observation per game with a last played), then a `runs` row (source `gpg`, count = achievements new to the db) and a derive request. Answers `{"games":n,"achievements":n,"skipped":n,"stored":n}` (games and achievements accepted, entries skipped for having no package / id / name or being duplicates, new `total` observations); 400 `{"error":…}` for a bad payload |
 | `POST /v1/refresh` | none (a nudge: it carries and reveals nothing and only books a run) | From the TV watcher (`tv/`) when a console's input stops being used after play: `{"console":"ps5"|"xbox"|"switch"}` (`core/Refresh.kt`; `Content-Length` required, at most 1 KB). Books the early collect run (job 5 or 6, `CollectJob.bookRefresh`) 3 minutes on, never sooner than 10 minutes after the last early run started; a second request moves it, never adds one. A PS5 nudge (or one already booked) forces the PSN titles fetch unless they were fetched in the last 10 minutes. Answers `{"console","run_at"}`; 400 for an unknown console |
+| `GET /v1/plays?from=<date>&to=<date>` | bearer receiver token only (no cookie; the phone and 3DS tokens get 401) | The play of a range of local days (`YYYY-MM-DD`, inclusive; `to` defaults to today, `from` to `to`; at most 366 days; 400 for a bad date, `from` after `to` or a longer range), for clients on the TV: Rewind's games mode, a "last played" rating card (`playd_core::report::plays`, `report_queries::load_plays`). Answers `{from, to, today, zone, games, days, sessions}`. `games` holds each game with play in the range, the one played last first (by last day, then the latest moment known that day, as the report's banner orders them): `key` (`source|source_game_id`, the page's link key), `game` (the same as `{source, source_game_id}`, ready for `POST /v1/prefs`), `url` (`/game/…`), `name`, `minutes` (known minutes, null when none known), `days`, `first_day`, `last_day`, `last_played` (the last session's end, else when a day-only source's play arrived that day or the next, else null), `platforms` (`{id, label, minutes, days}`), `art` (`poster`, `backdrop`, `logo`, `icon`: image URLs or null, the large size where there is one), `rating` (1–5 or null), `favourite`, `bookmark`. `days`: `{date, key, platform, minutes (null if unknown), approx (an import's approximate day)}`, newest first. `sessions`: closed sessions starting in the range, `{key, platform, start, end}`, newest first. Hidden games are not in it (derive leaves them out). Reads only |
 | `GET /v1/health` | none | `{ "ok": true }` only, no data |
 | `GET /v1/time` | none | `{"today":"YYYY-MM-DD"}`: today in Playd's time zone, no data (WP17). The 3DS app compares its clock with it before an upload |
 
@@ -5544,3 +5545,30 @@ times, and no split for one platform; `replay.rs`: the Replay card's cover, inli
 404 for an empty or unknown kind, an extra path part and unknown games. Blessed all three recordings: the game pages change by the
 card's CSS, markup and script; the API logs by the new cases (later case numbers shift). In headless Chrome at 500 px wide, with
 made-up art, the dialog and the exported PNG matched. Not tried on a phone or the SHIELD. The whole CI list passes.
+
+### Plays API for TV clients (2026-12-26)
+
+**Asked.** A GET endpoint for the play of a range, for a games mode in the Rewind screensaver (`~/dev/rewind-webos`, a Trakt screensaver)
+and for a webOS "last played" rating widget like the Trakt card (`~/dev/tv-scrobbler/cleanyourtv/`).
+
+**Decision.** `GET /v1/plays?from=&to=` (4.4), one route for both rather than WP13's planned `GET /v1/card`: the card asks for a short
+range (`from` a week or a month back) and shows `games[0]`; "this week's minutes" is the same request from Monday. The screensaver asks
+for up to a year and gets the art, days and sessions to build slides from. Rating goes back through the existing `POST /v1/prefs` with
+the bearer token and the `game` object as given (`{"game":…,"pref":"rating","value":1..5}`; 0 clears it).
+- **Receiver token only.** Both clients run on the TV, where the Trakt card already keeps its token, and talk to the receiver from Node
+  (no browser, so no CORS). The narrow tokens (phone, 3DS) get 401, as on every read route.
+- **Local days, inclusive, at most 366.** Dates are the report's local days (the zone is in the answer). A year's range on the user's
+  data is a few thousand day rows: one indexed read of `play_days` and `sessions`, then names, keys, art and prefs of only the games
+  played (art read per game up to 16 games, else one read of all of it, as the report does). Nothing is cached and nothing runs until a
+  request arrives, so the receiver stays idle (section 3 budget).
+- **Order.** The banner's rule (section 8, "Report: hero last played, day-only sources"): last day, then the latest moment of play
+  that day (a session's end, else `seen_at` on that day or the next), then that day's minutes, then game id. `last_played` gives that
+  moment, null when only the day is known.
+- **Imports included.** Approximate import days (3DS history) are in `days` with `approx: true`, so a screensaver can show anniversaries
+  from before tracking; a client wanting only tracked play skips them.
+
+**Checks.** `plays.rs` unit tests: range defaults and refusals (bad and impossible dates, reversed, 367 days), ordering by moment then
+minutes, a session counted on its London day across midnight UTC, unknown minutes, import days, art and prefs.
+`golden/api/run.py`: 401 without the receiver token (none, phone, cookie, wrong), four 200 ranges (hashed), five 400s and a POST 404;
+`three_ds.rs`: the 3DS token gets 401. Blessed the API recordings (home and shield: only the 14 new cases, later case numbers shift);
+the host and Rust recordings are unchanged. Not tried on the SHIELD or the TV.

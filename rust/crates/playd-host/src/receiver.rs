@@ -162,6 +162,7 @@ fn route(head: &Head, input: &mut impl Read, host: Arc<dyn Host>) -> Result<Resp
                 .map_err(|e| Response::error(400, &e.0))?;
             crate::storage::store_gpg(host.as_ref(), &parsed)
         }
+        ("GET", "/v1/plays") => plays(head, host.as_ref()),
         ("GET", "/v1/health") => Ok(Response::json(200, json!({"ok":true}))),
         // Today in Playd's time zone, for the 3DS app to check the console clock before an upload (no auth, no data).
         ("GET", "/v1/time") => Ok(Response::json(
@@ -231,6 +232,23 @@ fn route(head: &Head, input: &mut impl Read, host: Arc<dyn Host>) -> Result<Resp
         }
         _ => Err(Response::error(404, "not found")),
     }
+}
+
+/// `GET /v1/plays?from=&to=` (4.4): the play of a range of local days, for clients on the TV. Receiver token only.
+fn plays(head: &Head, host: &dyn Host) -> Result<Response, Response> {
+    use playd_core::report::plays::{self, Range};
+    if !matches_token(&host.receiver_token(), head.bearer()) {
+        return Err(UNAUTHORIZED.into());
+    }
+    let zone = host.zone();
+    let today = zone.date(host.now().second);
+    let range = Range::parse(head.query("from").as_deref(), head.query("to").as_deref(), today)
+        .map_err(|e| Response::error(400, e))?;
+    let input = host
+        .db()
+        .read(|c| playd_db::report_queries::load_plays(c, range))
+        .map_err(|_| Response::error(500, "storage failed"))?;
+    Ok(Response::json(200, plays::json(range, today, &zone, &input)))
 }
 
 #[cfg(test)]
