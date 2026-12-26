@@ -202,6 +202,18 @@ fn game_json(g: &Game, input: &PlaysInput) -> Value {
             .map(|a| a.large.clone().unwrap_or_else(|| a.src.clone()))
     };
     let prefs = input.prefs.get(&g.game.id).cloned().unwrap_or_default();
+    // Continue Playing's lead image (`GameArt::wide_images`): the user's own thumbnail pick, else the landscape art
+    // (SteamGridDB's horizontal grids). Its later fallbacks, the backdrops, are `backdrop`'s, so they are not repeated here.
+    let landscape = art.and_then(|a| match a.thumbnail.as_str() {
+        "auto" => a
+            .landscape
+            .as_ref()
+            .filter(|r| r.width > r.height)
+            .map(|r| r.large.clone().unwrap_or_else(|| r.src.clone())),
+        // the user chose the backdrop for Continue Playing: that is `backdrop`
+        "backdrop" => None,
+        pick => Some(pick.to_string()),
+    });
     json!({
         "key": link.as_ref().map(|k| format!("{}|{}", k.source, k.source_game_id)),
         "game": link.as_ref().map(|k| json!({"source": k.source, "source_game_id": k.source_game_id})),
@@ -223,6 +235,7 @@ fn game_json(g: &Game, input: &PlaysInput) -> Value {
             "backdrop": image(|a| a.backdrop.as_ref().or(a.landscape.as_ref())),
             "logo": image(|a| a.logo.as_ref()),
             "icon": image(|a| a.icon.as_ref()),
+            "landscape": landscape,
         },
         "rating": (prefs.rating > 0).then_some(prefs.rating),
         "favourite": prefs.favourite,
@@ -356,7 +369,7 @@ mod tests {
                 "name": "Night Owl", "minutes": 165, "days": 2, "first_day": "2026-12-19", "last_day": "2026-12-20",
                 "last_played": "2026-12-20T23:10:00Z",
                 "platforms": [{"id": "ps5", "label": "PS5", "minutes": 165, "days": 2}],
-                "art": {"poster": "https://img.test/p-l.jpg", "backdrop": "https://img.test/l.jpg", "logo": null, "icon": null},
+                "art": {"poster": "https://img.test/p-l.jpg", "backdrop": "https://img.test/l.jpg", "logo": null, "icon": null, "landscape": "https://img.test/l.jpg"},
                 "rating": 4, "favourite": true, "bookmark": false,
             })
         );
@@ -424,5 +437,53 @@ mod tests {
         };
         let out = json(range, d("2026-07-02"), &zone, &no_sessions);
         assert_eq!(out["games"][0]["name"], "B");
+    }
+
+    #[test]
+    fn landscape_art_is_continue_playings_lead_image() {
+        let zone = Zone::london();
+        let landscape = |thumbnail: &str, landscape: Option<ArtRef>| {
+            let input = PlaysInput {
+                games: vec![game(1, "A", "steam", "1")],
+                days: vec![day(1, "steam", "2026-12-20", 30)],
+                sessions: vec![],
+                seen_at: HashMap::new(),
+                art: BTreeMap::from([(
+                    1,
+                    GameArt {
+                        backdrop: Some(ArtRef::new("https://img.test/hero.jpg", 1920, 620, None)),
+                        landscape,
+                        thumbnail: thumbnail.into(),
+                        ..GameArt::default()
+                    },
+                )]),
+                prefs: BTreeMap::new(),
+            };
+            let range = Range::parse(Some("2026-12-20"), Some("2026-12-20"), d("2026-12-26")).unwrap();
+            json(range, d("2026-12-26"), &zone, &input)["games"][0]["art"]["landscape"].clone()
+        };
+        let grid = || {
+            Some(ArtRef::new(
+                "https://img.test/t.jpg",
+                460,
+                215,
+                Some("https://img.test/g.png".into()),
+            ))
+        };
+        // the large size, as for the other roles
+        assert_eq!(landscape("auto", grid()), "https://img.test/g.png");
+        // the user's pick for Continue Playing comes first
+        assert_eq!(
+            landscape("https://img.test/pick.jpg", grid()),
+            "https://img.test/pick.jpg"
+        );
+        // never the hero: none chosen, or the backdrop chosen, gives null (the backdrop is in `backdrop`)
+        assert_eq!(landscape("auto", None), Value::Null);
+        assert_eq!(landscape("backdrop", grid()), Value::Null);
+        // a "landscape" image that is not wider than tall is not one
+        assert_eq!(
+            landscape("auto", Some(ArtRef::new("https://img.test/sq.jpg", 300, 300, None))),
+            Value::Null
+        );
     }
 }
