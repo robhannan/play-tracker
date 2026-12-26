@@ -297,6 +297,7 @@ fn the_3ds_token_sends_only_3ds_play_days() {
     for (method, path, body) in [
         ("POST", "/v1/restore", "[]"),
         ("GET", "/v1/export", ""),
+        ("GET", "/v1/plays", ""),
         ("POST", "/v1/gpg", "{}"),
         ("POST", "/v1/report-session", ""),
         ("POST", "/v1/ea-session", "{}"),

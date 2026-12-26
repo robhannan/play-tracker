@@ -34,6 +34,7 @@ pub mod platform_logos;
 pub mod play_shelves;
 pub mod played_choice;
 pub mod played_platforms;
+pub mod plays;
 pub mod qr;
 pub mod rating_prompt;
 pub mod replay;

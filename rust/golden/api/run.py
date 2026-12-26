@@ -222,6 +222,15 @@ def suite(server, mode, directory, rec):
     for headers in [FULL, BROWSER, COOKIE | CSRF | {"Host": "playd.test", "Referer": "https://playd.test/game/1"}]:
         assert "Query " in post(search, 200, headers, term)[1]["html"]
     post(search, 400, FULL, b"{}")
+    # GET /v1/plays (4.4): the play of a range of local days, for clients on the TV. Receiver token only; reads only.
+    plays = "/v1/plays"
+    for headers in [{}, PHONE, COOKIE, {"Authorization": "Bearer bad"}]:
+        request(plays, 401, headers)
+    for query in ["", "?from=2026-12-01", "?from=2026-11-20&to=2026-12-05", "?from=2025-12-18"]:
+        assert "games" in request(plays + query, 200, FULL)[1]
+    for query in ["?from=bad", "?to=2026-02-30", "?from=2026-12-19", "?from=2025-12-17", "?from=2026-12-1"]:
+        request(plays + query, 400, FULL)
+    post(plays, 404, FULL)
     assert compare(directory, "R4a reads", rec) == seed
     obs = "/v1/observations"
     for path, limit, content in [(search, 65536, term), (obs, 1048576, b"[]")]:

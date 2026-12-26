@@ -8,10 +8,12 @@
 //! order: `LinkedHashMap`s become ordered vectors, and the dense game-id `HashMap`s become `BTreeMap`s (see
 //! `report_data`'s note).
 
+mod plays;
 mod replay;
+pub use plays::load_plays;
 pub use replay::{load_replay, load_status, saved_art};
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use playd_core::ach::dlc;
 use playd_core::ach::row::AchRow;
